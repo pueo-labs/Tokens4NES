@@ -21,7 +21,7 @@ The foreground project is **Midnight Signal**, a short controller-first adventur
 ## What runs where
 
 - **Cartridge:** original ca65 assembly and model data. The period SXROM (MMC1) profile uses banked PRG-ROM and RAM. EWROM (MMC5) uses the mapper's original multiplier and has separate compatibility evidence. No C, Rust, Python, libraries, networking or external compute on the cartridge. [Architecture and maps](docs/architecture.md) · [Quantization and timing](docs/math.md)
-- **Host:** Rust is the direction for maintained build, conversion and inspection utilities. The existing Python/NumPy tools are the measurable baseline during the port, not the intended dependency. ca65/ld65 still assemble and link the cartridge. The simulator, emulator, and reference runs are independent checks. [Research](docs/research.md) · [Prior art](docs/prior-art.md) · [Principles](PRINCIPLES.md)
+- **Host:** The target is Rust-only maintained build, conversion, inspection and host verification. The Python/NumPy command above describes the current checkout only. Once the Rust path passes parity, remove the legacy scripts and CI wiring; no Python fallback. ca65/ld65 still assemble and link the cartridge. The simulator, emulator, and reference runs are independent checks. [Research](docs/research.md) · [Prior art](docs/prior-art.md) · [Principles](PRINCIPLES.md)
 
 ## Independent homebrew and distribution
 
