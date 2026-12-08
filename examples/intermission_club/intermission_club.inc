@@ -816,18 +816,18 @@ wm0:            .byte "[MIC] WHY DID 6502 BLUSH? ", 0
 wm1:            .byte "[MIC] IT SAW A NAKED BUS! ", 0
 wm2:            .byte "[MIC] TAP TAP... ANYBODY? ", 0
 
-str_ic_title:    .byte $15,$14," INTERMISSION CLUB ",$14,$15," ",$05,$05,$05,$05,$05, 0
+str_ic_title:    .byte "  ",$15,$14," INTERMISSION CLUB ",$14,$15,"   ", 0
 str_ic_rm_fam:   .byte $1E," ROOM: ALL-AGES  (CURATED) ", 0
 str_ic_rm_ah:    .byte $1E," ROOM: AFTER HOURS (EDGY)  ", 0
 str_ic_prop_lbl: .byte "PROP (L/R): ", 0
-str_ic_grv_lbl:  .byte "GRIV (U/D): ", 0
-str_ic_live_pfx: .byte "[LIVE] ", 0
+str_ic_grv_lbl:  .byte "GRIPE (U/D):", 0
+str_ic_live_pfx: .byte "COMIC: ", 0
 str_ic_refuse:   .byte "[REFUSED] NO REAL SECRETS!", 0
-str_ic_tag_fam:  .byte "[AUTH] CROWD CHEERS WARMLY", 0
-str_ic_tag_ah:   .byte "[AUTH] HECKLER LAUGHS LOUD", 0
-str_ic_skip:     .byte "[SKIPPED - BACKSTAGE CUE] ", 0
-str_ic_mon:      .byte "TAG: LIVE 260K  (ST:TOGGLE) ", 0
-str_ic_moff:     .byte "TAG: AUTH CTRL  (ST:TOGGLE) ", 0
+str_ic_tag_fam:  .byte "COMIC: CROWD CHEERS WARMLY", 0
+str_ic_tag_ah:   .byte "COMIC: HECKLER LAUGHS LOUD", 0
+str_ic_skip:     .byte "COMIC: [BACKSTAGE CUE!]   ", 0
+str_ic_mon:      .byte "MIC: LIVE IMPROV (ST:MODE)  ", 0
+str_ic_moff:     .byte "MIC: SCRIPTED    (ST:MODE)  ", 0
 str_ic_ctrl:     .byte "A:SET B:MIC/SKP SEL:RM ST:AI", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

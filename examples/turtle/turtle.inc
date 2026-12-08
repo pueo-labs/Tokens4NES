@@ -325,12 +325,7 @@ tr_ponder_pond:
     cmp #1
     bne @auth_thought
 
-    lda #<str_tr_live
-    sta ZP_XPTR
-    lda #>str_tr_live
-    sta ZP_XPTR+1
-    jsr tr_push_str
-    ; Condition prompt on pond zone (left/mid/right)!
+    ; Condition prompt on pond zone (left/mid/right) and echo starter word in-character!
     lda ZP_TR_X
     cmp #6
     bcc @z0
@@ -344,6 +339,15 @@ tr_ponder_pond:
 @z1:
     ldx #1
 @zset:
+    lda tr_px_lo,x
+    sta ZP_XPTR
+    lda tr_px_hi,x
+    sta ZP_XPTR+1
+    txa
+    pha
+    jsr tr_push_str
+    pla
+    tax
     lda tr_pr_lo,x
     sta ZP_RT_PROMPT_PTR
     lda tr_pr_hi,x
@@ -1160,6 +1164,11 @@ tr_pr_hi:       .byte >tr_p0, >tr_p1, >tr_p2
 tr_p0:          .word 1, 403        ; West shore -> "Once"
 tr_p1:          .word 1, 385        ; Mid pond -> "One"
 tr_p2:          .word 1, 326        ; East reeds -> "Tim"
+tr_px_lo:       .byte <str_tpx0, <str_tpx1, <str_tpx2
+tr_px_hi:       .byte >str_tpx0, >str_tpx1, >str_tpx2
+str_tpx0:       .byte "MOSS: Once", 0
+str_tpx1:       .byte "MOSS: One", 0
+str_tpx2:       .byte "MOSS: Tim", 0
 
 tr_pond_row:
     .byte $0A, $11, $0B, $0A, $11, $0B, $0A, $0B
@@ -1177,19 +1186,18 @@ tr_bg_r3:
 tr_bg_pond:
     .byte $B9,$B6,$B7,$BA,$B8,$B9,$B6,$B7,$B9,$BA,$B6,$B7,$B8,$B9,$BA,$B6,$B7,$B9,$B8,$BA,$B6,$B7,$B9,$BA,$B6,$B7,$B9,$BA, 0
 tr_bg_box:
-    .byte $C0,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C2, 0
+    .byte $C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1, 0
 
-str_tr_title:   .byte $01,$05," TURTLE: SLOW JOURNEY ",$0E,$0F,$05,$02, 0
+str_tr_title:   .byte "  TURTLE: A SLOW JOURNEY   ", 0
 str_tr_sky:     .byte "  ",$12,"      ",$13,"      ",$12,"      ",$12,"   ", 0
 str_tr_day:     .byte $1F,"DAY:", 0
 str_tr_stp:     .byte "  STEP:", 0
 str_tr_clv:     .byte "  ", $18, ":", 0
-str_tr_live:    .byte "[SLOW AI] ", 0
-str_tr_skip:    .byte "[NAP TIME - SKIPPED]      ", 0
-str_tr_au0:     .byte "[AUTH] MOSS LOOKS COZY.   ", 0
-str_tr_au1:     .byte "[AUTH] WARM INSIDE SHELL. ", 0
-str_tr_mon:     .byte "PONDER: LIVE 6502 (SEL:OFF) ", 0
-str_tr_moff:    .byte "PONDER: AUTH CTRL (SEL:ON)  ", 0
+str_tr_skip:    .byte "MOSS: [NAP TIME - SKIPPED]", 0
+str_tr_au0:     .byte "MOSS: POND LOOKS COZY.    ", 0
+str_tr_au1:     .byte "MOSS: WARM INSIDE SHELL.  ", 0
+str_tr_mon:     .byte "THOUGHTS: DREAM (SEL:CALM)  ", 0
+str_tr_moff:    .byte "THOUGHTS: CALM  (SEL:DREAM) ", 0
 str_tr_thk:     .byte " PONDERING  L", 0
 str_tr_thk2:    .byte "/5 [", 0
 str_tr_thk3:    .byte "] B ", 0

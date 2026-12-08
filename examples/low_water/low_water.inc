@@ -319,9 +319,10 @@ lw_start_inn_rumor:
     bne @auth_rumor
 
     ; History-conditioned prompt: Ferry(1)->[1,338] "She", Gardens(2)->[1,346] "He", Jammed(0)->[1,403] "Once"
-    lda #<str_lw_live_pfx
+    ldx ZP_LW_DECISION
+    lda lw_px_lo,x
     sta ZP_XPTR
-    lda #>str_lw_live_pfx
+    lda lw_px_hi,x
     sta ZP_XPTR+1
     jsr lw_push_str
     ldx ZP_LW_DECISION
@@ -955,7 +956,7 @@ sky_fer:
 sky_bed:
     .byte $20,$C6,$C7,$C8,$20,$DE,$20,$20,$CB,$CB,$CB,$CB,$20,$20,$20,$D1,$D2,$20,$20,$DE,$20,$D6,$D7,$D8,$20,$20,$20,$20, 0
 lw_bg_box:
-    .byte $C0,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C2, 0
+    .byte $C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1, 0
 
 lw_map_lo:      .byte <m_jam, <m_fer, <m_bed
 lw_map_hi:      .byte >m_jam, >m_fer, >m_bed
@@ -998,11 +999,16 @@ rm0:            .byte "[AUTH] TIDE STILL RISING. ", 0
 rm1:            .byte "[AUTH] FERRY BELLS RING!  ", 0
 rm2:            .byte "[AUTH] GREEN SHOOTS SPROUT", 0
 
-str_lw_title:    .byte $01,$05," LOW WATER VILLAGE ",$1F," [LW01]", 0
-str_lw_live_pfx: .byte "[LIVE] ", 0
-str_lw_skip:     .byte "[SKIPPED - AUTH RUMOR OK] ", 0
-str_lw_mon:      .byte "INN RUMOR: LIVE (SEL:OFF)   ", 0
-str_lw_moff:     .byte "INN RUMOR: AUTH (SEL:ON)    ", 0
+lw_px_lo:        .byte <lw_px0, <lw_px1, <lw_px2
+lw_px_hi:        .byte >lw_px0, >lw_px1, >lw_px2
+lw_px0:          .byte "INN: Once", 0
+lw_px1:          .byte "INN: She", 0
+lw_px2:          .byte "INN: He", 0
+
+str_lw_title:    .byte "    LOW WATER VILLAGE   ",$1F,"   ", 0
+str_lw_skip:     .byte "INN: [QUIET NIGHT TONIGHT]", 0
+str_lw_mon:      .byte "GOSSIP: LIVE (SEL:QUIET)    ", 0
+str_lw_moff:     .byte "GOSSIP: QUIET (SEL:LIVE)    ", 0
 str_lw_ctrl:     .byte "L/R:WALK A/B:ACT ST:RESET   ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

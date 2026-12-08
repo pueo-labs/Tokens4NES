@@ -737,7 +737,7 @@ nmi_handler:
     bit PPUSTATUS
     lda #$20
     sta PPUADDR
-    lda #$62
+    lda #$42
     sta PPUADDR
     lda #<str_sc_title
     sta ZP_SC_PTR
@@ -1060,7 +1060,7 @@ str_m0:         .byte "BELL    ", 0
 str_m1:         .byte "BOAT    ", 0
 str_m2:         .byte "STAR    ", 0
 
-str_sc_title:   .byte $0C,$0D," MIDNIGHT DESK ",$0D,$0C," [CHAT] ", 0
+str_sc_title:   .byte $FE," MIDNIGHT DESK   [ON AIR] ", 0
 str_sc_bio:     .byte "HOST: MARA  MOTIF: ", 0
 str_o0:         .byte "1. STORY STARTER [LIVE] ", 0
 str_o1:         .byte "2. FOLLOW-UP     [LIVE] ", 0
@@ -1068,11 +1068,11 @@ str_o2:         .byte "3. HOST TAKE     [LIVE] ", 0
 str_o3:         .byte "4. WEATHER?      [AUTH] ", 0
 str_sc_turn:    .byte "TURN #", 0
 str_sc_ctx:     .byte "  HOST   REQ:", 0
-str_sc_mon:     .byte "MODEL: ON  [STOCK 260K]     ", 0
-str_sc_mbusy:   .byte "MODEL: ON  (THINKING.. B=X) ", 0
-str_sc_moff:    .byte "MODEL: OFF [AUTHORED CTRL]  ", 0
+str_sc_mon:     .byte "MARA: LIVE ON AIR           ", 0
+str_sc_mbusy:   .byte "MARA: THINKING...  (B=STOP) ", 0
+str_sc_moff:    .byte "MARA: SCRIPTED MODE         ", 0
 str_sc_ctrl:    .byte "U/D L/R:MTF A:ASK ST:MENU   ", 0
-str_tag_live:   .byte "[LIVE] ", 0
+str_tag_live:   .byte "MARA: ", 0
 str_f0:         .byte "[AUTH] BELL AT MIDNIGHT.  ", 0
 str_f1:         .byte "[AUTH] BOAT IN HARBOR FOG.", 0
 str_f2:         .byte "[AUTH] STAR OVER THE CAPE.", 0

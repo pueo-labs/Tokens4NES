@@ -793,13 +793,13 @@ cd_prompt:       .word 1, 403               ; BOS + " Once" -> " upon a time,"
 str_cd_pfx:      .byte "Once", 0
 str_cd_fb:       .byte "ORBIT CLEAR. SHIFT LOGGED.", 0
 
-str_cd_title:    .byte "COMET DISPATCH  [60HZ KIT]  ", 0
+str_cd_title:    .byte "COMET DISPATCH - ORBITAL    ", 0
 str_cd_score:    .byte "SCORE: ", 0
-str_cd_play_on:  .byte "60HZ LIVE  RADIO: ON        ", 0
-str_cd_play_off: .byte "60HZ LIVE  RADIO: OFF       ", 0
-str_cd_int_live: .byte "INTERMISSION RADIO.. (B=X)  ", 0
+str_cd_play_on:  .byte "ORBITAL DISPATCH  RADIO: ON ", 0
+str_cd_play_off: .byte "ORBITAL DISPATCH  RADIO: OFF", 0
+str_cd_int_live: .byte "COMMS SIGN-OFF... (B:SKIP)  ", 0
 str_cd_int_done: .byte "SHIFT LOGGED (START=NEXT)   ", 0
-str_cd_int_off:  .byte "SHIFT LOGGED [MODEL OFF]    ", 0
-str_cd_ctrl:     .byte "U/D:LANE A:GATE SEL:MOD ST  ", 0
+str_cd_int_off:  .byte "SHIFT LOGGED (RADIO OFF)    ", 0
+str_cd_ctrl:     .byte "U/D:LANE A:GATE SEL:LOG ST  ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

@@ -292,9 +292,10 @@ na_start_segment:
     cmp #1
     bne @auth_seg
 
-    lda #<str_na_live
+    ldx ZP_NA_TOWN
+    lda na_px_lo,x
     sta ZP_XPTR
-    lda #>str_na_live
+    lda na_px_hi,x
     sta ZP_XPTR+1
     jsr na_push_str
     ldx ZP_NA_TOWN
@@ -1157,11 +1158,16 @@ na_rad_r4:
     .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
 
 str_na_title:   .byte $FC,$FA,$FD," NOWHERE AM  EDITION #", 0
-str_na_live:    .byte $1B,"[4011] ", 0
-str_na_skip:    .byte "[TUNED OFF - AUTH SIGN-OFF]", 0
-str_na_mon:     .byte $1B," AIR: LIVE+$4011 DAC [ST]  ", 0
-str_na_moff:    .byte $1B," AIR: AUTH MIXER     [ST]  ", 0
-str_na_mute:    .byte "  AIR: MUTED (CAPTIONS ONLY)", 0
+na_px_lo:       .byte <na_px0, <na_px1, <na_px2, <na_px3
+na_px_hi:       .byte >na_px0, >na_px1, >na_px2, >na_px3
+na_px0:         .byte $1B,"ON AIR: Once", 0
+na_px1:         .byte $1B,"ON AIR: One", 0
+na_px2:         .byte $1B,"ON AIR: She", 0
+na_px3:         .byte $1B,"ON AIR: Tim", 0
+str_na_skip:    .byte "ON AIR: [SIGN-OFF SKIPPED]", 0
+str_na_mon:     .byte $1B," RADIO: LIVE VOICE [ST]   ", 0
+str_na_moff:    .byte $1B," RADIO: TAPE DECK  [ST]   ", 0
+str_na_mute:    .byte "  RADIO: MUTED (CAPTIONS)   ", 0
 str_na_thk:     .byte " TUNING AIR L", 0
 str_na_thk2:    .byte "/5 [", 0
 str_na_thk3:    .byte "] B ", 0
