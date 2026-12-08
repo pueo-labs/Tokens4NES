@@ -180,6 +180,7 @@ tr_main:
     lda #0
     sta ZP_TR_STEPS
 :
+    jsr tr_sfx_step
     jsr tr_sram_save
     lda ZP_TR_DIRTY
     ora #$38                        ; redraw pond+turtle + status + zone
@@ -196,6 +197,7 @@ tr_main:
     beq :+
     dec ZP_TR_X
 :
+    jsr tr_sfx_step
     jsr tr_sram_save
     lda ZP_TR_DIRTY
     ora #$38
@@ -232,12 +234,44 @@ tr_main:
     ; DOWN ($04): cozy shell tuck toggle!
     txa
     and #$04
-    beq @chk_sel
+    beq @chk_start
     lda ZP_TR_TUCKED
     eor #1
     sta ZP_TR_TUCKED
+    lda #$44
+    sta APU_SQ1_VOL
+    lda #$D0
+    sta APU_SQ1_LO
+    lda #$19
+    sta APU_SQ1_HI
     lda ZP_TR_DIRTY
     ora #$08
+    sta ZP_TR_DIRTY
+    jmp tr_main
+
+@chk_start:
+    ; START ($10): Cozy Pond Nap -> sleep peacefully into the next Day (+1 DAY, saved to TR01!)
+    txa
+    and #$10
+    beq @chk_sel
+    lda #1
+    sta ZP_TR_TUCKED
+    inc ZP_TR_DAY
+    lda ZP_TR_DAY
+    cmp #100
+    bcc :+
+    lda #1
+    sta ZP_TR_DAY
+:
+    lda #$86
+    sta APU_SQ1_VOL
+    lda #$9F
+    sta APU_SQ1_LO
+    lda #$29
+    sta APU_SQ1_HI
+    jsr tr_sram_save
+    lda ZP_TR_DIRTY
+    ora #$38
     sta ZP_TR_DIRTY
     jmp tr_main
 
@@ -339,6 +373,20 @@ tr_ponder_pond:
     lda #>str_tr_au1
     sta ZP_XPTR+1
     jmp tr_push_str
+
+tr_sfx_step:
+    lda ZP_TR_X
+    and #$07
+    tay
+    lda #$84
+    sta APU_SQ1_VOL
+    lda tr_penta_lo,y
+    sta APU_SQ1_LO
+    lda #$19
+    sta APU_SQ1_HI
+    rts
+tr_penta_lo:
+    .byte $FD, $E1, $D5, $BD, $A9, $9F, $8E, $7E
 
 tr_step_live:
     jsr rt_step

@@ -120,11 +120,13 @@ jobs:
           tools/ricohlm-cli/target/release/ricohlm-cli foundry smoke-export --out-model build/ci_smoke.bin --out-manifest build/ci_smoke.json
           tools/ricohlm-cli/target/release/ricohlm-cli foundry eval --stock models/stories260K.bin --student build/ci_smoke.bin --manifest build/ci_smoke.json --tokenizer models/tok512.bin --work-dir build/ci_foundry
 
-      - name: Waves 18-20 - Full LLM Evals (PPL, 70-Tok Stress, Min-P+DRY, Cycle Profile, Prefix Cache & Agent)
+      - name: Waves 18-20 & 31 - Full LLM Evals (Evals 1-6) & Offline Game Maker Self-Repair Smoke
         run: |
           tools/ricohlm-cli/target/release/ricohlm-cli run --prompt "One sunny day," --max-tokens 16 --rep-pen --json
           tools/ricohlm-cli/target/release/ricohlm-cli agent --max-turns 4 --json
           tools/ricohlm-cli/target/release/ricohlm-cli eval
+          tools/ricohlm-cli/target/release/ricohlm-cli game-maker create --idea "Starlight Harbor" --name ci_gm_smoke --genre cozy --voice --sram --provider mock --out build/ci_gm_smoke --force
+          rm -rf build/ci_gm_smoke
 
       - name: Repository Hygiene Check (pure Rust)
         run: tools/ricohlm-cli/target/release/ricohlm-cli hygiene

@@ -458,6 +458,71 @@ pub fn run_full_evals(
         agent_m.unconstrained_json_valid
     );
 
+    // -------------------------------------------------------------------------
+    // 6. Creative Bench Eval (PI-6502 STD / JOKE / POEM / TALE across 4 seeds)
+    // -------------------------------------------------------------------------
+    println!("\n=== Eval 6: PI-6502 Creative Benchmark Modes (STD / JOKE / POEM / TALE) ===");
+    let creative_modes: [(&str, &str, usize); 4] = [
+        ("std", "Once", 1),
+        ("joke", "The funny", 4),
+        ("poem", "The moon", 4),
+        ("tale", "One day a", 4),
+    ];
+    let mut creative_json = Vec::new();
+    for &(mname, prompt, top_k) in &creative_modes {
+        let seeds: [u16; 4] = [0x11A5, 0x22B7, 0x33C9, 0x44DB];
+        let mut uniq = std::collections::HashSet::new();
+        let mut sample_text = String::new();
+        let mut sat_before = i_model.residual_sat;
+        for (si, &seed) in seeds.iter().enumerate() {
+            i_model.reset_cache();
+            let mut seq = tok.encode(prompt, true, false);
+            let mut rng = seed;
+            let mut out_s = String::from(prompt);
+            for gen_i in 0..8 {
+                let mut last_logits = Vec::new();
+                if gen_i == 0 {
+                    for p in 0..seq.len() {
+                        last_logits = i_model.forward(seq[p], p, None);
+                    }
+                } else {
+                    let p = seq.len() - 1;
+                    last_logits = i_model.forward(seq[p], p, None);
+                }
+                let (nxt, next_rng) = i_model.sample_next(&last_logits, top_k, 16, rng, &seq, true);
+                rng = next_rng;
+                let prev = *seq.last().unwrap();
+                out_s.push_str(&tok.decode(prev, nxt));
+                seq.push(nxt);
+            }
+            let clean = out_s.replace('\n', " ").trim().to_string();
+            if si == 0 {
+                sample_text = clean.clone();
+            }
+            uniq.insert(clean);
+        }
+        let sat_delta = i_model.residual_sat - sat_before;
+        sat_before = i_model.residual_sat;
+        let _ = sat_before;
+        if sat_delta != 0 {
+            return Err(format!("Eval 6 creative mode '{}' hit {} residual saturations", mname, sat_delta));
+        }
+        println!(
+            "  [{:<4}] prompt={:<11} top_k={} | unique={}/4 | sat={} | sample=\"{}\"",
+            mname.to_uppercase(),
+            format!("\"{}\"", prompt),
+            top_k,
+            uniq.len(),
+            sat_delta,
+            sample_text.chars().take(48).collect::<String>()
+        );
+        let esc = sample_text.replace('\\', "\\\\").replace('"', "\\\"");
+        creative_json.push(format!(
+            "    {{\"mode\":\"{}\",\"prompt\":\"{}\",\"top_k\":{},\"unique_of_4\":{},\"residual_sat\":{},\"sample\":\"{}\"}}",
+            mname, prompt, top_k, uniq.len(), sat_delta, esc
+        ));
+    }
+
     if let Some(out_p) = out_json {
         let dec_json: Vec<String> = dec_rows
             .iter()
@@ -478,7 +543,7 @@ pub fn run_full_evals(
             })
             .collect();
         let json_doc = format!(
-            "{{\n  \"schema_version\": \"1.1\",\n  \"model_sha256\": \"b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696\",\n  \"tokenizer_sha256\": \"037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312\",\n  \"sxrom_rom_sha256\": \"{}\",\n  \"mmc5_rom_sha256\": \"{}\",\n  \"held_out_eval\": {{\n    \"passages\": {},\n    \"positions\": {},\n    \"bytes\": {},\n    \"float32_ce_nats\": {:.6},\n    \"float32_ppl\": {:.4},\n    \"float32_bpb\": {:.4},\n    \"int8_6502_ce_nats\": {:.6},\n    \"int8_6502_ppl\": {:.4},\n    \"int8_6502_bpb\": {:.4},\n    \"delta_ppl\": {:.4},\n    \"top1_agreement_pct\": {:.2},\n    \"top5_agreement_pct\": {:.2},\n    \"kl_mean_nats\": {:.6},\n    \"kl_max_nats\": {:.6},\n    \"residual_saturations\": {}\n  }},\n  \"kv_70tok_stress\": [\n{}\n  ],\n  \"decoding_bakeoff\": [\n{}\n  ],\n  \"interactive_midnight_signal\": {{\n    \"sxrom_confirm_to_ttft_sec\": {:.3},\n    \"sxrom_4tok_burst_sec\": {:.3},\n    \"mmc5_confirm_to_ttft_sec\": {:.3},\n    \"mmc5_4tok_burst_sec\": {:.3}\n  }},\n  \"cycle_profile_70tok_pct\": {{\n    \"sxrom\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}},\n    \"mmc5\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}}\n  }},\n  \"agent_and_prefix_eval\": {{\n    \"prefix_len\": {},\n    \"turn_len\": {},\n    \"cold_prefill_tokens\": {},\n    \"warm_prefill_tokens\": {},\n    \"prefill_ttft_speedup\": {:.2},\n    \"prefix_bit_exact\": {},\n    \"prefix_crc16\": \"0x{:04X}\",\n    \"act_zero_skip_pct\": {:.2},\n    \"constrained_valid_turns\": {},\n    \"constrained_total_turns\": {},\n    \"unconstrained_json_valid\": {},\n    \"max_ctx_used\": {}\n  }}\n}}\n",
+            "{{\n  \"schema_version\": \"1.1\",\n  \"model_sha256\": \"b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696\",\n  \"tokenizer_sha256\": \"037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312\",\n  \"sxrom_rom_sha256\": \"{}\",\n  \"mmc5_rom_sha256\": \"{}\",\n  \"held_out_eval\": {{\n    \"passages\": {},\n    \"positions\": {},\n    \"bytes\": {},\n    \"float32_ce_nats\": {:.6},\n    \"float32_ppl\": {:.4},\n    \"float32_bpb\": {:.4},\n    \"int8_6502_ce_nats\": {:.6},\n    \"int8_6502_ppl\": {:.4},\n    \"int8_6502_bpb\": {:.4},\n    \"delta_ppl\": {:.4},\n    \"top1_agreement_pct\": {:.2},\n    \"top5_agreement_pct\": {:.2},\n    \"kl_mean_nats\": {:.6},\n    \"kl_max_nats\": {:.6},\n    \"residual_saturations\": {}\n  }},\n  \"kv_70tok_stress\": [\n{}\n  ],\n  \"decoding_bakeoff\": [\n{}\n  ],\n  \"interactive_midnight_signal\": {{\n    \"sxrom_confirm_to_ttft_sec\": {:.3},\n    \"sxrom_4tok_burst_sec\": {:.3},\n    \"mmc5_confirm_to_ttft_sec\": {:.3},\n    \"mmc5_4tok_burst_sec\": {:.3}\n  }},\n  \"cycle_profile_70tok_pct\": {{\n    \"sxrom\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}},\n    \"mmc5\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}}\n  }},\n  \"agent_and_prefix_eval\": {{\n    \"prefix_len\": {},\n    \"turn_len\": {},\n    \"cold_prefill_tokens\": {},\n    \"warm_prefill_tokens\": {},\n    \"prefill_ttft_speedup\": {:.2},\n    \"prefix_bit_exact\": {},\n    \"prefix_crc16\": \"0x{:04X}\",\n    \"act_zero_skip_pct\": {:.2},\n    \"constrained_valid_turns\": {},\n    \"constrained_total_turns\": {},\n    \"unconstrained_json_valid\": {},\n    \"max_ctx_used\": {}\n  }},\n  \"creative_bench_eval\": [\n{}\n  ]\n}}\n",
             sx_sha,
             m5_sha,
             HELD_OUT_STORIES.len(),
@@ -515,7 +580,8 @@ pub fn run_full_evals(
             agent_m.constrained_valid_turns,
             agent_m.constrained_total_turns,
             agent_m.unconstrained_json_valid,
-            agent_m.max_ctx_used
+            agent_m.max_ctx_used,
+            creative_json.join(",\n")
         );
         if let Some(parent) = out_p.parent() {
             let _ = fs::create_dir_all(parent);

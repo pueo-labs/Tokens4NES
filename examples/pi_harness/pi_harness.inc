@@ -73,6 +73,7 @@ PI_ENC_BID_HI   = $02A7 ; encoder scratch: best match tok hi
 PI_ENC_CID_LO   = $02A8 ; encoder scratch: candidate tok lo
 PI_ENC_CID_HI   = $02A9 ; encoder scratch: candidate tok hi
 PI_ENC_CLEN     = $02AA ; encoder scratch: candidate len
+PI_BM_MODE      = $02AB ; benchmark mode: 0=STD, 1=JOKE, 2=POEM, 3=TALE
 PI_RING         = $02C0 ; 64B ASCII reply ring buffer ($02C0-$02FF)
 
 reset_handler:
@@ -597,9 +598,36 @@ pi_pad_agent:
     jmp pi_main
 
 ; -----------------------------------------------------------------------------
-; TAB 2: [BENCH] Live On-Cart 6502 LLM Benchmark Mode
+; TAB 2: [BENCH] Live On-Cart 6502 LLM Benchmark Mode (STD / JOKE / POEM / TALE)
 ; -----------------------------------------------------------------------------
 pi_pad_bench:
+    ; DOWN/RIGHT ($05): next benchmark mode (STD -> JOKE -> POEM -> TALE)
+    txa
+    and #$05
+    beq @bm_prev
+    inc PI_BM_MODE
+    lda PI_BM_MODE
+    and #$03
+    sta PI_BM_MODE
+    lda ZP_PI_DIRTY
+    ora #$08
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@bm_prev:
+    ; UP/LEFT ($0A): previous benchmark mode
+    txa
+    and #$0A
+    beq @bm_go
+    lda PI_BM_MODE
+    sec
+    sbc #1
+    and #$03
+    sta PI_BM_MODE
+    lda ZP_PI_DIRTY
+    ora #$08
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@bm_go:
     txa
     and #$80
     bne :+
@@ -685,7 +713,7 @@ pi_send_chat:
 @sc_fail:
     rts
 
-; Launch Live Timed On-Cart Benchmark (4 tokens from BOS + " Once")
+; Launch Live Timed On-Cart Benchmark (0=STD Greedy, 1=JOKE/2=POEM/3=TALE Top-4)
 pi_start_bench:
     lda ZP_SELFTEST
     cmp #1
@@ -701,16 +729,44 @@ pi_start_bench:
     sta PI_BM_TOT_LO
     sta PI_BM_TOT_HI
     sta PI_BM_DONE
+    sta PI_VOICE_LEN
     sta ZP_PI_R_HEAD
     sta ZP_PI_R_TAIL
     lda ZP_PI_DIRTY
-    ora #$24                        ; clear output + show RUNNING banner
+    ora #$24                        ; clear output + refresh telemetry
     sta ZP_PI_DIRTY
-    lda #<pi_bm_prompt
+
+    ldx PI_BM_MODE
+    beq @bm_std_k
+    ; Creative Joke/Poem/Tale modes use Top-4 seeded by 60 Hz uptime for unique runs!
+    lda #4
+    sta ZP_TOP_K
+    lda PI_UPTIME_LO
+    eor #$A5
+    ora #$01
+    sta ZP_LFSR_LO
+    lda PI_UPTIME_HI
+    eor #$5A
+    sta ZP_LFSR_HI
+    jmp @bm_set_p
+@bm_std_k:
+    lda #0
+    sta ZP_TOP_K
+@bm_set_p:
+    lda pi_bm_pfx_lo,x
+    sta ZP_XPTR
+    lda pi_bm_pfx_hi,x
+    sta ZP_XPTR+1
+    txa
+    pha
+    jsr pi_push_str
+    pla
+    tax
+    lda pi_bm_plo,x
     sta ZP_RT_PROMPT_PTR
-    lda #>pi_bm_prompt
+    lda pi_bm_phi,x
     sta ZP_RT_PROMPT_PTR+1
-    lda #2
+    lda pi_bm_plen,x
     sta ZP_RT_PROMPT_LEN
     lda #4
     sta ZP_RT_MAX_GEN
@@ -814,6 +870,19 @@ pi_step_live:
     sta PI_BM_DONE
     lda #0
     sta ZP_PI_LIVE
+    jsr pi_sync_sampling            ; restore Agent Maker sampling setting!
+    ; On creative modes (JOKE/POEM/TALE), read the generated piece aloud if Voice ON!
+    lda PI_BM_MODE
+    beq @bm_no_v
+    lda PI_VOICE_ON
+    beq @bm_no_v
+    lda #<PI_VOICE_BUF
+    sta ZP_XPTR
+    lda #>PI_VOICE_BUF
+    sta ZP_XPTR+1
+    lda PI_VOICE_LEN
+    jsr dac_speak_ascii
+@bm_no_v:
     lda ZP_PI_DIRTY
     ora #$20
     sta ZP_PI_DIRTY
@@ -1501,9 +1570,10 @@ nmi_handler:
     sta PPUADDR
     lda #$62
     sta PPUADDR
-    lda #<str_bm_sub
+    ldx PI_BM_MODE
+    lda pi_bm_sub_lo,x
     sta ZP_PI_PTR
-    lda #>str_bm_sub
+    lda pi_bm_sub_hi,x
     sta ZP_PI_PTR+1
     jsr pi_puts
     jmp @done
@@ -2008,7 +2078,18 @@ pi_pal_green:   .byte $0F, $1A, $2A, $3A
 pi_pal_amber:   .byte $0F, $17, $27, $37
 pi_hex:         .byte "0123456789ABCDEF"
 pi_out_lo:      .byte $22, $42
-pi_bm_prompt:   .word 1, 403        ; Benchmark prompt: BOS + " Once"
+pi_bm_plo:      .byte <pi_bm_p0, <pi_bm_p1, <pi_bm_p2, <pi_bm_p3
+pi_bm_phi:      .byte >pi_bm_p0, >pi_bm_p1, >pi_bm_p2, >pi_bm_p3
+pi_bm_plen:     .byte 2, 6, 5, 4
+pi_bm_p0:       .word 1, 403                         ; STD:  BOS + " Once"
+pi_bm_p1:       .word 1, 291, 272, 379, 416, 422     ; JOKE: "The funny"
+pi_bm_p2:       .word 1, 291, 284, 414, 289          ; POEM: "The moon"
+pi_bm_p3:       .word 1, 385, 328, 261               ; TALE: "One day a"
+
+pi_bm_sub_lo:   .byte <str_bm_s0, <str_bm_s1, <str_bm_s2, <str_bm_s3
+pi_bm_sub_hi:   .byte >str_bm_s0, >str_bm_s1, >str_bm_s2, >str_bm_s3
+pi_bm_pfx_lo:   .byte <str_bm_x0, <str_bm_x1, <str_bm_x2, <str_bm_x3
+pi_bm_pfx_hi:   .byte >str_bm_x0, >str_bm_x1, >str_bm_x2, >str_bm_x3
 
 pi_kr_hi:       .byte $22, $22, $22
 pi_kr_lo:       .byte $22, $62, $A2
@@ -2064,8 +2145,15 @@ str_ag_von:     .byte "READ ALOUD: $4011 DAC ON   ", 0
 str_ag_voff:    .byte "READ ALOUD: MUTED          ", 0
 str_ag_grd:     .byte "DECODE: GREEDY (A:TOP-4)   ", 0
 str_ag_top4:    .byte "DECODE: TOP-4  (A:GREEDY)  ", 0
-str_bm_hdr:     .byte $1E," LIVE 6502 BENCHMARK (A)   ", 0
-str_bm_sub:     .byte "PROMPT: BOS+Once  4 TOKENS  ", 0
+str_bm_hdr:     .byte $1E," LIVE 6502 BENCH (U/D, A)   ", 0
+str_bm_s0:      .byte "MODE: STD  (BOS+Once) [GRD] ", 0
+str_bm_s1:      .byte "MODE: JOKE (The funny) [T4] ", 0
+str_bm_s2:      .byte "MODE: POEM (The moon)  [T4] ", 0
+str_bm_s3:      .byte "MODE: TALE (One day a) [T4] ", 0
+str_bm_x0:      .byte "[STD] ", 0
+str_bm_x1:      .byte "[JOKE] The funny", 0
+str_bm_x2:      .byte "[POEM] The moon", 0
+str_bm_x3:      .byte "[TALE] One day a", 0
 str_bm_ttft:    .byte "TTFT:", 0
 str_bm_tot:     .byte "   4-TOK:", 0
 str_bm_pad1:    .byte "S        ", 0

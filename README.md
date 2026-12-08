@@ -1,6 +1,6 @@
 # ricohlm
 
-**A real open-weight transformer running on a 1985 NES cartridge in 100% hand-written 6502 assembly.**
+**An open-weight transformer running on a 1985 NES cartridge in 100% hand-written 6502 assembly.**
 
 The stock 1.79 MHz Ricoh 2A03 runs the unmodified TinyStories `stories260K` checkpoint in int8 on period mapper silicon (SXROM/MMC1 or EWROM/MMC5), with no cloud API, no MCU, and no FPGA coprocessor. Measured at roughly **11.5-16.2 s** time-to-first-token and **15.1-21.9 s/token**, `ricohlm` embraces that pace: pairing a responsive 60 Hz 6502 supervisor with bounded live generation, battery-backed memory, constrained decoding, and stock-2A03 `$4011` DAC speech to make genuinely new slow-AI and agentic NES games.
 
@@ -16,8 +16,8 @@ The stock 1.79 MHz Ricoh 2A03 runs the unmodified TinyStories `stories260K` chec
 
 ## Highlights
 
-- **Playable NES cartridges:** *Midnight Signal* (2-act lighthouse radio mystery, EN/JA), *PULSE DECK* (endless 4-channel 2A03 House/Trance/Chill/Techno synth dynamically mutated by the live LLM), *PI-6502* (Mini-Pi Agent Studio with D-pad keyboard, on-cart `tok512` encoder, System Prompt Maker, `$4011` read-aloud voice, and live 60 Hz benchmark), *TURTLE* (cozy multi-day pond journey), *Low Water Village* (memory-reactive RPG), *Nowhere AM* (procedural spoken radio), and *Intermission Club* (2-room comedy showcase).
-- **Reusable 6502 Game-AI Kit:** A versioned assembly runtime (`src/runtime/ricohlm_rt.inc`) shared across 12 standalone example cartridges under `examples/`. Start with [docs/kit-guide.md](docs/kit-guide.md).
+- **Playable NES cartridges:** *Midnight Signal* (2-act lighthouse radio mystery, EN/JA), *PULSE DECK* (endless 4-channel 2A03 House/Trance/Chill/Techno synth with 808 kick & smooth envelopes dynamically mutated by the live LLM), *PI-6502* (Mini-Pi Agent Studio with D-pad keyboard, on-cart `tok512` encoder, System Prompt Maker, `$4011` read-aloud voice, and live `STD`/`JOKE`/`POEM`/`TALE` benchmarks), *TURTLE* (cozy multi-day pond journey), *Low Water Village* (memory-reactive RPG), *Nowhere AM* (procedural spoken radio), and *Intermission Club* (2-room comedy showcase).
+- **Reusable 6502 Game-AI Kit & Agentic Game Maker:** A versioned assembly runtime (`src/runtime/ricohlm_rt.inc`) shared across 12 standalone cartridges, paired with `ricohlm-cli game-maker` and [skills/ricohlm-game-maker/SKILL.md](skills/ricohlm-game-maker/SKILL.md) so local coding models (Ollama, LM Studio, llama.cpp) or OpenRouter can scaffold, verify, auto-repair, and screenshot new 6502 LLM NES games. Start with [docs/kit-guide.md](docs/kit-guide.md).
 - **Verified parity & frontier research:** Bit-exact int8 inference (`64.45 cycles/MAC`, `PPL 5.707`, 0 residual saturations) verified in `sim65`, our Rust NES 2.0 emulator, and official **MesenCE 2.2.1**. Physical NTSC NES board proof is tracked in [Issue #3](https://github.com/pueo-labs/ricohlm/issues/3).
 
 ## Quickstart

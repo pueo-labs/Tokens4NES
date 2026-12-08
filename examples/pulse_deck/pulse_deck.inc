@@ -59,6 +59,10 @@ PD_PAL_AMBER    = $0251 ; 0=club green, 1=club amber
 PD_EVOLVES      = $0252 ; live LLM mutation counter (0..99)
 PD_PHRASE       = $0253 ; rotating prompt phrase index (0..3)
 PD_DROP_CNT     = $0254 ; active drop/fill bar flag
+PD_P1_VOL       = $0255 ; 60 Hz software envelope volume for Pulse 1 (0..15)
+PD_P2_VOL       = $0256 ; 60 Hz software envelope volume for Pulse 2 (0..15)
+PD_NOI_VOL      = $0257 ; 60 Hz software envelope volume for Noise drums (0..15)
+PD_KICK_F       = $0258 ; 808 Triangle pitch-drop kick frame counter (0..3)
 PD_RING         = $0280 ; 64B ASCII ticker ring ($0280-$02BF)
 
 reset_handler:
@@ -625,7 +629,8 @@ nmi_handler:
     ora ZP_PD_PAD_NEW
     sta ZP_PD_PAD_NEW
 
-    ; 2. Advance 60 Hz 4-Channel 2A03 EDM Sequencer (~180 cyc!)
+    ; 2. 60 Hz Smooth Envelopes + 808 Triangle Kick Sweep + 16th-Note Sequencer
+    jsr pd_tick_envelopes
     dec ZP_PD_TICK
     beq @do_step
     jmp @ppu_start
@@ -886,6 +891,65 @@ irq_handler:
     rti
 
 ; -----------------------------------------------------------------------------
+; 60 Hz Per-Frame Software Envelopes & 808 Triangle Kick Pitch-Drop (~75 cyc!)
+; -----------------------------------------------------------------------------
+pd_tick_envelopes:
+    lda ZP_PD_MUTED
+    beq :+
+    rts
+:
+    ; Pulse 1 smooth plucky decay
+    lda PD_P1_VOL
+    beq @te_p2
+    sec
+    sbc #1
+    sta PD_P1_VOL
+    ldx ZP_PD_GENRE
+    ora pd_p1_duty,x
+    ora #$30                        ; constant volume + halt length counter
+    sta APU_SQ1_VOL
+
+@te_p2:
+    ; Pulse 2 lush harmony/arp decay
+    lda PD_P2_VOL
+    beq @te_noi
+    sec
+    sbc #1
+    sta PD_P2_VOL
+    ldx ZP_PD_GENRE
+    ora pd_p2_duty,x
+    ora #$30
+    sta $4004
+
+@te_noi:
+    ; Crisp fast percussion decay (-3/frame)
+    lda PD_NOI_VOL
+    beq @te_kick
+    sec
+    sbc #3
+    bpl :+
+    lda #0
+:
+    sta PD_NOI_VOL
+    ora #$30
+    sta APU_NOI_VOL
+
+@te_kick:
+    ; Classic 2A03 808 Triangle downward pitch-drop kick across 3 frames!
+    ldx PD_KICK_F
+    beq @te_ret
+    dex
+    stx PD_KICK_F
+    lda #$FF
+    sta APU_TRI_CTRL
+    lda pd_kick_lo,x
+    sta APU_TRI_LO
+    lda pd_kick_hi,x
+    sta APU_TRI_HI
+@te_ret:
+    rts
+
+; -----------------------------------------------------------------------------
 ; 4-Channel Stock 2A03 Electronica Synthesizer Step (called in NMI, ~180 cyc)
 ; -----------------------------------------------------------------------------
 pd_step_2a03_synth:
@@ -907,15 +971,18 @@ pd_step_2a03_synth:
     adc ZP_NMI_TMP1
     and #$0F
     tay
+    lda #12                         ; bright punchy attack -> smooth 60 Hz decay!
+    sta PD_P1_VOL
     ldx ZP_PD_GENRE
-    lda pd_p1_env,x                 ; duty + crisp decay envelope per genre
+    ora pd_p1_duty,x
+    ora #$30
     sta APU_SQ1_VOL
     lda #$00
     sta $4001                       ; sweep off
     lda pd_note_lo,y
     sta APU_SQ1_LO
     lda pd_note_hi,y
-    ora #$18                        ; short crisp length
+    ora #$08
     sta APU_SQ1_HI
     lda #3
     sta PD_VU+4
@@ -928,7 +995,7 @@ pd_step_2a03_synth:
     lda #0
     sta PD_VU+5
 
-    ; --- Channel 2: Pulse 2 Harmony / Trance Arp ($4004-$4007) ---
+    ; --- Channel 2: Pulse 2 Detuned Chorus Harmony / Trance Arp ($4004-$4007) ---
 @ch2:
     ldx ZP_PD_STEP
     lda PD_ARP,x
@@ -938,15 +1005,21 @@ pd_step_2a03_synth:
     adc ZP_NMI_TMP1
     and #$0F
     tay
+    lda #9
+    sta PD_P2_VOL
     ldx ZP_PD_GENRE
-    lda pd_p2_env,x
+    ora pd_p2_duty,x
+    ora #$30
     sta $4004
     lda #$00
     sta $4005
     lda pd_note_lo,y
+    clc
+    adc #1                          ; +1 period micro-detune for fat synth chorus!
     sta $4006
     lda pd_note_hi,y
-    ora #$18
+    adc #0
+    ora #$08
     sta $4007
     lda #3
     sta PD_VU+2
@@ -969,12 +1042,12 @@ pd_step_2a03_synth:
     adc ZP_NMI_TMP1
     and #$07
     tay
-    lda #$A8                        ; crisp sub-bass linear counter
+    lda #$FF                        ; full punchy sub-bass tone
     sta APU_TRI_CTRL
     lda pd_note_lo,y
     sta APU_TRI_LO
     lda pd_note_hi,y
-    ora #$18
+    ora #$08
     sta APU_TRI_HI
     lda #3
     sta PD_VU+0
@@ -982,25 +1055,27 @@ pd_step_2a03_synth:
     sta PD_VU+1
     jmp @ch4
 @tri_rest:
-    lda #$00
+    lda #$80                        ; crisp silent linear counter reload
     sta APU_TRI_CTRL
     lda #1
     sta PD_VU+0
     lda #0
     sta PD_VU+1
 
-    ; --- Channel 4: Noise Electronic Drums ($400C-$400F) ---
+    ; --- Channel 4: Noise Electronic Drums + 808 Triangle Kick ($400C-$400F) ---
 @ch4:
     ldx ZP_PD_STEP
     lda PD_DRUM,x
     sta ZP_NMI_TMP0
     and #$02                        ; Bit 1: Snappy Electronic Clap/Snare
     beq @chk_kick
-    lda #$1A
+    lda #11
+    sta PD_NOI_VOL
+    ora #$30
     sta APU_NOI_VOL
     lda #$06
     sta APU_NOI_LO
-    lda #$18
+    lda #$08
     sta APU_NOI_HI
     lda #3
     sta PD_VU+6
@@ -1008,24 +1083,30 @@ pd_step_2a03_synth:
     rts
 @chk_kick:
     lda ZP_NMI_TMP0
-    and #$01                        ; Bit 0: Four-on-the-Floor Kick Punch
+    and #$01                        ; Bit 0: Booming 808 Triangle Pitch-Drop + Noise Kick!
     beq @chk_hat
-    lda #$18
+    lda #3
+    sta PD_KICK_F                   ; triggers 3-frame Triangle 808 pitch-drop!
+    lda #10
+    sta PD_NOI_VOL
+    ora #$30
     sta APU_NOI_VOL
-    lda #$0C
+    lda #$0D
     sta APU_NOI_LO
-    lda #$10
+    lda #$08
     sta APU_NOI_HI
     lda #3
     sta PD_VU+0
-    lda #1
+    lda #2
     sta PD_VU+6
     rts
 @chk_hat:
     lda ZP_NMI_TMP0
-    and #$04                        ; Bit 2: Shimmering 16th Hi-Hat
+    and #$04                        ; Bit 2: Crisp 909 16th Hi-Hat
     beq @drum_off
-    lda #$13
+    lda #7
+    sta PD_NOI_VOL
+    ora #$30
     sta APU_NOI_VOL
     lda #$02
     sta APU_NOI_LO
@@ -1196,10 +1277,12 @@ pd_note_hi:
     .byte $01, $01, $01, $01, $01, $01, $00, $00
     .byte $00, $00, $00, $00, $00, $00, $00, $00
 
-; Genre duty/envelope profiles (Pulse 1 & Pulse 2) and base frames/step
+; Genre duty-cycle timbre profiles (50%=$80, 25%=$40, 12.5%=$00) + 808 kick sweep
 pd_genre_tempo: .byte 7, 6, 10, 7   ; HOUSE ~128, TRANCE ~150, CHILL ~90, TECHNO ~128
-pd_p1_env:      .byte $95, $93, $56, $12 ; 50% House, 50% Trance, 25% Chill, 12.5% Acid Techno!
-pd_p2_env:      .byte $54, $92, $55, $52
+pd_p1_duty:     .byte $80, $40, $80, $00 ; 50% House, 25% Trance, 50% Chill, 12.5% Acid Techno!
+pd_p2_duty:     .byte $40, $80, $80, $40
+pd_kick_lo:     .byte $B0, $E0, $50 ; 808 Triangle pitch-drop (index 2 -> 1 -> 0: high -> deep thump!)
+pd_kick_hi:     .byte $09, $08, $08
 
 ; 16-step Lead Melody presets (4 genres x 16 steps)
 pd_mel_presets:

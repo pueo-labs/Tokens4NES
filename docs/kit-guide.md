@@ -96,4 +96,35 @@ Assuming you have `ca65`, `ld65`, `cargo`, and local `models/stories260K.bin` + 
 - **Nowhere AM** ([examples/nowhere_am/nowhere_am.inc](../examples/nowhere_am/nowhere_am.inc), Issue #31): procedural radio (`NA01` dual-slot monotonic boot counter across 64 editions, `SELECT` `#00` repro) + pure-6502 `$4011` 7-bit DAC formant speech (`src/kernels/dac_speech.inc`).
 - **TURTLE: A Very Slow Journey** ([examples/turtle/turtle.inc](../examples/turtle/turtle.inc)): cozy multi-day 2bpp pond journey (`TR01` SRAM) celebrating the 6502's 15-22 s/token pace.
 - **PULSE DECK** ([examples/pulse_deck/pulse_deck.inc](../examples/pulse_deck/pulse_deck.inc)): endless autonomous 4-channel 2A03 electronica groovebox (House, Trance, Chill, Techno) whose 16-step melody, harmony arps, and chord progressions continuously evolve from live `stories260K` tokens while the 60 Hz NMI synthesizer pumps uninterrupted.
-- **PI-6502 Agent Studio** ([examples/pi_harness/pi_harness.inc](../examples/pi_harness/pi_harness.inc)): Mini-Pi / ChatGPT-style on-cart harness featuring a 3-row D-pad keyboard, live on-cart 6502 SentencePiece `tok512` encoder, System Prompt & Agent Maker (`PI01` battery SRAM), Q9 Mini-Pi tool dispatch, automatic `$4011` 7-bit DAC read-aloud speech, and a live 60 Hz on-cart Benchmark tab (`TTFT`, `4-TOK`, `CRC`, `RES SAT`).
+- **PI-6502 Agent Studio** ([examples/pi_harness/pi_harness.inc](../examples/pi_harness/pi_harness.inc)): Mini-Pi / ChatGPT-style on-cart harness featuring a 3-row D-pad keyboard, live on-cart 6502 SentencePiece `tok512` encoder, System Prompt & Agent Maker (`PI01` battery SRAM), Q9 Mini-Pi tool dispatch, automatic `$4011` 7-bit DAC read-aloud speech, and a live 60 Hz Benchmark tab with `STD`, `JOKE`, `POEM`, and `TALE` modes (`TTFT`, `4-TOK`, `CRC`, `RES SAT`).
+
+## 6. Agentic NES Game Maker (`ricohlm-cli game-maker` + Skill)
+
+To build a brand-new 6502 LLM NES game with a local coding model (Ollama, LM Studio, llama.cpp, vLLM), OpenRouter, or any coding agent that reads skills, use [skills/ricohlm-game-maker/SKILL.md](../skills/ricohlm-game-maker/SKILL.md) together with `ricohlm-cli game-maker`:
+
+```bash
+# 1. Offline starter scaffold + exact tok512 prompt lookup + closed-loop verify
+cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+  game-maker scaffold --name moon_garden --title "MOON GARDEN" --genre cozy --voice --sram --out build/moon_garden
+
+cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+  game-maker verify --source build/moon_garden --capture build/moon_garden/preview.png --json
+
+# 2. Automated self-healing loop with local Ollama (zero cloud spend)
+cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+  game-maker create \
+  --idea "A nocturnal botanical radio station on a quiet island" \
+  --name moon_garden --genre cozy --voice --sram \
+  --provider ollama --model qwen2.5-coder:14b \
+  --out build/moon_garden --capture build/moon_garden/preview.png
+
+# 3. Or with OpenRouter (reads OPENROUTER_API_KEY via curl stdin config, never in argv)
+cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+  game-maker create \
+  --idea "A noir detective switchboard with live 6502 clues" \
+  --name switchboard --genre mystery --palette amber --sram \
+  --provider openrouter --model qwen/qwen-2.5-coder-32b-instruct \
+  --out build/switchboard --capture build/switchboard/preview.png
+```
+
+`game-maker verify` runs a strict closed-loop judge (6502-only static audit, `ca65`/`ld65`, deep `rom-check`, cycle-accurate NES 2.0 boot + pad input + live 4-token `stories260K` check + `< 2,273` cycle NMI gate + `768x720` PNG capture) and feeds exact compiler/emulator diagnostics back into the coding model for up to `--max-iters` repair rounds.

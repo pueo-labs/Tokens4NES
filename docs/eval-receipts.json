@@ -2,8 +2,8 @@
   "schema_version": "1.1",
   "model_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
   "tokenizer_sha256": "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312",
-  "sxrom_rom_sha256": "442549c13562f1261a5cb529d849fd12c758f9c54a3b251d0c567d915f5d6417",
-  "mmc5_rom_sha256": "ace911a273a738ad10f764558c9464bca56e84c9ad3dc709b9cb843289bc5fe5",
+  "sxrom_rom_sha256": "de4b7402f67e92a233f0c24a3509c0e495602ccce67c4e8b3d40fe83e9e048ce",
+  "mmc5_rom_sha256": "3938737ebcc47aaf9c546a6a443bc1338aaf78440e4fbdcafa6145fb166f8df1",
   "held_out_eval": {
     "passages": 8,
     "positions": 394,
@@ -38,8 +38,8 @@
   "interactive_midnight_signal": {
     "sxrom_confirm_to_ttft_sec": 29.734,
     "sxrom_4tok_burst_sec": 78.521,
-    "mmc5_confirm_to_ttft_sec": 21.132,
-    "mmc5_4tok_burst_sec": 55.675
+    "mmc5_confirm_to_ttft_sec": 21.115,
+    "mmc5_4tok_burst_sec": 55.658
   },
   "cycle_profile_70tok_pct": {
     "sxrom": {"att": 46.73, "ffn": 43.55, "lm_head": 7.59, "emb": 0.08, "sample": 0.10, "nmi": 4.18, "boot_idle": 0.20},
@@ -58,5 +58,11 @@
     "constrained_total_turns": 4,
     "unconstrained_json_valid": 0,
     "max_ctx_used": 75
-  }
+  },
+  "creative_bench_eval": [
+    {"mode":"std","prompt":"Once","top_k":1,"unique_of_4":1,"residual_sat":0,"sample":"Once upon a time, there was a little"},
+    {"mode":"joke","prompt":"The funny","top_k":4,"unique_of_4":4,"residual_sat":0,"sample":"The funny dog was a little boy"},
+    {"mode":"poem","prompt":"The moon","top_k":4,"unique_of_4":4,"residual_sat":0,"sample":"The moon was a little girl named Lily"},
+    {"mode":"tale","prompt":"One day a","top_k":4,"unique_of_4":3,"residual_sat":0,"sample":"One day a little girl named Lily went"}
+  ]
 }

@@ -179,14 +179,31 @@ na_main:
     pla
     tax
 
-    ; RIGHT ($01): tune to next fresh station edition
+    ; RIGHT ($01): tune forward to next fresh station edition (+17 mod 64) with AM static!
     and #$01
-    beq @chk_ud
+    beq @chk_l
     lda ZP_NA_ED_ID
     clc
     adc #17
     and #$3F
     jsr na_set_edition
+    jsr na_sfx_tune
+    lda ZP_NA_DIRTY
+    ora #$3D
+    sta ZP_NA_DIRTY
+    jmp na_main
+
+@chk_l:
+    ; LEFT ($02): tune backward to previous station edition (-17 mod 64) with AM static!
+    txa
+    and #$02
+    beq @chk_ud
+    lda ZP_NA_ED_ID
+    sec
+    sbc #17
+    and #$3F
+    jsr na_set_edition
+    jsr na_sfx_tune
     lda ZP_NA_DIRTY
     ora #$3D
     sta ZP_NA_DIRTY
@@ -233,9 +250,31 @@ na_main:
 @chk_a:
     txa
     and #$80
-    beq na_main
+    bne :+
+    jmp na_main
+:
     jsr na_start_segment
     jmp na_main
+
+na_sfx_tune:
+    lda NA_MUTED
+    bne @st_ret
+    lda #$36
+    sta APU_NOI_VOL
+    lda #$04
+    sta APU_NOI_LO
+    lda #$10
+    sta APU_NOI_HI
+    lda #$86
+    sta APU_SQ1_VOL
+    lda ZP_NA_ED_ID
+    asl a
+    ora #$50
+    sta APU_SQ1_LO
+    lda #$19
+    sta APU_SQ1_HI
+@st_ret:
+    rts
 
 na_start_segment:
     lda #0

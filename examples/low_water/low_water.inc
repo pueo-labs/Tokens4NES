@@ -118,6 +118,10 @@ reset_handler:
     ; Draw static 2bpp village night sky + roofs + bezel while PPU is off!
     jsr lw_draw_backdrop
 
+    ; Enable stock 2A03 Pulse 1 + Noise for tactile village RPG SFX
+    lda #$09
+    sta APU_STATUS
+
     lda #0
     sta ZP_LW_LOC
     sta ZP_LW_LIVE
@@ -162,6 +166,7 @@ lw_main:
     lda ZP_LW_DIRTY
     ora #$0D                        ; map + clear dlg + auth dlg
     sta ZP_LW_DIRTY
+    jsr lw_sfx_step
     jmp lw_main
 
 @chk_l:
@@ -178,6 +183,7 @@ lw_main:
     lda ZP_LW_DIRTY
     ora #$0D
     sta ZP_LW_DIRTY
+    jsr lw_sfx_step
     jmp lw_main
 
 @chk_sel:
@@ -220,6 +226,7 @@ lw_main:
 :
     lda #2
     sta ZP_LW_DECISION
+    jsr lw_sfx_gate
     jsr lw_sram_save
     lda ZP_LW_DIRTY
     ora #$3D
@@ -242,6 +249,7 @@ lw_main:
     lda lw_bit_tbl,x
     ora ZP_LW_SPOKE
     sta ZP_LW_SPOKE
+    jsr lw_sfx_talk
     jsr lw_sram_save
     lda ZP_LW_DIRTY
     ora #$0C
@@ -252,6 +260,7 @@ lw_main:
     ; A at Tide Gate: choose Option 1 = DIVERT FOR FERRY!
     lda #1
     sta ZP_LW_DECISION
+    jsr lw_sfx_gate
     jsr lw_sram_save
     lda ZP_LW_DIRTY
     ora #$3D
@@ -259,8 +268,40 @@ lw_main:
     jmp lw_main
 
 @inn_rumor:
+    jsr lw_sfx_talk
     jsr lw_start_inn_rumor
     jmp lw_main
+
+lw_sfx_step:
+    lda #$33
+    sta APU_NOI_VOL
+    lda #$09
+    sta APU_NOI_LO
+    lda #$08
+    sta APU_NOI_HI
+    rts
+lw_sfx_talk:
+    lda #$85
+    sta APU_SQ1_VOL
+    lda #$A9
+    sta APU_SQ1_LO
+    lda #$19
+    sta APU_SQ1_HI
+    rts
+lw_sfx_gate:
+    lda #$37
+    sta APU_NOI_VOL
+    lda #$0E
+    sta APU_NOI_LO
+    lda #$20
+    sta APU_NOI_HI
+    lda #$87
+    sta APU_SQ1_VOL
+    lda #$FB
+    sta APU_SQ1_LO
+    lda #$29
+    sta APU_SQ1_HI
+    rts
 
 lw_start_inn_rumor:
     lda #0

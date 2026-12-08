@@ -7,6 +7,7 @@ mod audit;
 mod convert;
 mod evals;
 mod foundry;
+mod game_maker;
 mod mesen;
 mod nes2;
 mod nes_emu;
@@ -52,6 +53,8 @@ DEVELOPER VERBS:
             Run arbitrary prompts on the bit-exact 6502 integer transformer with KV prefix cache.
   agent     [--goal <text>] [--max-turns N] [--json]
             Run the constrained Q9 logit-guided tool-calling agent within the 84-tok SRAM budget.
+  game-maker scaffold | tokenize | verify | create | prompt
+            Agentic 6502 NES Game Maker (offline scaffold/verify + Ollama / OpenRouter / OpenAI-compatible self-repair loop).
 
 VERIFICATION VERBS (100% Rust, zero Python):
   audit     Run pure-6502 language-rule auditor under sim65 (+ 5 planted self-tests)
@@ -1063,6 +1066,7 @@ fn main() -> ExitCode {
             }
             agent::run_constrained_agent(&tok, &root.join("tables"), &goal, max_turns, json)
         }
+        "game-maker" => game_maker::cmd_game_maker(&args[1..]),
         "hygiene" => {
             let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
             audit::run_hygiene_check(&root)

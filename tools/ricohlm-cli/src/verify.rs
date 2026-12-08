@@ -1474,12 +1474,41 @@ pub fn verify_research_roms(
         if !nt_b.contains("TTFT:") || !nt_b.contains("4-TOK:") || !nt_b.contains("RES SAT:00") || nt_b.contains("TTFT:00S") {
             return Err("PI-6502 BENCH live TTFT/4-TOK/SAT readout check failed".to_string());
         }
-        let worst_pi = r_chat.max_nmi_cyc.max(r_ag.max_nmi_cyc).max(r_bm.max_nmi_cyc);
+        // 4. [BENCH JOKE]: SELECT x 2 -> DOWN -> JOKE mode -> A run live Top-4 joke + $4011 voice!
+        let r_joke = run_nes_rom(
+            &pi_rom,
+            RunConfig {
+                max_frames: 11200,
+                pad_events: vec![
+                    (215, 0x20), (217, 0x00), // SELECT -> AGENT
+                    (230, 0x20), (232, 0x00), // SELECT -> BENCH
+                    (245, 0x04), (247, 0x00), // DOWN -> MODE: JOKE (The funny) [T4]
+                    (260, 0x80), (262, 0x00), // A -> RUN LIVE JOKE BENCHMARK!
+                ],
+                record_apu: true,
+                ..Default::default()
+            },
+        )?;
+        let nt_j = String::from_utf8_lossy(&r_joke.nametable[0..960]);
+        let joke_dac = r_joke.apu_writes.iter().filter(|(_, a, _)| *a == 0x4011).count();
+        if r_joke.tokens.len() < 4 || !nt_j.contains("JOKE") || joke_dac < 200 {
+            return Err(format!(
+                "PI-6502 BENCH JOKE mode check failed (toks={}, joke_hdr={}, dac={})",
+                r_joke.tokens.len(),
+                nt_j.contains("JOKE"),
+                joke_dac
+            ));
+        }
+        let worst_pi = r_chat
+            .max_nmi_cyc
+            .max(r_ag.max_nmi_cyc)
+            .max(r_bm.max_nmi_cyc)
+            .max(r_joke.max_nmi_cyc);
         if worst_pi > NTSC_VBLANK_BUDGET {
             return Err(format!("PI-6502 NMI VBlank overrun: {} cyc", worst_pi));
         }
         println!(
-            "  [PASS] PI-6502: on-cart keyboard + tok512 encode + 4/4 live + Mini-Pi Q9 tool + {} $4011 DAC writes + PI01 SRAM + live BENCH (worst_nmi={} cyc)",
+            "  [PASS] PI-6502: on-cart keyboard + tok512 encode + 4/4 live + Mini-Pi Q9 tool + {} $4011 DAC writes + PI01 SRAM + live STD/JOKE BENCH (worst_nmi={} cyc)",
             dac_vals.len(), worst_pi
         );
     }
