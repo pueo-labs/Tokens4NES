@@ -90,7 +90,7 @@ The float reference is `tools/reference/float_ref.py` matching llama2.c `run.c` 
 ## Wave 4 (Stages 4 and 5): full SXROM and MMC5 ROMs, modern UX and T1/T2 parity [DONE]
 
 - **Complete 5-layer 6502 forward pass** (`src/model/`) banked across 512 KiB PRG-ROM with 84-token KV cache in 32 KiB PRG-RAM.
-- **Modern Phosphor CRT Console** (`src/ui/`, `src/apu.s`, `src/sram.s`):
+- **Modern Phosphor CRT Console** (`src/ui/console.inc`, `src/apu_sram.inc`):
   - Story Terminal + Select-toggled Model Inspector (top-4 logit bar chart, KV meter, saturation counter, build/table CRC).
   - Live Green/Amber phosphor palette toggle, live 60 Hz layer progress bar, preset-driven prompt flow and sampling/repetition/audio controls; the player-facing keyboard is not verified or required by this baseline.
   - Battery-backed PRG-RAM settings persistence and boot table CRC self-test.
