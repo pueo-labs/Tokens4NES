@@ -2,9 +2,12 @@
 //!
 //! All maintained host utilities and test suites live here in pure Rust (6502 on cart, Rust on host).
 
+mod agent;
 mod audit;
 mod convert;
+mod evals;
 mod foundry;
+mod mesen;
 mod nes2;
 mod nes_emu;
 mod ref_model;
@@ -18,7 +21,7 @@ use std::process::{Command, ExitCode};
 
 fn print_help() {
     println!(
-        "ricohlm-cli 0.3.0 - offline Rust developer & verification CLI for ricohlm
+        "ricohlm-cli 0.4.0 - offline Rust developer & verification CLI for ricohlm
 
 USAGE:
   ricohlm-cli <VERB> [OPTIONS]
@@ -38,6 +41,11 @@ DEVELOPER VERBS:
                      midnight-ja | notice-board | museum | comet-dispatch |
                      signal-chat | prompt-painter | signal-voice
   foundry   prepare | smoke-export | eval  (offline custom cart model workflow, Issue #2)
+  run       --prompt <text> [--max-tokens N] [--top-k K] [--temp T] [--rep-pen]
+            [--seed HEX] [--load-prefix <file.rkv>] [--save-prefix <file.rkv>] [--json]
+            Run arbitrary prompts on the bit-exact 6502 integer transformer with KV prefix cache.
+  agent     [--goal <text>] [--max-turns N] [--json]
+            Run the constrained Q9 logit-guided tool-calling agent within the 84-tok SRAM budget.
 
 VERIFICATION VERBS (100% Rust, zero Python):
   audit     Run pure-6502 language-rule auditor under sim65 (+ 5 planted self-tests)
@@ -49,6 +57,10 @@ VERIFICATION VERBS (100% Rust, zero Python):
   midnight  Run Waves 7-9 Midnight Signal EN/JA + SRAM + cancel + fallback suite
   kit       Run Waves 10-11 Notice Board, Museum & Comet Dispatch suite
   research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
+  eval      Run full LLM evals (held-out PPL/BPB, 70-tok all-4-RAM-bank stress,
+            decoding bake-off, on-ROM Top-4+RepPen parity, TTFT/TPS telemetry)
+  mesen-verify --mesen <path> [--save-captures]
+            Run strict mode-separated independent MesenCE 2.2.1 suite (#5)
   hygiene   Run repository hygiene & policy check
   all       Run the complete end-to-end verification pipeline (zero Python)"
     );
@@ -754,6 +766,117 @@ fn main() -> ExitCode {
             let (root, _, _, caps) = parse_model_tok_caps(&args[1..]);
             verify::verify_research_roms(&root, &root.join("tables"), caps)
         }
+        "eval" => {
+            let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
+            let mut out_json: Option<PathBuf> = None;
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--out" && i + 1 < args.len() {
+                    out_json = Some(PathBuf::from(&args[i + 1]));
+                    i += 1;
+                }
+                i += 1;
+            }
+            evals::run_full_evals(&root, &model, &tok, &root.join("tables"), out_json.as_deref())
+        }
+        "mesen-verify" => {
+            let (root, _, _, caps) = parse_model_tok_caps(&args[1..]);
+            let mut mesen_bin: Option<PathBuf> = None;
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--mesen" && i + 1 < args.len() {
+                    mesen_bin = Some(PathBuf::from(&args[i + 1]));
+                    i += 1;
+                }
+                i += 1;
+            }
+            match mesen_bin {
+                Some(mb) => mesen::run_mesen_suite(&root, &mb, caps),
+                None => Err("mesen-verify requires --mesen <path/to/Mesen>".to_string()),
+            }
+        }
+        "run" => {
+            let (root, _, tok, _) = parse_model_tok_caps(&args[1..]);
+            let mut opts = agent::RunOptions {
+                prompt: "Once upon a time".to_string(),
+                max_tokens: 24,
+                top_k: 1,
+                temp: 1.0,
+                rep_pen: false,
+                seed: 0x1234,
+                json: false,
+            };
+            let mut load_pfx: Option<PathBuf> = None;
+            let mut save_pfx: Option<PathBuf> = None;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--prompt" if i + 1 < args.len() => {
+                        opts.prompt = args[i + 1].clone();
+                        i += 1;
+                    }
+                    "--max-tokens" if i + 1 < args.len() => {
+                        opts.max_tokens = args[i + 1].parse().unwrap_or(24);
+                        i += 1;
+                    }
+                    "--top-k" if i + 1 < args.len() => {
+                        opts.top_k = args[i + 1].parse().unwrap_or(1);
+                        i += 1;
+                    }
+                    "--temp" if i + 1 < args.len() => {
+                        opts.temp = args[i + 1].parse().unwrap_or(1.0);
+                        i += 1;
+                    }
+                    "--seed" if i + 1 < args.len() => {
+                        let s = args[i + 1].trim_start_matches("0x").trim_start_matches("0X");
+                        opts.seed = u16::from_str_radix(s, 16).unwrap_or(0x1234);
+                        i += 1;
+                    }
+                    "--rep-pen" => opts.rep_pen = true,
+                    "--load-prefix" if i + 1 < args.len() => {
+                        load_pfx = Some(PathBuf::from(&args[i + 1]));
+                        i += 1;
+                    }
+                    "--save-prefix" if i + 1 < args.len() => {
+                        save_pfx = Some(PathBuf::from(&args[i + 1]));
+                        i += 1;
+                    }
+                    "--json" => opts.json = true,
+                    _ => {}
+                }
+                i += 1;
+            }
+            agent::run_local_inference(
+                &tok,
+                &root.join("tables"),
+                &opts,
+                load_pfx.as_deref(),
+                save_pfx.as_deref(),
+            )
+        }
+        "agent" => {
+            let (root, _, tok, _) = parse_model_tok_caps(&args[1..]);
+            let mut goal = "The sea was dark and a boat was near the rocks.".to_string();
+            let mut max_turns = 4usize;
+            let mut json = false;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--goal" if i + 1 < args.len() => {
+                        goal = args[i + 1].clone();
+                        i += 1;
+                    }
+                    "--max-turns" if i + 1 < args.len() => {
+                        max_turns = args[i + 1].parse().unwrap_or(4);
+                        i += 1;
+                    }
+                    "--json" => json = true,
+                    _ => {}
+                }
+                i += 1;
+            }
+            agent::run_constrained_agent(&tok, &root.join("tables"), &goal, max_turns, json)
+        }
         "hygiene" => {
             let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
             audit::run_hygiene_check(&root)
@@ -1022,6 +1145,95 @@ mod tests {
         .err()
         .unwrap();
         assert!(err.contains("cart limit"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn emu_rejects_zero_prg_and_unsupported_mapper() {
+        let tmp = env::temp_dir().join("ricohlm_test_emu_sec");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        // 1. 0 PRG banks with valid mapper 1 header must return Err, never divide by zero
+        let zero_prg = tmp.join("zero_prg.nes");
+        let mut h1 = [0u8; 16];
+        h1[0..4].copy_from_slice(b"NES\x1a");
+        h1[4] = 0; // 0 PRG banks
+        h1[6] = 0x10; // mapper 1
+        fs::write(&zero_prg, h1).unwrap();
+        let err = nes_emu::run_nes_rom(&zero_prg, nes_emu::RunConfig::default()).err().unwrap();
+        assert!(err.contains("0 PRG-ROM"), "unexpected err: {}", err);
+
+        // 2. Unsupported mapper (mapper 3) must be rejected fail-closed
+        let bad_mapper = tmp.join("bad_mapper.nes");
+        let mut h2 = vec![0u8; 16 + 16384];
+        h2[0..4].copy_from_slice(b"NES\x1a");
+        h2[4] = 1;
+        h2[6] = 0x30; // mapper 3
+        fs::write(&bad_mapper, h2).unwrap();
+        let err2 = nes_emu::run_nes_rom(&bad_mapper, nes_emu::RunConfig::default()).err().unwrap();
+        assert!(err2.contains("unsupported NES mapper"), "unexpected err: {}", err2);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn ref_model_rejects_malformed_tokenizer_and_table_defs() {
+        let tmp = env::temp_dir().join("ricohlm_test_ref_sec");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        // 1. Negative string length in tokenizer must fail cleanly
+        let bad_tok = tmp.join("bad_tok.bin");
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&7i32.to_le_bytes());
+        raw.extend_from_slice(&0.0f32.to_le_bytes());
+        raw.extend_from_slice(&(-5i32).to_le_bytes());
+        fs::write(&bad_tok, raw).unwrap();
+        let err = ref_model::Tokenizer::load(&bad_tok).err().unwrap();
+        assert!(err.contains("negative tokenizer"), "unexpected err: {}", err);
+
+        // 2. table_defs.inc address < $8000 must fail cleanly instead of underflowing
+        let bad_tables = tmp.join("bad_tables");
+        fs::create_dir_all(&bad_tables).unwrap();
+        fs::write(bad_tables.join("table_defs.inc"), "LUT_QSQ_BIASED_LO = $0040\n").unwrap();
+        fs::write(bad_tables.join("bank_19.bin"), vec![0u8; 16384]).unwrap();
+        let err2 = ref_model::IntTransformer::load(&bad_tables).err().unwrap();
+        assert!(err2.contains("invalid table_defs.inc"), "unexpected err: {}", err2);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn kv_snapshot_roundtrip_and_rejects_corrupt() {
+        let tmp = env::temp_dir().join("ricohlm_test_kv_snap");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let q_len = 5 * ref_model::MAX_POS * 32;
+        let m_len = 5 * ref_model::MAX_POS;
+        let snap = ref_model::KvSnapshot {
+            pos: 12,
+            k_cache_q: vec![-7i8; q_len],
+            k_cache_m: vec![190u8; m_len],
+            k_cache_e: vec![14u8; m_len],
+            v_cache_q: vec![42i8; q_len],
+            v_cache_m: vec![201u8; m_len],
+            v_cache_e: vec![15u8; m_len],
+        };
+        let p = tmp.join("prefix.rkv");
+        snap.save_file(&p).unwrap();
+        let loaded = ref_model::KvSnapshot::load_file(&p).unwrap();
+        assert_eq!(loaded.pos, 12);
+        assert_eq!(loaded.k_cache_q[0], -7);
+        assert_eq!(loaded.v_cache_q[q_len - 1], 42);
+
+        // Tampered magic header must fail closed
+        let mut raw = fs::read(&p).unwrap();
+        raw[0] = b'X';
+        fs::write(&p, &raw).unwrap();
+        assert!(ref_model::KvSnapshot::load_file(&p).is_err());
 
         let _ = fs::remove_dir_all(&tmp);
     }

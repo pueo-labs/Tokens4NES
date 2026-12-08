@@ -16,7 +16,8 @@
 ;   3. Zero-column skipping:
 ;      If x_q[j] == 0, skips entire column (0 cycles per MAC).
 ;   4. 2x-unrolled RAM-resident inner loop (RAM_MATVEC_STUB) with self-modified
-;      column address for 4-cycle `ldy wcol,x` loads and zero pointer juggling!
+;      column address (`ldy wcol,x`, 4 cyc) AND self-modified `abs,y` quarter-
+;      square table pointers (4-5 cyc vs 5-6 cyc for `(zp),y`, saving 4 cyc/MAC).
 ;
 ; Requirements:
 ;   - QSQ_B_LO, QSQ_B_HI, QSQ_P_LO, QSQ_P_HI must be 256-byte page aligned.
@@ -33,10 +34,6 @@
 ;         and calls `matvec_qsq_finish_bias` after final pass (for split-bank w2!).
 ; =============================================================================
 
-; Offsets into RAM_MATVEC_STUB for the 2x-unrolled column base addresses
-QSQ_STUB_WADDR0 = RAM_MATVEC_STUB + 1
-QSQ_STUB_WADDR1 = RAM_MATVEC_STUB + 40
-
 ; -----------------------------------------------------------------------------
 ; matvec_qsq_init_stub: Copy 2x-unrolled inner loop into RAM_MATVEC_STUB ($0790)
 ; -----------------------------------------------------------------------------
@@ -51,16 +48,22 @@ matvec_qsq_init_stub:
 
 ; Template copied to RAM_MATVEC_STUB ($0790)
 ; Processes 2 outputs per iteration (X = 0, 2, 4, ..., ZP_NOUT-2)
-; Total size: 84 bytes (fits cleanly inside $0790-$07FF = 112 bytes!)
+; Total size: 87 bytes (fits cleanly inside $0790-$07FF = 112 bytes!)
+; High bytes of QSQ_B_LO/HI and QSQ_P_LO/HI are fixed (page-aligned 512B tables);
+; only low bytes (x' and 256-x') are patched once per nonzero column!
 qsq_stub_template:
 qsq_ld0:
     ldy $FFFF,x
-    lda (ZP_PLO),y
+qsq_p0_lo:
+    lda QSQ_B_LO,y
     sec
-    sbc (ZP_MLO),y
+qsq_m0_lo:
+    sbc QSQ_P_LO,y
     sta ZP_T0
-    lda (ZP_PHI),y
-    sbc (ZP_MHI),y
+qsq_p0_hi:
+    lda QSQ_B_HI,y
+qsq_m0_hi:
+    sbc QSQ_P_HI,y
     tay
     lda ZP_T0
     clc
@@ -75,12 +78,16 @@ qsq_ld0:
     inx
 qsq_ld1:
     ldy $FFFF,x
-    lda (ZP_PLO),y
+qsq_p1_lo:
+    lda QSQ_B_LO,y
     sec
-    sbc (ZP_MLO),y
+qsq_m1_lo:
+    sbc QSQ_P_LO,y
     sta ZP_T0
-    lda (ZP_PHI),y
-    sbc (ZP_MHI),y
+qsq_p1_hi:
+    lda QSQ_B_HI,y
+qsq_m1_hi:
+    sbc QSQ_P_HI,y
     tay
     lda ZP_T0
     clc
@@ -100,6 +107,14 @@ qsq_stub_end:
 
 qsq_stub_patch0 = RAM_MATVEC_STUB + (qsq_ld0 - qsq_stub_template) + 1
 qsq_stub_patch1 = RAM_MATVEC_STUB + (qsq_ld1 - qsq_stub_template) + 1
+qsq_p0_lo_patch = RAM_MATVEC_STUB + (qsq_p0_lo - qsq_stub_template) + 1
+qsq_m0_lo_patch = RAM_MATVEC_STUB + (qsq_m0_lo - qsq_stub_template) + 1
+qsq_p0_hi_patch = RAM_MATVEC_STUB + (qsq_p0_hi - qsq_stub_template) + 1
+qsq_m0_hi_patch = RAM_MATVEC_STUB + (qsq_m0_hi - qsq_stub_template) + 1
+qsq_p1_lo_patch = RAM_MATVEC_STUB + (qsq_p1_lo - qsq_stub_template) + 1
+qsq_m1_lo_patch = RAM_MATVEC_STUB + (qsq_m1_lo - qsq_stub_template) + 1
+qsq_p1_hi_patch = RAM_MATVEC_STUB + (qsq_p1_hi - qsq_stub_template) + 1
+qsq_m1_hi_patch = RAM_MATVEC_STUB + (qsq_m1_hi - qsq_stub_template) + 1
 
 ; -----------------------------------------------------------------------------
 ; matvec_zero_acc: Zero 24-bit accumulators for 0..ZP_NOUT-1 and reset ZP_NZCOLS
@@ -146,23 +161,20 @@ matvec_qsq_accum_strided:
     eor #$80
     sta ZP_XP
 
-    ; Set quarter-square pointers (all 4 tables are 256-byte page aligned!)
-    sta ZP_PLO
-    sta ZP_PHI
-    lda #>QSQ_B_LO
-    sta ZP_PLO+1
-    lda #>QSQ_B_HI
-    sta ZP_PHI+1
+    ; Patch low bytes of absolute,Y quarter-square pointers directly in RAM stub
+    ; (high bytes >QSQ_B_LO/HI and >QSQ_P_LO/HI are fixed at stub init!)
+    sta qsq_p0_lo_patch
+    sta qsq_p0_hi_patch
+    sta qsq_p1_lo_patch
+    sta qsq_p1_hi_patch
 
     lda #0
     sec
     sbc ZP_XP                       ; 256 - x' in [1..255]
-    sta ZP_MLO
-    sta ZP_MHI
-    lda #>QSQ_P_LO
-    sta ZP_MLO+1
-    lda #>QSQ_P_HI
-    sta ZP_MHI+1
+    sta qsq_m0_lo_patch
+    sta qsq_m0_hi_patch
+    sta qsq_m1_lo_patch
+    sta qsq_m1_hi_patch
 
     ; Patch column base address into RAM stub (both unrolled slots share same base)
     lda ZP_WPTR

@@ -80,7 +80,7 @@ str_insp_hdr:
 str_insp_sec1:
     .byte "TOP-4 CANDIDATE LOGITS (Q9) "
 str_insp_row_tpl:
-    .byte "#1 ID:0000  LOG:0000        "
+    .byte "#- ID:----  LOG:----        "
 str_insp_kv:
     .byte "KV POS:00/54  PRG-RAM:32K   "
 str_insp_sat:

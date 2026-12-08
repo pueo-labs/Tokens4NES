@@ -99,6 +99,8 @@ pub struct RunResult {
     pub t1_layers: Vec<(u8, u8, Vec<i16>)>,
     pub apu_writes: Vec<(u32, u16, u8)>,
     pub captured_fb: Option<Vec<u8>>,
+    pub phase_cycles: [u64; 32],
+    pub nmi_cycles: u64,
 }
 
 fn crc32_ieee(data: &[u8]) -> u32 {
@@ -117,7 +119,13 @@ fn crc32_ieee(data: &[u8]) -> u32 {
 }
 
 pub fn write_png_rgb24(path: &Path, fb: &[u8]) -> Result<(), String> {
-    assert_eq!(fb.len(), 256 * 240 * 3);
+    if fb.len() != 256 * 240 * 3 {
+        return Err(format!(
+            "invalid RGB24 framebuffer length: expected {}, got {}",
+            256 * 240 * 3,
+            fb.len()
+        ));
+    }
     let mut scanlines = Vec::with_capacity(240 * (1 + 256 * 3));
     for y in 0..240 {
         scanlines.push(0u8);
@@ -217,6 +225,8 @@ struct NesState {
     t1_layers: Vec<(u8, u8, Vec<i16>)>,
     apu_writes: Vec<(u32, u16, u8)>,
     captured_fb: Option<Vec<u8>>,
+    phase_cycles: [u64; 32],
+    nmi_cycles: u64,
 }
 
 impl NesState {
@@ -227,9 +237,26 @@ impl NesState {
             return Err("invalid NES header".to_string());
         }
         let mapper = (raw[6] >> 4) | (raw[7] & 0xF0);
-        let prg_size = (raw[4] as usize) * 16384;
-        let chr_size = (raw[5] as usize) * 8192;
-        if raw.len() < 16 + prg_size + chr_size {
+        if mapper != 1 && mapper != 5 {
+            return Err(format!(
+                "unsupported NES mapper {} (expected 1 SXROM or 5 MMC5)",
+                mapper
+            ));
+        }
+        let prg_size = (raw[4] as usize)
+            .checked_mul(16384)
+            .ok_or_else(|| "PRG-ROM size overflow".to_string())?;
+        if prg_size == 0 {
+            return Err("invalid NES ROM: 0 PRG-ROM banks".to_string());
+        }
+        let chr_size = (raw[5] as usize)
+            .checked_mul(8192)
+            .ok_or_else(|| "CHR-ROM size overflow".to_string())?;
+        let total_size = 16usize
+            .checked_add(prg_size)
+            .and_then(|v| v.checked_add(chr_size))
+            .ok_or_else(|| "NES ROM size overflow".to_string())?;
+        if raw.len() < total_size {
             return Err("truncated NES ROM".to_string());
         }
         let prg_rom = raw[16..16 + prg_size].to_vec();
@@ -304,6 +331,8 @@ impl NesState {
             t1_layers: Vec::new(),
             apu_writes: Vec::new(),
             captured_fb: None,
+            phase_cycles: [0u64; 32],
+            nmi_cycles: 0,
         };
         s.pc = s.read16(0xFFFC);
         Ok(s)
@@ -1130,6 +1159,10 @@ impl NesState {
         }
 
         self.cycles += cyc;
+        self.phase_cycles[(self.ram[0x44] & 31) as usize] += cyc;
+        if self.in_nmi {
+            self.nmi_cycles += cyc;
+        }
         self.frame_cycle += cyc;
         if !self.vblank_fired && self.frame_cycle >= VBLANK_START {
             self.vblank_fired = true;
@@ -1177,5 +1210,7 @@ pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String>
         t1_layers: s.t1_layers,
         apu_writes: s.apu_writes,
         captured_fb: s.captured_fb,
+        phase_cycles: s.phase_cycles,
+        nmi_cycles: s.nmi_cycles,
     })
 }

@@ -85,11 +85,11 @@ For the biased unsigned quarter-squares kernel (section 3.1), each MAC adds `x_j
 
 so an unsigned 24-bit accumulator also never overflows (3.0x headroom).
 
-For the MMC5 offset-binary unsigned accumulator (section 3.2), `x'_j, w'_ij in [1, 255]`:
+For the MMC5 sign-split zero-skipping accumulator (section 3.2), `x_j in [-127, 127]` and `w'_ij in [1, 255]`:
 
-    S_mmc5 <= 172 * 255 * 255 = 11,184,300 < 2^24 - 1 = 16,777,215
+    |S_mmc5| <= 172 * 127 * 255 = 5,570,220 < 2^23 - 1 = 8,388,607
 
-so an unsigned 24-bit accumulator fits cleanly without overflow (1.5x headroom).
+so a signed 24-bit two's complement accumulator fits cleanly without overflow (1.5x headroom), and the scalar correction `128 * sum_j x_j` has `|sum_j x_j| <= 172 * 127 = 21,844 < 32,767` (signed 16-bit) and `|128 * sum_j x_j| <= 2,796,032 < 2^23 - 1` (signed 24-bit).
 
 For the attention value weighted sum over at most 84 cached positions with uint8 probabilities `p_k in [0, 255]` (`sum p_k <= 255` or `256`) and int8 values `v_k in [-127, 127]`:
 
@@ -137,22 +137,33 @@ Proof: `(x + w)^2 - (x - w)^2 = 4xw`. Because `x + w` and `x - w` have the same 
 3. **Zero-column skipping:**
    Matrix-vector multiplication walks column-major (`j = 0 .. n_in - 1`). Whenever `x_q[j] == 0`, the entire column is skipped in 5 cycles (0 cycles per MAC for zero activations, and `n_nonzero` is not incremented).
 
-### 3.2 The MMC5 hardware multiplier
+4. **Self-modified `abs,Y` quarter-square reads (saves 4.0 cycles/MAC):**
+   Because the four 512-byte quarter-square tables (`QSQ_B_LO/HI`, `QSQ_P_LO/HI`) are 256-byte page aligned, their high bytes are fixed at stub init. Once per nonzero column, `matvec_qsq_accum_strided` patches the 8 low-byte operands (`x'` and `256 - x'`) directly into the 87-byte 2x-unrolled RAM stub (`RAM_MATVEC_STUB` at `$0790`), turning four 5-to-6-cycle `(zp),y` reads into four 4-to-5-cycle `abs,y` reads.
 
-The MMC5 provides a combinational unsigned 8x8 -> 16-bit multiplier at `$5205/$5206` ([nesdev MMC5](https://www.nesdev.org/wiki/MMC5)) **[source]**. Signed inner products use the offset-binary identity **[derived]**: with `x' = x + 128` and `w' = w + 128`:
+### 3.2 The MMC5 hardware multiplier (sign-split zero-skipping + scalar correction)
 
-    sum_j x_j * w_ij = sum_j x'_j * w'_ij - 128 * (sum_j x'_j + sum_j w'_ij) + 16384 * n
+The MMC5 provides a combinational unsigned 8x8 -> 16-bit multiplier at `$5205/$5206` ([nesdev MMC5](https://www.nesdev.org/wiki/MMC5)) **[source]**. Storing weights as offset-binary `w'_ij = w_ij + 128 in [1, 255]`, `src/kernels/matvec_mmc5.inc` uses the exact sign-split identity **[derived]**:
 
-Row sums `sum_j w'_ij` (at most `172 * 255 = 43,860`, uint16) are precomputed in ROM; `sum_j x'_j` is accumulated once per input vector; the inner loop accumulates unsigned 16-bit products into 24-bit unsigned accumulators with no sign extension. Zero columns can still be handled cleanly (note: when skipping `x_j == 0`, omit it from both `sum_j x'_j` and `n`, or simply run all columns since `w'_row_sum` is precomputed over all `n` columns; running all `n` columns keeps `w'_row_sum` exact without per-element branching!).
+    sum_j x_j * (w'_ij - 128)
+      = sum_{x_j > 0} x_j * w'_ij - sum_{x_j < 0} |x_j| * w'_ij - 128 * sum_j x_j
 
-### 3.3 Cost per MAC
+- **Zero-column skipping:** `x_j == 0` skips the entire column in 0 MAC cycles.
+- **Dual RAM-resident 2x-unrolled stubs:** positive columns dispatch to `RAM_MATVEC_STUB` (`$0790`, 67 B, add) and negative columns dispatch to `RAM_MMC5_SUB_STUB` (`$05B0`, 67 B, safely above `RAM_ACC2 + 172 = $05AC`, subtract), writing `$5205` once per nonzero column.
+- **Row-sum-free scalar correction:** `128 * sum_j x_j` is a single signed 24-bit scalar shared by every output row, eliminating per-row ROM `row_sums` indirect reads and 17-bit shifts.
+
+### 3.3 Prefill LM-head skipping (`ZP_SKIP_LOGITS`)
+
+During multi-token prompt prefill (`pos + 1 < prompt_len`), downstream callers discard classifier logits and only consume the 5-layer KV cache. Setting `ZP_SKIP_LOGITS = 1` exits `forward_pass` immediately after Layer 4 KV-cache update and T1 diagnostic dump, skipping Final RMSNorm and the 512x64 tied classifier (`32,768` MACs, ~7.5% of steady-state cycles and ~12-14% of prompt prefill time) with bit-identical KV state, T1 dumps, and T2 receipts.
+
+### 3.4 Cost per MAC
 
 | path | cycles per MAC | tag |
 |---|---:|---|
 | Quarter squares, baseline Appendix A (no unrolling, `eor #$ff`, sign-extension branch) | **103.8** | [measured] pre-repo spike in sim65 |
-| Quarter squares, even-symmetry + biased unsigned, 2x unrolled RAM stub (`src/kernels/matvec_qsq.inc`) | **68.46** | [measured] in `sim65 -c`, T0 exact on 172/172 outputs |
-| Full-ROM SXROM (Mapper 1) end-to-end incl. NMI + norms + attention + bank switches | **18.48 s/tok** (8-tok avg) / **22.10 s/tok** (65-tok avg) | [measured, headless NES-2.0 harness], T1+T2 PASS |
-| Full-ROM EWROM (MMC5 `$5205/$5206`) end-to-end incl. NMI + norms + attention + bank switches | **13.10 s/tok** (8-tok avg) / **15.35 s/tok** (65-tok avg) | [measured, headless NES-2.0 harness], T1+T2 PASS (**1.41x-1.44x** over SXROM) |
+| Quarter squares, even-symmetry + biased unsigned, 2x unrolled `(zp),y` RAM stub | **68.45** | [measured] in `sim65 -c`, T0 exact on 172/172 outputs |
+| Quarter squares, even-symmetry + biased unsigned, 2x unrolled self-mod `abs,y` RAM stub (`src/kernels/matvec_qsq.inc`) | **64.45** | [measured] in `sim65 -c`, T0 exact on 172/172 outputs |
+| Full-ROM SXROM (Mapper 1) end-to-end incl. NMI + norms + attention + prefill skip | **16.19 s** TTFT / **17.17 s/tok** (8-tok) / **21.87 s/tok** (70-tok, 0.0457 tok/s) | [measured, Rust NES 2.0 emu + MesenCE 2.2.1], T1+T2 PASS |
+| Full-ROM EWROM (MMC5 sign-split `$5205/$5206`) end-to-end incl. NMI + norms + attention + prefill skip | **11.49 s** TTFT / **12.14 s/tok** (8-tok) / **15.08 s/tok** (70-tok, 0.0663 tok/s) | [measured, Rust NES 2.0 emu + MesenCE 2.2.1], T1+T2 PASS (**1.45x** over SXROM) |
 
 ## 4. Nonlinearities and tables
 

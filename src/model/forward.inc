@@ -1367,6 +1367,11 @@ forward_pass:
 
     ; === 3. Final RMSNorm (gain in Layer 4 Bank A = Bank 16) ===
 @final_norm:
+    lda ZP_SKIP_LOGITS
+    beq @do_final_norm
+    clc                             ; Prefill-only fast exit: KV cache already populated
+    rts
+@do_final_norm:
     lda #PHASE_FINAL
     sta ZP_PHASE
     lda #16

@@ -2,31 +2,44 @@
 ; ricohlm MMC5 Hardware-Multiplier Matrix-Vector Kernel (100% 6502 Assembly)
 ; =============================================================================
 ; Uses the stock Nintendo MMC5 unsigned 8x8 -> 16-bit multiplier ($5205/$5206)
-; with the offset-binary identity (docs/math.md section 3.2):
+; with the exact sign-split zero-skipping identity (docs/math.md section 3.2):
 ;
-;   sum_j x_j * w_ij = sum_j x'_j * w'_ij - 128 * (sum_j x'_j + sum_j w'_ij) + 16384 * n
+;   sum_j x_j * (w'_ij - 128)
+;     = sum_{x_j > 0} x_j * w'_ij - sum_{x_j < 0} |x_j| * w'_ij - 128 * sum_j x_j
 ;
-; Inner loop uses RAM-resident 2x-unrolled stub for 4-cycle `lda wcol,x` loads.
-; Multiplier $5205 is written once per column (persists across $5206 writes on MMC5).
+; Advantages over unsigned offset-binary accumulation:
+;   1. Exact zero-column skipping: x_j == 0 takes 0 cycles/MAC (major win on SwiGLU).
+;   2. Row-sum-free scalar correction: -128 * sum_j x_j is a SINGLE 24-bit scalar
+;      shared across all rows (no per-row ROM row_sums reads or 17-bit shifts).
+;   3. RAM-resident 2x-unrolled add stub ($0790) and sub stub ($05B0) both use
+;      4-cycle `lda wcol,x` loads and write $5205 ONCE per nonzero column.
 ; =============================================================================
 
 MMC5_MUL_A   = $5205
 MMC5_MUL_B   = $5206
 
 ; -----------------------------------------------------------------------------
-; matvec_mmc5_init_stub: Copy 2x-unrolled MMC5 inner loop to RAM_MATVEC_STUB
+; matvec_mmc5_init_stub: Copy 2x-unrolled add & sub stubs into internal RAM
 ; -----------------------------------------------------------------------------
 matvec_mmc5_init_stub:
-    ldx #(mmc5_stub_end - mmc5_stub_template - 1)
-@cp:
-    lda mmc5_stub_template,x
+    ldx #(mmc5_add_end - mmc5_add_template - 1)
+@cp_add:
+    lda mmc5_add_template,x
     sta RAM_MATVEC_STUB,x
     dex
-    bpl @cp
+    bpl @cp_add
+
+    ldx #(mmc5_sub_end - mmc5_sub_template - 1)
+@cp_sub:
+    lda mmc5_sub_template,x
+    sta RAM_MMC5_SUB_STUB,x
+    dex
+    bpl @cp_sub
     rts
 
-mmc5_stub_template:
-mmc5_ld0:
+; Positive-column 2x-unrolled stub (67 bytes in RAM_MATVEC_STUB $0790-$07D2)
+mmc5_add_template:
+mmc5_add_ld0:
     lda $FFFF,x
     sta MMC5_MUL_B
     lda MMC5_MUL_A
@@ -40,7 +53,7 @@ mmc5_ld0:
     inc RAM_ACC2,x
 :
     inx
-mmc5_ld1:
+mmc5_add_ld1:
     lda $FFFF,x
     sta MMC5_MUL_B
     lda MMC5_MUL_A
@@ -55,21 +68,58 @@ mmc5_ld1:
 :
     inx
     cpx ZP_NOUT
-    bne mmc5_stub_template
+    bne mmc5_add_template
     rts
-mmc5_stub_end:
+mmc5_add_end:
 
-mmc5_stub_patch0 = RAM_MATVEC_STUB + (mmc5_ld0 - mmc5_stub_template) + 1
-mmc5_stub_patch1 = RAM_MATVEC_STUB + (mmc5_ld1 - mmc5_stub_template) + 1
+; Negative-column 2x-unrolled stub (67 bytes in RAM_MMC5_SUB_STUB $05B0-$05F2)
+mmc5_sub_template:
+mmc5_sub_ld0:
+    lda $FFFF,x
+    sta MMC5_MUL_B
+    sec
+    lda RAM_ACC0,x
+    sbc MMC5_MUL_A
+    sta RAM_ACC0,x
+    lda RAM_ACC1,x
+    sbc MMC5_MUL_B
+    sta RAM_ACC1,x
+    bcs :+
+    dec RAM_ACC2,x
+:
+    inx
+mmc5_sub_ld1:
+    lda $FFFF,x
+    sta MMC5_MUL_B
+    sec
+    lda RAM_ACC0,x
+    sbc MMC5_MUL_A
+    sta RAM_ACC0,x
+    lda RAM_ACC1,x
+    sbc MMC5_MUL_B
+    sta RAM_ACC1,x
+    bcs :+
+    dec RAM_ACC2,x
+:
+    inx
+    cpx ZP_NOUT
+    bne mmc5_sub_template
+    rts
+mmc5_sub_end:
+
+mmc5_add_patch0 = RAM_MATVEC_STUB   + (mmc5_add_ld0 - mmc5_add_template) + 1
+mmc5_add_patch1 = RAM_MATVEC_STUB   + (mmc5_add_ld1 - mmc5_add_template) + 1
+mmc5_sub_patch0 = RAM_MMC5_SUB_STUB + (mmc5_sub_ld0 - mmc5_sub_template) + 1
+mmc5_sub_patch1 = RAM_MMC5_SUB_STUB + (mmc5_sub_ld1 - mmc5_sub_template) + 1
 
 ; -----------------------------------------------------------------------------
-; matvec_mmc5_zero_acc: Zero accumulators + sum_xp + total n_cols counter
+; matvec_mmc5_zero_acc: Zero 24-bit accumulators and signed 16-bit sum_x
 ; -----------------------------------------------------------------------------
 matvec_mmc5_zero_acc:
     lda #0
     sta ZP_SUMXP_LO
     sta ZP_SUMXP_HI
-    sta ZP_NZCOLS                   ; tracks total n_in accumulated across passes
+    sta ZP_NZCOLS
     ldx ZP_NOUT
 @zloop:
     dex
@@ -82,7 +132,8 @@ matvec_mmc5_zero_acc:
 
 ; -----------------------------------------------------------------------------
 ; matvec_mmc5_accum_pass / strided:
-; Runs all ZP_NIN columns (no zero-skipping so precomputed ROM row_sums match exact n_in).
+; Skips x_j == 0 completely; dispatches positive columns to add stub and
+; negative columns to sub stub while tracking exact signed 16-bit sum_j x_j.
 ; -----------------------------------------------------------------------------
 matvec_mmc5_accum_pass:
     lda ZP_NOUT
@@ -96,29 +147,52 @@ matvec_mmc5_accum_strided:
 @col_loop:
     ldy ZP_COL
     lda (ZP_XPTR),y
-    eor #$80                        ; x' = x + 128 in [1..255]
-    sta MMC5_MUL_A                  ; write multiplicand ONCE for entire column!
+    beq @skip_col                   ; exact zero-column skip: 0 cycles/MAC!
+    bmi @neg_col
 
-    ; sum_xp += x'
+    ; Positive column: x_j in [1..127]
+    sta MMC5_MUL_A                  ; write multiplicand ONCE for entire column
     clc
     adc ZP_SUMXP_LO
     sta ZP_SUMXP_LO
     bcc :+
     inc ZP_SUMXP_HI
 :
-    inc ZP_NZCOLS
-
-    ; Patch column pointer in RAM stub
     lda ZP_WPTR
-    sta mmc5_stub_patch0
-    sta mmc5_stub_patch1
+    sta mmc5_add_patch0
+    sta mmc5_add_patch1
     lda ZP_WPTR+1
-    sta mmc5_stub_patch0+1
-    sta mmc5_stub_patch1+1
-
+    sta mmc5_add_patch0+1
+    sta mmc5_add_patch1+1
     ldx #0
     jsr RAM_MATVEC_STUB
+    jmp @skip_col
 
+@neg_col:
+    ; Negative column: x_j in [-127..-1] (two's complement $81..$FF)
+    pha
+    clc
+    adc ZP_SUMXP_LO
+    sta ZP_SUMXP_LO
+    bcs :+
+    dec ZP_SUMXP_HI                 ; sign-extension byte $FF borrows when C=0
+:
+    pla
+    eor #$FF
+    clc
+    adc #1                          ; |x_j| = -x_j in [1..128]
+    sta MMC5_MUL_A
+
+    lda ZP_WPTR
+    sta mmc5_sub_patch0
+    sta mmc5_sub_patch1
+    lda ZP_WPTR+1
+    sta mmc5_sub_patch0+1
+    sta mmc5_sub_patch1+1
+    ldx #0
+    jsr RAM_MMC5_SUB_STUB
+
+@skip_col:
     clc
     lda ZP_WPTR
     adc ZP_B0
@@ -135,55 +209,29 @@ matvec_mmc5_accum_strided:
 
 ; -----------------------------------------------------------------------------
 ; matvec_mmc5_finish_corr:
-; Apply offset-binary correction per row i = 0..ZP_NOUT-1:
-;   acc[i] = acc[i] - 128 * (sum_xp + row_sum[i]) + 16384 * total_n
-; Input: ZP_MPTR points to uint16 row_sums[0..ZP_NOUT-1]
+; Subtract signed 24-bit scalar (128 * sum_x) from every accumulator row.
+; Requires no ROM row_sums table and no bank switch!
 ; -----------------------------------------------------------------------------
 matvec_mmc5_finish_corr:
-    ; Precompute +16384 * total_n in ZP_BIAS1 (byte 1) and ZP_BIAS2 (byte 2)
-    lda ZP_NZCOLS
-    lsr a
-    sta ZP_BIAS2
-    lda #0
-    ror a
-    lsr ZP_BIAS2
-    ror a
-    sta ZP_BIAS1
-
-    ldx #0
-    ldy #0
-@row_loop:
-    ; S = sum_xp + row_sum[i] (17-bit unsigned: T0=lo, T1=mid, T2=carry)
-    lda #0
-    sta ZP_T2
-    clc
-    lda ZP_SUMXP_LO
-    adc (ZP_MPTR),y
-    sta ZP_T0
-    iny
     lda ZP_SUMXP_HI
-    adc (ZP_MPTR),y
-    sta ZP_T1
-    rol ZP_T2
-    iny
-    bne :+
-    inc ZP_MPTR+1
-:
+    ora ZP_SUMXP_LO
+    beq @done
 
-    ; Multiply S (T2:T1:T0) by 128 (= (S << 8) >> 1) into B2:B1:B0
-    lda ZP_T2
-    lsr a                           ; C = T2 bit 0
-    lda ZP_T1
-    ror a                           ; A = (T2<<7) | (T1>>1), C = T1 bit 0
+    ; Signed 24-bit bias = (sum_x << 7) = arithmetic_right_shift_1(sum_x << 8)
+    lda ZP_SUMXP_HI
+    cmp #$80                        ; C = sign bit of sum_x
+    ror a                           ; ZP_B2 = (sign<<7) | (hi>>1), C = hi bit 0
     sta ZP_B2
-    lda ZP_T0
-    ror a                           ; A = (T1<<7) | (T0>>1), C = T0 bit 0
+    lda ZP_SUMXP_LO
+    ror a                           ; ZP_B1 = (hi_bit0<<7) | (lo>>1), C = lo bit 0
     sta ZP_B1
     lda #0
-    ror a                           ; A = T0 << 7
+    ror a                           ; ZP_B0 = lo_bit0 << 7
     sta ZP_B0
 
-    ; acc[x] = acc[x] - (S << 7) + (total_n << 14)
+    ldx ZP_NOUT
+@row_loop:
+    dex
     sec
     lda RAM_ACC0,x
     sbc ZP_B0
@@ -194,16 +242,7 @@ matvec_mmc5_finish_corr:
     lda RAM_ACC2,x
     sbc ZP_B2
     sta RAM_ACC2,x
-
-    clc
-    lda RAM_ACC1,x
-    adc ZP_BIAS1
-    sta RAM_ACC1,x
-    lda RAM_ACC2,x
-    adc ZP_BIAS2
-    sta RAM_ACC2,x
-
-    inx
-    cpx ZP_NOUT
+    cpx #0
     bne @row_loop
+@done:
     rts

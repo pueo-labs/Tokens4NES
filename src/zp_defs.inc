@@ -139,6 +139,7 @@ ZP_RT_GEN_DONE   = $A5 ; 1B: generated tokens emitted in current job
 ZP_RT_PROMPT_PTR = $A6 ; 2B: pointer to active job prompt token IDs (16-bit array)
 ZP_RT_FRAG_LEN   = $A8 ; 1B: byte length of current fragment in PRG_TOK_BUF (0..15)
 ZP_RT_MODEL_EN   = $A9 ; 1B: 1=Live stock model ON, 0=Authored-only control OFF
+ZP_SKIP_LOGITS   = $AA ; 1B: 1=prefill-only (skip final RMSNorm & 512x64 LM head)
 
 ; Game state machine ($B0-$BF, owned by consumer game, never touched by runtime)
 ZP_GAME_STATE    = $B0 ; 1B: 0=TITLE, 1=ACT1_CHOICE, 2=ACT1_LISTEN, 3=ACT2_CHOICE, 4=ENDING
@@ -157,6 +158,7 @@ ZP_GAME_CANCELLED = $B9 ; 1B: 1 if current burst was cancelled by player (explic
 RAM_ACC0     = $0300 ; 172 B: 24-bit accumulator byte 0 (and up to 256)
 RAM_ACC1     = $0400 ; 172 B: 24-bit accumulator byte 1
 RAM_ACC2     = $0500 ; 172 B: 24-bit accumulator byte 2
+RAM_MMC5_SUB_STUB = $05B0 ; 80 B: RAM-resident MMC5 negative-column stub (above $05AC)
 
 RAM_XQ       = $0600 ; 172 B: active int8 input activation vector
 RAM_UI_RING  = $06B0 ; 64 B:  lock-free ASCII ring buffer (main -> NMI)

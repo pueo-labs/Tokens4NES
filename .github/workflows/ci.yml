@@ -112,5 +112,98 @@ jobs:
           tools/ricohlm-cli/target/release/ricohlm-cli foundry smoke-export --out-model build/ci_smoke.bin --out-manifest build/ci_smoke.json
           tools/ricohlm-cli/target/release/ricohlm-cli foundry eval --stock models/stories260K.bin --student build/ci_smoke.bin --manifest build/ci_smoke.json --tokenizer models/tok512.bin --work-dir build/ci_foundry
 
+      - name: Waves 18-20 - Full LLM Evals (PPL, 70-Tok Stress, Min-P+DRY, Cycle Profile, Prefix Cache & Agent)
+        run: |
+          tools/ricohlm-cli/target/release/ricohlm-cli run --prompt "One sunny day," --max-tokens 16 --rep-pen --json
+          tools/ricohlm-cli/target/release/ricohlm-cli agent --max-turns 4 --json
+          tools/ricohlm-cli/target/release/ricohlm-cli eval
+
       - name: Repository Hygiene Check (pure Rust)
         run: tools/ricohlm-cli/target/release/ricohlm-cli hygiene
+
+  mesen-verify:
+    name: Independent MesenCE 2.2.1 Strict Verification (#5)
+    runs-on: ubuntu-latest
+    env:
+      CC65_COMMIT: 02647328e9d19ca765c3b209f619b0320335f2f0
+      MESENCE_VERSION: 2.2.1
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install minimal headless SDL2 runtime for MesenCE
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsdl2-2.0-0 unzip
+
+      - name: Cache Rust cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tools/ricohlm-cli/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('tools/ricohlm-cli/Cargo.lock') }}
+
+      - name: Cache pinned cc65 toolchain
+        id: cc65-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/cc65
+          key: cc65-${{ runner.os }}-${{ env.CC65_COMMIT }}
+
+      - name: Build pinned cc65 on cache miss
+        if: steps.cc65-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone https://github.com/cc65/cc65.git /tmp/cc65-src
+          git -C /tmp/cc65-src checkout "${CC65_COMMIT}"
+          make -C /tmp/cc65-src -j"$(nproc)" ca65 ld65 sim65
+          mkdir -p ~/.local/cc65/bin
+          cp /tmp/cc65-src/bin/ca65 /tmp/cc65-src/bin/ld65 /tmp/cc65-src/bin/sim65 ~/.local/cc65/bin/
+
+      - name: Add pinned cc65 to PATH
+        run: echo "$HOME/.local/cc65/bin" >> "$GITHUB_PATH"
+
+      - name: Cache verified stories260K model and tokenizer
+        uses: actions/cache@v6
+        with:
+          path: models
+          key: stories260k-b0a507e7-037cb335
+
+      - name: Fetch pinned upstream stories260K checkpoint on cache miss
+        run: |
+          mkdir -p models
+          if [ ! -f models/stories260K.bin ]; then
+            curl -fsSL "https://huggingface.co/karpathy/tinyllamas/resolve/main/stories260K/stories260K.bin" -o models/stories260K.bin
+          fi
+          if [ ! -f models/tok512.bin ]; then
+            curl -fsSL "https://huggingface.co/karpathy/tinyllamas/resolve/main/stories260K/tok512.bin" -o models/tok512.bin
+          fi
+
+      - name: Cache official MesenCE 2.2.1 Linux x64 binary
+        id: mesen-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/mesen
+          key: mesence-${{ runner.os }}-${{ env.MESENCE_VERSION }}
+
+      - name: Download official MesenCE 2.2.1 on cache miss
+        if: steps.mesen-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/mesen
+          curl -fsSL "https://github.com/nesdev-org/MesenCE/releases/download/${MESENCE_VERSION}/Mesen_${MESENCE_VERSION}_Linux_x64.zip" -o /tmp/mesen.zip
+          unzip -o /tmp/mesen.zip -d ~/.local/mesen
+          chmod +x ~/.local/mesen/Mesen
+
+      - name: Build Rust CLI and Stock SXROM + MMC5 ROMs
+        run: |
+          cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
+          tools/ricohlm-cli/target/release/ricohlm-cli build --target stock-sxrom --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
+          tools/ricohlm-cli/target/release/ricohlm-cli build --target stock-mmc5 --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
+
+      - name: Run Strict Mode-Separated MesenCE 2.2.1 Suite (SXROM + MMC5 + 6 Negative Controls)
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: tools/ricohlm-cli/target/release/ricohlm-cli mesen-verify --mesen ~/.local/mesen/Mesen

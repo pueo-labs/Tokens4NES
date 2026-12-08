@@ -205,6 +205,19 @@ rt_step:
     sta ZP_TOK_PREV_H
 
 @run_fwd:
+    ; Skip Final RMSNorm + 512x64 LM head while prefilling (ZP_POS + 1 < ZP_RT_PROMPT_LEN)
+    lda ZP_POS
+    clc
+    adc #1
+    cmp ZP_RT_PROMPT_LEN
+    bcc @rt_set_skip
+    lda #0
+    beq @rt_store_skip
+@rt_set_skip:
+    lda #1
+@rt_store_skip:
+    sta ZP_SKIP_LOGITS
+
     jsr forward_pass
     bcc :+
     jmp @cancelled                  ; Carry=1 means cancelled at layer boundary!

@@ -240,6 +240,22 @@ start_story:
     sta ZP_TOK_PREV_H
 
 @use_generated:
+    ; Skip Final RMSNorm + 512x64 LM head on prompt prefill tokens (pos + 1 < preset_len)
+    ldy #0
+    lda (ZP_DIAG_PTR),y
+    sta ZP_T3
+    lda ZP_POS
+    clc
+    adc #1
+    cmp ZP_T3
+    bcc @set_skip
+    lda #0
+    beq @store_skip
+@set_skip:
+    lda #1
+@store_skip:
+    sta ZP_SKIP_LOGITS
+
     ; Run complete 5-layer integer forward pass
     jsr forward_pass
 

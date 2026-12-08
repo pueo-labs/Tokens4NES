@@ -99,11 +99,17 @@ impl Tokenizer {
             let sc = f32::from_le_bytes(raw[pos..pos + 4].try_into().unwrap());
             let slen = i32::from_le_bytes(raw[pos + 4..pos + 8].try_into().unwrap());
             pos += 8;
-            if slen < 0 || pos + (slen as usize) > raw.len() {
+            if slen < 0 {
+                return Err(format!("invalid negative tokenizer string length {} at {}", slen, i));
+            }
+            let end = pos
+                .checked_add(slen as usize)
+                .ok_or_else(|| format!("tokenizer length overflow at {}", i))?;
+            if end > raw.len() {
                 return Err(format!("invalid tokenizer string length {} at {}", slen, i));
             }
-            let piece = raw[pos..pos + slen as usize].to_vec();
-            pos += slen as usize;
+            let piece = raw[pos..end].to_vec();
+            pos = end;
             str_to_id.insert(piece.clone(), i);
             vocab.push(piece);
             scores.push(sc);
@@ -424,6 +430,78 @@ pub struct IntTransformer {
     pub other_sat: usize,
     pub max_abs_res_q11: i32,
     pub max_abs_qk_q9: i32,
+    pub zero_act_cols: u64,
+    pub total_act_cols: u64,
+}
+
+#[derive(Clone)]
+pub struct KvSnapshot {
+    pub pos: usize,
+    pub k_cache_q: Vec<i8>,
+    pub k_cache_m: Vec<u8>,
+    pub k_cache_e: Vec<u8>,
+    pub v_cache_q: Vec<i8>,
+    pub v_cache_m: Vec<u8>,
+    pub v_cache_e: Vec<u8>,
+}
+
+impl KvSnapshot {
+    pub fn save_file(&self, path: &Path) -> Result<(), String> {
+        let mut buf = Vec::with_capacity(8 + self.k_cache_q.len() * 2 + self.k_cache_m.len() * 4);
+        buf.extend_from_slice(b"RKV1");
+        buf.extend_from_slice(&(self.pos as u32).to_le_bytes());
+        for &b in &self.k_cache_q {
+            buf.push(b as u8);
+        }
+        buf.extend_from_slice(&self.k_cache_m);
+        buf.extend_from_slice(&self.k_cache_e);
+        for &b in &self.v_cache_q {
+            buf.push(b as u8);
+        }
+        buf.extend_from_slice(&self.v_cache_m);
+        buf.extend_from_slice(&self.v_cache_e);
+        if let Some(p) = path.parent() {
+            if !p.as_os_str().is_empty() {
+                fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {}", p.display(), e))?;
+            }
+        }
+        fs::write(path, buf).map_err(|e| format!("write {}: {}", path.display(), e))
+    }
+
+    pub fn load_file(path: &Path) -> Result<Self, String> {
+        let raw = fs::read(path).map_err(|e| format!("read {}: {}", path.display(), e))?;
+        let q_len = 5 * MAX_POS * 32;
+        let m_len = 5 * MAX_POS;
+        let expected = 8 + 2 * q_len + 4 * m_len;
+        if raw.len() != expected || &raw[0..4] != b"RKV1" {
+            return Err(format!("invalid KV snapshot file {}", path.display()));
+        }
+        let pos = u32::from_le_bytes(raw[4..8].try_into().unwrap()) as usize;
+        if pos > MAX_POS {
+            return Err(format!("invalid KV snapshot pos {} > {}", pos, MAX_POS));
+        }
+        let mut off = 8usize;
+        let k_cache_q = raw[off..off + q_len].iter().map(|&b| b as i8).collect();
+        off += q_len;
+        let k_cache_m = raw[off..off + m_len].to_vec();
+        off += m_len;
+        let k_cache_e = raw[off..off + m_len].to_vec();
+        off += m_len;
+        let v_cache_q = raw[off..off + q_len].iter().map(|&b| b as i8).collect();
+        off += q_len;
+        let v_cache_m = raw[off..off + m_len].to_vec();
+        off += m_len;
+        let v_cache_e = raw[off..off + m_len].to_vec();
+        Ok(Self {
+            pos,
+            k_cache_q,
+            k_cache_m,
+            k_cache_e,
+            v_cache_q,
+            v_cache_m,
+            v_cache_e,
+        })
+    }
 }
 
 fn parse_table_defs(inc_text: &str) -> HashMap<String, usize> {
@@ -478,9 +556,12 @@ impl IntTransformer {
             .map_err(|e| format!("failed to read table_defs.inc: {}", e))?;
         let defs = parse_table_defs(&defs_text);
         let off = |k: &str| -> Result<usize, String> {
-            defs.get(k)
-                .map(|&v| v - 0x8000)
-                .ok_or_else(|| format!("missing {} in table_defs.inc", k))
+            let v = defs
+                .get(k)
+                .copied()
+                .ok_or_else(|| format!("missing {} in table_defs.inc", k))?;
+            v.checked_sub(0x8000)
+                .ok_or_else(|| format!("invalid table_defs.inc address 0x{:04X} for {}", v, k))
         };
         let load_bank = |b: usize| -> Result<Vec<u8>, String> {
             let p = tables_dir.join(format!("bank_{:02}.bin", b));
@@ -602,7 +683,30 @@ impl IntTransformer {
             other_sat: 0,
             max_abs_res_q11: 0,
             max_abs_qk_q9: 0,
+            zero_act_cols: 0,
+            total_act_cols: 0,
         })
+    }
+
+    pub fn snapshot_kv(&self, next_pos: usize) -> KvSnapshot {
+        KvSnapshot {
+            pos: next_pos,
+            k_cache_q: self.k_cache_q.clone(),
+            k_cache_m: self.k_cache_m.clone(),
+            k_cache_e: self.k_cache_e.clone(),
+            v_cache_q: self.v_cache_q.clone(),
+            v_cache_m: self.v_cache_m.clone(),
+            v_cache_e: self.v_cache_e.clone(),
+        }
+    }
+
+    pub fn restore_kv(&mut self, snap: &KvSnapshot) {
+        self.k_cache_q.copy_from_slice(&snap.k_cache_q);
+        self.k_cache_m.copy_from_slice(&snap.k_cache_m);
+        self.k_cache_e.copy_from_slice(&snap.k_cache_e);
+        self.v_cache_q.copy_from_slice(&snap.v_cache_q);
+        self.v_cache_m.copy_from_slice(&snap.v_cache_m);
+        self.v_cache_e.copy_from_slice(&snap.v_cache_e);
     }
 
     pub fn reset_cache(&mut self) {
@@ -616,6 +720,8 @@ impl IntTransformer {
         self.other_sat = 0;
         self.max_abs_res_q11 = 0;
         self.max_abs_qk_q9 = 0;
+        self.zero_act_cols = 0;
+        self.total_act_cols = 0;
     }
 
     pub fn quantize_vec_i16(&self, vec: &[i16], q_bits: i32) -> (Vec<i8>, u8, u8) {
@@ -988,6 +1094,8 @@ impl IntTransformer {
             }
 
             let (att_q, ma, ea) = self.quantize_vec_i16(&att_out_q11, Q_RES);
+            self.total_act_cols += att_q.len() as u64;
+            self.zero_act_cols += att_q.iter().filter(|&&v| v == 0).count() as u64;
             let mut other_sat = self.other_sat;
             let wo_out = self.matvec_rescale(&self.layers[l].wo, &att_q, ma, ea, Q_RES, &mut other_sat);
             self.other_sat = other_sat;
@@ -998,12 +1106,16 @@ impl IntTransformer {
 
             let rms_ffn = self.layers[l].rms_ffn;
             let (xb_q, mx, ex) = self.rmsnorm_quant(&x, &rms_ffn);
+            self.total_act_cols += (xb_q.len() * 2) as u64;
+            self.zero_act_cols += (xb_q.iter().filter(|&&v| v == 0).count() * 2) as u64;
             let mut other_sat = self.other_sat;
             let hb = self.matvec_rescale(&self.layers[l].w1, &xb_q, mx, ex, Q_RES, &mut other_sat);
             let hb2 = self.matvec_rescale(&self.layers[l].w3, &xb_q, mx, ex, Q_RES, &mut other_sat);
             self.other_sat = other_sat;
             let gated_q11 = self.swiglu_q11(&hb, &hb2);
             let (g_q, mg, eg) = self.quantize_vec_i16(&gated_q11, Q_RES);
+            self.total_act_cols += g_q.len() as u64;
+            self.zero_act_cols += g_q.iter().filter(|&&v| v == 0).count() as u64;
             let mut other_sat = self.other_sat;
             let w2_out = self.matvec_rescale(&self.layers[l].w2, &g_q, mg, eg, Q_RES, &mut other_sat);
             self.other_sat = other_sat;
@@ -1086,6 +1198,111 @@ impl IntTransformer {
         pairs.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         let max_v = pairs[0].0 as i32;
         let mut weights = Vec::with_capacity(k);
+        let mut z = 0u32;
+        for &(v, _) in &pairs {
+            let diff_q9 = max_v - (v as i32);
+            let delta_q6 = (diff_q9 * inv_temp_q4 + 64) >> 7;
+            let w = if delta_q6 >= 768 {
+                0u32
+            } else {
+                self.exp_lut[delta_q6 as usize] as u32
+            };
+            weights.push(w);
+            z += w;
+        }
+        lfsr_state = lfsr16_next(lfsr_state);
+        if z == 0 {
+            return (pairs[0].1, lfsr_state);
+        }
+        let thresh = (((lfsr_state as u64) * (z as u64)) >> 16) as u32;
+        let mut cdf = 0u32;
+        for (&(_, tid), &w) in pairs.iter().zip(weights.iter()) {
+            cdf += w;
+            if thresh < cdf {
+                return (tid, lfsr_state);
+            }
+        }
+        (pairs[pairs.len() - 1].1, lfsr_state)
+    }
+
+    /// 2025/2026 SLM Sampler: Exact Q6.9 integer Min-P truncation + DRY n-gram penalty.
+    /// Both operations are 100% integer (no float needed on 6502):
+    ///   - DRY: scans recent history for suffix matches of length >= dry_allowed_len and
+    ///     penalizes only the token that would continue the repeated n-gram.
+    ///   - Min-P: keeps candidates within `logit >= max_logit - delta_q9` where
+    ///     `delta_q9 = round(-ln(min_p) * 512 * T)`.
+    pub fn sample_next_minp_dry(
+        &self,
+        logits_q9: &[i16],
+        min_p: f64,
+        inv_temp_q4: i32,
+        mut lfsr_state: u16,
+        history: &[usize],
+        dry_mult_q9: i32,
+        dry_allowed_len: usize,
+    ) -> (usize, u16) {
+        let mut work = logits_q9.to_vec();
+
+        // 1. Integer DRY n-gram suffix penalty (leaves normal single words unpenalized!)
+        if dry_mult_q9 > 0 && history.len() >= dry_allowed_len + 1 {
+            let n = history.len();
+            let mut max_match = [0usize; 512];
+            for end_idx in (dry_allowed_len - 1)..(n - 1) {
+                let mut m = 0usize;
+                while m <= end_idx
+                    && m < n - 1 - end_idx
+                    && history[end_idx - m] == history[n - 1 - m]
+                {
+                    m += 1;
+                }
+                if m >= dry_allowed_len {
+                    let next_tok = history[end_idx + 1];
+                    if next_tok < work.len() && m > max_match[next_tok] {
+                        max_match[next_tok] = m;
+                    }
+                }
+            }
+            for (tid, &m) in max_match.iter().enumerate() {
+                if m >= dry_allowed_len {
+                    let shift = (m - dry_allowed_len).min(4);
+                    let pen = dry_mult_q9 << shift;
+                    work[tid] = ((work[tid] as i32) - pen).clamp(-32768, 32767) as i16;
+                }
+            }
+        }
+
+        // 2. Find max logit
+        let mut max_v = work[0] as i32;
+        let mut best_i = 0usize;
+        for (i, &v) in work.iter().enumerate().skip(1) {
+            if (v as i32) > max_v {
+                max_v = v as i32;
+                best_i = i;
+            }
+        }
+
+        // Greedy + DRY when min_p >= 1.0
+        if min_p >= 1.0 {
+            return (best_i, lfsr_state);
+        }
+
+        // 3. Exact Q6.9 Min-P threshold: logit >= max_v - round(-ln(min_p) * 512 * T)
+        let temp = 16.0 / (inv_temp_q4.max(1) as f64);
+        let delta_q9 = ((-min_p.clamp(1e-4, 0.9999).ln()) * 512.0 * temp).round() as i32;
+        let cutoff = max_v - delta_q9;
+
+        let mut pairs: Vec<(i16, usize)> = work
+            .iter()
+            .enumerate()
+            .filter(|&(_, &v)| (v as i32) >= cutoff)
+            .map(|(i, &v)| (v, i))
+            .collect();
+        pairs.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        if pairs.len() > 16 {
+            pairs.truncate(16);
+        }
+
+        let mut weights = Vec::with_capacity(pairs.len());
         let mut z = 0u32;
         for &(v, _) in &pairs {
             let diff_q9 = max_v - (v as i32);
