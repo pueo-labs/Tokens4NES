@@ -41,6 +41,8 @@ If a future custom-trained track relaxes the unmodified `stories260K` checkpoint
   LUT[c0, c1, c2, c3] = c0*x0 + c1*x1 + c2*x2 + c3*x3   (c_k in {-1, 0, +1})
   ```
   The inner loop reads one packed byte from ROM, indexes the RAM table, and adds the result to the accumulator, completing **4 MACs in ~25 cycles (~6 cycles/MAC effective)**. That projects a **~10x compute speedup** (approaching **0.5 to 1.0+ tok/s** on stock 1.79 MHz 6502) and a **4x smaller ROM weight footprint**.
+- **Constant-State SSM / Hybrid Layers (`BitNet6502`-Inspired):**
+  Combining 4-weights/byte ternary T-MAC LUT-GEMV with a compact constant-state SSM or hybrid recurrence eliminates O(T) PRG-RAM KV-cache growth across banks, enabling unbounded conversation length alongside 1.0+ tok/s throughput on stock 6502 silicon.
 - **Integer Power-of-Two Attention & RMSNorm:**
   Training with `log2`-scale activations or ReLU-squared / shift normalization removes remaining nonlinear LUT overhead, keeping every stage strictly integer.
 
@@ -51,7 +53,7 @@ If a future custom-trained track relaxes the unmodified `stories260K` checkpoint
 Small constrained models punch far above their parameter count when surrounded by strict systems engineering rather than raw prompting. `ricohlm` already proves several of these patterns on-cart and in `tools/ricohlm-cli/`, with clear next extensions:
 
 1. **Context Engineering's Four Levers (Write, Select, Compress, Isolate):**
-   - **Write:** Persist structured game facts outside the context window in transactional battery-backed PRG-RAM (`$6F80-$6FFF`, disjoint from the `$7000-$7FFF` KV cache), as shipped in Midnight Signal (`MS02`), Low Water (`LW01`), Nowhere AM (`NA01`), and Turtle (`TR01`).
+   - **Write:** Persist structured game facts outside the context window in transactional battery-backed PRG-RAM (`$6F80-$6FFF`, disjoint from the `$7000-$7FFF` KV cache), as shipped in Midnight Signal (`MS02`), Low Water (`LW01`), Nowhere AM (`NA01`), Turtle (`TR01`), and `PI-6502` (`PI01`).
    - **Select:** Inject only the minimal state-conditioned prompt prefix (2-12 tokens) needed for the current scene or NPC rather than replaying full history.
    - **Compress (Without Breaking KV Prefix Hits):** Rewriting the start of a prompt destroys KV-cache reuse. Keep a byte-identical static prefix and cap/trim the tail instead. `ricohlm-cli`'s bit-exact `RKV1` KV-prefix cache already proves a **`3.60x` prefill TTFT speedup** (`18 -> 5` tokens, `CRC=0x8AFD`).
    - **Isolate:** Separate rooms, modes, or sub-tasks into isolated context runs so noisy intermediate text never leaks (enforced by Intermission Club's room-switch wipe and the hardened `#22` runtime ABI).
@@ -70,8 +72,8 @@ Small constrained models punch far above their parameter count when surrounded b
 
 1. **Tier 1 - Stock 2A03 Pulse/Triangle/Noise Formant Phonemes (`examples/signal_voice/`):**
    Maps generated ASCII text to Pulse1/Pulse2/Triangle/Noise formant cues serialized cleanly after inference.
-2. **Tier 2 - Pure-6502 `$4011` 7-Bit DAC Formant Speech (`src/kernels/dac_speech.inc`, `examples/nowhere_am/`):**
-   SAM-class software DSP streaming directly to the 2A03's 7-bit DAC (`$4011`) with click-free `$00 -> $40 -> $00` DC ramp, dual 64-entry sine formants (`F1 + F2`, centered at `$40`) with linear coarticulation between adjacent phonemes, 8-bit Galois LFSR unvoiced fricatives (`S/F/T/H/K/P`), and punctuation-driven prosody (`.` pitch fall, `?` pitch rise, `,` pause). Verified at **962 `$4011` DAC writes** per live on-air segment in `nowhere_am_sxrom.nes`.
+2. **Tier 2 - Pure-6502 `$4011` 7-Bit DAC Formant Speech (`src/kernels/dac_speech.inc`, `examples/nowhere_am/`, `examples/pi_harness/`):**
+   SAM-class software DSP streaming directly to the 2A03's 7-bit DAC (`$4011`) with click-free `$00 -> $40 -> $00` DC ramp, dual 64-entry sine formants (`F1 + F2`, centered at `$40`) with linear coarticulation between adjacent phonemes, 8-bit Galois LFSR unvoiced fricatives (`S/F/T/H/K/P`), and punctuation-driven prosody (`.` pitch fall, `?` pitch rise, `,` pause). Verified at **962 `$4011` DAC writes** per live spoken reply in both `nowhere_am_sxrom.nes` and `pi_harness_sxrom.nes`.
 3. **Tier 3 - Build-Time Zero-Cost `tok512` G2P Table:**
    Because the entire vocabulary is fixed at 512 subword tokens (`tok512.bin`), grapheme-to-phoneme conversion can be precomputed once at ROM build time into a compact ~2 KiB phoneme-sequence ROM table, eliminating runtime spelling heuristics entirely.
 4. **Tier 4 - MMC5 `$5203/$5204` Scanline-IRQ Diphone Streaming:**

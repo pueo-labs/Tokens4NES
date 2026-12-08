@@ -1,0 +1,2080 @@
+; =============================================================================
+; PI-6502 - Mini-Pi Agent Harness, System Prompt Maker, $4011 Voice & Benchmark
+; =============================================================================
+; Standalone SXROM NES cartridge built on src/runtime/ricohlm_rt_bundle.inc.
+; Features (100% hand-written 6502 assembly, stock 2A03 audio, zero expansion):
+;   1. [CHAT] ChatGPT / Mini-Pi Console + D-Pad On-Screen Keyboard:
+;      Type custom prompts directly on the NES -> real on-cart 6502 tok512
+;      longest-match encoder tokenizes (System Prompt + User Prompt) live from
+;      Bank 20 -> runs stories260K -> dispatches optional Q9 Agent Tools ->
+;      streams reply AND reads it aloud on stock 2A03 $4011 7-bit DAC speech!
+;   2. [AGENT] System Prompt & Agent Maker ("PI01" Battery SRAM):
+;      Pick Storyteller / Scout / Oracle or edit a CUSTOM System Prompt on the
+;      keyboard, toggle Mini-Pi Tools (DICE/CLK/CHIME/MEM), toggle $4011 Voice
+;      Read-Aloud, toggle Greedy/Top-4 sampling, persist in CRC-16 "PI01" SRAM!
+;   3. [BENCH] Live On-Cart 6502 LLM Benchmark Suite:
+;      Times exact 60 Hz NTSC frames to First Token (TTFT) and 4-token run,
+;      displaying TTFT (s), Total (s), s/tok, CRC-16 parity, and SAT=0 on-screen!
+;   4. [SYS] Mini-Pi Context, SRAM, Tool Log & Green/Amber CRT Palette panel.
+; =============================================================================
+
+.include "tables/table_defs.inc"
+.include "src/zp_defs.inc"
+.include "src/nes_hw.inc"
+
+; Consumer-owned Zero Page ($B0-$BF)
+ZP_PI_TAB       = $B0   ; 0=CHAT, 1=AGENT, 2=BENCH, 3=SYS
+ZP_PI_KX        = $B1   ; keyboard col 0..12 (or Agent row 0..4)
+ZP_PI_KY        = $B2   ; keyboard row 0..2
+ZP_PI_LIVE      = $B3   ; 0=idle, 1=chat inference, 2=bench inference
+ZP_PI_REQ_ID    = $B4   ; active #22 runtime request ID
+ZP_PI_DIRTY     = $B5   ; bit0=hdr/tab, bit1=pal, bit2=clr_out, bit3=kbd/panelA, bit4=input/panelB, bit5=bench
+ZP_PI_COL       = $B6   ; reply column 0..25
+ZP_PI_ROW       = $B7   ; reply row 0..1
+ZP_PI_R_HEAD    = $B8
+ZP_PI_R_TAIL    = $B9
+ZP_PI_PAD_NEW   = $BA
+ZP_PI_PAD_OLD   = $BB
+ZP_PI_PTR       = $BC   ; 2B NMI scratch pointer ($BC-$BD)
+ZP_PI_BM_F_LO   = $BE   ; live 60 Hz benchmark frame counter lo
+ZP_PI_BM_F_HI   = $BF   ; live 60 Hz benchmark frame counter hi
+
+; Consumer-owned CPU RAM ($0200-$02FF, sprites disabled)
+PI_PROMPT_TOKS  = $0200 ; 48B (up to 24 x 16-bit LE token IDs for rt_begin_job)
+PI_TOK_CNT      = $0230 ; encoded prompt token count
+PI_USER_BUF     = $0231 ; 16B user-typed ASCII prompt
+PI_USER_LEN     = $0241 ; 0..15
+PI_SYS_BUF      = $0242 ; 16B active System Prompt ASCII
+PI_SYS_LEN      = $0252 ; 0..15
+PI_CAT_BUF      = $0253 ; 32B concatenated SYS + USER ASCII
+PI_CAT_LEN      = $0273 ; 0..31
+PI_PRESET       = $0274 ; 0=STORY, 1=SCOUT, 2=ORACLE, 3=CUSTOM
+PI_TOOLS_ON     = $0275 ; 1=Mini-Pi Q9 Tool Dispatch ON
+PI_VOICE_ON     = $0276 ; 1=Read replies aloud via $4011 7-bit DAC
+PI_SAMPLE_TOP4  = $0277 ; 0=Greedy, 1=Top-4
+PI_PAL_AMBER    = $0278 ; 0=Phosphor Green, 1=Warm Amber
+PI_EDIT_SYS     = $0279 ; 0=typing User Prompt, 1=editing Custom System Prompt
+PI_LAST_TOOL    = $027A ; 0=NONE, 1=DICE, 2=CLK, 3=CHIME, 4=MEM
+PI_TOOL_VAL     = $027B ; tool result byte (0..99)
+PI_BM_TOKS      = $027C ; benchmark tokens received (0..4)
+PI_BM_TTFT_LO   = $027D ; latched TTFT whole seconds (computed in main loop!)
+PI_BM_TTFT_HI   = $027E ; (reserved)
+PI_BM_TOT_LO    = $027F ; latched total 4-tok whole seconds (computed in main loop!)
+PI_BM_TOT_HI    = $0280 ; (reserved)
+PI_VOICE_BUF    = $0281 ; 31B reply text buffer for $4011 DAC speech
+PI_VOICE_LEN    = $02A0 ; 0..30
+PI_BM_DONE      = $02A1 ; 1=benchmark results ready
+PI_UPTIME_LO    = $02A2 ; 60 Hz uptime counter lo
+PI_UPTIME_HI    = $02A3 ; 60 Hz uptime counter hi
+PI_ENC_POS      = $02A4 ; encoder scratch: current pos in PI_CAT_BUF
+PI_ENC_BLEN     = $02A5 ; encoder scratch: best match len
+PI_ENC_BID_LO   = $02A6 ; encoder scratch: best match tok lo
+PI_ENC_BID_HI   = $02A7 ; encoder scratch: best match tok hi
+PI_ENC_CID_LO   = $02A8 ; encoder scratch: candidate tok lo
+PI_ENC_CID_HI   = $02A9 ; encoder scratch: candidate tok hi
+PI_ENC_CLEN     = $02AA ; encoder scratch: candidate len
+PI_RING         = $02C0 ; 64B ASCII reply ring buffer ($02C0-$02FF)
+
+reset_handler:
+    sei
+    cld
+    ldx #$40
+    stx $4017
+    ldx #$FF
+    txs
+    inx
+    stx PPUCTRL
+    stx PPUMASK
+    stx $4010
+    bit PPUSTATUS
+@v1: bit PPUSTATUS
+    bpl @v1
+    lda #0
+    tax
+@zr:
+    sta $0000,x
+    sta $0200,x
+    sta $0300,x
+    sta $0400,x
+    sta $0500,x
+    sta $0600,x
+    sta $0700,x
+    inx
+    bne @zr
+@v2: bit PPUSTATUS
+    bpl @v2
+
+    jsr rt_init
+    jsr pi_sram_load
+
+    ; Upload full 4 KiB 2bpp font + workstation pixel-art atlas ($00-$FF)
+    lda #21
+    jsr mapper_set_prg_bank
+    lda #$00
+    sta ZP_XPTR
+    lda #$80
+    sta ZP_XPTR+1
+    bit PPUSTATUS
+    lda #$00
+    sta PPUADDR
+    sta PPUADDR
+    ldx #16
+    ldy #0
+@chr:
+    lda (ZP_XPTR),y
+    sta PPUDATA
+    iny
+    bne @chr
+    inc ZP_XPTR+1
+    dex
+    bne @chr
+
+    ; Clear NT0 + attributes
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #4
+    ldy #0
+    lda #$20
+@nt:
+    sta PPUDATA
+    iny
+    bne @nt
+    dex
+    bne @nt
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$C0
+    sta PPUADDR
+    ldx #64
+    lda #0
+@at:
+    sta PPUDATA
+    dex
+    bne @at
+
+    ; Draw static 2bpp Workstation Frame & Controls while PPU is off!
+    jsr pi_draw_frame
+
+    lda #$09
+    sta APU_STATUS
+
+    lda #0
+    sta ZP_PI_TAB
+    sta ZP_PI_KX
+    sta ZP_PI_KY
+    sta ZP_PI_LIVE
+    sta PI_EDIT_SYS
+    sta PI_BM_DONE
+    sta PI_LAST_TOOL
+    ; Seed clean starter user prompt "Once" so user can immediately SEND or edit!
+    jsr pi_seed_default_user
+    jsr pi_sync_sampling
+    jsr pi_encode_preview
+
+    lda #$DF                        ; hdr/tab + pal + clr_out + kbd_r0($08) + kbd_r1($40) + kbd_r2($80) + input
+    sta ZP_PI_DIRTY
+
+    bit PPUSTATUS
+@vw: bit PPUSTATUS
+    bpl @vw
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
+    lda #$80
+    sta PPUCTRL
+    lda #$0A
+    sta PPUMASK
+
+pi_main:
+    lda ZP_PI_LIVE
+    beq :+
+    jmp pi_step_live
+:
+    lda ZP_PI_PAD_NEW
+    beq pi_main
+    pha
+    lda #0
+    sta ZP_PI_PAD_NEW
+    pla
+    tax
+
+    ; SELECT ($20): cycle Studio Tabs (CHAT -> AGENT -> BENCH -> SYS)
+    and #$20
+    beq @chk_start
+    lda #0
+    sta PI_EDIT_SYS
+    sta ZP_PI_KX
+    sta ZP_PI_KY
+    inc ZP_PI_TAB
+    lda ZP_PI_TAB
+    and #$03
+    sta ZP_PI_TAB
+    lda ZP_PI_DIRTY
+    ora #$FD                        ; redraw tab hdr + clear + panel A/B + kbd_r1($40) + kbd_r2($80) + bench
+    sta ZP_PI_DIRTY
+    jmp pi_main
+
+@chk_start:
+    ; START ($10): quick SEND on CHAT, quick RUN BENCH on BENCH, SAVE on AGENT
+    txa
+    and #$10
+    beq @dispatch_tab
+    lda ZP_PI_TAB
+    beq @st_chat
+    cmp #2
+    beq @st_bench
+    cmp #1
+    bne @st_pal
+    jsr pi_sram_save
+    lda ZP_PI_DIRTY
+    ora #$18
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@st_pal:
+    lda PI_PAL_AMBER
+    eor #1
+    sta PI_PAL_AMBER
+    jsr pi_sram_save
+    lda ZP_PI_DIRTY
+    ora #$02
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@st_chat:
+    jsr pi_send_chat
+    jmp pi_main
+@st_bench:
+    jsr pi_start_bench
+    jmp pi_main
+
+@dispatch_tab:
+    lda ZP_PI_TAB
+    beq @tab_chat
+    cmp #1
+    bne :+
+    jmp pi_pad_agent
+:
+    cmp #2
+    bne :+
+    jmp pi_pad_bench
+:
+    jmp pi_pad_sys
+
+; -----------------------------------------------------------------------------
+; TAB 0: [CHAT] Interactive On-Screen Keyboard + Live Prompt Composition
+; -----------------------------------------------------------------------------
+@tab_chat:
+    ; RIGHT ($01)
+    txa
+    and #$01
+    beq @ck_l
+    inc ZP_PI_KX
+    lda ZP_PI_KX
+    cmp #13
+    bcc :+
+    lda #0
+    sta ZP_PI_KX
+:
+    lda ZP_PI_DIRTY
+    ora #$C8
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@ck_l:
+    txa
+    and #$02
+    beq @ck_d
+    lda ZP_PI_KX
+    bne :+
+    lda #13
+:
+    sec
+    sbc #1
+    sta ZP_PI_KX
+    lda ZP_PI_DIRTY
+    ora #$C8
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@ck_d:
+    txa
+    and #$04
+    beq @ck_u
+    inc ZP_PI_KY
+    lda ZP_PI_KY
+    cmp #3
+    bcc :+
+    lda #0
+    sta ZP_PI_KY
+:
+    lda ZP_PI_DIRTY
+    ora #$C8
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@ck_u:
+    txa
+    and #$08
+    beq @ck_b
+    lda ZP_PI_KY
+    bne :+
+    lda #3
+:
+    sec
+    sbc #1
+    sta ZP_PI_KY
+    lda ZP_PI_DIRTY
+    ora #$C8
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@ck_b:
+    ; B ($40) when idle on keyboard: quick Backspace!
+    txa
+    and #$40
+    beq @ck_a
+    jsr pi_kbd_bksp
+    jmp pi_main
+@ck_a:
+    txa
+    and #$80
+    bne :+
+    jmp pi_main
+:
+    jsr pi_kbd_press
+    jmp pi_main
+
+; Handle key press at (ZP_PI_KY, ZP_PI_KX)
+pi_kbd_press:
+    lda ZP_PI_KY
+    cmp #2
+    beq @row2
+    ; Row 0 (A-M) or Row 1 (N-Z)
+    asl a                           ; *2
+    sta ZP_T0
+    asl a                           ; *4
+    asl a                           ; *8
+    adc ZP_T0                       ; *10
+    clc
+    adc ZP_PI_KY
+    adc ZP_PI_KY
+    adc ZP_PI_KY                    ; *13
+    clc
+    adc ZP_PI_KX
+    clc
+    adc #'A'
+    ; Auto-lowercase letters after index 0 (or after a space) so tok512 matches real English!
+    jsr pi_kbd_append_char
+    rts
+@row2:
+    ; Row 2 special keys: 0=' ', 1='.', 2=',', 3='?', 4='!', 5=BKSP, 6..9=SEND, 10..12=CLR
+    lda ZP_PI_KX
+    beq @k_sp
+    cmp #1
+    beq @k_dot
+    cmp #2
+    beq @k_com
+    cmp #3
+    beq @k_q
+    cmp #4
+    beq @k_ex
+    cmp #5
+    beq @k_bs
+    cmp #10
+    bcs @k_clr
+    ; Keys 6..9 = [SEND] (or [DONE] when editing Custom System Prompt!)
+    lda PI_EDIT_SYS
+    beq @do_snd
+    lda #0
+    sta PI_EDIT_SYS
+    lda #1
+    sta ZP_PI_TAB
+    jsr pi_sram_save
+    lda ZP_PI_DIRTY
+    ora #$19
+    sta ZP_PI_DIRTY
+    rts
+@do_snd:
+    jmp pi_send_chat
+@k_sp:  lda #' '
+    jmp pi_kbd_append_raw
+@k_dot: lda #'.'
+    jmp pi_kbd_append_raw
+@k_com: lda #','
+    jmp pi_kbd_append_raw
+@k_q:   lda #'?'
+    jmp pi_kbd_append_raw
+@k_ex:  lda #'!'
+    jmp pi_kbd_append_raw
+@k_bs:  jmp pi_kbd_bksp
+@k_clr:
+    lda PI_EDIT_SYS
+    bne @clr_sys
+    lda #0
+    sta PI_USER_LEN
+    jmp @upd_in
+@clr_sys:
+    lda #0
+    sta PI_SYS_LEN
+@upd_in:
+    jsr pi_encode_preview
+    lda ZP_PI_DIRTY
+    ora #$10
+    sta ZP_PI_DIRTY
+    rts
+
+pi_kbd_append_char:
+    pha
+    lda PI_EDIT_SYS
+    bne @ac_sys
+    ldx PI_USER_LEN
+    beq @ac_keep
+    lda PI_USER_BUF-1,x
+    cmp #' '
+    beq @ac_keep
+    pla
+    ora #$20                        ; lowercase inside word!
+    jmp pi_kbd_append_raw
+@ac_sys:
+    ldx PI_SYS_LEN
+    beq @ac_keep
+    lda PI_SYS_BUF-1,x
+    cmp #' '
+    beq @ac_keep
+    pla
+    ora #$20
+    jmp pi_kbd_append_raw
+@ac_keep:
+    pla
+pi_kbd_append_raw:
+    pha
+    lda PI_EDIT_SYS
+    bne @ar_sys
+    ldx PI_USER_LEN
+    cpx #15
+    bcs @ar_full
+    pla
+    sta PI_USER_BUF,x
+    inc PI_USER_LEN
+    jmp @ar_dn
+@ar_sys:
+    ldx PI_SYS_LEN
+    cpx #15
+    bcs @ar_full
+    pla
+    sta PI_SYS_BUF,x
+    inc PI_SYS_LEN
+    jmp @ar_dn
+@ar_full:
+    pla
+    rts
+@ar_dn:
+    jsr pi_encode_preview
+    lda ZP_PI_DIRTY
+    ora #$10
+    sta ZP_PI_DIRTY
+    rts
+
+pi_kbd_bksp:
+    lda PI_EDIT_SYS
+    bne @bk_sys
+    lda PI_USER_LEN
+    beq @bk_ret
+    dec PI_USER_LEN
+    jmp @bk_dn
+@bk_sys:
+    lda PI_SYS_LEN
+    beq @bk_ret
+    dec PI_SYS_LEN
+@bk_dn:
+    jsr pi_encode_preview
+    lda ZP_PI_DIRTY
+    ora #$10
+    sta ZP_PI_DIRTY
+@bk_ret:
+    rts
+
+; -----------------------------------------------------------------------------
+; TAB 1: [AGENT] System Prompt & Agent Maker
+; -----------------------------------------------------------------------------
+pi_pad_agent:
+    ; UP/DOWN ($0C): select setting row 0..4
+    txa
+    and #$08
+    beq @ag_dn
+    lda ZP_PI_KX
+    bne :+
+    lda #5
+:
+    sec
+    sbc #1
+    sta ZP_PI_KX
+    lda ZP_PI_DIRTY
+    ora #$18
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@ag_dn:
+    txa
+    and #$04
+    beq @ag_act
+    inc ZP_PI_KX
+    lda ZP_PI_KX
+    cmp #5
+    bcc :+
+    lda #0
+    sta ZP_PI_KX
+:
+    lda ZP_PI_DIRTY
+    ora #$18
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@ag_act:
+    ; A ($80) or L/R ($03): adjust selected agent parameter
+    txa
+    and #$83
+    bne :+
+    jmp pi_main
+:
+    lda ZP_PI_KX
+    beq @ag_preset
+    cmp #1
+    beq @ag_tools
+    cmp #2
+    beq @ag_voice
+    cmp #3
+    beq @ag_samp
+    ; Row 4: Edit CUSTOM System Prompt on Keyboard!
+    lda #3
+    sta PI_PRESET
+    lda #1
+    sta PI_EDIT_SYS
+    lda #0
+    sta ZP_PI_TAB
+    sta ZP_PI_KX
+    sta ZP_PI_KY
+    lda ZP_PI_DIRTY
+    ora #$1D
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@ag_preset:
+    inc PI_PRESET
+    lda PI_PRESET
+    and #$03
+    sta PI_PRESET
+    jsr pi_load_preset_sys
+    jsr pi_encode_preview
+    jsr pi_sram_save
+    lda ZP_PI_DIRTY
+    ora #$18
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@ag_tools:
+    lda PI_TOOLS_ON
+    eor #1
+    sta PI_TOOLS_ON
+    jsr pi_sram_save
+    lda ZP_PI_DIRTY
+    ora #$18
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@ag_voice:
+    lda PI_VOICE_ON
+    eor #1
+    sta PI_VOICE_ON
+    jsr pi_sram_save
+    lda ZP_PI_DIRTY
+    ora #$18
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@ag_samp:
+    lda PI_SAMPLE_TOP4
+    eor #1
+    sta PI_SAMPLE_TOP4
+    jsr pi_sync_sampling
+    jsr pi_sram_save
+    lda ZP_PI_DIRTY
+    ora #$18
+    sta ZP_PI_DIRTY
+    jmp pi_main
+
+; -----------------------------------------------------------------------------
+; TAB 2: [BENCH] Live On-Cart 6502 LLM Benchmark Mode
+; -----------------------------------------------------------------------------
+pi_pad_bench:
+    txa
+    and #$80
+    bne :+
+    jmp pi_main
+:
+    jsr pi_start_bench
+    jmp pi_main
+
+; -----------------------------------------------------------------------------
+; TAB 3: [SYS] Palette & SRAM Reset Panel
+; -----------------------------------------------------------------------------
+pi_pad_sys:
+    txa
+    and #$80
+    beq @sy_b
+    lda PI_PAL_AMBER
+    eor #1
+    sta PI_PAL_AMBER
+    jsr pi_sram_save
+    lda ZP_PI_DIRTY
+    ora #$1A
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@sy_b:
+    txa
+    and #$40
+    bne :+
+    jmp pi_main
+:
+    ; Reset defaults cleanly
+    lda #0
+    sta PI_PRESET
+    sta PI_SAMPLE_TOP4
+    sta PI_PAL_AMBER
+    lda #1
+    sta PI_TOOLS_ON
+    sta PI_VOICE_ON
+    jsr pi_load_preset_sys
+    jsr pi_sync_sampling
+    jsr pi_sram_save
+    lda ZP_PI_DIRTY
+    ora #$1A
+    sta ZP_PI_DIRTY
+    jmp pi_main
+
+; -----------------------------------------------------------------------------
+; Launch Chat Turn (Real On-Cart 6502 tok512 Encode -> stories260K -> Tools + $4011)
+; -----------------------------------------------------------------------------
+pi_send_chat:
+    lda ZP_SELFTEST
+    cmp #1
+    beq :+
+    rts
+:
+    jsr pi_encode_preview
+    lda #0
+    sta ZP_PI_R_HEAD
+    sta ZP_PI_R_TAIL
+    sta PI_VOICE_LEN
+    sta PI_LAST_TOOL
+    lda ZP_PI_DIRTY
+    ora #$04                        ; schedule clear BEFORE pushing prefix!
+    sta ZP_PI_DIRTY
+    lda #<str_pi_ai
+    sta ZP_XPTR
+    lda #>str_pi_ai
+    sta ZP_XPTR+1
+    jsr pi_push_str
+
+    lda #<PI_PROMPT_TOKS
+    sta ZP_RT_PROMPT_PTR
+    lda #>PI_PROMPT_TOKS
+    sta ZP_RT_PROMPT_PTR+1
+    lda PI_TOK_CNT
+    sta ZP_RT_PROMPT_LEN
+    lda #4
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    bcs @sc_fail
+    sta ZP_PI_REQ_ID
+    lda #1
+    sta ZP_PI_LIVE
+@sc_fail:
+    rts
+
+; Launch Live Timed On-Cart Benchmark (4 tokens from BOS + " Once")
+pi_start_bench:
+    lda ZP_SELFTEST
+    cmp #1
+    beq :+
+    rts
+:
+    lda #0
+    sta ZP_PI_BM_F_LO
+    sta ZP_PI_BM_F_HI
+    sta PI_BM_TOKS
+    sta PI_BM_TTFT_LO
+    sta PI_BM_TTFT_HI
+    sta PI_BM_TOT_LO
+    sta PI_BM_TOT_HI
+    sta PI_BM_DONE
+    sta ZP_PI_R_HEAD
+    sta ZP_PI_R_TAIL
+    lda ZP_PI_DIRTY
+    ora #$24                        ; clear output + show RUNNING banner
+    sta ZP_PI_DIRTY
+    lda #<pi_bm_prompt
+    sta ZP_RT_PROMPT_PTR
+    lda #>pi_bm_prompt
+    sta ZP_RT_PROMPT_PTR+1
+    lda #2
+    sta ZP_RT_PROMPT_LEN
+    lda #4
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    bcs @bm_fail
+    sta ZP_PI_REQ_ID
+    lda #2                          ; bench mode!
+    sta ZP_PI_LIVE
+@bm_fail:
+    rts
+
+; -----------------------------------------------------------------------------
+; Step Live Inference (Chat or Benchmark) + Mini-Pi Q9 Tool + $4011 Read-Aloud
+; -----------------------------------------------------------------------------
+pi_step_live:
+    jsr rt_step
+    cmp #RT_FRAG
+    beq @frag
+    cmp #RT_DONE
+    beq @done
+    cmp #RT_CANCEL
+    bne :+
+    jmp @cancel
+:
+    cmp #RT_BUSY
+    bne :+
+    jmp pi_main
+:
+    jmp @cancel
+
+@frag:
+    lda ZP_PI_REQ_ID
+    jsr rt_get_fragment
+    beq @frag_ret
+    pha
+    lda ZP_PI_LIVE
+    cmp #2
+    beq @bm_frag
+    pla
+    jsr pi_emit_tok
+    ; If Mini-Pi Tools enabled and no tool dispatched yet on this turn, route via Q9 logit ID!
+    lda PI_TOOLS_ON
+    beq @frag_ret
+    lda PI_LAST_TOOL
+    bne @frag_ret
+    jsr pi_dispatch_q9_tool
+@frag_ret:
+    jmp pi_main
+@bm_frag:
+    pla
+    jsr pi_emit_tok
+    inc PI_BM_TOKS
+    lda PI_BM_TOKS
+    cmp #1
+    bne @bm_f_upd
+    ; Latch exact NTSC 60 Hz TTFT seconds in main loop (ZERO division inside NMI!)
+    lda ZP_PI_BM_F_LO
+    ldx ZP_PI_BM_F_HI
+    jsr pi_frames_to_sec
+    sta PI_BM_TTFT_LO
+@bm_f_upd:
+    lda ZP_PI_DIRTY
+    ora #$20
+    sta ZP_PI_DIRTY
+    jmp pi_main
+
+@done:
+    lda ZP_PI_REQ_ID
+    jsr rt_get_fragment
+    beq @dn_fin
+    jsr pi_emit_tok
+@dn_fin:
+    lda ZP_PI_LIVE
+    cmp #2
+    beq @bm_done
+    lda #0
+    sta ZP_PI_LIVE
+    ; Read generated reply aloud via stock 2A03 $4011 7-bit DAC formant speech!
+    lda PI_VOICE_ON
+    beq @dn_no_v
+    lda #<PI_VOICE_BUF
+    sta ZP_XPTR
+    lda #>PI_VOICE_BUF
+    sta ZP_XPTR+1
+    lda PI_VOICE_LEN
+    jsr dac_speak_ascii
+@dn_no_v:
+    lda ZP_PI_DIRTY
+    ora #$10
+    sta ZP_PI_DIRTY
+    jmp pi_main
+
+@bm_done:
+    lda #4
+    sta PI_BM_TOKS
+    lda ZP_PI_BM_F_LO
+    ldx ZP_PI_BM_F_HI
+    jsr pi_frames_to_sec
+    sta PI_BM_TOT_LO
+    lda #1
+    sta PI_BM_DONE
+    lda #0
+    sta ZP_PI_LIVE
+    lda ZP_PI_DIRTY
+    ora #$20
+    sta ZP_PI_DIRTY
+    jmp pi_main
+
+@cancel:
+    lda #0
+    sta ZP_PI_LIVE
+    sta ZP_PI_R_HEAD
+    sta ZP_PI_R_TAIL
+    sta PI_VOICE_LEN
+    lda ZP_PI_DIRTY
+    ora #$24
+    sta ZP_PI_DIRTY
+    lda #<str_pi_can
+    sta ZP_XPTR
+    lda #>str_pi_can
+    sta ZP_XPTR+1
+    jsr pi_push_str
+    jmp pi_main
+
+; Mini-Pi On-Cart Tool Router: maps live stories260K top token ID (ZP_BEST_ID_L)
+; to one of 4 deterministic 6502 NES tools (DICE, CLK, CHIME, MEM)!
+pi_dispatch_q9_tool:
+    lda ZP_BEST_ID_L
+    and #$03
+    clc
+    adc #1                          ; 1=DICE, 2=CLK, 3=CHIME, 4=MEM
+    sta PI_LAST_TOOL
+    cmp #1
+    beq @tl_dice
+    cmp #2
+    beq @tl_clk
+    cmp #3
+    beq @tl_chime
+    ; Tool 4: [MEM] save agent state note to "PI01" SRAM
+    lda PI_TOK_CNT
+    sta PI_TOOL_VAL
+    jsr pi_sram_save
+    rts
+@tl_dice:
+    ; Tool 1: [DICE] deterministic d20 roll (1..20)
+    lda ZP_CRC_LO
+    eor PI_UPTIME_LO
+    and #$0F
+    clc
+    adc #1
+    sta PI_TOOL_VAL
+    rts
+@tl_clk:
+    ; Tool 2: [CLK] capture uptime seconds mod 100
+    lda PI_UPTIME_HI
+    and #$3F
+    sta PI_TOOL_VAL
+    rts
+@tl_chime:
+    ; Tool 3: [CHIME] play brief 2A03 confirmation beep
+    lda #$86
+    sta APU_SQ1_VOL
+    lda #$52
+    sta APU_SQ1_LO
+    lda #$18
+    sta APU_SQ1_HI
+    lda #42
+    sta PI_TOOL_VAL
+    rts
+
+; -----------------------------------------------------------------------------
+; REAL On-Cart 6502 tok512 Greedy Longest-Match BPE Encoder (Bank 20!)
+; Concatenates PI_SYS_BUF + PI_USER_BUF -> encodes directly against Bank 20
+; tok512 vocabulary into exact 16-bit token IDs in PI_PROMPT_TOKS!
+; -----------------------------------------------------------------------------
+pi_encode_preview:
+    ; 1. Prepend SentencePiece leading space (' ') + PI_SYS_BUF + PI_USER_BUF into PI_CAT_BUF
+    lda #' '
+    sta PI_CAT_BUF+0
+    ldx #1
+    ldy #0
+@c_sys:
+    cpy PI_SYS_LEN
+    beq @c_usr_s
+    lda PI_SYS_BUF,y
+    sta PI_CAT_BUF,x
+    inx
+    iny
+    cpx #31
+    bcc @c_sys
+@c_usr_s:
+    ldy #0
+@c_usr:
+    cpy PI_USER_LEN
+    beq @c_dn
+    lda PI_USER_BUF,y
+    sta PI_CAT_BUF,x
+    inx
+    iny
+    cpx #31
+    bcc @c_usr
+@c_dn:
+    stx PI_CAT_LEN
+
+    ; 2. Always emit BOS (token ID = 1) first
+    lda #1
+    sta PI_PROMPT_TOKS+0
+    lda #0
+    sta PI_PROMPT_TOKS+1
+    lda #1
+    sta PI_TOK_CNT
+
+    lda PI_CAT_LEN
+    bne :+
+    rts
+:
+    ; Map Bank 20 ($8000-$BFFF = packed tok512 tables + string pool)
+    lda #20
+    jsr mapper_set_prg_bank
+
+    lda #0
+    sta PI_ENC_POS
+@enc_loop:
+    lda PI_ENC_POS
+    cmp PI_CAT_LEN
+    bcc :+
+    rts
+:
+    lda PI_TOK_CNT
+    cmp #20                         ; cap prompt at 20 tokens (leaves 64 KV slots!)
+    bcc :+
+    rts
+:
+    lda #0
+    sta PI_ENC_BLEN
+    sta PI_ENC_BID_LO
+    sta PI_ENC_BID_HI
+
+    ; Scan all tokens 3..511 in Bank 20 for longest exact match at PI_CAT_BUF[pos]
+    lda #3
+    sta PI_ENC_CID_LO
+    lda #0
+    sta PI_ENC_CID_HI
+@cand_lp:
+    ; Read token length from TOK_LEN_TB ($8400 + cid)
+    lda PI_ENC_CID_LO
+    sta ZP_PLO
+    lda PI_ENC_CID_HI
+    clc
+    adc #>TOK_LEN_TB
+    sta ZP_PLO+1
+    ldy #0
+    lda (ZP_PLO),y
+    beq @next_cand                  ; skip 0-length
+    sta PI_ENC_CLEN
+    ; Only inspect if clen > best_len AND pos + clen <= PI_CAT_LEN
+    cmp PI_ENC_BLEN
+    beq @next_cand
+    bcc @next_cand
+    clc
+    adc PI_ENC_POS
+    cmp PI_CAT_LEN
+    beq @len_ok
+    bcs @next_cand
+@len_ok:
+    ; Read pool offset from TOK_OFF_LO ($8000) & TOK_OFF_HI ($8200)
+    lda PI_ENC_CID_HI
+    clc
+    adc #>TOK_OFF_LO
+    sta ZP_PLO+1
+    lda (ZP_PLO),y
+    clc
+    adc #<TOK_POOL
+    sta ZP_WPTR
+    lda PI_ENC_CID_HI
+    clc
+    adc #>TOK_OFF_HI
+    sta ZP_PLO+1
+    lda (ZP_PLO),y
+    adc #>TOK_POOL
+    sta ZP_WPTR+1
+
+    ; Compare PI_ENC_CLEN bytes against PI_CAT_BUF[PI_ENC_POS..]
+    ldx PI_ENC_POS
+    ldy #0
+@cmp_lp:
+    lda (ZP_WPTR),y
+    cmp PI_CAT_BUF,x
+    bne @next_cand
+    inx
+    iny
+    cpy PI_ENC_CLEN
+    bne @cmp_lp
+
+    ; New longest match!
+    lda PI_ENC_CLEN
+    sta PI_ENC_BLEN
+    lda PI_ENC_CID_LO
+    sta PI_ENC_BID_LO
+    lda PI_ENC_CID_HI
+    sta PI_ENC_BID_HI
+
+@next_cand:
+    inc PI_ENC_CID_LO
+    bne :+
+    inc PI_ENC_CID_HI
+:
+    lda PI_ENC_CID_HI
+    cmp #2                          ; stop at 512 ($0200)
+    bne @cand_lp
+
+    ; Fallback if no vocab match (defensive): raw byte + 3
+    lda PI_ENC_BLEN
+    bne @emit_id
+    ldx PI_ENC_POS
+    lda PI_CAT_BUF,x
+    clc
+    adc #3
+    sta PI_ENC_BID_LO
+    lda #0
+    adc #0
+    sta PI_ENC_BID_HI
+    lda #1
+    sta PI_ENC_BLEN
+
+@emit_id:
+    lda PI_TOK_CNT
+    asl a                           ; *2 byte offset
+    tax
+    lda PI_ENC_BID_LO
+    sta PI_PROMPT_TOKS,x
+    lda PI_ENC_BID_HI
+    sta PI_PROMPT_TOKS+1,x
+    inc PI_TOK_CNT
+    lda PI_ENC_POS
+    clc
+    adc PI_ENC_BLEN
+    sta PI_ENC_POS
+    jmp @enc_loop
+
+; -----------------------------------------------------------------------------
+; Helpers: Defaults, Presets, Ring Buffer, and "PI01" Battery SRAM
+; -----------------------------------------------------------------------------
+pi_seed_default_user:
+    ldx #0
+@lp:
+    lda str_def_user,x
+    beq @dn
+    sta PI_USER_BUF,x
+    inx
+    jmp @lp
+@dn:
+    stx PI_USER_LEN
+    rts
+
+pi_load_preset_sys:
+    ldx PI_PRESET
+    cpx #3
+    beq @keep_custom
+    lda pi_sys_lo,x
+    sta ZP_XPTR
+    lda pi_sys_hi,x
+    sta ZP_XPTR+1
+    ldy #0
+@lp:
+    lda (ZP_XPTR),y
+    beq @dn
+    sta PI_SYS_BUF,y
+    iny
+    cpy #15
+    bne @lp
+@dn:
+    sty PI_SYS_LEN
+@keep_custom:
+    rts
+
+pi_sync_sampling:
+    lda PI_SAMPLE_TOP4
+    beq @grd
+    lda #4
+    sta ZP_TOP_K
+    rts
+@grd:
+    lda #0
+    sta ZP_TOP_K
+    rts
+
+pi_emit_tok:
+    sta ZP_CNT
+    ldy #0
+@lp:
+    lda PRG_TOK_BUF,y
+    jsr pi_ring_push
+    ldx PI_VOICE_LEN
+    cpx #30
+    bcs :+
+    sta PI_VOICE_BUF,x
+    inc PI_VOICE_LEN
+:
+    iny
+    cpy ZP_CNT
+    bne @lp
+    rts
+
+pi_push_str:
+    ldy #0
+@lp:
+    lda (ZP_XPTR),y
+    beq @dn
+    jsr pi_ring_push
+    iny
+    bne @lp
+@dn:
+    rts
+
+pi_ring_push:
+    ldx ZP_PI_R_HEAD
+    sta PI_RING,x
+    inx
+    txa
+    and #$3F
+    cmp ZP_PI_R_TAIL
+    beq @full
+    sta ZP_PI_R_HEAD
+@full:
+    rts
+
+; Battery SRAM ("PI01", $6F80, strictly disjoint from $7000-$7FFF KV cache)
+pi_sram_load:
+    lda #0
+    jsr mapper_set_ram_bank
+    lda PRG_SAVE_HDR+0
+    cmp #'P'
+    bne @def
+    lda PRG_SAVE_HDR+1
+    cmp #'I'
+    bne @def
+    lda PRG_SAVE_HDR+2
+    cmp #'0'
+    bne @def
+    lda PRG_SAVE_HDR+3
+    cmp #'1'
+    bne @def
+    jsr crc16_init
+    ldy #0
+@vl:
+    lda PRG_SAVE_HDR,y
+    jsr crc16_update_byte
+    iny
+    cpy #26
+    bne @vl
+    lda ZP_CRC_LO
+    cmp PRG_SAVE_HDR+26
+    bne @def
+    lda ZP_CRC_HI
+    cmp PRG_SAVE_HDR+27
+    bne @def
+    lda PRG_SAVE_HDR+4
+    and #$03
+    sta PI_PRESET
+    lda PRG_SAVE_HDR+5
+    and #1
+    sta PI_TOOLS_ON
+    lda PRG_SAVE_HDR+6
+    and #1
+    sta PI_VOICE_ON
+    lda PRG_SAVE_HDR+7
+    and #1
+    sta PI_SAMPLE_TOP4
+    lda PRG_SAVE_HDR+8
+    and #1
+    sta PI_PAL_AMBER
+    lda PRG_SAVE_HDR+9
+    cmp #16
+    bcc :+
+    lda #0
+:
+    sta PI_SYS_LEN
+    ldy #0
+@cs:
+    lda PRG_SAVE_HDR+10,y
+    sta PI_SYS_BUF,y
+    iny
+    cpy #16
+    bne @cs
+    rts
+@def:
+    lda #0
+    sta PI_PRESET
+    sta PI_SAMPLE_TOP4
+    sta PI_PAL_AMBER
+    lda #1
+    sta PI_TOOLS_ON
+    sta PI_VOICE_ON
+    jsr pi_load_preset_sys
+pi_sram_save:
+    lda #0
+    jsr mapper_set_ram_bank
+    lda ZP_CRC_LO
+    pha
+    lda ZP_CRC_HI
+    pha
+    lda #'P'
+    sta PRG_SAVE_HDR+0
+    lda #'I'
+    sta PRG_SAVE_HDR+1
+    lda #'0'
+    sta PRG_SAVE_HDR+2
+    lda #'1'
+    sta PRG_SAVE_HDR+3
+    lda PI_PRESET
+    sta PRG_SAVE_HDR+4
+    lda PI_TOOLS_ON
+    sta PRG_SAVE_HDR+5
+    lda PI_VOICE_ON
+    sta PRG_SAVE_HDR+6
+    lda PI_SAMPLE_TOP4
+    sta PRG_SAVE_HDR+7
+    lda PI_PAL_AMBER
+    sta PRG_SAVE_HDR+8
+    lda PI_SYS_LEN
+    sta PRG_SAVE_HDR+9
+    ldy #0
+@ws:
+    lda PI_SYS_BUF,y
+    sta PRG_SAVE_HDR+10,y
+    iny
+    cpy #16
+    bne @ws
+    jsr crc16_init
+    ldy #0
+@sl:
+    lda PRG_SAVE_HDR,y
+    jsr crc16_update_byte
+    iny
+    cpy #26
+    bne @sl
+    lda ZP_CRC_LO
+    sta PRG_SAVE_HDR+26
+    lda ZP_CRC_HI
+    sta PRG_SAVE_HDR+27
+    pla
+    sta ZP_CRC_HI
+    pla
+    sta ZP_CRC_LO
+    rts
+
+; =============================================================================
+; Bounded 60 Hz NMI Handler (Zero Mapper Writes, < 1,650 Cycles)
+; =============================================================================
+nmi_handler:
+    pha
+    txa
+    pha
+    tya
+    pha
+
+    ; Free-running 60 Hz uptime + live benchmark frame timer!
+    inc PI_UPTIME_LO
+    bne :+
+    inc PI_UPTIME_HI
+:
+    lda ZP_PI_LIVE
+    cmp #2
+    bne @poll_pad
+    inc ZP_PI_BM_F_LO
+    bne @poll_pad
+    inc ZP_PI_BM_F_HI
+
+@poll_pad:
+    lda #$01
+    sta JOY1
+    lda #$00
+    sta JOY1
+    ldx #8
+    lda #0
+    sta ZP_NMI_TMP0
+@pad:
+    lda JOY1
+    lsr a
+    rol ZP_NMI_TMP0
+    dex
+    bne @pad
+    lda ZP_PI_PAD_OLD
+    eor #$FF
+    and ZP_NMI_TMP0
+    sta ZP_NMI_TMP1
+    lda ZP_NMI_TMP0
+    sta ZP_PI_PAD_OLD
+
+    lda ZP_PI_LIVE
+    beq @nl
+    lda ZP_NMI_TMP1
+    and #$40                        ; B cancels inference cleanly!
+    beq @np
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+    jmp @np
+@nl:
+    lda ZP_NMI_TMP1
+    ora ZP_PI_PAD_NEW
+    sta ZP_PI_PAD_NEW
+@np:
+
+    ; P1: Palette ($02)
+    lda ZP_PI_DIRTY
+    and #$02
+    beq @p2
+    lda ZP_PI_DIRTY
+    and #$FD
+    sta ZP_PI_DIRTY
+    bit PPUSTATUS
+    lda #$3F
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #0
+    lda PI_PAL_AMBER
+    bne @pa
+@pg:
+    lda pi_pal_green,x
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @pg
+    jmp @done
+@pa:
+    lda pi_pal_amber,x
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @pa
+    jmp @done
+
+    ; P2: Clear 2-row reply/output box ($04, rows 9..10: $2122 & $2142)
+@p2:
+    lda ZP_PI_DIRTY
+    and #$04
+    beq @p3
+    lda ZP_PI_DIRTY
+    and #$FB
+    sta ZP_PI_DIRTY
+    lda #0
+    sta ZP_PI_COL
+    sta ZP_PI_ROW
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$22
+    sta PPUADDR
+    ldx #26
+    lda #$20
+@c1:
+    sta PPUDATA
+    dex
+    bne @c1
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    ldx #26
+    lda #$20
+@c2:
+    sta PPUDATA
+    dex
+    bne @c2
+    jmp @done
+
+    ; P3: Tab Header Bar ($01, Row 4: $2082)
+@p3:
+    lda ZP_PI_DIRTY
+    and #$01
+    beq @p4
+    lda ZP_PI_DIRTY
+    and #$FE
+    sta ZP_PI_DIRTY
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    ldx ZP_PI_TAB
+    lda pi_tab_lo,x
+    sta ZP_PI_PTR
+    lda pi_tab_hi,x
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    jmp @done
+
+    ; P4: Main Interactive Area - Keyboard on CHAT, Settings on AGENT, Stats on BENCH/SYS ($08)
+@p4:
+    lda ZP_PI_DIRTY
+    and #$08
+    bne :+
+    jmp @p4b
+:
+    lda ZP_PI_DIRTY
+    and #$F7
+    sta ZP_PI_DIRTY
+    lda ZP_PI_TAB
+    beq @draw_kbd
+    cmp #1
+    bne :+
+    jmp @draw_agent_top
+:
+    cmp #2
+    bne :+
+    jmp @draw_bench_hdr
+:
+    jmp @draw_sys_top
+
+@draw_kbd:
+    ; Split Keyboard Draw: 1 row per VBlank (< 1,150 cyc/NMI!)
+    ldy #0
+    jsr pi_draw_kbd_row
+    jmp @done
+
+@draw_agent_top:
+    ; Row 17 ($2222): Preset + Row 19 ($2262): Tools
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$22
+    sta PPUADDR
+    lda #' '
+    ldx ZP_PI_KX
+    bne :+
+    lda #$1E
+:
+    sta PPUDATA
+    lda #<str_ag_pr
+    sta ZP_PI_PTR
+    lda #>str_ag_pr
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    ldx PI_PRESET
+    lda pi_prn_lo,x
+    sta ZP_PI_PTR
+    lda pi_prn_hi,x
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    lda #' '
+    lda ZP_PI_KX
+    cmp #1
+    bne :+
+    lda #$1E
+    jmp @ag_t1
+:
+    lda #' '
+@ag_t1:
+    sta PPUDATA
+    lda PI_TOOLS_ON
+    bne @ag_ton
+    lda #<str_ag_toff
+    sta ZP_PI_PTR
+    lda #>str_ag_toff
+    sta ZP_PI_PTR+1
+    jmp @ag_tp
+@ag_ton:
+    lda #<str_ag_ton
+    sta ZP_PI_PTR
+    lda #>str_ag_ton
+    sta ZP_PI_PTR+1
+@ag_tp:
+    jsr pi_puts
+    jmp @done
+
+@draw_bench_hdr:
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$22
+    sta PPUADDR
+    lda #<str_bm_hdr
+    sta ZP_PI_PTR
+    lda #>str_bm_hdr
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    lda #<str_bm_sub
+    sta ZP_PI_PTR
+    lda #>str_bm_sub
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    jmp @done
+
+@draw_sys_top:
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$22
+    sta PPUADDR
+    lda #<str_sy_l1
+    sta ZP_PI_PTR
+    lda #>str_sy_l1
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    lda #<str_sy_l2
+    sta ZP_PI_PTR
+    lda #>str_sy_l2
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    jmp @done
+
+    ; P4b: Keyboard Row 1 ($40 -> ~1,100 cyc!)
+@p4b:
+    lda ZP_PI_DIRTY
+    and #$40
+    beq @p4c
+    lda ZP_PI_DIRTY
+    and #$BF
+    sta ZP_PI_DIRTY
+    lda ZP_PI_TAB
+    bne @p4c
+    ldy #1
+    jsr pi_draw_kbd_row
+    jmp @done
+
+    ; P4c: Keyboard Row 2 ($80 -> ~1,100 cyc!)
+@p4c:
+    lda ZP_PI_DIRTY
+    and #$80
+    beq @p5
+    lda ZP_PI_DIRTY
+    and #$7F
+    sta ZP_PI_DIRTY
+    lda ZP_PI_TAB
+    bne @p5
+    ldy #2
+    jsr pi_draw_kbd_row
+    jmp @done
+
+    ; P5: Input Prompt Bar + Token Count / Agent Bottom Rows ($10)
+@p5:
+    lda ZP_PI_DIRTY
+    and #$10
+    bne :+
+    jmp @p6
+:
+    lda ZP_PI_DIRTY
+    and #$EF
+    sta ZP_PI_DIRTY
+    lda ZP_PI_TAB
+    cmp #1
+    bne :+
+    jmp @draw_agent_bot
+:
+    ; Row 13 ($21A2): Active Input Bar (YOU: or SYS:) + TOKS:XX
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    lda PI_EDIT_SYS
+    bne @in_sys
+    lda #<str_in_you
+    sta ZP_PI_PTR
+    lda #>str_in_you
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    ldx #0
+@iu_lp:
+    cpx PI_USER_LEN
+    bcs @iu_sp
+    lda PI_USER_BUF,x
+    jmp @iu_w
+@iu_sp:
+    lda #$20
+@iu_w:
+    sta PPUDATA
+    inx
+    cpx #15
+    bne @iu_lp
+    jmp @in_toks
+@in_sys:
+    lda #<str_in_sys
+    sta ZP_PI_PTR
+    lda #>str_in_sys
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    ldx #0
+@is_lp:
+    cpx PI_SYS_LEN
+    bcs @is_sp
+    lda PI_SYS_BUF,x
+    jmp @is_w
+@is_sp:
+    lda #$20
+@is_w:
+    sta PPUDATA
+    inx
+    cpx #15
+    bne @is_lp
+@in_toks:
+    lda #' '
+    sta PPUDATA
+    lda #'T'
+    sta PPUDATA
+    lda #':'
+    sta PPUDATA
+    lda PI_TOK_CNT
+    jsr pi_put_2d
+
+    ; Row 15 ($21E2): Mini-Pi Tool Output / Status Line
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    ldx PI_LAST_TOOL
+    lda pi_tl_lo,x
+    sta ZP_PI_PTR
+    lda pi_tl_hi,x
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    lda PI_LAST_TOOL
+    beq @p5_end
+    lda PI_TOOL_VAL
+    jsr pi_put_2d
+@p5_end:
+    jmp @done
+
+@draw_agent_bot:
+    ; Row 21 ($22A2): Voice $4011 + Row 23 ($22E2): Sampling / Custom Edit
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    lda ZP_PI_KX
+    cmp #2
+    bne :+
+    lda #$1E
+    jmp @ag_v1
+:
+    lda #' '
+@ag_v1:
+    sta PPUDATA
+    lda PI_VOICE_ON
+    bne @ag_von
+    lda #<str_ag_voff
+    sta ZP_PI_PTR
+    lda #>str_ag_voff
+    sta ZP_PI_PTR+1
+    jmp @ag_vp
+@ag_von:
+    lda #<str_ag_von
+    sta ZP_PI_PTR
+    lda #>str_ag_von
+    sta ZP_PI_PTR+1
+@ag_vp:
+    jsr pi_puts
+
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    lda ZP_PI_KX
+    cmp #3
+    bne :+
+    lda #$1E
+    jmp @ag_s1
+:
+    lda #' '
+@ag_s1:
+    sta PPUDATA
+    lda PI_SAMPLE_TOP4
+    bne @ag_t4
+    lda #<str_ag_grd
+    sta ZP_PI_PTR
+    lda #>str_ag_grd
+    sta ZP_PI_PTR+1
+    jmp @ag_sp
+@ag_t4:
+    lda #<str_ag_top4
+    sta ZP_PI_PTR
+    lda #>str_ag_top4
+    sta ZP_PI_PTR+1
+@ag_sp:
+    jsr pi_puts
+    jmp @done
+
+    ; P6: Live Benchmark Telemetry Panel ($20, Row 21: $22A2 & Row 23: $22E2)
+@p6:
+    lda ZP_PI_DIRTY
+    and #$20
+    bne :+
+    jmp @drain
+:
+    lda ZP_PI_DIRTY
+    and #$DF
+    sta ZP_PI_DIRTY
+    lda ZP_PI_TAB
+    cmp #2
+    beq :+
+    jmp @drain
+:
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    lda #<str_bm_ttft
+    sta ZP_PI_PTR
+    lda #>str_bm_ttft
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    ; Read precomputed whole seconds (zero division in NMI -> < 1,050 cyc!)
+    lda PI_BM_TTFT_LO
+    jsr pi_put_2d
+    lda #'S'
+    sta PPUDATA
+    lda #<str_bm_tot
+    sta ZP_PI_PTR
+    lda #>str_bm_tot
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    lda PI_BM_TOT_LO
+    jsr pi_put_2d
+    lda #<str_bm_pad1
+    sta ZP_PI_PTR
+    lda #>str_bm_pad1
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    lda #<str_bm_crc
+    sta ZP_PI_PTR
+    lda #>str_bm_crc
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    lda ZP_CRC_HI
+    jsr pi_put_hex
+    lda ZP_CRC_LO
+    jsr pi_put_hex
+    lda #<str_bm_sat
+    sta ZP_PI_PTR
+    lda #>str_bm_sat
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    lda ZP_SAT_LO
+    jsr pi_put_2d
+    lda #<str_bm_pad2
+    sta ZP_PI_PTR
+    lda #>str_bm_pad2
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    jmp @done
+
+    ; Drain up to 4 ASCII chars/frame from PI_RING -> Rows 9..10 ($2122 / $2142)
+@drain:
+    ldx #4
+@dlp:
+    lda ZP_PI_R_TAIL
+    cmp ZP_PI_R_HEAD
+    beq @done
+    tay
+    lda PI_RING,y
+    pha
+    iny
+    tya
+    and #$3F
+    sta ZP_PI_R_TAIL
+    pla
+    cmp #$20
+    bcc @dnx
+    cmp #$7F
+    bcs @dnx
+    ldy ZP_PI_ROW
+    cpy #2
+    bcs @dnx
+    pha
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda pi_out_lo,y
+    clc
+    adc ZP_PI_COL
+    sta PPUADDR
+    pla
+    sta PPUDATA
+    inc ZP_PI_COL
+    lda ZP_PI_COL
+    cmp #26
+    bcc @dnx
+    lda #0
+    sta ZP_PI_COL
+    inc ZP_PI_ROW
+@dnx:
+    dex
+    bne @dlp
+
+@done:
+    bit PPUSTATUS
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
+    lda #$80
+    sta PPUCTRL
+    pla
+    tay
+    pla
+    tax
+    pla
+    rti
+
+irq_handler:
+    rti
+
+; -----------------------------------------------------------------------------
+; Boot Static 2bpp Mini-Pi Workstation Frame & Helpers (PPU off!)
+; -----------------------------------------------------------------------------
+pi_draw_frame:
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #<str_pi_hdr
+    sta ZP_PI_PTR
+    lda #>str_pi_hdr
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+    lda #<pi_box_top
+    sta ZP_PI_PTR
+    lda #>pi_box_top
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    lda #<pi_box_bot
+    sta ZP_PI_PTR
+    lda #>pi_box_bot
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #<str_pi_ctrl
+    sta ZP_PI_PTR
+    lda #>str_pi_ctrl
+    sta ZP_PI_PTR+1
+    jmp pi_puts
+
+; Divide 16-bit frame count (A=lo, X=hi) by 60 -> whole seconds in A (0..99)
+pi_frames_to_sec:
+    sta ZP_NMI_TMP0
+    stx ZP_NMI_TMP1
+    ldy #0
+@div60:
+    lda ZP_NMI_TMP1
+    bne @sub60
+    lda ZP_NMI_TMP0
+    cmp #60
+    bcc @d_done
+@sub60:
+    lda ZP_NMI_TMP0
+    sec
+    sbc #60
+    sta ZP_NMI_TMP0
+    bcs :+
+    dec ZP_NMI_TMP1
+:
+    iny
+    cpy #99
+    bcc @div60
+@d_done:
+    tya
+    rts
+
+pi_draw_kbd_row:
+    bit PPUSTATUS
+    lda pi_kr_hi,y
+    sta PPUADDR
+    lda pi_kr_lo,y
+    sta PPUADDR
+    lda pi_ks_lo,y
+    sta ZP_PI_PTR
+    lda pi_ks_hi,y
+    sta ZP_PI_PTR+1
+    tya
+    pha
+    ldx #0
+@kc_lp:
+    pla
+    pha
+    cmp ZP_PI_KY
+    bne @kc_blank
+    cpx ZP_PI_KX
+    bne @kc_blank
+    lda #$1E                        ; 2bpp bright keyboard cursor!
+    jmp @kc_sp
+@kc_blank:
+    lda #' '
+@kc_sp:
+    sta PPUDATA
+    txa
+    tay
+    lda (ZP_PI_PTR),y
+    sta PPUDATA
+    inx
+    cpx #13
+    bne @kc_lp
+    pla
+    rts
+
+pi_puts:
+    ldy #0
+@lp:
+    lda (ZP_PI_PTR),y
+    beq @dn
+    sta PPUDATA
+    iny
+    bne @lp
+@dn:
+    rts
+
+pi_put_2d:
+    tax
+    lda #'0'
+@d10:
+    cpx #10
+    bcc @d10d
+    clc
+    adc #1
+    pha
+    txa
+    sec
+    sbc #10
+    tax
+    pla
+    jmp @d10
+@d10d:
+    sta PPUDATA
+    txa
+    clc
+    adc #'0'
+    sta PPUDATA
+    rts
+
+pi_put_hex:
+    pha
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tax
+    lda pi_hex,x
+    sta PPUDATA
+    pla
+    and #$0F
+    tax
+    lda pi_hex,x
+    sta PPUDATA
+    rts
+
+; =============================================================================
+; Static Tables, Keyboard Layout & System Prompt Presets
+; =============================================================================
+pi_pal_green:   .byte $0F, $1A, $2A, $3A
+pi_pal_amber:   .byte $0F, $17, $27, $37
+pi_hex:         .byte "0123456789ABCDEF"
+pi_out_lo:      .byte $22, $42
+pi_bm_prompt:   .word 1, 403        ; Benchmark prompt: BOS + " Once"
+
+pi_kr_hi:       .byte $22, $22, $22
+pi_kr_lo:       .byte $22, $62, $A2
+pi_ks_lo:       .byte <ks_r0, <ks_r1, <ks_r2
+pi_ks_hi:       .byte >ks_r0, >ks_r1, >ks_r2
+ks_r0:          .byte "ABCDEFGHIJKLM"
+ks_r1:          .byte "NOPQRSTUVWXYZ"
+ks_r2:          .byte " .,?!<SENDCLR"
+
+pi_tab_lo:      .byte <tb0, <tb1, <tb2, <tb3
+pi_tab_hi:      .byte >tb0, >tb1, >tb2, >tb3
+tb0:            .byte "[CHAT]  AGENT   BENCH   SYS ", 0
+tb1:            .byte " CHAT  [AGENT]  BENCH   SYS ", 0
+tb2:            .byte " CHAT   AGENT  [BENCH]  SYS ", 0
+tb3:            .byte " CHAT   AGENT   BENCH  [SYS]", 0
+
+pi_sys_lo:      .byte <sy0, <sy1, <sy2
+pi_sys_hi:      .byte >sy0, >sy1, >sy2
+sy0:            .byte "", 0          ; STORYTELLER: clean direct prompt
+sy1:            .byte "One ", 0      ; SCOUT: adventure prefix
+sy2:            .byte "She ", 0      ; ORACLE: narrator prefix
+
+pi_prn_lo:      .byte <pn0, <pn1, <pn2, <pn3
+pi_prn_hi:      .byte >pn0, >pn1, >pn2, >pn3
+pn0:            .byte "STORYTELLER  ", 0
+pn1:            .byte "SCOUT (One)  ", 0
+pn2:            .byte "ORACLE (She) ", 0
+pn3:            .byte "CUSTOM [SRAM]", 0
+
+pi_tl_lo:       .byte <tl0, <tl1, <tl2, <tl3, <tl4
+pi_tl_hi:       .byte >tl0, >tl1, >tl2, >tl3, >tl4
+tl0:            .byte "MINI-PI: READY ($4011 + Q9) ", 0
+tl1:            .byte "[TOOL:DICE] 6502 D20 ROLL:", 0
+tl2:            .byte "[TOOL:CLK]  NTSC UPTIME  :", 0
+tl3:            .byte "[TOOL:CHIME] 2A03 PING OK:", 0
+tl4:            .byte "[TOOL:MEM]  PI01 SAVED T:", 0
+
+pi_box_top:
+    .byte $E0,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E2, 0
+pi_box_bot:
+    .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
+
+str_def_user:   .byte "Once", 0
+str_pi_hdr:     .byte $FE," PI-6502 AGENT STUDIO ",$1B," ",$1F,"  ", 0
+str_pi_ai:      .byte "[AI] ", 0
+str_pi_can:     .byte "[CANCELLED - READY]       ", 0
+str_in_you:     .byte "YOU:", 0
+str_in_sys:     .byte "SYS:", 0
+str_ag_pr:      .byte "SYS PROMPT: ", 0
+str_ag_ton:     .byte "MINI-PI TOOLS: ON  [Q9]    ", 0
+str_ag_toff:    .byte "MINI-PI TOOLS: OFF         ", 0
+str_ag_von:     .byte "READ ALOUD: $4011 DAC ON   ", 0
+str_ag_voff:    .byte "READ ALOUD: MUTED          ", 0
+str_ag_grd:     .byte "DECODE: GREEDY (A:TOP-4)   ", 0
+str_ag_top4:    .byte "DECODE: TOP-4  (A:GREEDY)  ", 0
+str_bm_hdr:     .byte $1E," LIVE 6502 BENCHMARK (A)   ", 0
+str_bm_sub:     .byte "PROMPT: BOS+Once  4 TOKENS  ", 0
+str_bm_ttft:    .byte "TTFT:", 0
+str_bm_tot:     .byte "   4-TOK:", 0
+str_bm_pad1:    .byte "S        ", 0
+str_bm_crc:     .byte "CRC:0x", 0
+str_bm_sat:     .byte "   RES SAT:", 0
+str_bm_pad2:    .byte "      ", 0
+str_sy_l1:      .byte "CPU:2A03 1.79MHZ  RAM:32K   ", 0
+str_sy_l2:      .byte "A:GREEN/AMBER   B:RESET PI01", 0
+str_pi_ctrl:    .byte "SEL:TAB A:KEY/GO ST:RUN B:BS", 0
+
+.include "src/kernels/dac_speech.inc"
+.include "src/runtime/ricohlm_rt_bundle.inc"

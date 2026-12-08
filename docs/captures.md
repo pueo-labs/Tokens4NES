@@ -1,4 +1,4 @@
-# Visual Capture Gallery (All 16 NES 2.0 Cartridges)
+# Visual Capture Gallery (All 17 NES 2.0 Cartridges)
 
 Every image in this gallery is a native 256x240 RGB24 PPU frame rendered directly from a compiled NES 2.0 ROM and integer-upscaled 3x nearest-neighbor to 768x720 (zero blur; NTSC phosphor green `$0F/$1A/$2A/$3A` or warm amber `$0F/$17/$27/$37` on true black). Captures are strictly separated by verification source: **Independent MesenCE 2.2.1** vs **Internal Pure-Rust NES 2.0 Emulator**. None of these images are physical CRT photographs (physical hardware verification is tracked in Issue `#3`).
 
@@ -33,3 +33,9 @@ Captured directly from official headless **MesenCE 2.2.1** via `ricohlm-cli mese
 | Village Notice Board (`notice-board`) | Museum of Missing Things (`museum`) | Comet Dispatch (60 Hz Action, `comet-dispatch`) | PULSE DECK (Endless 2A03 EDM Synth, `pulse-deck`) |
 | :---: | :---: | :---: | :---: |
 | ![Village Notice Board](captures/notice_board_sxrom.png) | ![Museum of Missing Things](captures/museum_sxrom.png) | ![Comet Dispatch](captures/comet_dispatch_sxrom.png) | ![PULSE DECK 2A03 EDM Synth](captures/pulse_deck_sxrom.png) |
+
+## 4. PI-6502 Mini-Pi Agent Studio, Keyboard, `$4011` Voice & Live Benchmark (`pi-harness`)
+
+| PI-6502 `[CHAT]` (On-Cart Keyboard + `tok512` + Mini-Pi Tool) | PI-6502 `[BENCH]` (Live 60 Hz TTFT, 4-TOK, CRC & SAT) |
+| :---: | :---: |
+| ![PI-6502 Chat & Keyboard](captures/pi_harness_chat.png) | ![PI-6502 Live 6502 Benchmark](captures/pi_harness_bench.png) |

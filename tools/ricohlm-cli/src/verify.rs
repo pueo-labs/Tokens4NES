@@ -1383,5 +1383,105 @@ pub fn verify_research_roms(
             p1_cnt, p2_cnt, tri_cnt, noi_cnt, r_house.max_nmi_cyc.max(r_trance.max_nmi_cyc)
         );
     }
+
+    // Wave 30: PI-6502 Mini-Pi Agent Studio, On-Cart Keyboard + tok512 Encoder, $4011 Voice & Live Bench
+    let pi_rom = repo_root.join("build/pi_harness_sxrom.nes");
+    if pi_rom.exists() {
+        println!("=== Wave 30: PI-6502 Mini-Pi Agent Studio, Keyboard, $4011 Voice & Benchmark ===");
+        // 1. [CHAT]: type 'a' on keyboard -> backspace (B) back to "Once" -> START send ->
+        //    real on-cart 6502 tok512 encoder + live 4/4 tokens + Mini-Pi Q9 tool + click-free $4011 DAC speech!
+        let exp_pi = iref.expected_tuples(&[1, 403], 4);
+        let mut caps_pi = Vec::new();
+        if save_captures {
+            caps_pi.push((6150, cap_dir.join("pi_harness_chat.png")));
+        }
+        let r_chat = run_nes_rom(
+            &pi_rom,
+            RunConfig {
+                max_frames: 6400,
+                pad_events: vec![
+                    (215, 0x80), (217, 0x00), // A -> type 'a' on on-screen keyboard ("Oncea")
+                    (230, 0x40), (232, 0x00), // B -> backspace cleanly back to "Once"
+                    (245, 0x10), (247, 0x00), // START -> SEND via real on-cart tok512 encoder!
+                ],
+                expect: exp_pi.clone(),
+                record_apu: true,
+                capture_pngs: caps_pi,
+                ..Default::default()
+            },
+        )?;
+        let nt_c = String::from_utf8_lossy(&r_chat.nametable[0..960]);
+        let dac_vals: Vec<u8> = r_chat.apu_writes.iter().filter(|(_, a, _)| *a == 0x4011).map(|&(_, _, v)| v).collect();
+        let dac_ok = dac_vals.len() >= 200
+            && dac_vals.first() == Some(&0x00)
+            && dac_vals.last() == Some(&0x00)
+            && dac_vals.iter().copied().max().unwrap_or(0) >= 0x40;
+        if !nt_c.contains("[AI]") || !nt_c.contains("[TOOL:") || !dac_ok {
+            return Err(format!(
+                "PI-6502 CHAT/Tool/$4011 voice check failed (ai={}, tool={}, dac_cnt={})",
+                nt_c.contains("[AI]"),
+                nt_c.contains("[TOOL:"),
+                dac_vals.len()
+            ));
+        }
+        // 2. [AGENT]: SELECT -> AGENT tab -> A switch System Prompt preset -> verify PI01 SRAM persistence on reload!
+        let r_ag = run_nes_rom(
+            &pi_rom,
+            RunConfig {
+                max_frames: 320,
+                pad_events: vec![
+                    (215, 0x20), (217, 0x00), // SELECT -> [AGENT] tab
+                    (235, 0x80), (237, 0x00), // A -> STORYTELLER -> SCOUT (One) + save PI01 SRAM!
+                ],
+                ..Default::default()
+            },
+        )?;
+        if &r_ag.prg_ram[0x0F80..0x0F84] != b"PI01" || r_ag.prg_ram[0x0F84] != 1 {
+            return Err("PI-6502 AGENT preset PI01 SRAM persistence failed".to_string());
+        }
+        let r_ag_reload = run_nes_rom(
+            &pi_rom,
+            RunConfig {
+                max_frames: 260,
+                sram_in: Some(r_ag.prg_ram.clone()),
+                pad_events: vec![(215, 0x20), (217, 0x00)], // SELECT -> AGENT tab (must show SCOUT!)
+                ..Default::default()
+            },
+        )?;
+        if !String::from_utf8_lossy(&r_ag_reload.nametable[0..960]).contains("SCOUT") {
+            return Err("PI-6502 PI01 SRAM cold reload did not restore SCOUT System Prompt".to_string());
+        }
+        // 3. [BENCH]: SELECT x 2 -> BENCH tab -> A run live timed 4-token benchmark!
+        let mut caps_bm = Vec::new();
+        if save_captures {
+            caps_bm.push((6150, cap_dir.join("pi_harness_bench.png")));
+        }
+        let r_bm = run_nes_rom(
+            &pi_rom,
+            RunConfig {
+                max_frames: 6400,
+                pad_events: vec![
+                    (215, 0x20), (217, 0x00), // SELECT -> AGENT
+                    (230, 0x20), (232, 0x00), // SELECT -> BENCH
+                    (245, 0x80), (247, 0x00), // A -> RUN LIVE BENCHMARK!
+                ],
+                expect: exp_pi,
+                capture_pngs: caps_bm,
+                ..Default::default()
+            },
+        )?;
+        let nt_b = String::from_utf8_lossy(&r_bm.nametable[0..960]);
+        if !nt_b.contains("TTFT:") || !nt_b.contains("4-TOK:") || !nt_b.contains("RES SAT:00") || nt_b.contains("TTFT:00S") {
+            return Err("PI-6502 BENCH live TTFT/4-TOK/SAT readout check failed".to_string());
+        }
+        let worst_pi = r_chat.max_nmi_cyc.max(r_ag.max_nmi_cyc).max(r_bm.max_nmi_cyc);
+        if worst_pi > NTSC_VBLANK_BUDGET {
+            return Err(format!("PI-6502 NMI VBlank overrun: {} cyc", worst_pi));
+        }
+        println!(
+            "  [PASS] PI-6502: on-cart keyboard + tok512 encode + 4/4 live + Mini-Pi Q9 tool + {} $4011 DAC writes + PI01 SRAM + live BENCH (worst_nmi={} cyc)",
+            dac_vals.len(), worst_pi
+        );
+    }
     Ok(())
 }

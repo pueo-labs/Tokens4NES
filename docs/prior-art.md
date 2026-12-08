@@ -1,6 +1,6 @@
 # Prior art
 
-Checked Dec 7, 2026 (PT) through the GitHub API and the projects' own pages. Star counts and dates change; they are recorded for context only.
+Checked Dec 8, 2026 (PT) through GitHub, web search, and the projects' own pages. Star counts and dates change; they are recorded for context only.
 
 ## Language models on the NES
 
@@ -10,17 +10,26 @@ Checked Dec 7, 2026 (PT) through the GitHub API and the projects' own pages. Sta
 | Seance by BX Foundry ([FAQ](http://www.bxfoundry.com/seance_nes/faq.html)) | A released NES game with a word-level GRU of about 405,000 parameters (ternary recurrent weights, 4-bit embeddings) trained for the game, on MMC3 with 512 KB PRG-ROM; an optional larger transformer runs on an FPGA vector engine inside a flash cartridge | The standard version was "tested in emulators and on a real NES console" with a flash cartridge |
 | [erodola/bigram-nes](https://github.com/erodola/bigram-nes) (33 stars, pushed Apr 3, 2026) | Bigram character-name generators embedded in NES ROM hacks | Video of the romhacks "running on real hardware" in its README |
 
-## The same checkpoint on other 8-bit machines
+## The same checkpoint and related LLMs on other 8-bit machines
 
-| project | what it is |
-|---|---|
-| [ytmytm/llama2.c64](https://github.com/ytmytm/llama2.c64) (98 stars) | llama2.c ported to a Commodore 64 with at least a 2 MB RAM expansion, running `stories260K` in float; "returns exactly the same results" as llama2.c; about one token every 8 minutes, by its own estimate |
-| [bobbimanners/A2-Tiny-2.1](https://github.com/bobbimanners/A2-Tiny-2.1) (MIT, 4 stars, pushed Nov 28, 2026) | A different 367,000-parameter character model ported to an enhanced Apple IIe with RamWorks memory, signed-byte arithmetic with 24-bit assembly accumulators |
+| project | what it is | speed / hardware notes |
+|---|---|---|
+| [gbc-transformer](https://github.com/topics/gameboy) (Game Boy Color, 8 MHz SM83) | Runs the same `stories260K` checkpoint on Game Boy Color using MBC5 flashcart + SRAM KV cache | ~0.0059 tok/s (~169 s/tok) on an 8 MHz SM83; `ricohlm` runs the unmodified `stories260K` checkpoint on a 1.79 MHz 6502 (4.5x slower clock) at **15.1 to 21.9 s/tok** (~8x to 11x faster in pure 6502 assembly) |
+| [ytmytm/llama2.c64](https://github.com/ytmytm/llama2.c64) (98 stars) | `llama2.c` ported to a Commodore 64 with at least a 2 MB RAM expansion, running `stories260K` in float | "returns exactly the same results" as `llama2.c`; about one token every 8 minutes, by its own estimate |
+| [MattBeton/BitNet6502](https://github.com/MattBeton/BitNet6502) (2 MHz 6502, BBC Micro / Apple II) | Custom-trained tiny ternary (`{-1, 0, +1}`) character-level Mamba/SSM-transformer hybrid inside 32 KB RAM using pure add/subtract 6502 loops | Custom-trained rather than an unmodified Llama checkpoint; strong inspiration for a future V2 6502-co-designed track because constant-state SSM layers avoid O(T) KV-cache growth |
+| [bobbimanners/A2-Tiny-2.1](https://github.com/bobbimanners/A2-Tiny-2.1) (MIT, 4 stars, pushed Nov 28, 2026) | A different 367,000-parameter character model ported to an enhanced Apple IIe with RamWorks memory, signed-byte arithmetic with 24-bit assembly accumulators | Demonstrates 24-bit 6502 accumulation on Apple IIe RamWorks |
+| [dbreunig/nesformer](https://github.com/dbreunig/nesformer) | The exact inverse: compiles a 6502 NES CPU into Qwen Transformer weights running on a modern GPU | Runs a NES inside a GPU transformer rather than a transformer inside a NES |
+| [CTalkobt/sim6502](https://github.com/CTalkobt/sim6502) | 6502 CPU simulator with an MCP server bridge for agent-assisted assembly debugging | Useful tooling pattern alongside `ricohlm-cli`'s `--json` CLI verbs |
 
 ## What is new here
 
-1. **No training, an unmodified open checkpoint.** elya-nes and Seance trained models shaped for the console (ternary weights, custom vocabularies). That is the right call for speed and the wrong one for this project's question: can the NES run a model it was never designed for, exactly as published? ricohlm quantizes `stories260K` by a fixed rule and nothing else.
+1. **No training, an unmodified open checkpoint.** `elya-nes`, Seance, and `BitNet6502` trained custom models shaped for 8-bit hardware (ternary weights, custom byte/word vocabularies, or recurrent/SSM states). That is the right call for raw speed and the wrong one for this project's primary question: can a 1985 NES run a standard open Llama checkpoint it was never designed for, exactly as published? `ricohlm` quantizes `stories260K` by a fixed rule and nothing else, while documenting the co-designed ternary V2 frontier separately in [docs/next-frontier.md](next-frontier.md).
 2. **Standard Llama architecture on the 2A03.** RMSNorm, rotary position embeddings, grouped-query attention and SwiGLU, as in the checkpoint, not a console-specific architecture.
-3. **Two-sided parity.** Token-exact against a host integer reference (like elya-nes), and the integer reference measured against the float model by top-1 agreement and KL (like fortransformer against llama.cpp), so the quantization cost is published, not just the arithmetic.
-4. **Period mapper chips, no compute in the cartridge.** Seance's larger model relies on an FPGA engine; ricohlm forbids it. The real-hardware goal is a period mapper board, with the flash-cart question decided and written down before the run.
-5. **Speed is not the pitch.** At an estimated 10 to 23 seconds per token ricohlm will be slower than elya-nes's 0.634 s. The pitch is fidelity to an open model on 1980s silicon.
+3. **Two-sided parity + independent MesenCE 2.2.1 CI.** Token-exact against a host integer reference (like `elya-nes`), measured against the float model by held-out PPL (`5.707 vs 5.721`), top-1 agreement (`96.67%`), and KL (`0.004820 nats`), and verified headless in official MesenCE 2.2.1.
+4. **Period mapper chips, no compute in the cartridge.** Seance's larger model relies on an FPGA engine; `ricohlm` forbids it. Every ROM targets commercial SXROM (MMC1) or EWROM (MMC5) boards and stock 2A03 audio (including pure-6502 `$4011` 7-bit DAC speech and 4-channel EDM synthesis).
+5. **Designed around the pace, not apologizing for it.** Rather than stopping at a bare hex terminal, `ricohlm` ships 17 NES 2.0 ROMs built around the 15 to 22 s/tok rhythm: a 2-act radio mystery (*Midnight Signal*), a cozy multi-day pond game (*TURTLE*), an endless LLM-mutated 2A03 groovebox (*PULSE DECK*), a Mini-Pi on-cart agent studio with D-pad keyboard, `tok512` encoder, `$4011` voice, and live benchmark (*PI-6502*), plus a reusable 6502 game-AI kit.
+
+## Ideas Worth Adopting for Our V2 Track
+
+- **From `BitNet6502` and `elya-nes` (V2 Co-Design):** For a future custom-trained `foundry` track (`#2`), pairing **4-weights-per-byte ternary T-MAC LUT-GEMV** (~6 cyc/MAC) with a **constant-state SSM/hybrid layer** removes both the int8 multiply bottleneck and O(T) PRG-RAM KV-cache growth, opening a path to 1.0+ tok/s with unbounded context.
+- **From `sim6502` (Host Tooling):** `ricohlm-cli` already emits machine-readable `--json` telemetry (`doctor`, `inspect`, `rom-check`, `run`, `agent`, `eval`); exposing those verbs behind an optional stdio MCP adapter is a clean future developer-experience addition without touching any ROM code.
