@@ -65,3 +65,15 @@ ms_ev0_note:    .byte "EVIDENCE: 1984 VOICE STAMP. "
 ms_ev1_note:    .byte "EVIDENCE: OLD MAINT CADENCE."
 
 ms_end_hint:    .byte "A:TRY OTHER PATH  B:TITLE   "
+
+; 10-row 2bpp Cape Orion Lighthouse Diorama for EN Title Screen (exact 28 B/row)
+ms_diorama_r0:  .byte $20,$80,$20,$20,$20,$20,$20,$86,$87,$88,$20,$20,$81,$20,$20,$20,$20,$20,$80,$20,$20,$20,$20,$82,$83,$20,$81,$20
+ms_diorama_r1:  .byte $20,$20,$20,$89,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$86,$87,$88,$20,$20,$20,$20,$20,$84,$85,$20,$20,$20
+ms_diorama_r2:  .byte $20,$20,$8A,$8B,$8C,$99,$9A,$9C,$20,$20,$20,"MIDNIGHT SIGNAL",$20,$20
+ms_diorama_r3:  .byte $20,$20,$8D,$8E,$8F,$9B,$9C,$20,$20,$20,$20,$05,$05,$05,$05,$05,$05,$05,$05,$05,$05,$05,$05,$05,$05,$05,$20,$20
+ms_diorama_r4:  .byte $20,$20,$90,$91,$92,$20,$20,$20,$20,$20,$20,"CAPE ORION  1984",$20
+ms_diorama_r5:  .byte $20,$20,$93,$94,$95,$20,$20,$20,$20,$20,$20,"STATION 09  DARK",$20
+ms_diorama_r6:  .byte $20,$20,$96,$97,$98,$20,$20,$80,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$81,$20,$20,$20,$20,$20,$20,$20
+ms_diorama_r7:  .byte $9D,$9E,$9F,$9E,$9F,$9E,$A0,$A1,$A2,$A1,$A2,$A1,$A2,$A1,$A2,$A1,$A2,$A1,$A2,$A1,$A2,$A1,$A2,$A1,$A2,$A1,$A2,$A1
+ms_diorama_r8:  .byte $9E,$9F,$9E,$9F,$9E,$9F,$9E,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3,$A3
+ms_diorama_r9:  .byte $C0,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C2

@@ -66,7 +66,7 @@ reset_handler:
     jsr rt_init
     jsr lw_sram_load
 
-    ; Upload 8x8 ASCII font from Bank 21 -> CHR-RAM
+    ; Upload full 4 KiB 2bpp font + extended village skyline atlas ($00-$FF)
     lda #21
     jsr mapper_set_prg_bank
     lda #$00
@@ -77,7 +77,7 @@ reset_handler:
     lda #$00
     sta PPUADDR
     sta PPUADDR
-    ldx #8
+    ldx #16
     ldy #0
 @chr:
     lda (ZP_XPTR),y
@@ -115,11 +115,14 @@ reset_handler:
     dex
     bne @at
 
+    ; Draw static 2bpp village night sky + roofs + bezel while PPU is off!
+    jsr lw_draw_backdrop
+
     lda #0
     sta ZP_LW_LOC
     sta ZP_LW_LIVE
     sta ZP_TOP_K
-    lda #$1B                        ; hdr+map + pal + dlg + status
+    lda #$3B                        ; hero/water($01) + pal($02) + dlg($08) + status($10) + skyline($20)
     sta ZP_LW_DIRTY
 
     bit PPUSTATUS
@@ -201,7 +204,7 @@ lw_main:
     sta ZP_LW_SPOKE
     jsr lw_sram_save
     lda ZP_LW_DIRTY
-    ora #$1D
+    ora #$3D
     sta ZP_LW_DIRTY
     jmp lw_main
 
@@ -219,7 +222,7 @@ lw_main:
     sta ZP_LW_DECISION
     jsr lw_sram_save
     lda ZP_LW_DIRTY
-    ora #$1D
+    ora #$3D
     sta ZP_LW_DIRTY
     jmp lw_main
 
@@ -251,7 +254,7 @@ lw_main:
     sta ZP_LW_DECISION
     jsr lw_sram_save
     lda ZP_LW_DIRTY
-    ora #$1D
+    ora #$3D
     sta ZP_LW_DIRTY
     jmp lw_main
 
@@ -565,8 +568,41 @@ nmi_handler:
     bne @cl
     jmp @done
 
-    ; P3: Header & Village Walkable Map with '@' player marker
+    ; P3a: Dynamic Village Skyline Lower Row ($20C2) + Labels ($2142) (< 1,350 cyc)
 @p3:
+    lda ZP_LW_DIRTY
+    and #$20
+    beq @p3b
+    lda ZP_LW_DIRTY
+    and #$DF
+    sta ZP_LW_DIRTY
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+    ldx ZP_LW_DECISION
+    lda lw_sky_lo,x
+    sta ZP_LW_PTR
+    lda lw_sky_hi,x
+    sta ZP_LW_PTR+1
+    jsr lw_puts
+
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    ldx ZP_LW_DECISION
+    lda lw_map_lo,x
+    sta ZP_LW_PTR
+    lda lw_map_hi,x
+    sta ZP_LW_PTR+1
+    jsr lw_puts
+    jmp @done
+
+    ; P3b: Walkable 2bpp RPG Hero ($D9/$DA) + Cobblestone Street ($20E2) + Dynamic Ocean Channel ($2102)
+@p3b:
     lda ZP_LW_DIRTY
     and #$01
     bne :+
@@ -575,30 +611,33 @@ nmi_handler:
     lda ZP_LW_DIRTY
     and #$FE
     sta ZP_LW_DIRTY
+    ; Row 7 ($20E2): Hero Head ($D9) on Cobblestone Street ($DB)
     bit PPUSTATUS
     lda #$20
     sta PPUADDR
-    lda #$42
+    lda #$E2
     sta PPUADDR
-    lda #<str_lw_title
-    sta ZP_LW_PTR
-    lda #>str_lw_title
-    sta ZP_LW_PTR+1
-    jsr lw_puts
+    ldx #0
+@ph:
+    lda #$DB
+    sta PPUDATA
+    lda #$DB
+    cpx ZP_LW_LOC
+    bne :+
+    lda #$D9                        ; 2bpp RPG Hero Head!
+:
+    sta PPUDATA
+    lda #$DB
+    sta PPUDATA
+    sta PPUDATA
+    sta PPUDATA
+    sta PPUDATA
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @ph
 
-    bit PPUSTATUS
-    lda #$20
-    sta PPUADDR
-    lda #$C2
-    sta PPUADDR
-    ldx ZP_LW_DECISION
-    lda lw_map_lo,x
-    sta ZP_LW_PTR
-    lda lw_map_hi,x
-    sta ZP_LW_PTR+1
-    jsr lw_puts
-
-    ; Draw dynamic 2bpp water channel + player marker row right under the 4 village spots ($2102)
+    ; Row 8 ($2102): Hero Body ($DA) + Dynamic Shaded Ocean Waves ($A1/$A2) or Dry Earth
     bit PPUSTATUS
     lda #$21
     sta PPUADDR
@@ -607,29 +646,30 @@ nmi_handler:
     ldx #0
 @pm:
     lda #$20
+    sta PPUDATA
+    lda #$A1
     cpx ZP_LW_LOC
     bne :+
-    lda #$1E                        ; glowing 2bpp player marker under active village icon
+    lda #$DA                        ; 2bpp RPG Hero Coat/Boots!
 :
     sta PPUDATA
-    ; Fill remaining 6 cols of each village zone with dynamic tide water ($0A/$0B) or dry earth
-    ldy #6
+    ldy #5
     lda ZP_LW_DECISION
     cmp #1
     beq @w_ferry
     cmp #2
     beq @w_beds
-    lda #$0A                        ; jammed tide pools everywhere
+    lda #$A1                        ; jammed tide pools
     jmp @w_fill
 @w_ferry:
     cpx #1                          ; Gardens dry when Ferry channel opened!
     beq @w_dry
-    lda #$0A
+    lda #$A1
     jmp @w_fill
 @w_beds:
     cpx #0                          ; Dock mud-dry when Seed Beds saved!
     beq @w_dry
-    lda #$0B
+    lda #$A2
     jmp @w_fill
 @w_dry:
     lda #$20
@@ -792,6 +832,52 @@ nmi_handler:
 irq_handler:
     rti
 
+lw_draw_backdrop:
+    ; Row 2 ($2042): Title Banner
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #<str_lw_title
+    sta ZP_LW_PTR
+    lda #>str_lw_title
+    sta ZP_LW_PTR+1
+    jsr lw_puts
+    ; Row 4 ($2082): Night Sky + Stars + Clouds + Chimney Smoke
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    lda #<lw_bg_sky
+    sta ZP_LW_PTR
+    lda #>lw_bg_sky
+    sta ZP_LW_PTR+1
+    jsr lw_puts
+    ; Row 5 ($20A2): Sailboat Sails | Greenhouse Roof | Gate Arch | Inn Gable Roof
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    lda #<lw_bg_roofs
+    sta ZP_LW_PTR
+    lda #>lw_bg_roofs
+    sta ZP_LW_PTR+1
+    jsr lw_puts
+    ; Row 12 ($2182): Dialogue Bezel Top
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    lda #<lw_bg_box
+    sta ZP_LW_PTR
+    lda #>lw_bg_box
+    sta ZP_LW_PTR+1
+    jmp lw_puts
+
 lw_puts:
     ldy #0
 @lp:
@@ -814,6 +900,21 @@ lw_pr_hi:       .byte >lw_p0, >lw_p1, >lw_p2
 lw_p0:          .word 1, 403        ; Jammed -> "Once"
 lw_p1:          .word 1, 338        ; Ferry saved -> "She"
 lw_p2:          .word 1, 346        ; Seed beds saved -> "He"
+
+lw_bg_sky:
+    .byte $20,$80,$20,$86,$87,$88,$20,$20,$20,$81,$20,$20,$80,$20,$20,$20,$20,$86,$87,$88,$20,$20,$DF,$20,$20,$80,$20,$20, 0
+lw_bg_roofs:
+    .byte $20,$C4,$C5,$20,$20,$DD,$20,$20,$C9,$CA,$C9,$CA,$20,$20,$20,$CD,$CE,$20,$20,$DD,$20,$D3,$D4,$D5,$20,$20,$20,$20, 0
+lw_sky_lo:      .byte <sky_jam, <sky_fer, <sky_bed
+lw_sky_hi:      .byte >sky_jam, >sky_fer, >sky_bed
+sky_jam:
+    .byte $20,$C6,$C7,$C8,$20,$DE,$20,$20,$CB,$CB,$CB,$CB,$20,$20,$20,$D1,$D2,$20,$20,$DE,$20,$D6,$D7,$D8,$20,$20,$20,$20, 0
+sky_fer:
+    .byte $20,$C6,$C7,$C8,$20,$DE,$20,$20,$CC,$CC,$CC,$CC,$20,$20,$20,$CF,$D0,$20,$20,$DE,$20,$D6,$D7,$D8,$20,$20,$20,$20, 0
+sky_bed:
+    .byte $20,$C6,$C7,$C8,$20,$DE,$20,$20,$CB,$CB,$CB,$CB,$20,$20,$20,$D1,$D2,$20,$20,$DE,$20,$D6,$D7,$D8,$20,$20,$20,$20, 0
+lw_bg_box:
+    .byte $C0,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C2, 0
 
 lw_map_lo:      .byte <m_jam, <m_fer, <m_bed
 lw_map_hi:      .byte >m_jam, >m_fer, >m_bed

@@ -67,7 +67,7 @@ reset_handler:
     jsr rt_init
     jsr tr_sram_load
 
-    ; Upload 8x8 phosphor font + 2bpp pixel-art turtle/pond tiles ($00-$7F)
+    ; Upload full 4 KiB 2bpp font + extended pixel-art atlas ($00-$FF)
     lda #21
     jsr mapper_set_prg_bank
     lda #$00
@@ -78,7 +78,7 @@ reset_handler:
     lda #$00
     sta PPUADDR
     sta PPUADDR
-    ldx #8
+    ldx #16
     ldy #0
 @chr:
     lda (ZP_XPTR),y
@@ -116,6 +116,9 @@ reset_handler:
     dex
     bne @at
 
+    ; Draw rich 2bpp willow/moon/hills/cattails/lotus-pond backdrop while PPU is off!
+    jsr tr_draw_backdrop
+
     lda #$09
     sta APU_STATUS
 
@@ -123,7 +126,7 @@ reset_handler:
     sta ZP_TR_LIVE
     sta ZP_TR_TUCKED
     sta ZP_TOP_K
-    lda #$3F                        ; hdr+sky + pal + clr_log + pond+turtle + status + zone($20)
+    lda #$3E                        ; pal($02) + clr_log($04) + turtle($08) + status($10) + zone($20)
     sta ZP_TR_DIRTY
 
     bit PPUSTATUS
@@ -659,7 +662,7 @@ nmi_handler:
     jsr tr_puts
     jmp @done
 
-    ; P4a: Pond Zone Banner ($20 -> < 800 cyc VBlank!)
+    ; P4a: Pond Zone Banner on Row 13 ($21A2 -> < 700 cyc VBlank!)
 @p4:
     lda ZP_TR_DIRTY
     and #$20
@@ -670,7 +673,7 @@ nmi_handler:
     bit PPUSTATUS
     lda #$21
     sta PPUADDR
-    lda #$02
+    lda #$A2
     sta PPUADDR
     lda ZP_TR_X
     cmp #6
@@ -697,7 +700,7 @@ nmi_handler:
     jsr tr_puts
     jmp @done
 
-    ; P4b: 2bpp Pixel-Art Turtle + Lily-Pad Pond Scene (~1,774 cyc < 2,273!)
+    ; P4b: Big 4x2 Shaded 2bpp Turtle on Rows 9-10 ($2122 & $2142, ~1,650 cyc < 2,273!)
 @p4b:
     lda ZP_TR_DIRTY
     and #$08
@@ -707,64 +710,72 @@ nmi_handler:
     lda ZP_TR_DIRTY
     and #$F7
     sta ZP_TR_DIRTY
-    ; Row 10 ($2142): Turtle Shell L ($0E) + Head/Shell R ($0F) at col ZP_TR_X
+    ; Row 9 ($2122): Turtle Top (Shell L $A4, Crown $A5, Shell R $A6, Head $A7 or blank if tucked)
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$22
+    sta PPUADDR
+    ldx #0
+@tw_top:
+    txa
+    sec
+    sbc ZP_TR_X
+    bcc @tt_sp
+    cmp #4
+    bcs @tt_sp
+    cmp #3
+    bne @tt_sh
+    lda ZP_TR_TUCKED
+    bne @tt_sp
+    lda #$A7                        ; happy turtle head!
+    jmp @tt_put
+@tt_sh:
+    clc
+    adc #$A4                        ; $A4, $A5, $A6 shell crown
+    jmp @tt_put
+@tt_sp:
+    lda #$20
+@tt_put:
+    sta PPUDATA
+    inx
+    cpx #24
+    bne @tw_top
+
+    ; Row 10 ($2142): Turtle Mid ($A8, $A9, $AA, $AB or tucked $B0)
     bit PPUSTATUS
     lda #$21
     sta PPUADDR
     lda #$42
     sta PPUADDR
     ldx #0
-@tw_lp:
-    cpx ZP_TR_X
-    beq @draw_tl
-    lda ZP_TR_X
+@tw_mid:
+    txa
+    sec
+    sbc ZP_TR_X
+    bcc @tm_sp
+    cmp #4
+    bcs @tm_sp
+    cmp #3
+    bne @tm_sh
+    lda ZP_TR_TUCKED
+    bne @tm_tk
+    lda #$AB                        ; turtle smile + neck!
+    jmp @tm_put
+@tm_tk:
+    lda #$B0                        ; cozy tucked shell rim!
+    jmp @tm_put
+@tm_sh:
     clc
-    adc #1
-    sta ZP_NMI_TMP0
-    cpx ZP_NMI_TMP0
-    beq @draw_tr
+    adc #$A8                        ; $A8, $A9, $AA shaded hexagonal scutes
+    jmp @tm_put
+@tm_sp:
     lda #$20
-    jmp @tw_put
-@draw_tl:
-    lda #$0E                        ; 2bpp turtle shell left
-    jmp @tw_put
-@draw_tr:
-    lda ZP_TR_TUCKED
-    bne @tuck_r
-    lda #$0F                        ; 2bpp turtle shell right + bright eye
-    jmp @tw_put
-@tuck_r:
-    lda #$0E                        ; tucked shell!
-@tw_put:
+@tm_put:
     sta PPUDATA
     inx
     cpx #24
-    bne @tw_lp
-
-    ; Row 11 ($2162): Pond waves + lily pads + turtle feet ($10)
-    bit PPUSTATUS
-    lda #$21
-    sta PPUADDR
-    lda #$62
-    sta PPUADDR
-    ldx #0
-@pw_lp:
-    cpx ZP_TR_X
-    beq @draw_ft
-    lda tr_pond_row,x
-    jmp @pw_put
-@draw_ft:
-    lda ZP_TR_TUCKED
-    bne @ft_lily
-    lda #$10                        ; tiny turtle walking feet
-    jmp @pw_put
-@ft_lily:
-    lda #$11                        ; tucked on lily pad
-@pw_put:
-    sta PPUDATA
-    inx
-    cpx #24
-    bne @pw_lp
+    bne @tw_mid
     jmp @done
 
     ; P5: Persistent Multi-Day Status + Controls
@@ -847,13 +858,13 @@ nmi_handler:
     lda #$20
     jmp @ff_wr
 @ff_on:
-    lda #$12
+    lda #$BE                        ; glowing 2bpp firefly!
 @ff_wr:
     pha
     bit PPUSTATUS
     lda #$20
     sta PPUADDR
-    lda #$A4
+    lda #$89
     sta PPUADDR
     pla
     sta PPUDATA
@@ -910,6 +921,85 @@ nmi_handler:
 irq_handler:
     rti
 
+tr_draw_backdrop:
+    ; Row 2 ($2042): Title Banner
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #<str_tr_title
+    sta ZP_TR_PTR
+    lda #>str_tr_title
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    ; Row 4 ($2082): Willows + Fireflies + Moon Top
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    lda #<tr_bg_r0
+    sta ZP_TR_PTR
+    lda #>tr_bg_r0
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    ; Row 5 ($20A2): Moon Bottom + Clouds
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    lda #<tr_bg_r1
+    sta ZP_TR_PTR
+    lda #>tr_bg_r1
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    ; Row 6 ($20C2): Cattails + Distant Hills
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+    lda #<tr_bg_r2
+    sta ZP_TR_PTR
+    lda #>tr_bg_r2
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    ; Row 7 ($20E2): Cattail Bases + Clover Patches
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    lda #<tr_bg_r3
+    sta ZP_TR_PTR
+    lda #>tr_bg_r3
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    ; Row 11 ($2162): Lush Blooming Lotus Lily-Pad Pond!
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    lda #<tr_bg_pond
+    sta ZP_TR_PTR
+    lda #>tr_bg_pond
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    ; Row 17 ($2222): Framed Wooden Journal Bezel
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$22
+    sta PPUADDR
+    lda #<tr_bg_box
+    sta ZP_TR_PTR
+    lda #>tr_bg_box
+    sta ZP_TR_PTR+1
+    jmp tr_puts
+
 tr_puts:
     ldy #0
 @lp:
@@ -964,6 +1054,19 @@ tr_pond_row:
     .byte $0A, $11, $0B, $0A, $11, $0B, $0A, $0B
     .byte $11, $0A, $0B, $11, $0A, $0B, $0A, $11
     .byte $0B, $0A, $11, $0B, $0A, $11, $0B, $0A
+
+tr_bg_r0:
+    .byte $B3,$B4,$B5,$20,$80,$20,$20,$BE,$20,$20,$82,$83,$20,$20,$81,$20,$20,$20,$BE,$20,$20,$80,$20,$B3,$B4,$B5,$20,$20, 0
+tr_bg_r1:
+    .byte $20,$20,$20,$86,$87,$88,$20,$20,$20,$20,$84,$85,$20,$20,$20,$20,$86,$87,$88,$20,$20,$20,$20,$20,$20,$20,$20,$20, 0
+tr_bg_r2:
+    .byte $B1,$20,$20,$20,$BB,$BC,$BC,$BD,$20,$20,$20,$20,$20,$BB,$BC,$BC,$BC,$BD,$20,$20,$20,$20,$20,$20,$B1,$20,$B1,$20, 0
+tr_bg_r3:
+    .byte $B2,$BF,$20,$20,$20,$20,$20,$20,$20,$BF,$20,$20,$20,$20,$20,$20,$20,$20,$20,$BF,$20,$20,$20,$20,$B2,$BF,$B2,$20, 0
+tr_bg_pond:
+    .byte $B9,$B6,$B7,$BA,$B8,$B9,$B6,$B7,$B9,$BA,$B6,$B7,$B8,$B9,$BA,$B6,$B7,$B9,$B8,$BA,$B6,$B7,$B9,$BA,$B6,$B7,$B9,$BA, 0
+tr_bg_box:
+    .byte $C0,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C1,$C2, 0
 
 str_tr_title:   .byte $01,$05," TURTLE: SLOW JOURNEY ",$0E,$0F,$05,$02, 0
 str_tr_sky:     .byte "  ",$12,"      ",$13,"      ",$12,"      ",$12,"   ", 0

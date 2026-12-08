@@ -713,6 +713,96 @@ render_current_screen:
     jmp @r_end
 
 @r_title:
+.ifndef LANG_JA
+    ; Draw full 10-row 2bpp Cape Orion Lighthouse Diorama (rows 2..11, PPU off!)
+    lda #<ms_diorama_r0
+    sta ZP_PLO
+    lda #>ms_diorama_r0
+    sta ZP_PLO+1
+    lda #$20
+    ldx #$42                        ; row 2: stars + clouds + moon top
+    jsr ppu_write_str28
+
+    lda #<ms_diorama_r1
+    sta ZP_PLO
+    lda #>ms_diorama_r1
+    sta ZP_PLO+1
+    lda #$20
+    ldx #$62                        ; row 3: lighthouse spire + moon bottom
+    jsr ppu_write_str28
+
+    lda #<ms_diorama_r2
+    sta ZP_PLO
+    lda #>ms_diorama_r2
+    sta ZP_PLO+1
+    lda #$20
+    ldx #$82                        ; row 4: lantern dome + beam + MIDNIGHT SIGNAL
+    jsr ppu_write_str28
+
+    lda #<ms_diorama_r3
+    sta ZP_PLO
+    lda #>ms_diorama_r3
+    sta ZP_PLO+1
+    lda #$20
+    ldx #$A2                        ; row 5: gallery balcony + beam fade
+    jsr ppu_write_str28
+
+    lda #<ms_diorama_r4
+    sta ZP_PLO
+    lda #>ms_diorama_r4
+    sta ZP_PLO+1
+    lda #$20
+    ldx #$C2                        ; row 6: striped tower upper + CAPE ORION
+    jsr ppu_write_str28
+
+    lda #<ms_diorama_r5
+    sta ZP_PLO
+    lda #>ms_diorama_r5
+    sta ZP_PLO+1
+    lda #$20
+    ldx #$E2                        ; row 7: striped tower mid + subtitle
+    jsr ppu_write_str28
+
+    lda #<ms_diorama_r6
+    sta ZP_PLO
+    lda #>ms_diorama_r6
+    sta ZP_PLO+1
+    lda #$21
+    ldx #$02                        ; row 8: lighthouse base & arched door
+    jsr ppu_write_str28
+
+    lda #<ms_diorama_r7
+    sta ZP_PLO
+    lda #>ms_diorama_r7
+    sta ZP_PLO+1
+    lda #$21
+    ldx #$22                        ; row 9: rocky cliff + shaded ocean swells
+    jsr ppu_write_str28
+
+    lda #<ms_diorama_r8
+    sta ZP_PLO
+    lda #>ms_diorama_r8
+    sta ZP_PLO+1
+    lda #$21
+    ldx #$42                        ; row 10: cliff base + moonlit sea shimmer
+    jsr ppu_write_str28
+
+    lda #<ms_diorama_r9
+    sta ZP_PLO
+    lda #>ms_diorama_r9
+    sta ZP_PLO+1
+    lda #$21
+    ldx #$82                        ; row 12: CRT receiver top bezel
+    jsr ppu_write_str28
+
+    lda #<ms_title_2
+    sta ZP_PLO
+    lda #>ms_title_2
+    sta ZP_PLO+1
+    lda #$21
+    ldx #$C2                        ; row 14: > TUNE IN (PRESS A/START)
+    jsr ppu_write_str28
+.else
     lda #<ms_title_0
     sta ZP_PLO
     lda #>ms_title_0
@@ -752,6 +842,7 @@ render_current_screen:
     lda #$21
     ldx #$A2                        ; row 13
     jsr ppu_write_str28
+.endif
 
     lda ZP_RT_MODEL_EN
     beq @tm_off

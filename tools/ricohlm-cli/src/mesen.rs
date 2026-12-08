@@ -265,10 +265,21 @@ pub fn run_mesen_suite(
     );
 
     if save_captures {
-        // Remove the intermediate terminal_before captures so docs/captures only stores crisp inspector + live terminal
+        // Remove the intermediate terminal_before captures and upscale kept captures 3x nearest-neighbor (768x720)
         if let Some(ref d) = cap_dir_opt {
             let _ = fs::remove_file(d.join("mesen_sxrom_terminal_before.png"));
             let _ = fs::remove_file(d.join("mesen_mmc5_terminal_before.png"));
+            for name in [
+                "mesen_sxrom_terminal.png",
+                "mesen_sxrom_inspector.png",
+                "mesen_mmc5_terminal.png",
+                "mesen_mmc5_inspector.png",
+            ] {
+                let p = d.join(name);
+                if p.exists() {
+                    crate::nes_emu::upscale_png_3x_in_place(&p)?;
+                }
+            }
         }
     }
     println!("INDEPENDENT MESENCE 2.2.1 SUITE PASSED (SXROM + FIXED MMC5 + 6/6 NEGATIVE CONTROLS)!");
@@ -537,6 +548,32 @@ pub fn run_mesen_midnight_suite(
     }
     println!("  [PASS] MesenCE 2.2.1 JA SXROM [Kana-First Smoke]: cold boot + Title -> Act 1 verified");
 
+    if save_captures {
+        let d = &cap_dir;
+        for rm in [
+            "mesen_ms_e1_act1.png",
+            "mesen_ms_e1_listen.png",
+            "mesen_ms_e2_act1.png",
+            "mesen_ms_e2_listen.png",
+            "mesen_ms_e2_title.png",
+            "mesen_ms_live_act1.png",
+            "mesen_ms_live_ending.png",
+            "mesen_ms_live_listen.png",
+            "mesen_ms_live_title.png",
+        ] {
+            let _ = fs::remove_file(d.join(rm));
+        }
+        for keep in [
+            "mesen_ms_e1_title.png",
+            "mesen_ms_e1_ending.png",
+            "mesen_ms_e2_ending.png",
+        ] {
+            let p = d.join(keep);
+            if p.exists() {
+                crate::nes_emu::upscale_png_3x_in_place(&p)?;
+            }
+        }
+    }
     println!("INDEPENDENT MESENCE 2.2.1 MIDNIGHT SIGNAL SUITE PASSED (8/8 CASES, #19)!");
     Ok(())
 }

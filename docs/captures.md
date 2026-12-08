@@ -1,6 +1,6 @@
 # Visual Capture Gallery (All 15 NES 2.0 Cartridges)
 
-Every image in this gallery is an exact 256x240 RGB24 PPU frame rendered directly from a compiled NES 2.0 ROM (NTSC phosphor green `$0F/$1A/$2A/$3A` or warm amber `$0F/$17/$27/$37` on true black). Captures are strictly separated by verification source: **Independent MesenCE 2.2.1** vs **Internal Pure-Rust NES 2.0 Emulator**. None of these images are physical CRT photographs (physical hardware verification is tracked in Issue `#3`).
+Every image in this gallery is a native 256x240 RGB24 PPU frame rendered directly from a compiled NES 2.0 ROM and integer-upscaled 3x nearest-neighbor to 768x720 (zero blur; NTSC phosphor green `$0F/$1A/$2A/$3A` or warm amber `$0F/$17/$27/$37` on true black). Captures are strictly separated by verification source: **Independent MesenCE 2.2.1** vs **Internal Pure-Rust NES 2.0 Emulator**. None of these images are physical CRT photographs (physical hardware verification is tracked in Issue `#3`).
 
 ## 1. Independent MesenCE 2.2.1 Captures (Stock Terminals & Midnight Signal)
 

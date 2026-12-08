@@ -1,10 +1,11 @@
 //! Pure-Rust cycle-accurate headless NES 2.0 emulator (2A03 6502, SXROM/MMC1, MMC5 Mode 0..3,
 //! 2C02 PPU RGB24 + PNG capture, Controller 1 $4016, APU telemetry trace, SRAM, NMI VBlank profiler).
 
+use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 pub const NTSC_CLOCK_HZ: f64 = 1_789_773.0;
@@ -126,10 +127,29 @@ pub fn write_png_rgb24(path: &Path, fb: &[u8]) -> Result<(), String> {
             fb.len()
         ));
     }
-    let mut scanlines = Vec::with_capacity(240 * (1 + 256 * 3));
+    // Crisp 3x nearest-neighbor integer upscale (256x240 -> 768x720, zero blur)
+    const SCALE: usize = 3;
+    let out_w = 256 * SCALE;
+    let out_h = 240 * SCALE;
+    let mut scanlines = Vec::with_capacity(out_h * (1 + out_w * 3));
+    let mut row_buf = vec![0u8; out_w * 3];
     for y in 0..240 {
-        scanlines.push(0u8);
-        scanlines.extend_from_slice(&fb[y * 256 * 3..(y + 1) * 256 * 3]);
+        let src_row = &fb[y * 256 * 3..(y + 1) * 256 * 3];
+        for x in 0..256 {
+            let r = src_row[x * 3];
+            let g = src_row[x * 3 + 1];
+            let b = src_row[x * 3 + 2];
+            for dx in 0..SCALE {
+                let o = (x * SCALE + dx) * 3;
+                row_buf[o] = r;
+                row_buf[o + 1] = g;
+                row_buf[o + 2] = b;
+            }
+        }
+        for _ in 0..SCALE {
+            scanlines.push(0u8);
+            scanlines.extend_from_slice(&row_buf);
+        }
     }
     let mut enc = ZlibEncoder::new(Vec::new(), Compression::best());
     enc.write_all(&scanlines)
@@ -148,8 +168,8 @@ pub fn write_png_rgb24(path: &Path, fb: &[u8]) -> Result<(), String> {
         out.extend_from_slice(&crc32_ieee(&crc_in).to_be_bytes());
     };
     let mut ihdr = Vec::with_capacity(13);
-    ihdr.extend_from_slice(&256u32.to_be_bytes());
-    ihdr.extend_from_slice(&240u32.to_be_bytes());
+    ihdr.extend_from_slice(&(out_w as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(out_h as u32).to_be_bytes());
     ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
     push_chunk(&mut png, b"IHDR", &ihdr);
     push_chunk(&mut png, b"IDAT", &idat);
@@ -160,6 +180,89 @@ pub fn write_png_rgb24(path: &Path, fb: &[u8]) -> Result<(), String> {
     }
     fs::write(path, png).map_err(|e| format!("write {}: {}", path.display(), e))?;
     Ok(())
+}
+
+/// Lossless 3x nearest-neighbor integer upscale for native 256x240 MesenCE PNG captures (256x240 -> 768x720).
+pub fn upscale_png_3x_in_place(path: &Path) -> Result<(), String> {
+    let raw = fs::read(path).map_err(|e| format!("read {}: {}", path.display(), e))?;
+    if raw.len() < 33 || &raw[0..8] != b"\x89PNG\r\n\x1a\n" {
+        return Err(format!("not a PNG: {}", path.display()));
+    }
+    let mut pos = 8usize;
+    let mut w = 0u32;
+    let mut h = 0u32;
+    let mut color_type = 0u8;
+    let mut idat = Vec::new();
+    while pos + 12 <= raw.len() {
+        let len = u32::from_be_bytes([raw[pos], raw[pos + 1], raw[pos + 2], raw[pos + 3]]) as usize;
+        let tag = &raw[pos + 4..pos + 8];
+        if pos + 12 + len > raw.len() {
+            break;
+        }
+        let body = &raw[pos + 8..pos + 8 + len];
+        if tag == b"IHDR" && len >= 13 {
+            w = u32::from_be_bytes([body[0], body[1], body[2], body[3]]);
+            h = u32::from_be_bytes([body[4], body[5], body[6], body[7]]);
+            color_type = body[9];
+        } else if tag == b"IDAT" {
+            idat.extend_from_slice(body);
+        } else if tag == b"IEND" {
+            break;
+        }
+        pos += 12 + len;
+    }
+    if w != 256 || h != 240 {
+        return Ok(()); // already upscaled or non-native size
+    }
+    let bpp: usize = match color_type {
+        2 => 3, // RGB
+        6 => 4, // RGBA
+        _ => return Ok(()),
+    };
+    let mut dec = ZlibDecoder::new(&idat[..]);
+    let mut inflated = Vec::new();
+    dec.read_to_end(&mut inflated)
+        .map_err(|e| format!("zlib decode {}: {}", path.display(), e))?;
+    let stride = 256 * bpp;
+    if inflated.len() < 240 * (1 + stride) {
+        return Err(format!("truncated PNG scanlines in {}", path.display()));
+    }
+    let mut prev = vec![0u8; stride];
+    let mut curr = vec![0u8; stride];
+    let mut fb = vec![0u8; 256 * 240 * 3];
+    for y in 0..240 {
+        let base = y * (1 + stride);
+        let filt = inflated[base];
+        let src = &inflated[base + 1..base + 1 + stride];
+        for i in 0..stride {
+            let a = if i >= bpp { curr[i - bpp] } else { 0 };
+            let b = prev[i];
+            let c = if i >= bpp { prev[i - bpp] } else { 0 };
+            let recon = match filt {
+                0 => src[i],
+                1 => src[i].wrapping_add(a),
+                2 => src[i].wrapping_add(b),
+                3 => src[i].wrapping_add((((a as u16) + (b as u16)) / 2) as u8),
+                4 => {
+                    let p = (a as i32) + (b as i32) - (c as i32);
+                    let pa = (p - a as i32).abs();
+                    let pb = (p - b as i32).abs();
+                    let pc = (p - c as i32).abs();
+                    let pr = if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c };
+                    src[i].wrapping_add(pr)
+                }
+                _ => src[i],
+            };
+            curr[i] = recon;
+        }
+        for x in 0..256 {
+            fb[(y * 256 + x) * 3] = curr[x * bpp];
+            fb[(y * 256 + x) * 3 + 1] = curr[x * bpp + 1];
+            fb[(y * 256 + x) * 3 + 2] = curr[x * bpp + 2];
+        }
+        prev.copy_from_slice(&curr);
+    }
+    write_png_rgb24(path, &fb)
 }
 
 struct NesState {

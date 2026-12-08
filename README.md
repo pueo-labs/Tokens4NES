@@ -9,10 +9,10 @@ The stock 1.79 MHz Ricoh 2A03 runs the unmodified TinyStories `stories260K` chec
 | Midnight Signal (MesenCE 2.2.1) | TURTLE: A Very Slow Journey |
 | :---: | :---: |
 | ![Midnight Signal Title in MesenCE 2.2.1](docs/captures/mesen_ms_e1_title.png) | ![TURTLE Slow Journey](docs/captures/turtle_sxrom.png) |
-| **Nowhere AM (`$4011` 7-Bit DAC Radio)** | **Stock MMC5 Model Inspector (MesenCE 2.2.1)** |
-| ![Nowhere AM Radio](docs/captures/nowhere_am_sxrom.png) | ![Stock MMC5 Inspector in MesenCE 2.2.1](docs/captures/mesen_mmc5_inspector.png) |
+| **Low Water Village (2bpp Memory RPG)** | **Nowhere AM (`$4011` 7-Bit DAC Radio)** |
+| ![Low Water Village](docs/captures/low_water_sxrom.png) | ![Nowhere AM Radio](docs/captures/nowhere_am_sxrom.png) |
 
-*Emulator captures (MesenCE 2.2.1 and internal cycle-accurate emulator; not physical CRT photos). Browse all 15 cartridges in the [Capture Gallery](docs/captures.md).*
+*Native 256x240 PPU frames upscaled 3x nearest-neighbor to 768x720 (MesenCE 2.2.1 and internal cycle-accurate emulator; not physical CRT photos). Browse all 15 cartridges and Stock Model Inspectors in the [Capture Gallery](docs/captures.md).*
 
 ## Highlights
 

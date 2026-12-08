@@ -78,7 +78,7 @@ reset_handler:
     ; Load transactional boot counter & advance to a FRESH edition on every cold boot!
     jsr na_boot_advance_edition
 
-    ; Upload 8x8 ASCII font from Bank 21 -> CHR-RAM
+    ; Upload full 4 KiB 2bpp font + vintage tabletop radio console atlas ($00-$FF)
     lda #21
     jsr mapper_set_prg_bank
     lda #$00
@@ -89,7 +89,7 @@ reset_handler:
     lda #$00
     sta PPUADDR
     sta PPUADDR
-    ldx #8
+    ldx #16
     ldy #0
 @chr:
     lda (ZP_XPTR),y
@@ -126,6 +126,9 @@ reset_handler:
     sta PPUDATA
     dex
     bne @at
+
+    ; Draw full-width 6-row 2bpp Vintage Tabletop AM Radio Console while PPU is off!
+    jsr na_draw_radio_console
 
     ; Enable 2A03 Pulse 1 + Triangle + Noise & play brief original tuning crackle + ident chime
     lda #$0D
@@ -678,7 +681,7 @@ nmi_handler:
     bne @cl
     jmp @done
 
-    ; P3: Station Edition Card (Title + Callsign -> < 1,250 cyc/NMI!)
+    ; P3: Station Edition Number + Moving Analog Dial Needle + Callsign (< 1,350 cyc/NMI!)
 @p3:
     lda ZP_NA_DIRTY
     and #$01
@@ -720,10 +723,32 @@ nmi_handler:
     adc #'0'
     sta PPUDATA
 
+    ; Update glowing Analog Dial Tuning Needle ($F3) across 14 dial slots ($208A..$2097)!
     bit PPUSTATUS
     lda #$20
     sta PPUADDR
-    lda #$A2
+    lda #$8A
+    sta PPUADDR
+    lda ZP_NA_ED_ID
+    and #$07
+    asl a                           ; needle position 0,2,4,6,8,10,12,14 (clamped 0..13)
+    sta ZP_NMI_TMP0
+    ldx #0
+@dial_lp:
+    lda #$F2                        ; dial scale tick
+    cpx ZP_NMI_TMP0
+    bne :+
+    lda #$F3                        ; glowing tuning needle!
+:
+    sta PPUDATA
+    inx
+    cpx #14
+    bne @dial_lp
+
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$22
     sta PPUADDR
     ldx ZP_NA_STATION
     lda na_st_lo,x
@@ -733,7 +758,7 @@ nmi_handler:
     jsr na_puts
     jmp @done
 
-    ; P3b: Town & Local Quirk (split into second VBlank slot -> < 1,250 cyc/NMI!)
+    ; P3b: Town & Local Quirk (rows 11 & 13 -> < 1,250 cyc/NMI!)
 @p3b:
     lda ZP_NA_DIRTY
     and #$10
@@ -744,9 +769,9 @@ nmi_handler:
     and #$EF
     sta ZP_NA_DIRTY
     bit PPUSTATUS
-    lda #$20
+    lda #$21
     sta PPUADDR
-    lda #$E2
+    lda #$62
     sta PPUADDR
     ldx ZP_NA_TOWN
     lda na_tw_lo,x
@@ -758,7 +783,7 @@ nmi_handler:
     bit PPUSTATUS
     lda #$21
     sta PPUADDR
-    lda #$42
+    lda #$A2
     sta PPUADDR
     ldx ZP_NA_QUIRK
     lda na_qk_lo,x
@@ -768,7 +793,7 @@ nmi_handler:
     jsr na_puts
     jmp @done
 
-    ; P3c: Beat 2 Caller Twist + Beat 3 Callback Sign-off (< 1,250 cyc/NMI!)
+    ; P3c: Beat 2 Caller Twist (row 15) + Beat 3 Callback Sign-off (row 20)
 @p3c:
     lda ZP_NA_DIRTY
     and #$20
@@ -781,7 +806,7 @@ nmi_handler:
     bit PPUSTATUS
     lda #$21
     sta PPUADDR
-    lda #$A2
+    lda #$E2
     sta PPUADDR
     ldx ZP_NA_QUIRK
     lda na_cal_lo,x
@@ -903,6 +928,63 @@ nmi_handler:
 irq_handler:
     rti
 
+na_draw_radio_console:
+    ; Row 3 ($2062): Radio Top Bezel
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    lda #<na_rad_r0
+    sta ZP_NA_PTR
+    lda #>na_rad_r0
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    ; Row 4 ($2082): Speaker Top + Analog Dial Window
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    lda #<na_rad_r1
+    sta ZP_NA_PTR
+    lda #>na_rad_r1
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    ; Row 5 ($20A2): Speaker Mid + VU Signal Meter + Band Label
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    lda #<na_rad_r2
+    sta ZP_NA_PTR
+    lda #>na_rad_r2
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    ; Row 6 ($20C2): Speaker Bot + Rotary Knobs + ON AIR Pilot Lamp
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+    lda #<na_rad_r3
+    sta ZP_NA_PTR
+    lda #>na_rad_r3
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    ; Row 7 ($20E2): Radio Bottom Bezel
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    lda #<na_rad_r4
+    sta ZP_NA_PTR
+    lda #>na_rad_r4
+    sta ZP_NA_PTR+1
+    jmp na_puts
+
 na_puts:
     ldy #0
 @lp:
@@ -968,7 +1050,19 @@ nb1:            .byte "SIGN-OFF: KEEP YOUR BOOTS!  ", 0
 nb2:            .byte "SIGN-OFF: WIND YOUR CLOCKS! ", 0
 nb3:            .byte "SIGN-OFF: BRING A LANTERN!  ", 0
 
-str_na_title:   .byte $0C,$0D," NOWHERE AM  EDITION #", 0
+; 5-row Vintage 2bpp Tabletop AM Radio Console ($2062..$20E2, exact 28 tiles/row)
+na_rad_r0:
+    .byte $E0,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E2, 0
+na_rad_r1:
+    .byte $E3,$FF,$E8,$E9,$EA,$FF,$FF,$F1,$F2,$F2,$F2,$F2,$F2,$F2,$F2,$F2,$F2,$F2,$F2,$F2,$F2,$F2,$F4,$FF,$FC,$FA,$FD,$E4, 0
+na_rad_r2:
+    .byte $E3,$FF,$EB,$EC,$ED,$FF,$FF,$F5,$F6,$F7,$F6,$F5,$20,"AM 540-1700",$FF,$FB,$FF,$E4, 0
+na_rad_r3:
+    .byte $E3,$FF,$EE,$EF,$F0,$FF,$FF,$F8," VOL ",$F9," TUNE ",$FE,"AIR ",$FF,$FF,$E4, 0
+na_rad_r4:
+    .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
+
+str_na_title:   .byte $FC,$FA,$FD," NOWHERE AM  EDITION #", 0
 str_na_live:    .byte $1B,"[4011] ", 0
 str_na_skip:    .byte "[TUNED OFF - AUTH SIGN-OFF]", 0
 str_na_mon:     .byte $1B," AIR: LIVE+$4011 DAC [ST]  ", 0
