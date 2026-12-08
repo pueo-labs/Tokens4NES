@@ -38,9 +38,15 @@ Midnight Signal also proves a second deliverable: a **reusable 6502 game-AI kit*
 
 ## Wave 10: share the reusable core
 
-[#12](https://github.com/pueo-labs/ricohlm/issues/12). Establish the seam in Wave 7 without making the first game wait for an SDK. After the short game proves it, share three pieces: the pinned model/tokenizer and conversion recipe; a ca65 inference API with memory, timing and cancellation contracts; and a bounded event-to-prompt-to-output harness that keeps all real game state with the caller. Keep the first profile narrow: stock model on SXROM, with MMC5 and custom models qualified independently.
+[#12](https://github.com/pueo-labs/ricohlm/issues/12). Establish the seam in Wave 7 without making the first game wait for an SDK. After the short game proves it, share three pieces: the pinned model/tokenizer and conversion recipe; a ca65 inference API with memory, timing and cancellation contracts; and a bounded event-to-prompt-to-output harness that keeps all real game state with the caller. Keep the first profile narrow: stock model on SXROM, with MMC5 and custom models qualified independently. [#15](https://github.com/pueo-labs/ricohlm/issues/15) makes Rust the maintained host-utility path, starting with cart inspection and exporter parity. The final normal adoption path is Python-free. Keep the old Python/NumPy checks only as transition oracles until the Rust route reproduces the exact artifacts and verification behavior; the cartridge remains 6502 and ca65/ld65 still assemble and link it.
 
 **Exit:** a fresh developer builds a second, unrelated example ROM with the same core and stock model, supplies its own presentation and fallback, and reaches a verified useful generated result on a controller without editing inference kernels. Publish source, build/adoption notes and evidence; prove no-generation fallback, cancellation, mapper/VBlank safety and no state mutation from model output. No weights or ROMs assumed redistributable. This is a core project deliverable, not a requirement to ship the first playable scene.
+
+## Wave 11: grow by using the kit in different games
+
+After #12 proves a second consumer, choose the next reference game based on the weakness worth fixing. [#13 Museum of Missing Things](https://github.com/pueo-labs/ricohlm/issues/13) qualifies evidence-bound creative dialogue without granting it authority over a clue or answer. [#14 Comet Dispatch](https://github.com/pueo-labs/ricohlm/issues/14) qualifies an enjoyable real-time loop with inference off/on under the same timed inputs, or proves that narration belongs strictly between rounds. Start with one at a time. Keep game art and rules in the examples and merge useful portable changes back into the shared kit instead of forking its inference paths.
+
+**Exit per example:** a new developer can build it with documented tools, play a complete small loop from boot, and verify one useful live model contribution plus recovery when generation is disabled or fails. Record one concrete reusable improvement or a justified reason not to change the kit. Publish source, a genuine screenshot and an emulator replay tied to the exact model, mapper, and build. Readiness for these examples is not a gate for Midnight Signal.
 
 ## Optional research lanes, not blockers
 
