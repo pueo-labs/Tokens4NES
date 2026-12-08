@@ -2,6 +2,8 @@
 
 **Midnight Signal** is the working direction: the NES itself runs a tiny open-weight transformer, and the player meets an original night-shift radio host in a polished controller-first cartridge. Give them a useful creative prompt or a short adventure worth replaying, not a text benchmark wearing a title screen. The 6502 owns real-time state, valid choices and display; the model generates bounded dialogue and flavor, never game authority. Period mapper silicon, original 6502 product code and no external compute remain hard constraints. Host-only conversion, training and emulation keep their own boundaries. No weights or ROM images in git.
 
+Midnight Signal also proves a second deliverable: a **reusable 6502 game-AI kit**, with the stock transformer runtime, a bounded game harness and an independent example ROM. The kit is source and a reproducible integration recipe, not a bundled service.
+
 ## Baseline and engineering envelope
 
 - At baseline `c84ea34`, a fresh pinned-toolchain run passed audit, converter repeatability, T0/T3 and dual-mapper T1/T2 (five presets × eight generated tokens per mapper). The headless C runner injects a preset ID; it does **not** prove controller flow or CRT output. Independent MesenCE 2.2.1 matched four greedy SXROM tokens and rejected a wrong checksum. Its MMC5 run timed out, including a follow-up waiting for first token or explicit self-test failure. The cause is not known; hardware is not tested. See [#3](https://github.com/pueo-labs/ricohlm/issues/3) and [#5](https://github.com/pueo-labs/ricohlm/issues/5).
@@ -33,6 +35,12 @@
 [#8](https://github.com/pueo-labs/ricohlm/issues/8). Build English and Japanese UI assets against the same interaction contract; kana-first Japanese tiles only after readability and actual emitted-glyph tests. The [current generated text decoder](src/kernels/tokenizer.inc) clamps outside printable ASCII, so an authored Japanese interface is not a Japanese generation claim. Ship per-language ROMs if a shared cart compromises glyphs, responsiveness or working memory. README captures should show the actual title, choice, visible outcome and controls; tie each to build, language, mapper and evidence environment. Publish only what artifact/weight terms and repository policy permit; reproducible build instructions and hashes are useful even if the ROM is not redistributed.
 
 **Exit:** the exact candidate has mapper-specific headers/digests, clean controller replay, natural localized UI for languages advertised, real README captures and explicit scope. Report simulation, independent emulator, flashcart and period mapper separately as pass/fail/not run. Hardware box/payload, tag and public release are separate decisions. A scoped English candidate can precede Japanese completion without representing both.
+
+## Wave 10: share the reusable core
+
+[#12](https://github.com/pueo-labs/ricohlm/issues/12). Establish the seam in Wave 7 without making the first game wait for an SDK. After the short game proves it, share three pieces: the pinned model/tokenizer and conversion recipe; a ca65 inference API with memory, timing and cancellation contracts; and a bounded event-to-prompt-to-output harness that keeps all real game state with the caller. Keep the first profile narrow: stock model on SXROM, with MMC5 and custom models qualified independently.
+
+**Exit:** a fresh developer builds a second, unrelated example ROM with the same core and stock model, supplies its own presentation and fallback, and reaches a verified useful generated result on a controller without editing inference kernels. Publish source, build/adoption notes and evidence; prove no-generation fallback, cancellation, mapper/VBlank safety and no state mutation from model output. No weights or ROMs assumed redistributable. This is a core project deliverable, not a requirement to ship the first playable scene.
 
 ## Optional research lanes, not blockers
 
