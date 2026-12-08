@@ -346,9 +346,10 @@ ic_perform_set:
     cmp #1
     bne @auth_tag
 
-    lda #<str_ic_live_pfx
+    ldx ZP_IC_PROP
+    lda ic_px_lo,x
     sta ZP_XPTR
-    lda #>str_ic_live_pfx
+    lda ic_px_hi,x
     sta ZP_XPTR+1
     jsr ic_push_str
     ldx ZP_IC_PROP
@@ -776,6 +777,11 @@ ic_pr_hi:       .byte >ic_p0, >ic_p1, >ic_p2
 ic_p0:          .word 1, 385        ; BOS + " One"
 ic_p1:          .word 1, 403        ; BOS + " Once"
 ic_p2:          .word 1, 326        ; BOS + " Tim"
+ic_px_lo:       .byte <ic_px0, <ic_px1, <ic_px2
+ic_px_hi:       .byte >ic_px0, >ic_px1, >ic_px2
+ic_px0:         .byte "COMIC: One", 0
+ic_px1:         .byte "COMIC: Once", 0
+ic_px2:         .byte "COMIC: Tim", 0
 
 ic_prop_lo:     .byte <sp0, <sp1, <sp2, <sp3
 ic_prop_hi:     .byte >sp0, >sp1, >sp2, >sp3

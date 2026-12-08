@@ -74,6 +74,7 @@ PI_ENC_CID_LO   = $02A8 ; encoder scratch: candidate tok lo
 PI_ENC_CID_HI   = $02A9 ; encoder scratch: candidate tok hi
 PI_ENC_CLEN     = $02AA ; encoder scratch: candidate len
 PI_BM_MODE      = $02AB ; benchmark mode: 0=STD, 1=JOKE, 2=POEM, 3=TALE
+PI_QUICK_IDX    = $02AC ; 1-tap quick-prompt preset index (0..4)
 PI_RING         = $02C0 ; 64B ASCII reply ring buffer ($02C0-$02FF)
 
 reset_handler:
@@ -367,7 +368,7 @@ pi_kbd_press:
     jsr pi_kbd_append_char
     rts
 @row2:
-    ; Row 2 special keys: 0=' ', 1='.', 2=',', 3='?', 4='!', 5=BKSP, 6..9=SEND, 10..12=CLR
+    ; Row 2 special keys: 0='_'(space), 1='.', 2=',', 3='?', 4='!', 5='<'(BKSP), 6..7=GO, 8..10=NXT(quick prompt), 11..12=CL
     lda ZP_PI_KX
     beq @k_sp
     cmp #1
@@ -380,9 +381,11 @@ pi_kbd_press:
     beq @k_ex
     cmp #5
     beq @k_bs
-    cmp #10
+    cmp #11
     bcs @k_clr
-    ; Keys 6..9 = [SEND] (or [DONE] when editing Custom System Prompt!)
+    cmp #8
+    bcs @k_nxt
+    ; Keys 6..7 = [GO] (or [DONE] when editing Custom System Prompt!)
     lda PI_EDIT_SYS
     beq @do_snd
     lda #0
@@ -396,6 +399,37 @@ pi_kbd_press:
     rts
 @do_snd:
     jmp pi_send_chat
+@k_nxt:
+    ; Keys 8..10 = NXT: 1-tap cycle through 5 ready-to-run starter prompts!
+    inc PI_QUICK_IDX
+    lda PI_QUICK_IDX
+    cmp #5
+    bcc :+
+    lda #0
+    sta PI_QUICK_IDX
+:
+    tax
+    lda pi_qp_lo,x
+    sta ZP_XPTR
+    lda pi_qp_hi,x
+    sta ZP_XPTR+1
+    ldy #0
+@qp_lp:
+    lda (ZP_XPTR),y
+    beq @qp_dn
+    sta PI_USER_BUF,y
+    iny
+    cpy #15
+    bne @qp_lp
+@qp_dn:
+    sty PI_USER_LEN
+    lda #0
+    sta PI_EDIT_SYS
+    jsr pi_encode_preview
+    lda ZP_PI_DIRTY
+    ora #$10
+    sta ZP_PI_DIRTY
+    rts
 @k_sp:  lda #' '
     jmp pi_kbd_append_raw
 @k_dot: lda #'.'
@@ -2194,7 +2228,15 @@ pi_ks_lo:       .byte <ks_r0, <ks_r1, <ks_r2
 pi_ks_hi:       .byte >ks_r0, >ks_r1, >ks_r2
 ks_r0:          .byte "ABCDEFGHIJKLM"
 ks_r1:          .byte "NOPQRSTUVWXYZ"
-ks_r2:          .byte "_.,?!<[GO]CLR"
+ks_r2:          .byte "_.,?!<GONXTCL"
+
+pi_qp_lo:       .byte <qp0, <qp1, <qp2, <qp3, <qp4
+pi_qp_hi:       .byte >qp0, >qp1, >qp2, >qp3, >qp4
+qp0:            .byte "Once", 0
+qp1:            .byte "Hi!", 0
+qp2:            .byte "The moon", 0
+qp3:            .byte "One day,", 0
+qp4:            .byte "Hello,", 0
 
 pi_tab_lo:      .byte <tb0, <tb1, <tb2, <tb3
 pi_tab_hi:      .byte >tb0, >tb1, >tb2, >tb3

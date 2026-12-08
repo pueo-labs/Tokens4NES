@@ -81,7 +81,7 @@ reset_handler:
     lda #$00
     sta PPUADDR
     sta PPUADDR
-    ldx #8
+    ldx #16
     ldy #0
 @chr_loop:
     lda (ZP_XPTR),y
@@ -118,6 +118,34 @@ reset_handler:
     sta PPUDATA
     dex
     bne @clr_attr
+
+    ; Draw crisp 2bpp beveled notice frame around the posted notice while PPU is off!
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+    ldx #0
+@nb_ft:
+    lda nb_box_top,x
+    beq @nb_fb_s
+    sta PPUDATA
+    inx
+    jmp @nb_ft
+@nb_fb_s:
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    ldx #0
+@nb_fb:
+    lda nb_box_bot,x
+    beq @nb_fd
+    sta PPUDATA
+    inx
+    jmp @nb_fb
+@nb_fd:
 
     ; Default game state
     lda #0
@@ -665,7 +693,7 @@ nmi_puts:
 ; prompt below without touching any 6502 kernel or mapper bank offset!
 ; Title-safe width ruler (<= 26 chars inside notice box, <= 28 chars header):
 ;                    "1234567890123456789012345678"
-str_nb_title:  .byte "VILLAGE NOTICE BOARD  [KIT] ", 0
+str_nb_title:  .byte $FE," VILLAGE NOTICE BOARD     ", 0
 str_b0:        .byte "MILL SQUARE  (BOARD 1)  ", 0
 str_b1:        .byte "HARBOR PIER  (BOARD 2)  ", 0
 str_b2:        .byte "PINE TRAIL   (BOARD 3)  ", 0
@@ -703,10 +731,13 @@ nb_pfx_hi:    .byte >str_pfx0, >str_pfx1, >str_pfx2
 nb_fallback_lo: .byte <str_fb0, <str_fb1, <str_fb2
 nb_fallback_hi: .byte >str_fb0, >str_fb1, >str_fb2
 
-str_nb_m_on:   .byte "MODEL: ON  (READY)          ", 0
-str_nb_m_busy: .byte "MODEL: ON  (THINKING... B=X)", 0
-str_nb_m_off:  .byte "MODEL: OFF (AUTHORED ONLY)  ", 0
-str_nb_ctrl:   .byte "U/D:BOARD A:POST SEL:MOD B:X", 0
+nb_box_top:    .byte $E0,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E2, 0
+nb_box_bot:    .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
+
+str_nb_m_on:   .byte "POSTS: LIVE TOWN CRIER      ", 0
+str_nb_m_busy: .byte "CRIER: WRITING...   (B:STOP)", 0
+str_nb_m_off:  .byte "POSTS: ARCHIVE BOARD        ", 0
+str_nb_ctrl:   .byte "U/D:BOARD A:POST SEL:MODE   ", 0
 
 ; =============================================================================
 ; Include Reusable 6502 Transformer Runtime Bundle (One-Line Integration!)

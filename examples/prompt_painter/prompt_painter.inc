@@ -822,9 +822,9 @@ str_s2:       .byte "ALPINE PK  / ", 0
 str_w0:       .byte "STORM  ", 0
 str_w1:       .byte "CLEAR  ", 0
 str_w2:       .byte "MIST   ", 0
-str_pp_mod:   .byte "SRC: [MODEL+GRAMMAR] 260K   ", 0
-str_pp_busy:  .byte "SRC: [MODEL THINKING.. B=X] ", 0
-str_pp_gram:  .byte "SRC: [GRAMMAR ONLY CTRL]    ", 0
-str_pp_ctrl:  .byte "DPAD:PR A:PAINT SEL:MOD ST:S", 0
+str_pp_mod:   .byte "STYLE: LIVE + GRAMMAR       ", 0
+str_pp_busy:  .byte "PAINTING SCENE...  (B:STOP) ", 0
+str_pp_gram:  .byte "STYLE: CLASSIC GRAMMAR      ", 0
+str_pp_ctrl:  .byte "DPAD:SCENE A:PAINT ST:SEED  ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

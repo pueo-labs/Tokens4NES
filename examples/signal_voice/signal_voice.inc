@@ -85,7 +85,7 @@ reset_handler:
     lda #$00
     sta PPUADDR
     sta PPUADDR
-    ldx #8
+    ldx #16
     ldy #0
 @chr_lp:
     lda (ZP_XPTR),y
@@ -122,6 +122,34 @@ reset_handler:
     sta PPUDATA
     dex
     bne @clr_at
+
+    ; Draw crisp 2bpp amber radio-voice bezel around the transcript console while PPU is off!
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    ldx #0
+@sv_ft:
+    lda sv_box_top,x
+    beq @sv_fb_s
+    sta PPUDATA
+    inx
+    jmp @sv_ft
+@sv_fb_s:
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    ldx #0
+@sv_fb:
+    lda sv_box_bot,x
+    beq @sv_fd
+    sta PPUDATA
+    inx
+    jmp @sv_fb
+@sv_fd:
 
     lda #0
     sta ZP_SV_CUR
@@ -796,14 +824,17 @@ sv_pfx_hi:      .byte >str_px0, >str_px1
 str_px0:        .byte "She", 0
 str_px1:        .byte "He", 0
 
-str_sv_title:   .byte "SIGNAL VOICE [6502 PHONEME] ", 0
-str_l0:         .byte "LINE A: LIVE SYNTH [SHE] ", 0
-str_l1:         .byte "LINE B: LIVE SYNTH [HE]  ", 0
-str_sv_rdy:     .byte "AUDIO: ON  [A:SPEAK ST:CUE] ", 0
-str_sv_thk:     .byte "THINKING (260K)...   [B=X]  ", 0
-str_sv_spk:     .byte "STAGE B: SPEAKING LIVE TEXT ", 0
-str_sv_cue:     .byte "STAGE A: AUTHORED RADIO CUE ", 0
-str_sv_mut:     .byte "AUDIO: OFF [CAPTIONS ONLY]  ", 0
-str_sv_ctrl:    .byte "U/D:LINE A:LIVE SEL:MUTE ST ", 0
+sv_box_top:     .byte $E0,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E2, 0
+sv_box_bot:     .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
+
+str_sv_title:   .byte $FC,$FA,$FD," SIGNAL VOICE - PHONEME ", 0
+str_l0:         .byte "VOICE A: HARBOR LOG (SHE)", 0
+str_l1:         .byte "VOICE B: KEEPER LOG (HE) ", 0
+str_sv_rdy:     .byte $1B," VOICE: READY [A:SAY ST]  ", 0
+str_sv_thk:     .byte $FE," TUNING VOICE...  (B:STOP)", 0
+str_sv_spk:     .byte $1B," ON AIR: SPEAKING LIVE... ", 0
+str_sv_cue:     .byte $1B," RADIO CHIME CUE PLAYING  ", 0
+str_sv_mut:     .byte "  VOICE: MUTED (CAPTIONS)   ", 0
+str_sv_ctrl:    .byte "U/D:VOICE A:SAY SEL:MUTE    ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

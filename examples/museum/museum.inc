@@ -83,7 +83,7 @@ reset_handler:
     lda #$00
     sta PPUADDR
     sta PPUADDR
-    ldx #8
+    ldx #16
     ldy #0
 @chr_lp:
     lda (ZP_XPTR),y
@@ -120,6 +120,19 @@ reset_handler:
     sta PPUDATA
     dex
     bne @clr_at
+
+    ; Draw crisp 2bpp warm amber gallery divider below exhibit list while PPU is off!
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    ldx #28
+    lda #$C1
+@mm_div:
+    sta PPUDATA
+    dex
+    bne @mm_div
 
     lda #0
     sta ZP_MM_CASE
@@ -257,6 +270,19 @@ mm_main:
     lda ZP_MM_CASE
     cmp #3
     bcc :+
+    ; Draw crisp 2bpp warm amber gallery divider below exhibit list while PPU is off!
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    ldx #28
+    lda #$C1
+@mm_div:
+    sta PPUDATA
+    dex
+    bne @mm_div
+
     lda #0
     sta ZP_MM_CASE
 :
@@ -792,7 +818,7 @@ str_mp2:          .byte "The", 0
 mm_cap_fb_lo:     .byte <str_cf0, <str_cf1, <str_cf2
 mm_cap_fb_hi:     .byte >str_cf0, >str_cf1, >str_cf2
 
-str_mm_title:     .byte "MUSEUM OF MISSING THINGS    ", 0
+str_mm_title:     .byte $FE," MUSEUM OF MISSING THINGS ", 0
 str_ex0:          .byte "CASE A: BRASS SUNDIAL   ", 0
 str_ex1:          .byte "CASE B: GLASS OWL       ", 0
 str_ex2:          .byte "CASE C: IRON VAULT KEY  ", 0
