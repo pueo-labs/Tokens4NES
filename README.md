@@ -79,6 +79,12 @@ Toolchain pin: cc65 `V2.19` is the latest tagged release (Nov 2020, [releases](h
 - [docs/research.md](docs/research.md): verified platform and toolchain facts with primary sources.
 - [docs/prior-art.md](docs/prior-art.md): what exists and what is new here.
 
+## Independent homebrew and distribution
+
+Ricohlm is an independent homebrew project, not affiliated with, sponsored by, endorsed by, or licensed by Nintendo. NES and Famicom name compatibility targets only. Ricohlm uses its own identity and does not use commercial game ROMs, Nintendo firmware, logos, or official-looking packaging.
+
+You can build the ROM locally for an emulator or a documented compatible personal test cartridge. That is separate from redistributing a ROM or physical cart. The repository ships source and build instructions, not generated ROMs or weights. See the [homebrew release policy and artifact checklist](docs/homebrew-release-policy.md) for the gate before any public binary or cartridge run.
+
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE). The `stories260K` checkpoint is published under the MIT license by its authors and is not redistributed here.
+Ricohlm project code is licensed under Apache 2.0. See [LICENSE](LICENSE). Model and tokenizer files are separate upstream inputs; the [stories260K listing](https://huggingface.co/karpathy/tinyllamas/tree/main/stories260K) is labeled MIT. Upstream assets are not relicensed or redistributed by this repository.
