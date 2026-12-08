@@ -1,8 +1,50 @@
-# Roadmap
+# Ricohlm roadmap
 
-Small waves, in order. Each stage has an exit criterion that can be run or measured, and a stage is not done until its criterion is met and written down in the repo. This is a plan, not a promise.
+**Midnight Signal** is the working direction: the NES itself runs a tiny open-weight transformer, and the player meets an original night-shift radio host in a polished controller-first cartridge. Give them a useful creative prompt or a short adventure worth replaying, not a text benchmark wearing a title screen. The 6502 owns real-time state, valid choices and display; the model generates bounded dialogue and flavor, never game authority. Period mapper silicon, original 6502 product code and no external compute remain hard constraints. Host-only conversion, training and emulation keep their own boundaries. No weights or ROM images in git.
 
-All stages follow the language rule in the [README](README.md): 6502 assembly only in the product, period mapper chips only, tooling labeled as tooling. Weights and ROM images are never committed.
+## Baseline and engineering envelope
+
+- At baseline `c84ea34`, a fresh pinned-toolchain run passed audit, converter repeatability, T0/T3 and dual-mapper T1/T2 (five presets × eight generated tokens per mapper). The headless C runner injects a preset ID; it does **not** prove controller flow or CRT output. Independent MesenCE 2.2.1 matched four greedy SXROM tokens and rejected a wrong checksum. Its MMC5 run timed out, including a follow-up waiting for first token or explicit self-test failure. The cause is not known; hardware is not tested. See [#3](https://github.com/pueo-labs/ricohlm/issues/3) and [#5](https://github.com/pueo-labs/ricohlm/issues/5).
+- Lead with SXROM for player acceptance while both targets keep existing parity. The [MMC1 driver](src/mapper_sxrom.inc) combines outer PRG selection and SRAM-bank bits; fixed banks 15 and 31 must remain mirrored, and NMI must never write mapper registers. EWROM has different RAM, CHR-ROM and mapper behavior; it is a distinct target, not a faster build assumed equivalent. Baseline ROM: 512 KiB PRG on both, 8 KiB CHR-RAM on SXROM, 8 KiB CHR-ROM on EWROM. A [NES 2.0 image](https://www.nesdev.org/wiki/NES_2.0) is not the board-specific raw payload. [MMC1](https://www.nesdev.org/wiki/INES_Mapper_001) · [MMC5/EWROM](https://www.nesdev.org/wiki/MMC5).
+- [KV addressing](src/model/forward.inc) uses 340 bytes per position: 12 slots in PRG-RAM bank 0 after its 4 KiB working area and 24 slots in each of banks 1–3. At 84 positions there are only 16 + 32 + 32 + 32 = **112 raw tail bytes**, not a contiguous save region. Audit each bank, internal RAM/stack and CHR tiles before adding assets, text queues or saves. If the new feature needs space, size a named reservation and explicitly prove the resulting context cap; never assume free switchable PRG-ROM helps working RAM.
+- NTSC gives about [2,273 CPU cycles from NMI to rendering](https://www.nesdev.org/wiki/Cycle_reference_chart), not an entire frame to update the PPU. Keep NMI fixed-bank and use bounded updates for dirty tiles, input and audio; measure worst-case interrupt/VBlank and stack paths under concurrent use. Define ring-full/backpressure behavior rather than silently overwriting text. Use [overscan guidance](https://www.nesdev.org/wiki/Overscan) and check real crop/contrast. Do not extrapolate to PAL.
+- Timing anchor: the stock BOS-only first token took 12.16 s MMC5 / 16.77 s SXROM in NTSC-equivalent headless cycles from preset entry. Six-position `one_day` took 75.13 s / 105.24 s. Title and authored setup should be immediate; avoid making controls, essential clues, or progression wait for inference. Measure **confirm to useful visible fragment**, not just steady-state tokens/s. Record title/input feedback and cancel-to-idle separately; if a kernel cannot stop mid-step, state its tested safe boundary.
+
+## Wave 6: reproduce and lock the platform
+
+[#5](https://github.com/pueo-labs/ricohlm/issues/5), with [#3](https://github.com/pueo-labs/ricohlm/issues/3) in parallel when correct hardware is available. Pin MesenCE, a clean settings bootstrap, ROM and reference hashes. Capture reset, PPU warm-up, mapper init, self-test, first visible frame and first token; localize the MMC5 divergence before changing math. On SXROM prove exact tuple parity, fail on wrong CRC, wrong order, premature end and bounded timeout; replay at least one existing controller path without injecting RAM. Plan a separate board run with read-back and its own receipt. A flashcart smoke check and real mapper silicon are separate results.
+
+**Exit:** green reproducible stock baseline, checked bank/cycle map and controller/CRT-crop replay for the claimed lead target; MMC5 is either independently verified or clearly marked pending, without holding an honestly SXROM-only emulator candidate. No hardware claim before #3 passes.
+
+## Wave 7: play one good scene
+
+[#4](https://github.com/pueo-labs/ricohlm/issues/4), with localization layout from [#8](https://github.com/pueo-labs/ricohlm/issues/8). One opening, one distinct character, two meaningful twists, and a generated beat. Compare compact and fuller model prompts at identical decode settings plus an authored control. Start with stock model and three screen states: choose, listen, continue/replay. Let the player turn off sound or move on without waiting; a no-result path should be explicit, never a canned “generated” reply. Fit first-screen art, default controls, and a quick sound motif without hiding focus or crowding the transcript.
+
+**Exit:** a fresh player reaches a distinctive scene without typing or reading docs; both choices alter actual tokenized input; capture genuine provenance-labeled screenshots and separate input/latency/stop measurements. Independently replay cold boot through the first beat; no lost visible text or false post-cancel output. If latency defeats the design, shorten or remove the wait before adding modes. An exact prompt-prefix snapshot is optional only after compact prompts, with parity and space proof.
+
+## Wave 8: finish the small game
+
+[#9](https://github.com/pueo-labs/ricohlm/issues/9). Author a complete two-path story with two earned endings. A compact, typed 6502 state graph owns clues and consequences. Critical scene text is always available; late/failed generation never blocks a route. Test world seed independently of decoding seed and rendering/audio. Reserve a named checkpoint budget or ship seed replay rather than claiming a saved story; no saved KV. Preserve the Model Inspector as optional.
+
+**Exit:** both endings reached through real pad input, one meaningful choice and, if advertised, one seeded world variation; replay deterministic within its stated scope. Verify missing model output, invalid state, new session and corrupt/old save handling. A fresh player wants to try a different route.
+
+## Wave 9: package the claimed scope
+
+[#8](https://github.com/pueo-labs/ricohlm/issues/8). Build English and Japanese UI assets against the same interaction contract; kana-first Japanese tiles only after readability and actual emitted-glyph tests. The [current generated text decoder](src/kernels/tokenizer.inc) clamps outside printable ASCII, so an authored Japanese interface is not a Japanese generation claim. Ship per-language ROMs if a shared cart compromises glyphs, responsiveness or working memory. README captures should show the actual title, choice, visible outcome and controls; tie each to build, language, mapper and evidence environment. Publish only what artifact/weight terms and repository policy permit; reproducible build instructions and hashes are useful even if the ROM is not redistributed.
+
+**Exit:** the exact candidate has mapper-specific headers/digests, clean controller replay, natural localized UI for languages advertised, real README captures and explicit scope. Report simulation, independent emulator, flashcart and period mapper separately as pass/fail/not run. Hardware box/payload, tag and public release are separate decisions. A scoped English candidate can precede Japanese completion without representing both.
+
+## Optional research lanes, not blockers
+
+| Lane | Admission test |
+| --- | --- |
+| [#10 Original-character chat](https://github.com/pueo-labs/ricohlm/issues/10) | Short controller-first creative exchange demonstrably worth keeping over authored controls. Honest context/replay boundaries and no generic-chat claims. |
+| [#2 Custom student/foundry](https://github.com/pueo-labs/ricohlm/issues/2) | BYO permitted local teacher, frozen held-out tests, reproducible same-geometry export, parity and better short outcomes under the measured cart budget. No default swap until proof; training remains off-cart. |
+| [#7 Original speech](https://github.com/pueo-labs/ricohlm/issues/7) | Try brief authored cues, then an unseen generated line through a bounded synthesizer. Measure fixed-bank space and DMC/controller behavior; do not call prerecorded cues narration. |
+| [#6 Prompt Painter](https://github.com/pueo-labs/ricohlm/issues/6) | Explore separately: procedural tile grammar as control, model only if it improves prompt interpretation. Budget PPU tile/palette assets honestly; not image diffusion. |
+| PAL timing; Famicom Keyboard | Independent hardware compatibility work with separate acceptance receipts, not inferred from NTSC/pad support. |
+
+## Completed baseline phases (historical)
 
 ## The parity ladder
 
@@ -50,7 +92,7 @@ The float reference is `tools/reference/float_ref.py` matching llama2.c `run.c` 
 - **Complete 5-layer 6502 forward pass** (`src/model/`) banked across 512 KiB PRG-ROM with 84-token KV cache in 32 KiB PRG-RAM.
 - **Modern Phosphor CRT Console** (`src/ui/`, `src/apu.s`, `src/sram.s`):
   - Story Terminal + Select-toggled Model Inspector (top-4 logit bar chart, KV meter, saturation counter, build/table CRC).
-  - Live Green/Amber phosphor palette toggle, live 60 Hz layer progress bar, interactive prompt studio (presets + D-pad phosphor keyboard + sampling mode/seed/rep-penalty/audio controls).
+  - Live Green/Amber phosphor palette toggle, live 60 Hz layer progress bar, preset-driven prompt flow and sampling/repetition/audio controls; the player-facing keyboard is not verified or required by this baseline.
   - Battery-backed PRG-RAM settings persistence and boot table CRC self-test.
 - **Dual-mapper builds:** `ricohlm_sxrom.nes` (Mapper 1, mirrored fixed banks 15 & 31, CHR-RAM) and `ricohlm_mmc5.nes` (Mapper 5, EWROM CHR-ROM, `$5205/$5206` multiplier, `$5C00-$5FFF` ExRAM).
 - **Emulator verification (`test/emu/`):**
@@ -59,22 +101,9 @@ The float reference is `tools/reference/float_ref.py` matching llama2.c `run.c` 
 
 **Exit:** T1 and T2 pass on both `ricohlm_sxrom.nes` and `ricohlm_mmc5.nes`; measured cycles and seconds/token for both mappers are published with their parity tier and harness label.
 
-## Wave 5: CI, bug hunt, security review, polish and release [DONE]
+## Wave 5: verification infrastructure [DONE in the local baseline]
 
 - GitHub Actions workflow (`.github/workflows/ci.yml` on `ubuntu-latest`) running audit, converter reproducibility, T0 `sim65` tests, T3 fidelity gate, dual-mapper ROM builds, and T1/T2 ROM parity checks on every push and PR.
 - Dedicated bug-hunt pass (NMI/MMC1 concurrency, bank boundaries, overflow/wraparound, stack depth, PPU VBlank budget).
 - Dedicated security and hygiene review (SHA-256 pins, input bounds, path safety, zero committed binaries, strict language-rule enforcement).
-- Unified build CLI (`tools/build.py`), clean docs with measured receipts, tidy main branch with green CI, and tagged release if appropriate.
-
-## Stage 6: real hardware (owner milestone)
-
-- Flash or burn `ricohlm_sxrom.nes` (and optionally `ricohlm_mmc5.nes`) onto a real NES or Famicom cartridge, documenting the exact board, mapper silicon, memory chips, and flash/EPROM arrangement.
-- Receipt: photo or video of the CRT screen showing generated text, per-token timing, and matching on-screen CRC-16 against `tools/reference/int_ref.py`.
-
-**Exit:** a real-hardware token stream matching the host reference, published with its hardware setup.
-
-## Later, only if earlier stages pass
-
-- PAL 50 Hz timing auto-detection and clock-adjusted seconds/token display.
-- Famicom Keyboard (`$4016/$4017` matrix) direct typing alongside the NES D-pad keyboard.
-- Technical write-up of what the 2A03 taught us.
+- Unified build CLI (`tools/build.py`), clean docs with measured receipts, tracked CI workflow; a tagged release is a separate decision, not evidence from this baseline.
