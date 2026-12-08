@@ -1,0 +1,1303 @@
+; =============================================================================
+; PULSE DECK - Endless LLM-Driven 2A03 Electronica Groovebox (100% 6502)
+; =============================================================================
+; Independent SXROM NES cartridge built on src/runtime/ricohlm_rt_bundle.inc.
+; Architecture:
+;   - 60 Hz NMI Real-Time 4-Channel 2A03 Synthesizer (ZERO mapper writes!):
+;       Pulse 1  ($4000-$4003): Lead synth / acid line / chord stabs
+;       Pulse 2  ($4004-$4007): Detuned fifth harmony / rolling trance arps
+;       Triangle ($4008-$400B): Pumping sub-bassline following chord root
+;       Noise    ($400C-$400F): Electronic kick punch, claps, 16th hi-hats
+;   - Continuous Background 6502 stories260K Music Director:
+;       While the 60 Hz groove pumps uninterrupted in NMI (and live 2bpp
+;       spectrum VU bars + 16-step LED playhead dance on screen), the main
+;       CPU continuously runs stories260K inference. Each real generated token
+;       mutates the active 16-step melody, chord progression, and drum energy
+;       strictly inside the active genre's harmonic scale -- just leave it
+;       playing for endless evolving 8-bit electronica!
+;   - Controls:
+;       L/R    : Switch vibe (HOUSE / TRANCE / CHILL / TECHNO) on the fly
+;       U/D    : Adjust BPM tempo (faster / slower)
+;       A      : Instant synth drop / energy fill + remix
+;       B      : Toggle AUTO-JAM (cancels/pauses LLM while beat keeps playing)
+;       SELECT : Club Phosphor Green / Warm Amber toggle
+;       START  : Mute / Unmute 2A03 audio
+; =============================================================================
+
+.include "tables/table_defs.inc"
+.include "src/zp_defs.inc"
+.include "src/nes_hw.inc"
+
+APU_TRI_CTRL    = $4008
+APU_TRI_LO      = $400A
+APU_TRI_HI      = $400B
+
+ZP_PD_GENRE     = $B0   ; 0=HOUSE, 1=TRANCE, 2=CHILL, 3=TECHNO
+ZP_PD_STEP      = $B1   ; 0..15 current 16th-note step (NMI-owned)
+ZP_PD_TICK      = $B2   ; frame countdown to next step (NMI-owned)
+ZP_PD_TEMPO     = $B3   ; frames per 16th-note step (5..12)
+ZP_PD_BAR       = $B4   ; 0..3 current bar index (NMI-owned)
+ZP_PD_LIVE      = $B5   ; 1=stories260K generating next mutation
+ZP_PD_REQ_ID    = $B6   ; active #22 runtime request ID
+ZP_PD_DIRTY     = $B7   ; bit0=hdr/genre, bit1=pal, bit2=clr_tok, bit3=vu+leds, bit4=status
+ZP_PD_COL       = $B8   ; token ticker column 0..25
+ZP_PD_R_HEAD    = $B9
+ZP_PD_R_TAIL    = $BA
+ZP_PD_PAD_NEW   = $BB
+ZP_PD_PAD_OLD   = $BC
+ZP_PD_PTR       = $BD   ; 2B NMI scratch pointer ($BD-$BE)
+ZP_PD_MUTED     = $BF   ; 0=audio ON, 1=muted
+
+PD_MEL          = $0200 ; 16B Lead melody scale indices (0..15, $FF=rest)
+PD_ARP          = $0210 ; 16B Harmony / arp scale indices (0..15, $FF=rest)
+PD_BASS         = $0220 ; 16B Sub-bass scale indices (0..7, $FF=rest)
+PD_DRUM         = $0230 ; 16B Drum hits (bit0=kick, bit1=clap, bit2=hat)
+PD_CHORD        = $0240 ; 4B Bar chord root transpose (0..5)
+PD_VU           = $0244 ; 8B Live 8-band spectrum analyzer heights (0..3)
+PD_AUTO_JAM     = $0250 ; 1=continuous autonomous LLM evolution ON
+PD_PAL_AMBER    = $0251 ; 0=club green, 1=club amber
+PD_EVOLVES      = $0252 ; live LLM mutation counter (0..99)
+PD_PHRASE       = $0253 ; rotating prompt phrase index (0..3)
+PD_DROP_CNT     = $0254 ; active drop/fill bar flag
+PD_RING         = $0280 ; 64B ASCII ticker ring ($0280-$02BF)
+
+reset_handler:
+    sei
+    cld
+    ldx #$40
+    stx $4017
+    ldx #$FF
+    txs
+    inx
+    stx PPUCTRL
+    stx PPUMASK
+    stx $4010
+    bit PPUSTATUS
+@v1: bit PPUSTATUS
+    bpl @v1
+    lda #0
+    tax
+@zr:
+    sta $0000,x
+    sta $0200,x
+    sta $0300,x
+    sta $0400,x
+    sta $0500,x
+    sta $0600,x
+    sta $0700,x
+    inx
+    bne @zr
+@v2: bit PPUSTATUS
+    bpl @v2
+
+    jsr rt_init
+
+    ; Upload full 4 KiB 2bpp font + synth groovebox console atlas ($00-$FF)
+    lda #21
+    jsr mapper_set_prg_bank
+    lda #$00
+    sta ZP_XPTR
+    lda #$80
+    sta ZP_XPTR+1
+    bit PPUSTATUS
+    lda #$00
+    sta PPUADDR
+    sta PPUADDR
+    ldx #16
+    ldy #0
+@chr:
+    lda (ZP_XPTR),y
+    sta PPUDATA
+    iny
+    bne @chr
+    inc ZP_XPTR+1
+    dex
+    bne @chr
+
+    ; Clear NT0 + attributes
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #4
+    ldy #0
+    lda #$20
+@nt:
+    sta PPUDATA
+    iny
+    bne @nt
+    dex
+    bne @nt
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$C0
+    sta PPUADDR
+    ldx #64
+    lda #0
+@at:
+    sta PPUDATA
+    dex
+    bne @at
+
+    ; Draw static 2bpp DJ Groovebox / Synth Console chassis while PPU is off!
+    jsr pd_draw_deck
+
+    ; Enable all 4 stock 2A03 synth channels (Pulse1 + Pulse2 + Triangle + Noise)
+    lda #$0F
+    sta APU_STATUS
+
+    lda #0
+    sta ZP_PD_GENRE                 ; default: HOUSE (128 BPM)
+    sta ZP_PD_STEP
+    sta ZP_PD_BAR
+    sta ZP_PD_LIVE
+    sta ZP_PD_MUTED
+    sta ZP_TOP_K
+    sta PD_PAL_AMBER
+    sta PD_EVOLVES
+    sta PD_PHRASE
+    sta PD_DROP_CNT
+    lda #1
+    sta ZP_PD_TICK
+    sta PD_AUTO_JAM                 ; autonomous endless LLM evolution ON!
+    jsr pd_load_genre_preset
+
+    lda #$1B                        ; hdr/genre($01) + pal($02) + vu/leds($08) + status($10)
+    sta ZP_PD_DIRTY
+
+    bit PPUSTATUS
+@vw: bit PPUSTATUS
+    bpl @vw
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
+    lda #$80
+    sta PPUCTRL
+    lda #$0A
+    sta PPUMASK
+
+    ; Immediately kick off first live stories260K jam phrase while 60 Hz beat pumps!
+    jsr pd_begin_ai_phrase
+
+pd_main:
+    ; Always service pad presses first so genre/BPM/drop/mute feel instant!
+    lda ZP_PD_PAD_NEW
+    beq @check_ai
+    pha
+    lda #0
+    sta ZP_PD_PAD_NEW
+    pla
+    tax
+    jsr pd_handle_pad
+
+@check_ai:
+    lda ZP_PD_LIVE
+    bne @do_step
+    lda PD_AUTO_JAM
+    beq pd_main
+    jsr pd_begin_ai_phrase
+    jmp pd_main
+
+@do_step:
+    jsr rt_step
+    cmp #RT_FRAG
+    beq @frag
+    cmp #RT_DONE
+    beq @done
+    cmp #RT_CANCEL
+    beq @cancel
+    cmp #RT_BUSY
+    bne :+
+    jmp pd_main
+:
+    jmp @cancel
+
+@frag:
+    lda ZP_PD_REQ_ID
+    jsr rt_get_fragment
+    beq :+
+    jsr pd_apply_live_token
+:
+    jmp pd_main
+
+@done:
+    lda ZP_PD_REQ_ID
+    jsr rt_get_fragment
+    beq :+
+    jsr pd_apply_live_token
+:
+    lda #0
+    sta ZP_PD_LIVE
+    inc PD_PHRASE
+    lda PD_PHRASE
+    and #$03
+    sta PD_PHRASE
+    lda ZP_PD_DIRTY
+    ora #$10
+    sta ZP_PD_DIRTY
+    jmp pd_main
+
+@cancel:
+    lda #0
+    sta ZP_PD_LIVE
+    sta ZP_PD_R_HEAD
+    sta ZP_PD_R_TAIL
+    lda ZP_PD_DIRTY
+    ora #$14
+    sta ZP_PD_DIRTY
+    lda #<str_pd_paused
+    sta ZP_XPTR
+    lda #>str_pd_paused
+    sta ZP_XPTR+1
+    jsr pd_push_str
+    jmp pd_main
+
+; -----------------------------------------------------------------------------
+; Pad Controls (Responsive anytime!)
+; -----------------------------------------------------------------------------
+pd_handle_pad:
+    ; RIGHT ($01): next electronica genre
+    txa
+    and #$01
+    beq @chk_l
+    inc ZP_PD_GENRE
+    lda ZP_PD_GENRE
+    and #$03
+    sta ZP_PD_GENRE
+    jsr pd_load_genre_preset
+    lda ZP_PD_DIRTY
+    ora #$11
+    sta ZP_PD_DIRTY
+    rts
+
+@chk_l:
+    txa
+    and #$02
+    beq @chk_up
+    dec ZP_PD_GENRE
+    lda ZP_PD_GENRE
+    and #$03
+    sta ZP_PD_GENRE
+    jsr pd_load_genre_preset
+    lda ZP_PD_DIRTY
+    ora #$11
+    sta ZP_PD_DIRTY
+    rts
+
+@chk_up:
+    ; UP ($08): faster BPM (decrease frames/step down to 5)
+    txa
+    and #$08
+    beq @chk_dn
+    lda ZP_PD_TEMPO
+    cmp #6
+    bcc @up_dn
+    dec ZP_PD_TEMPO
+@up_dn:
+    lda ZP_PD_DIRTY
+    ora #$01
+    sta ZP_PD_DIRTY
+    rts
+
+@chk_dn:
+    ; DOWN ($04): slower BPM (increase frames/step up to 12)
+    txa
+    and #$04
+    beq @chk_sel
+    lda ZP_PD_TEMPO
+    cmp #12
+    bcs @dn_dn
+    inc ZP_PD_TEMPO
+@dn_dn:
+    lda ZP_PD_DIRTY
+    ora #$01
+    sta ZP_PD_DIRTY
+    rts
+
+@chk_sel:
+    ; SELECT ($20): Club Phosphor Green / Warm Amber toggle
+    txa
+    and #$20
+    beq @chk_st
+    lda PD_PAL_AMBER
+    eor #1
+    sta PD_PAL_AMBER
+    lda ZP_PD_DIRTY
+    ora #$02
+    sta ZP_PD_DIRTY
+    rts
+
+@chk_st:
+    ; START ($10): Mute / Unmute 2A03 audio
+    txa
+    and #$10
+    beq @chk_b
+    lda ZP_PD_MUTED
+    eor #1
+    sta ZP_PD_MUTED
+    beq @unmute
+    lda #$00
+    sta APU_STATUS
+    jmp @st_dr
+@unmute:
+    lda #$0F
+    sta APU_STATUS
+@st_dr:
+    lda ZP_PD_DIRTY
+    ora #$10
+    sta ZP_PD_DIRTY
+    rts
+
+@chk_b:
+    ; B ($40): Toggle AUTO-JAM ON/OFF (if paused while idle, restart cleanly!)
+    txa
+    and #$40
+    beq @chk_a
+    lda PD_AUTO_JAM
+    eor #1
+    sta PD_AUTO_JAM
+    lda ZP_PD_DIRTY
+    ora #$10
+    sta ZP_PD_DIRTY
+    rts
+
+@chk_a:
+    ; A ($80): Instant Drop / Energy Fill + Pattern Remix!
+    txa
+    and #$80
+    beq @pad_ret
+    lda #16
+    sta PD_DROP_CNT
+    jsr pd_remix_fill
+    lda ZP_PD_DIRTY
+    ora #$10
+    sta ZP_PD_DIRTY
+@pad_ret:
+    rts
+
+; -----------------------------------------------------------------------------
+; Load Genre Musical Preset (16-step Melody, Arp, Bass, Drums, Chord Root, BPM)
+; -----------------------------------------------------------------------------
+pd_load_genre_preset:
+    ldx ZP_PD_GENRE
+    lda pd_genre_tempo,x
+    sta ZP_PD_TEMPO
+    ; Offset = genre * 16
+    txa
+    asl a
+    asl a
+    asl a
+    asl a
+    tay
+    ldx #0
+@cp:
+    lda pd_mel_presets,y
+    sta PD_MEL,x
+    lda pd_arp_presets,y
+    sta PD_ARP,x
+    lda pd_bass_presets,y
+    sta PD_BASS,x
+    lda pd_drum_presets,y
+    sta PD_DRUM,x
+    iny
+    inx
+    cpx #16
+    bne @cp
+
+    ; Load 4-bar chord root progression for active genre
+    lda ZP_PD_GENRE
+    asl a
+    asl a
+    tay
+    ldx #0
+@cc:
+    lda pd_chord_presets,y
+    sta PD_CHORD,x
+    iny
+    inx
+    cpx #4
+    bne @cc
+    rts
+
+; Instant energy fill / remix triggered by A button
+pd_remix_fill:
+    ldx #0
+@rf:
+    lda PD_MEL,x
+    cmp #$FF
+    beq @rf_nxt
+    clc
+    adc #2
+    and #$0F
+    sta PD_MEL,x
+@rf_nxt:
+    lda PD_DRUM,x
+    ora #$04                        ; boost 16th hi-hats on drop!
+    sta PD_DRUM,x
+    inx
+    cpx #16
+    bne @rf
+    rts
+
+; -----------------------------------------------------------------------------
+; Autonomous Background stories260K Phrase Launcher
+; -----------------------------------------------------------------------------
+pd_begin_ai_phrase:
+    lda ZP_SELFTEST
+    cmp #1
+    bne @skip_ai
+    lda #0
+    sta ZP_PD_R_HEAD
+    sta ZP_PD_R_TAIL
+    lda ZP_PD_DIRTY
+    ora #$04                        ; clear ticker before pushing prefix
+    sta ZP_PD_DIRTY
+    lda #<str_pd_ai_pfx
+    sta ZP_XPTR
+    lda #>str_pd_ai_pfx
+    sta ZP_XPTR+1
+    jsr pd_push_str
+
+    ; Prompt selected from (genre + phrase) & 3 for rich musical variety
+    lda ZP_PD_GENRE
+    clc
+    adc PD_PHRASE
+    and #$03
+    tax
+    lda pd_pr_lo,x
+    sta ZP_RT_PROMPT_PTR
+    lda pd_pr_hi,x
+    sta ZP_RT_PROMPT_PTR+1
+    lda #2
+    sta ZP_RT_PROMPT_LEN
+    lda #4
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    bcs @skip_ai
+    sta ZP_PD_REQ_ID
+    lda #1
+    sta ZP_PD_LIVE
+@skip_ai:
+    rts
+
+; -----------------------------------------------------------------------------
+; Live LLM Token -> Harmonic Pattern Evolution!
+; Maps real stories260K output bytes + running CRC-16 into smooth in-key
+; melody/arp/chord mutations without breaking the 60 Hz groove.
+; -----------------------------------------------------------------------------
+pd_apply_live_token:
+    sta ZP_CNT
+    ; 1. Stream decoded token text to on-screen [AI JAM] ticker
+    ldy #0
+@tk_lp:
+    lda PRG_TOK_BUF,y
+    jsr pd_ring_push
+    iny
+    cpy ZP_CNT
+    bne @tk_lp
+
+    ; 2. Mutate 4 melody/arp steps atomically using token bytes + CRC-16
+    lda #4
+    sta ZP_T0                       ; exact 4-step mutation count (safe for any token len!)
+    lda ZP_CRC_LO
+    and #$0C                        ; start step 0, 4, 8, or 12 (phrase-aligned!)
+    tax
+    ldy #0
+@mut_lp:
+    lda PRG_TOK_BUF,y
+    eor ZP_CRC_HI
+    and #$0F                        ; valid 0..15 harmonic scale index
+    sta PD_MEL,x                    ; atomic 1-byte write!
+    eor #$05
+    and #$0F
+    sta PD_ARP,x
+    inx
+    txa
+    and #$0F
+    tax
+    iny
+    cpy ZP_CNT
+    bcc :+
+    ldy #0
+:
+    dec ZP_T0
+    bne @mut_lp
+
+    ; 3. Rotate one bar of the 4-bar chord progression based on token CRC
+    lda ZP_CRC_HI
+    and #$03
+    tax
+    lda ZP_CRC_LO
+    and #$07
+    cmp #6
+    bcc :+
+    sec
+    sbc #4
+:
+    sta PD_CHORD,x
+
+    ; 4. Increment live evolution counter (0..99)
+    inc PD_EVOLVES
+    lda PD_EVOLVES
+    cmp #100
+    bcc :+
+    lda #0
+    sta PD_EVOLVES
+:
+    lda ZP_PD_DIRTY
+    ora #$10
+    sta ZP_PD_DIRTY
+    rts
+
+pd_push_str:
+    ldy #0
+@lp:
+    lda (ZP_XPTR),y
+    beq @dn
+    jsr pd_ring_push
+    iny
+    bne @lp
+@dn:
+    rts
+
+pd_ring_push:
+    ldx ZP_PD_R_HEAD
+    sta PD_RING,x
+    inx
+    txa
+    and #$3F
+    cmp ZP_PD_R_TAIL
+    beq @full
+    sta ZP_PD_R_HEAD
+@full:
+    rts
+
+; =============================================================================
+; 60 Hz Real-Time 2A03 Electronica Sequencer & Bounded PPU NMI Handler
+; ZERO mapper writes! Strictly < 1,650 cycles so audio & LEDs never stutter
+; even while stories260K matvec_qsq runs continuously in main loop!
+; =============================================================================
+nmi_handler:
+    pha
+    txa
+    pha
+    tya
+    pha
+
+    ; 1. Poll Controller 1 ($4016)
+    lda #$01
+    sta JOY1
+    lda #$00
+    sta JOY1
+    ldx #8
+    lda #0
+    sta ZP_NMI_TMP0
+@pad:
+    lda JOY1
+    lsr a
+    rol ZP_NMI_TMP0
+    dex
+    bne @pad
+    lda ZP_PD_PAD_OLD
+    eor #$FF
+    and ZP_NMI_TMP0
+    sta ZP_NMI_TMP1
+    lda ZP_NMI_TMP0
+    sta ZP_PD_PAD_OLD
+
+    ; B ($40) while live cancels inference cleanly & toggles AUTO-JAM off!
+    lda ZP_PD_LIVE
+    beq @pad_q
+    lda ZP_NMI_TMP1
+    and #$40
+    beq @pad_q
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+    lda #0
+    sta PD_AUTO_JAM
+    lda ZP_NMI_TMP1
+    and #$BF
+    sta ZP_NMI_TMP1
+@pad_q:
+    lda ZP_NMI_TMP1
+    ora ZP_PD_PAD_NEW
+    sta ZP_PD_PAD_NEW
+
+    ; 2. Advance 60 Hz 4-Channel 2A03 EDM Sequencer (~180 cyc!)
+    dec ZP_PD_TICK
+    beq @do_step
+    jmp @ppu_start
+
+@do_step:
+    lda ZP_PD_TEMPO
+    sta ZP_PD_TICK
+    jsr pd_step_2a03_synth
+    ; Advance step (0..15) and bar (0..3)
+    inc ZP_PD_STEP
+    lda ZP_PD_STEP
+    and #$0F
+    sta ZP_PD_STEP
+    bne :+
+    inc ZP_PD_BAR
+    lda ZP_PD_BAR
+    and #$03
+    sta ZP_PD_BAR
+:
+    lda PD_DROP_CNT
+    beq :+
+    dec PD_DROP_CNT
+:
+    lda ZP_PD_DIRTY
+    ora #$08                        ; refresh 8 VU spectrum bars + 16-step LED playhead!
+    sta ZP_PD_DIRTY
+
+@ppu_start:
+    ; P1: Palette ($02)
+    lda ZP_PD_DIRTY
+    and #$02
+    beq @p2
+    lda ZP_PD_DIRTY
+    and #$FD
+    sta ZP_PD_DIRTY
+    bit PPUSTATUS
+    lda #$3F
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #0
+    lda PD_PAL_AMBER
+    bne @pal_a
+@pal_g:
+    lda pd_pal_green,x
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @pal_g
+    jmp @done
+@pal_a:
+    lda pd_pal_amber,x
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @pal_a
+    jmp @done
+
+    ; P2: Clear live AI token ticker ($04)
+@p2:
+    lda ZP_PD_DIRTY
+    and #$04
+    beq @p3
+    lda ZP_PD_DIRTY
+    and #$FB
+    sta ZP_PD_DIRTY
+    lda #0
+    sta ZP_PD_COL
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    ldx #26
+    lda #$20
+@cl:
+    sta PPUDATA
+    dex
+    bne @cl
+    jmp @done
+
+    ; P3: Live 8-Band 2bpp Spectrum Analyzer VU Bars ($20A9) + 16-Step LED Playhead ($2164) (~750 cyc!)
+@p3:
+    lda ZP_PD_DIRTY
+    and #$08
+    beq @p4
+    lda ZP_PD_DIRTY
+    and #$F7
+    sta ZP_PD_DIRTY
+    ; Write 8 live VU bars centered inside the Synth Console ($20AC..$20B3)
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$AC
+    sta PPUADDR
+    ldx #0
+@vu_lp:
+    lda PD_VU,x
+    and #$03
+    tay
+    lda pd_vu_tiles,y
+    sta PPUDATA
+    inx
+    cpx #8
+    bne @vu_lp
+
+    ; Write 16-step LED playhead bar ($2168..$2177)
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$68
+    sta PPUADDR
+    ldx #0
+@led_lp:
+    cpx ZP_PD_STEP
+    beq @led_cur
+    lda PD_MEL,x
+    cmp #$FF
+    beq @led_off
+    lda #$1D                        ; dim lit active note pip
+    jmp @led_w
+@led_off:
+    lda #$2D                        ; '-' rest step
+    jmp @led_w
+@led_cur:
+    lda #$FE                        ; glowing bright playhead LED!
+@led_w:
+    sta PPUDATA
+    inx
+    cpx #16
+    bne @led_lp
+    jmp @done
+
+    ; P4: Genre Selector + BPM Readout ($01, ~950 cyc!)
+@p4:
+    lda ZP_PD_DIRTY
+    and #$01
+    beq @p5
+    lda ZP_PD_DIRTY
+    and #$FE
+    sta ZP_PD_DIRTY
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+    ldx ZP_PD_GENRE
+    lda pd_gn_lo,x
+    sta ZP_PD_PTR
+    lda pd_gn_hi,x
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+    ; Print BPM string indexed by (ZP_PD_TEMPO - 5) in 0..7
+    lda ZP_PD_TEMPO
+    sec
+    sbc #5
+    and #$07
+    tax
+    lda pd_bpm_lo,x
+    sta ZP_PD_PTR
+    lda pd_bpm_hi,x
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+    jmp @done
+
+    ; P5: AI Jam Status + Evolution Counter ($10, ~1,100 cyc!)
+@p5:
+    lda ZP_PD_DIRTY
+    and #$10
+    beq @drain
+    lda ZP_PD_DIRTY
+    and #$EF
+    sta ZP_PD_DIRTY
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    lda ZP_PD_MUTED
+    bne @st_mut
+    lda PD_AUTO_JAM
+    bne @st_on
+    lda #<str_pd_joff
+    sta ZP_PD_PTR
+    lda #>str_pd_joff
+    sta ZP_PD_PTR+1
+    jmp @st_p
+@st_mut:
+    lda #<str_pd_mute
+    sta ZP_PD_PTR
+    lda #>str_pd_mute
+    sta ZP_PD_PTR+1
+    jmp @st_p
+@st_on:
+    lda #<str_pd_jon
+    sta ZP_PD_PTR
+    lda #>str_pd_jon
+    sta ZP_PD_PTR+1
+@st_p:
+    jsr pd_puts
+    ; Print 2-digit live LLM mutation count (EV:XX)
+    lda PD_EVOLVES
+    jsr pd_put_2d
+    jmp @done
+
+    ; Drain up to 4 ASCII chars/frame from PD_RING -> Row 19 ($2262)
+@drain:
+    ldx #4
+@dlp:
+    lda ZP_PD_R_TAIL
+    cmp ZP_PD_R_HEAD
+    beq @done
+    tay
+    lda PD_RING,y
+    pha
+    iny
+    tya
+    and #$3F
+    sta ZP_PD_R_TAIL
+    pla
+    cmp #$20
+    bcc @dnx
+    cmp #$7F
+    bcs @dnx
+    ldy ZP_PD_COL
+    cpy #26
+    bcs @dnx
+    pha
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$62
+    clc
+    adc ZP_PD_COL
+    sta PPUADDR
+    pla
+    sta PPUDATA
+    inc ZP_PD_COL
+@dnx:
+    dex
+    bne @dlp
+
+@done:
+    bit PPUSTATUS
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
+    lda #$80
+    sta PPUCTRL
+    pla
+    tay
+    pla
+    tax
+    pla
+    rti
+
+irq_handler:
+    rti
+
+; -----------------------------------------------------------------------------
+; 4-Channel Stock 2A03 Electronica Synthesizer Step (called in NMI, ~180 cyc)
+; -----------------------------------------------------------------------------
+pd_step_2a03_synth:
+    lda ZP_PD_MUTED
+    beq :+
+    rts
+:
+    ; Load current bar chord transpose into ZP_NMI_TMP1
+    ldx ZP_PD_BAR
+    lda PD_CHORD,x
+    sta ZP_NMI_TMP1
+
+    ; --- Channel 1: Pulse 1 Lead Synth ($4000-$4003) ---
+    ldx ZP_PD_STEP
+    lda PD_MEL,x
+    cmp #$FF
+    beq @p1_rest
+    clc
+    adc ZP_NMI_TMP1
+    and #$0F
+    tay
+    ldx ZP_PD_GENRE
+    lda pd_p1_env,x                 ; duty + crisp decay envelope per genre
+    sta APU_SQ1_VOL
+    lda #$00
+    sta $4001                       ; sweep off
+    lda pd_note_lo,y
+    sta APU_SQ1_LO
+    lda pd_note_hi,y
+    ora #$18                        ; short crisp length
+    sta APU_SQ1_HI
+    lda #3
+    sta PD_VU+4
+    lda #2
+    sta PD_VU+5
+    jmp @ch2
+@p1_rest:
+    lda #1
+    sta PD_VU+4
+    lda #0
+    sta PD_VU+5
+
+    ; --- Channel 2: Pulse 2 Harmony / Trance Arp ($4004-$4007) ---
+@ch2:
+    ldx ZP_PD_STEP
+    lda PD_ARP,x
+    cmp #$FF
+    beq @p2_rest
+    clc
+    adc ZP_NMI_TMP1
+    and #$0F
+    tay
+    ldx ZP_PD_GENRE
+    lda pd_p2_env,x
+    sta $4004
+    lda #$00
+    sta $4005
+    lda pd_note_lo,y
+    sta $4006
+    lda pd_note_hi,y
+    ora #$18
+    sta $4007
+    lda #3
+    sta PD_VU+2
+    lda #2
+    sta PD_VU+3
+    jmp @ch3
+@p2_rest:
+    lda #0
+    sta PD_VU+2
+    lda #1
+    sta PD_VU+3
+
+    ; --- Channel 3: Triangle Sub-Bassline ($4008-$400B) ---
+@ch3:
+    ldx ZP_PD_STEP
+    lda PD_BASS,x
+    cmp #$FF
+    beq @tri_rest
+    clc
+    adc ZP_NMI_TMP1
+    and #$07
+    tay
+    lda #$A8                        ; crisp sub-bass linear counter
+    sta APU_TRI_CTRL
+    lda pd_note_lo,y
+    sta APU_TRI_LO
+    lda pd_note_hi,y
+    ora #$18
+    sta APU_TRI_HI
+    lda #3
+    sta PD_VU+0
+    lda #2
+    sta PD_VU+1
+    jmp @ch4
+@tri_rest:
+    lda #$00
+    sta APU_TRI_CTRL
+    lda #1
+    sta PD_VU+0
+    lda #0
+    sta PD_VU+1
+
+    ; --- Channel 4: Noise Electronic Drums ($400C-$400F) ---
+@ch4:
+    ldx ZP_PD_STEP
+    lda PD_DRUM,x
+    sta ZP_NMI_TMP0
+    and #$02                        ; Bit 1: Snappy Electronic Clap/Snare
+    beq @chk_kick
+    lda #$1A
+    sta APU_NOI_VOL
+    lda #$06
+    sta APU_NOI_LO
+    lda #$18
+    sta APU_NOI_HI
+    lda #3
+    sta PD_VU+6
+    sta PD_VU+7
+    rts
+@chk_kick:
+    lda ZP_NMI_TMP0
+    and #$01                        ; Bit 0: Four-on-the-Floor Kick Punch
+    beq @chk_hat
+    lda #$18
+    sta APU_NOI_VOL
+    lda #$0C
+    sta APU_NOI_LO
+    lda #$10
+    sta APU_NOI_HI
+    lda #3
+    sta PD_VU+0
+    lda #1
+    sta PD_VU+6
+    rts
+@chk_hat:
+    lda ZP_NMI_TMP0
+    and #$04                        ; Bit 2: Shimmering 16th Hi-Hat
+    beq @drum_off
+    lda #$13
+    sta APU_NOI_VOL
+    lda #$02
+    sta APU_NOI_LO
+    lda #$08
+    sta APU_NOI_HI
+    lda #2
+    sta PD_VU+7
+    lda #1
+    sta PD_VU+6
+    rts
+@drum_off:
+    lda #0
+    sta PD_VU+6
+    sta PD_VU+7
+    rts
+
+; -----------------------------------------------------------------------------
+; Boot Static 2bpp Synth / DJ Groovebox Console Renderer (PPU off!)
+; -----------------------------------------------------------------------------
+pd_draw_deck:
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #<str_pd_title
+    sta ZP_PD_PTR
+    lda #>str_pd_title
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    lda #<pd_dk_r0
+    sta ZP_PD_PTR
+    lda #>pd_dk_r0
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    lda #<pd_dk_r1
+    sta ZP_PD_PTR
+    lda #>pd_dk_r1
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    lda #<pd_dk_r2
+    sta ZP_PD_PTR
+    lda #>pd_dk_r2
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+    lda #<pd_dk_r3
+    sta ZP_PD_PTR
+    lda #>pd_dk_r3
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    lda #<pd_dk_r4
+    sta ZP_PD_PTR
+    lda #>pd_dk_r4
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+
+    ; Row 11 ($2162): 16-Step Sequencer Label
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    lda #<str_pd_seq
+    sta ZP_PD_PTR
+    lda #>str_pd_seq
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+
+    ; Row 24 & 26: Pad Controls
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    lda #<str_pd_ctrl1
+    sta ZP_PD_PTR
+    lda #>str_pd_ctrl1
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #<str_pd_ctrl2
+    sta ZP_PD_PTR
+    lda #>str_pd_ctrl2
+    sta ZP_PD_PTR+1
+    jmp pd_puts
+
+pd_puts:
+    ldy #0
+@lp:
+    lda (ZP_PD_PTR),y
+    beq @dn
+    sta PPUDATA
+    iny
+    bne @lp
+@dn:
+    rts
+
+pd_put_2d:
+    tax
+    lda #'0'
+@d10:
+    cpx #10
+    bcc @d10d
+    clc
+    adc #1
+    pha
+    txa
+    sec
+    sbc #10
+    tax
+    pla
+    jmp @d10
+@d10d:
+    sta PPUDATA
+    txa
+    clc
+    adc #'0'
+    sta PPUDATA
+    rts
+
+; =============================================================================
+; NTSC 2A03 Musical Scale Tables, 4 Electronica Genre Presets & 2bpp Console
+; =============================================================================
+pd_pal_green:   .byte $0F, $1A, $2A, $3A
+pd_pal_amber:   .byte $0F, $17, $27, $37
+pd_vu_tiles:    .byte $20, $F5, $F6, $F7
+
+; 16-note NTSC 2A03 A-minor / C-major harmonic scale (A3..E6 on Pulse; A2..C4 on Triangle)
+pd_note_lo:
+    .byte $FB, $AB, $7C, $52, $3F, $1C, $FD, $E1
+    .byte $D5, $BD, $A9, $9F, $8E, $7E, $6A, $54
+pd_note_hi:
+    .byte $01, $01, $01, $01, $01, $01, $00, $00
+    .byte $00, $00, $00, $00, $00, $00, $00, $00
+
+; Genre duty/envelope profiles (Pulse 1 & Pulse 2) and base frames/step
+pd_genre_tempo: .byte 7, 6, 10, 7   ; HOUSE ~128, TRANCE ~150, CHILL ~90, TECHNO ~128
+pd_p1_env:      .byte $95, $93, $56, $12 ; 50% House, 50% Trance, 25% Chill, 12.5% Acid Techno!
+pd_p2_env:      .byte $54, $92, $55, $52
+
+; 16-step Lead Melody presets (4 genres x 16 steps)
+pd_mel_presets:
+    ; 0: HOUSE (bouncy minor-7th chord stabs)
+    .byte $06,$FF,$08,$FF, $0A,$FF,$06,$08, $0D,$FF,$0C,$FF, $0A,$FF,$08,$FF
+    ; 1: TRANCE (relentless euphoric 16th arpeggio)
+    .byte $06,$08,$0A,$0D, $0A,$08,$06,$0A, $08,$0A,$0C,$0E, $0D,$0C,$0A,$08
+    ; 2: CHILL (spacious ambient pentatonic plucks)
+    .byte $06,$FF,$FF,$08, $FF,$FF,$0A,$FF, $0C,$FF,$FF,$FF, $0A,$FF,$08,$FF
+    ; 3: TECHNO (hypnotic 303-style acid riff)
+    .byte $00,$00,$06,$FF, $03,$00,$0A,$FF, $00,$05,$06,$00, $08,$FF,$06,$03
+
+; 16-step Harmony / Counter-Arp presets
+pd_arp_presets:
+    ; 0: HOUSE
+    .byte $03,$FF,$FF,$06, $FF,$FF,$03,$FF, $08,$FF,$FF,$06, $FF,$FF,$05,$FF
+    ; 1: TRANCE
+    .byte $03,$06,$08,$0A, $06,$08,$0A,$0D, $05,$08,$0A,$0C, $08,$0A,$0C,$0E
+    ; 2: CHILL
+    .byte $FF,$FF,$03,$FF, $FF,$05,$FF,$FF, $FF,$FF,$06,$FF, $FF,$03,$FF,$FF
+    ; 3: TECHNO
+    .byte $03,$FF,$03,$FF, $06,$FF,$03,$FF, $05,$FF,$03,$FF, $06,$FF,$05,$FF
+
+; 16-step Triangle Sub-Bassline presets
+pd_bass_presets:
+    ; 0: HOUSE (classic offbeat pumping bass)
+    .byte $00,$FF,$00,$06, $FF,$FF,$00,$FF, $00,$FF,$03,$06, $FF,$FF,$05,$FF
+    ; 1: TRANCE (rolling 16th offbeat sub-bass)
+    .byte $FF,$00,$00,$06, $FF,$00,$00,$06, $FF,$00,$00,$06, $FF,$00,$05,$06
+    ; 2: CHILL (deep half-time sub notes)
+    .byte $00,$FF,$FF,$FF, $FF,$FF,$03,$FF, $00,$FF,$FF,$FF, $FF,$FF,$05,$FF
+    ; 3: TECHNO (pounding 16th rolling sub)
+    .byte $00,$00,$06,$00, $00,$00,$03,$00, $00,$00,$05,$00, $00,$03,$06,$00
+
+; 16-step Electronic Drum presets (bit0=kick, bit1=clap, bit2=hat)
+pd_drum_presets:
+    ; 0: HOUSE (4-on-floor + offbeat hats + claps on 4 & 12)
+    .byte $01,$00,$04,$00, $03,$00,$04,$00, $01,$00,$04,$00, $03,$00,$04,$04
+    ; 1: TRANCE (driving 16th hats + 4-on-floor)
+    .byte $01,$04,$04,$04, $03,$04,$04,$04, $01,$04,$04,$04, $03,$04,$04,$04
+    ; 2: CHILL (laid-back half-time lo-fi groove)
+    .byte $01,$00,$04,$00, $00,$00,$04,$00, $02,$00,$04,$00, $00,$01,$04,$00
+    ; 3: TECHNO (relentless industrial 4-on-floor + syncopated hats)
+    .byte $01,$04,$04,$00, $03,$00,$04,$04, $01,$04,$04,$00, $03,$04,$04,$01
+
+; 4-bar chord root transpositions per genre
+pd_chord_presets:
+    .byte 0, 4, 2, 5                ; HOUSE:  Am - F - C - G
+    .byte 0, 5, 4, 2                ; TRANCE: Am - G - F - C
+    .byte 0, 2, 3, 5                ; CHILL:  Am - C - Dm - G
+    .byte 0, 0, 3, 2                ; TECHNO: Am - Am - Dm - C
+
+; 4 stories260K prompt seeds driving endless autonomous musical variation
+pd_pr_lo:       .byte <pd_p0, <pd_p1, <pd_p2, <pd_p3
+pd_pr_hi:       .byte >pd_p0, >pd_p1, >pd_p2, >pd_p3
+pd_p0:          .word 1, 403        ; BOS + " Once"
+pd_p1:          .word 1, 385        ; BOS + " One"
+pd_p2:          .word 1, 338        ; BOS + " She"
+pd_p3:          .word 1, 326        ; BOS + " Tim"
+
+pd_gn_lo:       .byte <gn0, <gn1, <gn2, <gn3
+pd_gn_hi:       .byte >gn0, >gn1, >gn2, >gn3
+gn0:            .byte $1E," VIBE: HOUSE   ", 0
+gn1:            .byte $1E," VIBE: TRANCE  ", 0
+gn2:            .byte $1E," VIBE: CHILL   ", 0
+gn3:            .byte $1E," VIBE: TECHNO  ", 0
+
+pd_bpm_lo:      .byte <bp0, <bp1, <bp2, <bp3, <bp4, <bp5, <bp6, <bp7
+pd_bpm_hi:      .byte >bp0, >bp1, >bp2, >bp3, >bp4, >bp5, >bp6, >bp7
+bp0:            .byte "180 BPM   ", 0
+bp1:            .byte "150 BPM   ", 0
+bp2:            .byte "128 BPM   ", 0
+bp3:            .byte "112 BPM   ", 0
+bp4:            .byte "100 BPM   ", 0
+bp5:            .byte " 90 BPM   ", 0
+bp6:            .byte " 82 BPM   ", 0
+bp7:            .byte " 75 BPM   ", 0
+
+; 5-row 2bpp Synthesizer / DJ Groovebox Console ($2062..$20E2, exact 6+16+6=28 tiles/row)
+pd_dk_r0:
+    .byte $E0,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E2, 0
+pd_dk_r1:
+    .byte $E3,$FF,$E8,$E9,$EA,$FF,$FF,"  2A03 SYNTH  ",$FF,$FF,$E8,$E9,$EA,$FF,$E4, 0
+pd_dk_r2:
+    .byte $E3,$FF,$EB,$EC,$ED,$FF,$FF,$FF,$FF,$FF,$F5,$F6,$F7,$F6,$F5,$F6,$F7,$F5,$FF,$FF,$FF,$FF,$FF,$EB,$EC,$ED,$FF,$E4, 0
+pd_dk_r3:
+    .byte $E3,$FF,$EE,$EF,$F0,$FF,$FF,$F8,"FLT ",$F9,"BPM ",$FE,"AI",$FF,$FF,$FF,$EE,$EF,$F0,$FF,$E4, 0
+pd_dk_r4:
+    .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
+
+str_pd_title:   .byte $FC,$FA,$FD," PULSE DECK: 6502 EDM ",$FE,$20,$20, 0
+str_pd_seq:     .byte "SEQ: [                ]     ", 0
+str_pd_ai_pfx:  .byte "[AI JAM] ", 0
+str_pd_paused:  .byte "[AI PAUSED - BEAT LIVE!]  ", 0
+str_pd_jon:     .byte $1B," AUTO-JAM: ON   EVOLVE:", 0
+str_pd_joff:    .byte $1B," AUTO-JAM: OFF  EVOLVE:", 0
+str_pd_mute:    .byte "  AUDIO MUTED    EVOLVE:", 0
+str_pd_ctrl1:   .byte "L/R:VIBE U/D:BPM A:DROP     ", 0
+str_pd_ctrl2:   .byte "B:AI-JAM SEL:PAL ST:MUTE    ", 0
+
+.include "src/runtime/ricohlm_rt_bundle.inc"

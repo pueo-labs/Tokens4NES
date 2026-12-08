@@ -1319,5 +1319,69 @@ pub fn verify_research_roms(
             r_day1.max_nmi_cyc.max(r_day2.max_nmi_cyc)
         );
     }
+
+    // Wave 29: PULSE DECK - Endless LLM-Driven 4-Channel 2A03 Electronica Groovebox
+    let pd_rom = repo_root.join("build/pulse_deck_sxrom.nes");
+    if pd_rom.exists() {
+        println!("=== Wave 29: PULSE DECK Endless LLM-Driven 2A03 Electronica Groovebox ===");
+        // 1. Leave-it-playing cold boot (ZERO pad presses!): must play all 4 2A03 channels continuously
+        //    during live stories260K inference AND evolve the groove 4 times (EVOLVE:04)!
+        let exp_pd = iref.expected_tuples(&[1, 403], 4);
+        let mut caps_pd = Vec::new();
+        if save_captures {
+            caps_pd.push((4403, cap_dir.join("pulse_deck_sxrom.png")));
+        }
+        let r_house = run_nes_rom(
+            &pd_rom,
+            RunConfig {
+                max_frames: 6250,
+                expect: exp_pd,
+                record_apu: true,
+                capture_pngs: caps_pd,
+                ..Default::default()
+            },
+        )?;
+        let p1_cnt = r_house.apu_writes.iter().filter(|(_, a, _)| *a == 0x4003).count();
+        let p2_cnt = r_house.apu_writes.iter().filter(|(_, a, _)| *a == 0x4007).count();
+        let tri_cnt = r_house.apu_writes.iter().filter(|(_, a, _)| *a == 0x400B).count();
+        let noi_cnt = r_house.apu_writes.iter().filter(|(_, a, _)| *a == 0x400F).count();
+        let nt_h = String::from_utf8_lossy(&r_house.nametable[0..960]);
+        if p1_cnt < 100 || p2_cnt < 50 || tri_cnt < 100 || noi_cnt < 100 || !nt_h.contains("VIBE: HOUSE") || !nt_h.contains("EVOLVE:04") {
+            return Err(format!(
+                "Pulse Deck autonomous HOUSE 4-channel/LLM check failed (p1={} p2={} tri={} noi={}, evolve_ok={})",
+                p1_cnt, p2_cnt, tri_cnt, noi_cnt, nt_h.contains("EVOLVE:04")
+            ));
+        }
+        // 2. Genre switch (RIGHT -> TRANCE 150 BPM + A drop + B pause AI while beat keeps pumping!)
+        let r_trance = run_nes_rom(
+            &pd_rom,
+            RunConfig {
+                max_frames: 450,
+                pad_events: vec![
+                    (215, 0x40), (217, 0x00), // B -> pause AI cleanly while beat keeps playing
+                    (260, 0x01), (262, 0x00), // RIGHT -> switch vibe to TRANCE (150 BPM!)
+                    (280, 0x80), (282, 0x00), // A -> synth drop/fill!
+                ],
+                record_apu: true,
+                ..Default::default()
+            },
+        )?;
+        let nt_t = String::from_utf8_lossy(&r_trance.nametable[0..960]);
+        let house_sig: Vec<(u16, u8)> = r_house.apu_writes.iter().take(40).map(|&(_, a, v)| (a, v)).collect();
+        let trance_sig: Vec<(u16, u8)> = r_trance.apu_writes.iter().rev().take(40).map(|&(_, a, v)| (a, v)).collect();
+        if !nt_t.contains("VIBE: TRANCE") || !nt_t.contains("150 BPM") || house_sig == trance_sig {
+            return Err("Pulse Deck TRANCE vibe switch or distinct 2A03 trace failed".to_string());
+        }
+        if r_house.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_trance.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err(format!(
+                "Pulse Deck NMI VBlank overrun: house={} trance={}",
+                r_house.max_nmi_cyc, r_trance.max_nmi_cyc
+            ));
+        }
+        println!(
+            "  [PASS] PULSE DECK: autonomous 4/4 LLM evolution (EVOLVE:04) + continuous 4-ch 2A03 EDM (P1={} P2={} TRI={} NOI={}) + TRANCE/Drop/B-pause (worst_nmi={} cyc)",
+            p1_cnt, p2_cnt, tri_cnt, noi_cnt, r_house.max_nmi_cyc.max(r_trance.max_nmi_cyc)
+        );
+    }
     Ok(())
 }

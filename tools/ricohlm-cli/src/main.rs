@@ -44,7 +44,7 @@ DEVELOPER VERBS:
             Targets: stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
                      midnight-ja | notice-board | museum | comet-dispatch |
                      signal-chat | prompt-painter | signal-voice |
-                     intermission-club | low-water | nowhere-am | turtle
+                     intermission-club | low-water | nowhere-am | turtle | pulse-deck
   foundry   prepare | smoke-export | eval  (offline custom cart model workflow, Issue #2)
   run       --prompt <text> [--max-tokens N] [--top-k K] [--temp T] [--rep-pen]
             [--seed HEX] [--load-prefix <file.rkv>] [--save-prefix <file.rkv>] [--json]
@@ -417,7 +417,7 @@ fn cmd_convert(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-const ALL_TARGETS: [&str; 15] = [
+const ALL_TARGETS: [&str; 16] = [
     "stock-sxrom",
     "stock-mmc5",
     "midnight-sxrom",
@@ -433,6 +433,7 @@ const ALL_TARGETS: [&str; 15] = [
     "low-water",
     "nowhere-am",
     "turtle",
+    "pulse-deck",
 ];
 
 fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str), String> {
@@ -452,6 +453,7 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
         "low-water" => Ok(("examples/low_water/rom_lowwater_sxrom.s", "cfg/sxrom.cfg", "low_water_sxrom.nes")),
         "nowhere-am" => Ok(("examples/nowhere_am/rom_nowhere_sxrom.s", "cfg/sxrom.cfg", "nowhere_am_sxrom.nes")),
         "turtle" => Ok(("examples/turtle/rom_turtle_sxrom.s", "cfg/sxrom.cfg", "turtle_sxrom.nes")),
+        "pulse-deck" => Ok(("examples/pulse_deck/rom_pulsedeck_sxrom.s", "cfg/sxrom.cfg", "pulse_deck_sxrom.nes")),
         other => Err(format!(
             "unknown build target '{}'; expected one of: {}",
             other,

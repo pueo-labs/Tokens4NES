@@ -9,15 +9,15 @@ The stock 1.79 MHz Ricoh 2A03 runs the unmodified TinyStories `stories260K` chec
 | Midnight Signal (MesenCE 2.2.1) | TURTLE: A Very Slow Journey |
 | :---: | :---: |
 | ![Midnight Signal Title in MesenCE 2.2.1](docs/captures/mesen_ms_e1_title.png) | ![TURTLE Slow Journey](docs/captures/turtle_sxrom.png) |
-| **Low Water Village (2bpp Memory RPG)** | **Nowhere AM (`$4011` 7-Bit DAC Radio)** |
-| ![Low Water Village](docs/captures/low_water_sxrom.png) | ![Nowhere AM Radio](docs/captures/nowhere_am_sxrom.png) |
+| **Low Water Village (2bpp Memory RPG)** | **PULSE DECK (Endless 2A03 EDM Synth)** |
+| ![Low Water Village](docs/captures/low_water_sxrom.png) | ![PULSE DECK 2A03 EDM Synth](docs/captures/pulse_deck_sxrom.png) |
 
-*Native 256x240 PPU frames upscaled 3x nearest-neighbor to 768x720 (MesenCE 2.2.1 and internal cycle-accurate emulator; not physical CRT photos). Browse all 15 cartridges and Stock Model Inspectors in the [Capture Gallery](docs/captures.md).*
+*Native 256x240 PPU frames upscaled 3x nearest-neighbor to 768x720 (MesenCE 2.2.1 and internal cycle-accurate emulator; not physical CRT photos). Browse all 16 cartridges, Nowhere AM, and Stock Model Inspectors in the [Capture Gallery](docs/captures.md).*
 
 ## Highlights
 
-- **Playable NES cartridges:** *Midnight Signal* (2-act lighthouse radio mystery, EN/JA), *TURTLE* (cozy multi-day pond journey), *Low Water Village* (memory-reactive RPG), *Nowhere AM* (procedural spoken radio), and *Intermission Club* (2-room comedy showcase).
-- **Reusable 6502 Game-AI Kit:** A versioned assembly runtime (`src/runtime/ricohlm_rt.inc`) shared across 10 standalone example cartridges under `examples/`. Start with [docs/kit-guide.md](docs/kit-guide.md).
+- **Playable NES cartridges:** *Midnight Signal* (2-act lighthouse radio mystery, EN/JA), *PULSE DECK* (endless 4-channel 2A03 House/Trance/Chill/Techno synth dynamically mutated by the live LLM), *TURTLE* (cozy multi-day pond journey), *Low Water Village* (memory-reactive RPG), *Nowhere AM* (procedural spoken radio), and *Intermission Club* (2-room comedy showcase).
+- **Reusable 6502 Game-AI Kit:** A versioned assembly runtime (`src/runtime/ricohlm_rt.inc`) shared across 11 standalone example cartridges under `examples/`. Start with [docs/kit-guide.md](docs/kit-guide.md).
 - **Verified parity & frontier research:** Bit-exact int8 inference (`64.45 cycles/MAC`, `PPL 5.707`, 0 residual saturations) verified in `sim65`, our Rust NES 2.0 emulator, and official **MesenCE 2.2.1**. Physical NTSC NES board proof is tracked in [Issue #3](https://github.com/pueo-labs/ricohlm/issues/3).
 
 ## Quickstart
@@ -35,7 +35,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
   --model models/stories260K.bin --tokenizer models/tok512.bin \
   --out build/out
 
-# Run the full verification suite across all 15 ROMs
+# Run the full verification suite across all 16 ROMs
 cargo test --manifest-path tools/ricohlm-cli/Cargo.toml
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 ```
@@ -48,7 +48,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 
 ## Documentation
 
-- [Capture Gallery](docs/captures.md) - screenshots across all 15 cartridges and MesenCE 2.2.1
+- [Capture Gallery](docs/captures.md) - screenshots across all 16 cartridges and MesenCE 2.2.1
 - [6502 Game-AI Kit Guide](docs/kit-guide.md) - runtime ABI, memory map, VBlank rules, and Notice Board starter
 - [Verification Receipts](docs/verification.md) - T0-T3 parity, MesenCE 2.2.1, `MS02` power-loss cuts, preflight, playtest & speedrun
 - [Harness & Evals](docs/harness-and-evals.md) - held-out PPL/BPB, 70-token throughput, decoding bake-off, KV-prefix cache, constrained agent
