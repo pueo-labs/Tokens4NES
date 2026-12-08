@@ -2,6 +2,8 @@
 
 **A real open-weight transformer for the NES, implemented 100% on-cart in ca65 6502 assembly with 100% Rust host tooling (zero Python).** The Ricoh 2A03 runs the unmodified TinyStories `stories260K` checkpoint in int8 on period mapper hardware (SXROM/MMC1 or EWROM/MMC5), with no cloud service, external compute, or modern coprocessor.
 
+> **Independent homebrew, made with love for the NES.** NES and Famicom describe compatibility only; Ricohlm is not affiliated with or endorsed by Nintendo. Build the original project locally from source and verified inputs. No Nintendo ROMs, firmware, logos, or assets are needed. [Homebrew and release policy](docs/homebrew-release-policy.md).
+
 **Current status:** Verified across 11 compiled NES 2.0 ROM targets in `sim65`, our pure-Rust cycle-accurate NES 2.0 emulator, and the independent external desktop emulator **MesenCE 2.2.1** (both SXROM and fixed MMC5 Mode 3 pass strict `token-only` + `controller` replay and 6/6 fail-closed negative controls). Only physical NTSC NES/Famicom board testing ([#3](https://github.com/pueo-labs/ricohlm/issues/3)) remains open. See [Verification Receipts](docs/verification.md), [Harness & Eval Report](docs/harness-and-evals.md), and [Roadmap](ROADMAP.md).
 
 ## Independent MesenCE 2.2.1 Captures (Stock SXROM & Fixed MMC5 Mode 3)

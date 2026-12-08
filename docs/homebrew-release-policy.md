@@ -12,6 +12,16 @@ This policy governs the project's distribution choices. It is not a statement th
 | **Test on a personal cartridge** | This is a hardware validation milestone, separate from distribution. Start with the same verified emulator candidate. Identify the exact board/mapper, use the corresponding payload, and verify chip read-back before testing. Prefer a documented compatible writable board; do not depend on copied proprietary firmware or on bypassing protection. Record actual hardware behavior, not certification or endorsement. See [#3](https://github.com/pueo-labs/ricohlm/issues/3). |
 | **Distribute a binary, a ROM or a physical cart** | An affirmative release decision, not a consequence of green CI, a build, an emulator capture, or a personal-cart test. Without documented clearance for every included component and the presentation, publish source and reproducible build instructions with user-supplied inputs instead. No default release assets containing ROMs, weights, or raw cart payloads. |
 
+## Put the right notice at each handoff
+
+| Where | What a reader should see |
+| --- | --- |
+| README opening and kit quickstart | Independent homebrew; platform names describe compatibility only. The supported path builds locally with original or expressly cleared inputs, without proprietary firmware, game ROMs or copied assets. Link back here. |
+| Title screen, screenshots and demo clips | Lead with the game's own title and identity. Don't copy Nintendo logos, seals, startup screens, or lookalike packaging. Identify the source build and emulator or physical setup; don't make emulator captures look like physical certification. |
+| Release notes, downloadable artifacts, labels and manual | If approved for release, make the publisher and independence clear before the download or on the packaging. State exact tested compatibility, permitted artifact scope and required notices. No bundled commercial firmware, ROMs, or copied lockout code. |
+
+Keep one versioned inventory for each candidate artifact. Include generated or optional assets only if the exact component is cleared: checkpoint, tokenizer, source training/teacher inputs when used, ROM tables, fonts and glyphs, screenshots, music, speech and their recordings. Do not imitate an identifiable performer or base the project on lifted posts, characters or clips. If a component cannot be cleared, replace it or leave the release as source and build instructions. Keep this review separate from automated checks: hashes identify bytes, they do not grant rights. For physical or public distribution where ownership, branding or access-control concerns are unresolved, pause the affected artifact for qualified review. No change here approves a distribution, contact or purchase.
+
 ## Review the exact materials before a public release
 
 - [ ] **Inventory by artifact and digest.** Record the candidate commit, model and tokenizer revisions, conversion inputs, hashes, and every file actually published or programmed. Distinguish project code and assets, third-party build tools used but not bundled, and third-party material shipped inside an artifact. Review artwork, sprites, fonts, copy, music, speech, cover art, label/manual, README captures and any model artifacts, not just source code.
