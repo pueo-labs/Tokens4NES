@@ -129,6 +129,29 @@ ZP_SFX_REQ   = $99  ; 1B: requested APU cue (0=none, 1=tok click, 2=layer tick, 
 ZP_SCROLL_Y  = $9A  ; 1B: nametable scroll state
 ZP_BLINK     = $9B  ; 1B: cursor blink counter
 
+; Reusable 6502 Runtime ABI & Game State ($A0-$BF, strictly disjoint from kernels)
+ZP_RT_STATE      = $A0 ; 1B: RT_NOT_INIT..RT_ERROR (0..7)
+ZP_RT_REQ_ID     = $A1 ; 1B: monotonically increasing job request ID
+ZP_RT_CANCEL_REQ = $A2 ; 1B: set to 1 by NMI/caller to abort at next layer boundary
+ZP_RT_PROMPT_LEN = $A3 ; 1B: active job prompt length (1..64)
+ZP_RT_MAX_GEN    = $A4 ; 1B: active job max generated tokens (1..64)
+ZP_RT_GEN_DONE   = $A5 ; 1B: generated tokens emitted in current job
+ZP_RT_PROMPT_PTR = $A6 ; 2B: pointer to active job prompt token IDs (16-bit array)
+ZP_RT_FRAG_LEN   = $A8 ; 1B: byte length of current fragment in PRG_TOK_BUF (0..15)
+ZP_RT_MODEL_EN   = $A9 ; 1B: 1=Live stock model ON, 0=Authored-only control OFF
+
+; Game state machine ($B0-$BF, owned by consumer game, never touched by runtime)
+ZP_GAME_STATE    = $B0 ; 1B: 0=TITLE, 1=ACT1_CHOICE, 2=ACT1_LISTEN, 3=ACT2_CHOICE, 4=ENDING
+ZP_GAME_CURSOR   = $B1 ; 1B: active menu choice (0 or 1)
+ZP_GAME_TWIST    = $B2 ; 1B: Act 1 choice (0=Answer, 1=Trace)
+ZP_GAME_ENDING   = $B3 ; 1B: Act 2 ending (0=Harbor Answered, 1=Dark Tower Kept)
+ZP_WORLD_SEED    = $B4 ; 1B: deterministic authored world seed (0..3, separate from LFSR!)
+ZP_ENDINGS_MASK  = $B5 ; 1B: bitmask of reached endings persisted in SRAM
+ZP_GAME_JOB_ID   = $B6 ; 1B: request ID owned by current scene (rejects stale output!)
+ZP_GAME_REDRAW   = $B7 ; 1B: 1=redraw active game screen
+ZP_GAME_CLUE     = $B8 ; 1B: discovered clue flags
+ZP_GAME_CANCELLED = $B9 ; 1B: 1 if current burst was cancelled by player (explicit no-result)
+
 ; --- Page-Aligned Internal RAM Buffers ($0300-$07FF) ---
 ; Accumulators MUST be 256-byte page aligned for 4-cycle indexed access
 RAM_ACC0     = $0300 ; 172 B: 24-bit accumulator byte 0 (and up to 256)

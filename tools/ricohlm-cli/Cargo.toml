@@ -1,0 +1,9 @@
+[package]
+name = "ricohlm-cli"
+version = "0.2.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Offline Rust developer CLI for ricohlm (NES 2.0 verifier, payload extractor, and stories260K converter)"
+
+[dependencies]
+sha2 = "0.11"

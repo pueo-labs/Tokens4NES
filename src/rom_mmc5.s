@@ -70,9 +70,24 @@ USE_MMC5 = 1
     .include "src/fixed_body.inc"
 .endscope
 
+; --- Power-On Mode 3 Boot Stub in $FFE0-$FFF9 (inside guaranteed $E000-$FFFF bank) ---
+; Real MMC5 hardware and MesenCE 2.2.1 power up in 8 KiB PRG Mode 3 ($5100=$03,
+; $5117=$FF), where ONLY $E000-$FFFF is mapped to Bank 31 and $C000-$DFFF maps
+; to uninitialized PRG-RAM ($5116=$00). This stub switches cleanly to PRG Mode 1
+; before jumping into reset_handler at $C000-$DFDF.
+.segment "BOOT_E000"
+mmc5_boot_stub:
+    sei
+    cld
+    lda #$FF
+    sta $5117
+    lda #$01
+    sta $5100
+    jmp fixed_b::reset_handler
+
 .segment "VECTORS_B"
     .word fixed_b::nmi_handler
-    .word fixed_b::reset_handler
+    .word mmc5_boot_stub
     .word fixed_b::irq_handler
 
 ; --- 8 KiB CHR-ROM: Phosphor 8x8 Bitmap Font & UI Glyphs ---

@@ -131,7 +131,7 @@ def verify_rom_on_preset(
     secs_list: list[float] = []
     for line in res.stdout.splitlines():
         m = re.match(
-            r"TOK pos=(\d+) id=(\d+) crc=0x([0-9A-F]+) sat=(\d+) osat=(\d+) cycles=(\d+) sec=([\d.]+) selftest=(\d+)",
+            r"TOK pos=(\d+) id=(\d+) crc=0x([0-9A-F]+) sat=(\d+) osat=(\d+) cycles=(\d+) sec=([\d.]+) (?:frame=\d+ )?selftest=(\d+)",
             line.strip(),
         )
         if m:

@@ -45,12 +45,12 @@ def run_sim65(manifest_path: Path) -> subprocess.CompletedProcess[str]:
 
 
 def gather_repo_manifest(manifest_path: Path) -> tuple[int, int]:
-    src_dir = ROOT / "src"
     src_files: list[str] = []
-    if src_dir.exists():
-        for p in sorted(src_dir.rglob("*")):
-            if p.is_file():
-                src_files.append(p.relative_to(ROOT).as_posix())
+    for scan_root in (ROOT / "src", ROOT / "examples"):
+        if scan_root.exists():
+            for p in sorted(scan_root.rglob("*")):
+                if p.is_file():
+                    src_files.append(p.relative_to(ROOT).as_posix())
 
     git_res = subprocess.run(
         ["git", "ls-files"],

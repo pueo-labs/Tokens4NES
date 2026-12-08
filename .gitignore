@@ -1,5 +1,6 @@
 # Build output
 /build/
+/tools/ricohlm-cli/target/
 *.o
 *.lst
 *.map
@@ -12,6 +13,8 @@
 *.rom
 *.dsk
 *.unf
+*.sav
+*.ppm
 
 # Model weights and converter output never go in git
 *.bin

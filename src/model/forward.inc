@@ -365,6 +365,13 @@ forward_pass:
     lda #0
     sta ZP_LAYER
 @layer_loop:
+    ; Safe bounded cancel boundary (<= 1/5th of a token worst-case latency!):
+    ; If ZP_RT_CANCEL_REQ != 0, abort cleanly with Carry=1 (zero stale output).
+    lda ZP_RT_CANCEL_REQ
+    beq @no_cancel
+    sec
+    rts
+@no_cancel:
     ; Update live progress bar phase: 2 + layer * 4
     lda ZP_LAYER
     asl a
@@ -1519,4 +1526,5 @@ forward_pass:
 @cls_done:
     lda #PHASE_SAMPLE
     sta ZP_PHASE
+    clc                             ; Carry=0 indicates normal completion (not cancelled)
     rts

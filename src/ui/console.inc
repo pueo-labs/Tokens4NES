@@ -421,7 +421,7 @@ nmi_handler:
     lda #$02
     sta OAMDMA
 
-    ; Live phosphor palette switch (Green <-> Amber)
+    ; Live phosphor palette switch (Green <-> Amber) - uses this VBlank slot cleanly
     lda ZP_UI_DIRTY
     and #$01
     beq @no_pal
@@ -429,11 +429,12 @@ nmi_handler:
     and #$FE
     sta ZP_UI_DIRTY
     jsr ppu_load_palette
+    jmp @finish_ppu
 @no_pal:
 
-    ; Always drain up to 6 characters from RAM_UI_RING into NT0 ($2000) so text
-    ; is never lost even while the user is viewing the Model Inspector!
-    lda #6
+    ; Always drain up to 3 characters/frame from RAM_UI_RING into NT0 ($2000)
+    ; (180 chars/sec, keeping worst-case NMI well under 2,273-cycle NTSC VBlank!)
+    lda #3
     sta ZP_NMI_TMP0
 @ring_lp:
     lda ZP_RING_TAIL
@@ -557,9 +558,16 @@ nmi_handler:
     jmp @finish_ppu
 
 @upd_inspector:
-    ; Rotate one Top-4 candidate row per frame (ZP_BLINK & 3) so all 4 update at 15 Hz
-    ; within tiny VBlank budget!
+    ; Alternate Top-4 row update (even frames) and KV/SAT/CFG/CRC (odd frames)
+    ; to keep worst-case NMI strictly well below 2,273 NTSC VBlank cycles!
     lda ZP_BLINK
+    and #$01
+    beq @insp_top4
+    jmp @insp_stats
+
+@insp_top4:
+    lda ZP_BLINK
+    lsr a
     and #$03
     sta ZP_NMI_TMP0                 ; slot s = 0..3
     tax
@@ -586,9 +594,11 @@ nmi_handler:
     sta PPUDATA
     lda ZP_NMI_TMP0
     asl a
+    sta ZP_NMI_PTR                  ; preserve slot*2 across nmi_put_hex_byte (clobbers X!)
     tax
     lda RAM_TOP4_ID+1,x
     jsr nmi_put_hex_byte
+    ldx ZP_NMI_PTR
     lda RAM_TOP4_ID+0,x
     jsr nmi_put_hex_byte
     lda #' '
@@ -602,14 +612,15 @@ nmi_handler:
     sta PPUDATA
     lda #':'
     sta PPUDATA
-    lda ZP_NMI_TMP0
-    asl a
-    tax
+    ldx ZP_NMI_PTR
     lda RAM_TOP4_VAL+1,x
     jsr nmi_put_hex_byte
+    ldx ZP_NMI_PTR
     lda RAM_TOP4_VAL+0,x
     jsr nmi_put_hex_byte
+    jmp @finish_ppu
 
+@insp_stats:
     ; Update KV POS ($2A09), SAT ($2A4A / $2A58), CFG ($2A87/$2A8F/$2A95/$2A9B), CRC ($2AD6)
     bit PPUSTATUS
     lda #$2A

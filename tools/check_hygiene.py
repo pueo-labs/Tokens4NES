@@ -19,9 +19,11 @@ FORBIDDEN_EXTS = {
     ".rom",
     ".unf",
     ".dsk",
+    ".sav",
+    ".ppm",
 }
 
-TEXT_EXTS = {".md", ".s", ".inc", ".cfg", ".py", ".c", ".h", ".lua", ".yml", ".yaml", ".txt"}
+TEXT_EXTS = {".md", ".s", ".inc", ".cfg", ".py", ".c", ".h", ".lua", ".yml", ".yaml", ".txt", ".rs", ".toml"}
 
 
 def has_emoji(text: str) -> bool:
