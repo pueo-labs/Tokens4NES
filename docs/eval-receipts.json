@@ -2,8 +2,8 @@
   "schema_version": "1.1",
   "model_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
   "tokenizer_sha256": "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312",
-  "sxrom_rom_sha256": "7dc155c49c51d64bfb87db9d3591d2e32edd20006ca063c16246236e4bfe553a",
-  "mmc5_rom_sha256": "e68cb04b023392361fd5bf8eed410ce9581f9fb1f691431bd9fca3bd853e7787",
+  "sxrom_rom_sha256": "442549c13562f1261a5cb529d849fd12c758f9c54a3b251d0c567d915f5d6417",
+  "mmc5_rom_sha256": "ace911a273a738ad10f764558c9464bca56e84c9ad3dc709b9cb843289bc5fe5",
   "held_out_eval": {
     "passages": 8,
     "positions": 394,
@@ -36,10 +36,10 @@
     {"strategy":"minp0.10_t0.9+DRY","distinct_2":0.9301,"distinct_3":0.9663,"repeat_3gram_pct":3.37,"float_oracle_nll":0.7640,"float_oracle_ppl":2.147}
   ],
   "interactive_midnight_signal": {
-    "sxrom_confirm_to_ttft_sec": 30.799,
-    "sxrom_4tok_burst_sec": 81.349,
-    "mmc5_confirm_to_ttft_sec": 21.881,
-    "mmc5_4tok_burst_sec": 57.655
+    "sxrom_confirm_to_ttft_sec": 29.734,
+    "sxrom_4tok_burst_sec": 78.521,
+    "mmc5_confirm_to_ttft_sec": 21.132,
+    "mmc5_4tok_burst_sec": 55.675
   },
   "cycle_profile_70tok_pct": {
     "sxrom": {"att": 46.73, "ffn": 43.55, "lm_head": 7.59, "emb": 0.08, "sample": 0.10, "nmi": 4.18, "boot_idle": 0.20},

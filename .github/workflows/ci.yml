@@ -83,7 +83,7 @@ jobs:
           tools/ricohlm-cli/target/release/ricohlm-cli doctor --model models/stories260K.bin --tokenizer models/tok512.bin
           tools/ricohlm-cli/target/release/ricohlm-cli audit
 
-      - name: Stage 1 & 4/5 - Rust Converter Reproducibility & Build All NES 2.0 ROMs
+      - name: Stage 1 & 4/5 - Rust Converter Reproducibility & Build All 15 NES 2.0 ROMs
         run: tools/ricohlm-cli/target/release/ricohlm-cli build-all
 
       - name: Stage 2 - T0 6502 Kernel Parity & Cycle Benchmark (sim65 -c)
@@ -104,8 +104,16 @@ jobs:
       - name: Waves 10-11 - Notice Board, Museum & Comet Dispatch Kit Games
         run: tools/ricohlm-cli/target/release/ricohlm-cli kit
 
-      - name: Waves 13-15 - Signal Chat, Prompt Painter & On-Cart Speech ROMs
+      - name: Waves 13-15 & 24 - Signal Chat, Prompt Painter, Voice, Club, Low Water, Nowhere AM & Turtle
         run: tools/ricohlm-cli/target/release/ricohlm-cli research
+
+      - name: Wave 23 - Deep ROM Preflight (#29), Zero-Cost Playtest & Speedrun Bench (#25)
+        run: |
+          for rom in build/*.nes; do
+            tools/ricohlm-cli/target/release/ricohlm-cli rom-check "$rom"
+          done
+          tools/ricohlm-cli/target/release/ricohlm-cli playtest
+          tools/ricohlm-cli/target/release/ricohlm-cli speedrun --budget 16
 
       - name: Wave 16 - Offline Custom Cart Foundry Smoke Export & Frozen Eval
         run: |
@@ -122,7 +130,7 @@ jobs:
         run: tools/ricohlm-cli/target/release/ricohlm-cli hygiene
 
   mesen-verify:
-    name: Independent MesenCE 2.2.1 Strict Verification (#5)
+    name: Independent MesenCE 2.2.1 Strict Verification (#5 & #19)
     runs-on: ubuntu-latest
     env:
       CC65_COMMIT: 02647328e9d19ca765c3b209f619b0320335f2f0
@@ -196,14 +204,23 @@ jobs:
           unzip -o /tmp/mesen.zip -d ~/.local/mesen
           chmod +x ~/.local/mesen/Mesen
 
-      - name: Build Rust CLI and Stock SXROM + MMC5 ROMs
+      - name: Build Rust CLI, Stock Terminals, and Midnight Signal EN/JA ROMs
         run: |
           cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
           tools/ricohlm-cli/target/release/ricohlm-cli build --target stock-sxrom --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
           tools/ricohlm-cli/target/release/ricohlm-cli build --target stock-mmc5 --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
+          tools/ricohlm-cli/target/release/ricohlm-cli build --target midnight-sxrom --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
+          tools/ricohlm-cli/target/release/ricohlm-cli build --target midnight-mmc5 --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
+          tools/ricohlm-cli/target/release/ricohlm-cli build --target midnight-ja --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
 
-      - name: Run Strict Mode-Separated MesenCE 2.2.1 Suite (SXROM + MMC5 + 6 Negative Controls)
+      - name: Run Strict Mode-Separated MesenCE 2.2.1 Stock Suite (#5: 10/10 Cases)
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: tools/ricohlm-cli/target/release/ricohlm-cli mesen-verify --mesen ~/.local/mesen/Mesen
+
+      - name: Run Independent MesenCE 2.2.1 Midnight Signal Suite (#19: 8/8 Cases)
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: tools/ricohlm-cli/target/release/ricohlm-cli mesen-midnight --mesen ~/.local/mesen/Mesen

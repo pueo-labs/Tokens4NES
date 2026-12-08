@@ -140,18 +140,28 @@ ZP_RT_PROMPT_PTR = $A6 ; 2B: pointer to active job prompt token IDs (16-bit arra
 ZP_RT_FRAG_LEN   = $A8 ; 1B: byte length of current fragment in PRG_TOK_BUF (0..15)
 ZP_RT_MODEL_EN   = $A9 ; 1B: 1=Live stock model ON, 0=Authored-only control OFF
 ZP_SKIP_LOGITS   = $AA ; 1B: 1=prefill-only (skip final RMSNorm & 512x64 LM head)
+ZP_RT_ACT_PTR    = $AB ; 2B: active immutable prompt pointer owned by runtime (#22)
+ZP_RT_ACT_PLEN   = $AD ; 1B: active immutable prompt length owned by runtime (#22)
+ZP_RT_ACT_MGEN   = $AE ; 1B: active immutable max_gen owned by runtime (#22)
+ZP_RT_LAST_ERR   = $AF ; 1B: last refusal code RT_ERR_* (#22)
 
 ; Game state machine ($B0-$BF, owned by consumer game, never touched by runtime)
 ZP_GAME_STATE    = $B0 ; 1B: 0=TITLE, 1=ACT1_CHOICE, 2=ACT1_LISTEN, 3=ACT2_CHOICE, 4=ENDING
 ZP_GAME_CURSOR   = $B1 ; 1B: active menu choice (0 or 1)
 ZP_GAME_TWIST    = $B2 ; 1B: Act 1 choice (0=Answer, 1=Trace)
-ZP_GAME_ENDING   = $B3 ; 1B: Act 2 ending (0=Harbor Answered, 1=Dark Tower Kept)
+ZP_GAME_ENDING   = $B3 ; 1B: Act 2 ending (0=File Correction, 1=Keep Raw Entry)
 ZP_WORLD_SEED    = $B4 ; 1B: deterministic authored world seed (0..3, separate from LFSR!)
 ZP_ENDINGS_MASK  = $B5 ; 1B: bitmask of reached endings persisted in SRAM
 ZP_GAME_JOB_ID   = $B6 ; 1B: request ID owned by current scene (rejects stale output!)
 ZP_GAME_REDRAW   = $B7 ; 1B: 1=redraw active game screen
 ZP_GAME_CLUE     = $B8 ; 1B: discovered clue flags
 ZP_GAME_CANCELLED = $B9 ; 1B: 1 if current burst was cancelled by player (explicit no-result)
+ZP_SAVE_SLOT     = $BA ; 1B: active MS02 transactional save slot (0=A/$6F80, 1=B/$6FC0)
+ZP_SAVE_GEN_LO   = $BB ; 1B: MS02 monotonic save generation low byte
+ZP_SAVE_GEN_HI   = $BC ; 1B: MS02 monotonic save generation high byte
+ZP_PAD_HEAD      = $BD ; 1B: lock-free pad queue head (written ONLY by NMI, #24)
+ZP_PAD_TAIL      = $BE ; 1B: lock-free pad queue tail (written ONLY by Main, #24)
+ZP_LAST_PHASE    = $BF ; 1B: last rendered progress bar phase (dirty tracking, #24)
 
 ; --- Page-Aligned Internal RAM Buffers ($0300-$07FF) ---
 ; Accumulators MUST be 256-byte page aligned for 4-cycle indexed access
@@ -162,7 +172,7 @@ RAM_MMC5_SUB_STUB = $05B0 ; 80 B: RAM-resident MMC5 negative-column stub (above 
 
 RAM_XQ       = $0600 ; 172 B: active int8 input activation vector
 RAM_UI_RING  = $06B0 ; 64 B:  lock-free ASCII ring buffer (main -> NMI)
-RAM_QSQ_STUB = $06F0 ; 16 B:  fast self-mod column-load stub if needed (or $03B0)
+RAM_PAD_Q    = $06F0 ; 8 B:   lock-free SPSC pad edge queue (NMI -> main, #24)
 
 RAM_RES_X    = $0700 ; 128 B: residual hidden state x[0..63] (64 x int16 Q4.11)
 RAM_TOP4_ID  = $0780 ; 8 B:   top-4 candidate token IDs (4 x uint16) for Inspector

@@ -1,0 +1,903 @@
+; =============================================================================
+; Nowhere AM - Fresh Procedural & Spoken NES Radio Prototype (Issue #31)
+; =============================================================================
+; Independent SXROM reference cart on ricohlm_rt_bundle.inc.
+;   - Transactional dual-slot monotonic boot counter ("NA01" at $6F80 / $6FC0)
+;     steps with coprime stride (+17 mod 64) across 64 distinct non-repeating
+;     Versioned Edition Cards (4 Towns x 4 Callsigns x 4 Local Rules) on every
+;     healthy SRAM cold boot! Never claims infinite randomness; fixed-seed repro
+;     override (SELECT) replays Edition #0 deterministically.
+;   - Immediate authored station ident + 2A03 tuning crackle/chime + opening
+;     local quirk + caller beat + callback sign-off.
+;   - Optional A: ON-AIR LIVE SEGMENT runs bounded 4-token 6502 stories260K
+;     generation on-cart and voices the generated ASCII via pure-6502 2A03
+;     Pulse/Triangle/Noise formant synth (honestly labeled EXP SYNTH + captions).
+; =============================================================================
+
+.include "tables/table_defs.inc"
+.include "src/zp_defs.inc"
+.include "src/nes_hw.inc"
+
+ZP_NA_ED_ID     = $B0   ; active edition ID (0..63, stepped by +17 mod 64 each cold boot)
+ZP_NA_TOWN      = $B1   ; 0..3
+ZP_NA_STATION   = $B2   ; 0..3
+ZP_NA_QUIRK     = $B3   ; 0..3
+ZP_NA_LIVE      = $B4   ; 1=generating on-air live segment
+ZP_NA_REQ_ID    = $B5
+ZP_NA_DIRTY     = $B6   ; bit0=hdr+card, bit1=pal, bit2=clr_seg, bit3=status
+ZP_NA_COL       = $B7
+ZP_NA_R_HEAD    = $B8
+ZP_NA_R_TAIL    = $B9
+ZP_NA_PAD_NEW   = $BA
+ZP_NA_PAD_OLD   = $BB
+ZP_NA_PTR       = $BC   ; 2B ($BC-$BD)
+ZP_NA_SLOT      = $BE   ; active transactional NA01 slot (0 or 1)
+ZP_NA_MODEL_ON  = $BF   ; 1=LIVE+EXP SYNTH, 0=AUTH instant control
+
+NA_RING         = $0280 ; 64-byte ASCII caption ring ($0280-$02BF)
+NA_VOICE_BUF    = $02C0 ; 32-byte live spoken ASCII buffer ($02C0-$02DF)
+NA_VOICE_LEN    = $02E0 ; length of spoken buffer
+NA_BOOT_GEN_LO  = $02E1 ; monotonic boot counter lo
+NA_BOOT_GEN_HI  = $02E2 ; monotonic boot counter hi
+
+NA_SLOT_A       = PRG_SAVE_HDR
+NA_SLOT_B       = PRG_SAVE_HDR + 64
+NA_COMMIT       = $A5
+
+reset_handler:
+    sei
+    cld
+    ldx #$40
+    stx $4017
+    ldx #$FF
+    txs
+    inx
+    stx PPUCTRL
+    stx PPUMASK
+    stx $4010
+    bit PPUSTATUS
+@v1: bit PPUSTATUS
+    bpl @v1
+    lda #0
+    tax
+@zr:
+    sta $0000,x
+    sta $0200,x
+    sta $0300,x
+    sta $0400,x
+    sta $0500,x
+    sta $0600,x
+    sta $0700,x
+    inx
+    bne @zr
+@v2: bit PPUSTATUS
+    bpl @v2
+
+    jsr rt_init
+    ; Load transactional boot counter & advance to a FRESH edition on every cold boot!
+    jsr na_boot_advance_edition
+
+    ; Upload 8x8 ASCII font from Bank 21 -> CHR-RAM
+    lda #21
+    jsr mapper_set_prg_bank
+    lda #$00
+    sta ZP_XPTR
+    lda #$80
+    sta ZP_XPTR+1
+    bit PPUSTATUS
+    lda #$00
+    sta PPUADDR
+    sta PPUADDR
+    ldx #8
+    ldy #0
+@chr:
+    lda (ZP_XPTR),y
+    sta PPUDATA
+    iny
+    bne @chr
+    inc ZP_XPTR+1
+    dex
+    bne @chr
+
+    ; Clear NT0 + attributes
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #4
+    ldy #0
+    lda #$20
+@nt:
+    sta PPUDATA
+    iny
+    bne @nt
+    dex
+    bne @nt
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$C0
+    sta PPUADDR
+    ldx #64
+    lda #0
+@at:
+    sta PPUDATA
+    dex
+    bne @at
+
+    ; Enable 2A03 Pulse 1 + Triangle + Noise & play brief original tuning crackle + ident chime
+    lda #$0D
+    sta APU_STATUS
+    lda #$35
+    sta APU_NOI_VOL
+    lda #$03
+    sta APU_NOI_LO
+    lda #$10
+    sta APU_NOI_HI
+    lda #$88
+    sta APU_SQ1_VOL
+    lda #$78
+    sta APU_SQ1_LO
+    lda #$21
+    sta APU_SQ1_HI
+
+    lda #0
+    sta ZP_NA_LIVE
+    sta ZP_TOP_K
+    lda #1
+    sta ZP_NA_MODEL_ON
+    lda #$1F                        ; hdr/station($01) + pal($02) + clr($04) + status($08) + town/quirk($10)
+    sta ZP_NA_DIRTY
+
+    bit PPUSTATUS
+@vw: bit PPUSTATUS
+    bpl @vw
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
+    lda #$80
+    sta PPUCTRL
+    lda #$0A
+    sta PPUMASK
+
+na_main:
+    lda ZP_NA_LIVE
+    beq :+
+    jmp na_step_live
+:
+    lda ZP_NA_PAD_NEW
+    beq na_main
+    pha
+    lda #0
+    sta ZP_NA_PAD_NEW
+    pla
+    tax
+
+    ; RIGHT ($01): tune to next fresh station edition
+    and #$01
+    beq @chk_sel
+    lda ZP_NA_ED_ID
+    clc
+    adc #17
+    and #$3F
+    jsr na_set_edition
+    lda ZP_NA_DIRTY
+    ora #$1D
+    sta ZP_NA_DIRTY
+    jmp na_main
+
+@chk_sel:
+    ; SELECT ($20): fixed-seed deterministic repro override -> Edition #0!
+    txa
+    and #$20
+    beq @chk_start
+    lda #0
+    jsr na_set_edition
+    lda ZP_NA_DIRTY
+    ora #$1D
+    sta ZP_NA_DIRTY
+    jmp na_main
+
+@chk_start:
+    ; START ($10): toggle LIVE+SYNTH vs AUTH instant control
+    txa
+    and #$10
+    beq @chk_a
+    lda ZP_NA_MODEL_ON
+    eor #1
+    sta ZP_NA_MODEL_ON
+    lda ZP_NA_DIRTY
+    ora #$08
+    sta ZP_NA_DIRTY
+    jmp na_main
+
+@chk_a:
+    txa
+    and #$80
+    beq na_main
+    jsr na_start_segment
+    jmp na_main
+
+na_start_segment:
+    lda #0
+    sta ZP_NA_COL
+    sta ZP_NA_R_HEAD
+    sta ZP_NA_R_TAIL
+    sta NA_VOICE_LEN
+    lda ZP_NA_DIRTY
+    ora #$04
+    sta ZP_NA_DIRTY
+
+    lda ZP_NA_MODEL_ON
+    beq @auth_seg
+    lda ZP_SELFTEST
+    cmp #1
+    bne @auth_seg
+
+    lda #<str_na_live
+    sta ZP_XPTR
+    lda #>str_na_live
+    sta ZP_XPTR+1
+    jsr na_push_str
+    ldx ZP_NA_TOWN
+    lda na_pr_lo,x
+    sta ZP_RT_PROMPT_PTR
+    lda na_pr_hi,x
+    sta ZP_RT_PROMPT_PTR+1
+    lda #2
+    sta ZP_RT_PROMPT_LEN
+    lda #4
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    bcs @auth_seg
+    sta ZP_NA_REQ_ID
+    lda #1
+    sta ZP_NA_LIVE
+    rts
+
+@auth_seg:
+    ldx ZP_NA_QUIRK
+    lda na_au_lo,x
+    sta ZP_XPTR
+    lda na_au_hi,x
+    sta ZP_XPTR+1
+    jsr na_push_str
+    rts
+
+na_step_live:
+    jsr rt_step
+    cmp #RT_FRAG
+    beq @frag
+    cmp #RT_DONE
+    beq @done
+    cmp #RT_CANCEL
+    beq @cancel
+    cmp #RT_BUSY
+    bne :+
+    jmp na_main
+:
+    jmp @cancel
+
+@frag:
+    lda ZP_NA_REQ_ID
+    jsr rt_get_fragment
+    beq :+
+    jsr na_emit_tok
+:
+    jmp na_main
+
+@done:
+    lda ZP_NA_REQ_ID
+    jsr rt_get_fragment
+    beq :+
+    jsr na_emit_tok
+:
+    lda #0
+    sta ZP_NA_LIVE
+    ; Speak the generated ASCII caption via pure-6502 2A03 formant/phoneme synth!
+    jsr na_speak_buffer
+    lda ZP_NA_DIRTY
+    ora #$08
+    sta ZP_NA_DIRTY
+    jmp na_main
+
+@cancel:
+    lda #0
+    sta ZP_NA_LIVE
+    sta ZP_NA_R_HEAD
+    sta ZP_NA_R_TAIL
+    sta NA_VOICE_LEN
+    lda #<str_na_skip
+    sta ZP_XPTR
+    lda #>str_na_skip
+    sta ZP_XPTR+1
+    jsr na_push_str
+    lda ZP_NA_DIRTY
+    ora #$0C
+    sta ZP_NA_DIRTY
+    jmp na_main
+
+; Pure-6502 2A03 $4011 7-Bit DAC Formant Speech Engine (SAM-class, click-free ramp!)
+na_speak_buffer:
+    lda #<NA_VOICE_BUF
+    sta ZP_XPTR
+    lda #>NA_VOICE_BUF
+    sta ZP_XPTR+1
+    lda NA_VOICE_LEN
+    jmp dac_speak_ascii
+
+na_emit_tok:
+    sta ZP_CNT
+    ldy #0
+@lp:
+    lda PRG_TOK_BUF,y
+    jsr na_ring_push
+    ldx NA_VOICE_LEN
+    cpx #31
+    bcs :+
+    sta NA_VOICE_BUF,x
+    inc NA_VOICE_LEN
+:
+    iny
+    cpy ZP_CNT
+    bne @lp
+    rts
+
+na_push_str:
+    ldy #0
+@lp:
+    lda (ZP_XPTR),y
+    beq @dn
+    jsr na_ring_push
+    iny
+    bne @lp
+@dn:
+    rts
+
+na_ring_push:
+    ldx ZP_NA_R_HEAD
+    sta NA_RING,x
+    inx
+    txa
+    and #$3F
+    cmp ZP_NA_R_TAIL
+    beq @full
+    sta ZP_NA_R_HEAD
+@full:
+    rts
+
+; Map edition ID A (0..63) -> Town(0..3), Station(0..3), Quirk(0..3)
+na_set_edition:
+    and #$3F
+    sta ZP_NA_ED_ID
+    and #$03
+    sta ZP_NA_TOWN
+    lda ZP_NA_ED_ID
+    lsr a
+    lsr a
+    and #$03
+    sta ZP_NA_STATION
+    lda ZP_NA_ED_ID
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    and #$03
+    sta ZP_NA_QUIRK
+    rts
+
+; -----------------------------------------------------------------------------
+; Transactional Dual-Slot Monotonic Boot Counter ("NA01" at $6F80 / $6FC0)
+; Guarantees fresh non-repeating edition across 64 consecutive healthy boots!
+; -----------------------------------------------------------------------------
+na_validate_slot:
+    ldy #0
+    lda (ZP_PLO),y
+    cmp #'N'
+    bne @bad
+    iny
+    lda (ZP_PLO),y
+    cmp #'A'
+    bne @bad
+    iny
+    lda (ZP_PLO),y
+    cmp #'0'
+    bne @bad
+    iny
+    lda (ZP_PLO),y
+    cmp #'1'
+    bne @bad
+    ldy #10
+    lda (ZP_PLO),y
+    cmp #NA_COMMIT
+    bne @bad
+    jsr crc16_init
+    ldy #0
+@vl:
+    lda (ZP_PLO),y
+    jsr crc16_update_byte
+    iny
+    cpy #8
+    bne @vl
+    ldy #8
+    lda ZP_CRC_LO
+    cmp (ZP_PLO),y
+    bne @bad
+    iny
+    lda ZP_CRC_HI
+    cmp (ZP_PLO),y
+    bne @bad
+    clc
+    rts
+@bad:
+    sec
+    rts
+
+na_boot_advance_edition:
+    lda #0
+    jsr mapper_set_ram_bank
+    lda #<NA_SLOT_A
+    sta ZP_PLO
+    lda #>NA_SLOT_A
+    sta ZP_PLO+1
+    jsr na_validate_slot
+    lda #0
+    rol a
+    eor #1
+    sta ZP_T0                       ; A valid
+    lda #<NA_SLOT_B
+    sta ZP_PLO
+    lda #>NA_SLOT_B
+    sta ZP_PLO+1
+    jsr na_validate_slot
+    lda #0
+    rol a
+    eor #1
+    sta ZP_T1                       ; B valid
+
+    lda ZP_T0
+    beq @a_inv
+    lda ZP_T1
+    beq @use_a
+    sec
+    lda NA_SLOT_B+4
+    sbc NA_SLOT_A+4
+    lda NA_SLOT_B+5
+    sbc NA_SLOT_A+5
+    bpl @use_b
+@use_a:
+    lda #0
+    sta ZP_NA_SLOT
+    lda NA_SLOT_A+4
+    sta NA_BOOT_GEN_LO
+    lda NA_SLOT_A+5
+    sta NA_BOOT_GEN_HI
+    lda NA_SLOT_A+6
+    jmp @step_next
+@a_inv:
+    lda ZP_T1
+    beq @fresh_boot
+@use_b:
+    lda #1
+    sta ZP_NA_SLOT
+    lda NA_SLOT_B+4
+    sta NA_BOOT_GEN_LO
+    lda NA_SLOT_B+5
+    sta NA_BOOT_GEN_HI
+    lda NA_SLOT_B+6
+@step_next:
+    ; Coprime stride +17 mod 64 guarantees 64 consecutive healthy boots never repeat!
+    clc
+    adc #17
+    and #$3F
+    jsr na_set_edition
+    jmp na_save_boot_counter
+
+@fresh_boot:
+    lda #0
+    sta NA_BOOT_GEN_LO
+    sta NA_BOOT_GEN_HI
+    lda #1
+    sta ZP_NA_SLOT
+    lda #1                          ; first healthy boot -> Edition #1
+    jsr na_set_edition
+
+na_save_boot_counter:
+    lda #0
+    jsr mapper_set_ram_bank
+    lda ZP_NA_SLOT
+    eor #1
+    beq @sa
+    lda #<NA_SLOT_B
+    sta ZP_PLO
+    lda #>NA_SLOT_B
+    sta ZP_PLO+1
+    jmp @sok
+@sa:
+    lda #<NA_SLOT_A
+    sta ZP_PLO
+    lda #>NA_SLOT_A
+    sta ZP_PLO+1
+@sok:
+    inc NA_BOOT_GEN_LO
+    bne :+
+    inc NA_BOOT_GEN_HI
+:
+    ldy #10
+    lda #$00
+    sta (ZP_PLO),y                  ; clear commit byte first
+    ldy #0
+    lda #'N'
+    sta (ZP_PLO),y
+    iny
+    lda #'A'
+    sta (ZP_PLO),y
+    iny
+    lda #'0'
+    sta (ZP_PLO),y
+    iny
+    lda #'1'
+    sta (ZP_PLO),y
+    iny
+    lda NA_BOOT_GEN_LO
+    sta (ZP_PLO),y
+    iny
+    lda NA_BOOT_GEN_HI
+    sta (ZP_PLO),y
+    iny
+    lda ZP_NA_ED_ID
+    sta (ZP_PLO),y
+    iny
+    lda #RICOHLM_ABI_VER
+    sta (ZP_PLO),y
+    jsr crc16_init
+    ldy #0
+@sl:
+    lda (ZP_PLO),y
+    jsr crc16_update_byte
+    iny
+    cpy #8
+    bne @sl
+    ldy #8
+    lda ZP_CRC_LO
+    sta (ZP_PLO),y
+    iny
+    lda ZP_CRC_HI
+    sta (ZP_PLO),y
+    ldy #10
+    lda #NA_COMMIT                  ; write-last commit byte!
+    sta (ZP_PLO),y
+    lda ZP_NA_SLOT
+    eor #1
+    sta ZP_NA_SLOT
+    rts
+
+; =============================================================================
+; Bounded 60 Hz NMI Handler (Zero Mapper Writes)
+; =============================================================================
+nmi_handler:
+    pha
+    txa
+    pha
+    tya
+    pha
+
+    lda #$01
+    sta JOY1
+    lda #$00
+    sta JOY1
+    ldx #8
+    lda #0
+    sta ZP_NMI_TMP0
+@pad:
+    lda JOY1
+    lsr a
+    rol ZP_NMI_TMP0
+    dex
+    bne @pad
+    lda ZP_NA_PAD_OLD
+    eor #$FF
+    and ZP_NMI_TMP0
+    sta ZP_NMI_TMP1
+    lda ZP_NMI_TMP0
+    sta ZP_NA_PAD_OLD
+
+    lda ZP_NA_LIVE
+    beq @nl
+    lda ZP_NMI_TMP1
+    and #$40
+    beq @np
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+    jmp @np
+@nl:
+    lda ZP_NMI_TMP1
+    ora ZP_NA_PAD_NEW
+    sta ZP_NA_PAD_NEW
+@np:
+
+    ; P1: Palette (warm amber radio dial!)
+    lda ZP_NA_DIRTY
+    and #$02
+    beq @p2
+    lda ZP_NA_DIRTY
+    and #$FD
+    sta ZP_NA_DIRTY
+    bit PPUSTATUS
+    lda #$3F
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #0
+@pl:
+    lda na_pal_amber,x
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @pl
+    jmp @done
+
+    ; P2: Clear live segment row ($2242)
+@p2:
+    lda ZP_NA_DIRTY
+    and #$04
+    beq @p3
+    lda ZP_NA_DIRTY
+    and #$FB
+    sta ZP_NA_DIRTY
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    ldx #26
+    lda #$20
+@cl:
+    sta PPUDATA
+    dex
+    bne @cl
+    jmp @done
+
+    ; P3: Station Edition Card (Title + Callsign -> < 1,250 cyc/NMI!)
+@p3:
+    lda ZP_NA_DIRTY
+    and #$01
+    bne :+
+    jmp @p3b
+:
+    lda ZP_NA_DIRTY
+    and #$FE
+    sta ZP_NA_DIRTY
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #<str_na_title
+    sta ZP_NA_PTR
+    lda #>str_na_title
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    ; Print 2-digit edition number (00..63)
+    lda #'0'
+    ldx ZP_NA_ED_ID
+@t10:
+    cpx #10
+    bcc @t10d
+    clc
+    adc #1
+    pha
+    txa
+    sec
+    sbc #10
+    tax
+    pla
+    jmp @t10
+@t10d:
+    sta PPUDATA
+    txa
+    clc
+    adc #'0'
+    sta PPUDATA
+
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    ldx ZP_NA_STATION
+    lda na_st_lo,x
+    sta ZP_NA_PTR
+    lda na_st_hi,x
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    jmp @done
+
+    ; P3b: Town & Local Quirk (split into second VBlank slot -> < 1,250 cyc/NMI!)
+@p3b:
+    lda ZP_NA_DIRTY
+    and #$10
+    bne :+
+    jmp @p4
+:
+    lda ZP_NA_DIRTY
+    and #$EF
+    sta ZP_NA_DIRTY
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    ldx ZP_NA_TOWN
+    lda na_tw_lo,x
+    sta ZP_NA_PTR
+    lda na_tw_hi,x
+    sta ZP_NA_PTR+1
+    jsr na_puts
+
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    ldx ZP_NA_QUIRK
+    lda na_qk_lo,x
+    sta ZP_NA_PTR
+    lda na_qk_hi,x
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    jmp @done
+
+    ; P4: Mode status & controls
+@p4:
+    lda ZP_NA_DIRTY
+    and #$08
+    beq @drain
+    lda ZP_NA_DIRTY
+    and #$F7
+    sta ZP_NA_DIRTY
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    lda ZP_NA_MODEL_ON
+    bne @mo
+    lda #<str_na_moff
+    sta ZP_NA_PTR
+    lda #>str_na_moff
+    sta ZP_NA_PTR+1
+    jmp @mp
+@mo:
+    lda #<str_na_mon
+    sta ZP_NA_PTR
+    lda #>str_na_mon
+    sta ZP_NA_PTR+1
+@mp:
+    jsr na_puts
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #<str_na_ctrl
+    sta ZP_NA_PTR
+    lda #>str_na_ctrl
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    jmp @done
+
+@drain:
+    ldx #4
+@dlp:
+    lda ZP_NA_R_TAIL
+    cmp ZP_NA_R_HEAD
+    beq @done
+    tay
+    lda NA_RING,y
+    pha
+    iny
+    tya
+    and #$3F
+    sta ZP_NA_R_TAIL
+    pla
+    cmp #$20
+    bcc @dnx
+    cmp #$7F
+    bcs @dnx
+    ldy ZP_NA_COL
+    cpy #26
+    bcs @dnx
+    pha
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$42
+    clc
+    adc ZP_NA_COL
+    sta PPUADDR
+    pla
+    sta PPUDATA
+    inc ZP_NA_COL
+@dnx:
+    dex
+    bne @dlp
+
+@done:
+    bit PPUSTATUS
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
+    lda #$80
+    sta PPUCTRL
+    pla
+    tay
+    pla
+    tax
+    pla
+    rti
+
+irq_handler:
+    rti
+
+na_puts:
+    ldy #0
+@lp:
+    lda (ZP_NA_PTR),y
+    beq @dn
+    sta PPUDATA
+    iny
+    bne @lp
+@dn:
+    rts
+
+; =============================================================================
+; Edition Card Tables (4 Stations x 4 Towns x 4 Quirks = 64 Non-Repeating Cards)
+; =============================================================================
+na_pal_amber:   .byte $0F, $17, $27, $37
+
+na_pr_lo:       .byte <na_p0, <na_p1, <na_p2, <na_p3
+na_pr_hi:       .byte >na_p0, >na_p1, >na_p2, >na_p3
+na_p0:          .word 1, 403        ; "Once"
+na_p1:          .word 1, 385        ; "One"
+na_p2:          .word 1, 338        ; "She"
+na_p3:          .word 1, 326        ; "Tim"
+
+na_st_lo:       .byte <st0, <st1, <st2, <st3
+na_st_hi:       .byte >st0, >st1, >st2, >st3
+st0:            .byte "W-BRG 1180AM  HOST: DANA    ", 0
+st1:            .byte "K-FOG 1340AM  HOST: OMAR    ", 0
+st2:            .byte "W-TIN 1490AM  HOST: VERA    ", 0
+st3:            .byte "K-DRY 1610AM  HOST: HUGO    ", 0
+
+na_tw_lo:       .byte <tw0, <tw1, <tw2, <tw3
+na_tw_hi:       .byte >tw0, >tw1, >tw2, >tw3
+tw0:            .byte "TOWN: STUCK DRAWBRIDGE COVE ", 0
+tw1:            .byte "TOWN: THREE-CLOCK VALLEY    ", 0
+tw2:            .byte "TOWN: QUIET QUARRY RIDGE    ", 0
+tw3:            .byte "TOWN: SOUTH FERRY LANDING   ", 0
+
+na_qk_lo:       .byte <qk0, <qk1, <qk2, <qk3
+na_qk_hi:       .byte >qk0, >qk1, >qk2, >qk3
+qk0:            .byte "TOPIC: FERRY DELIVER MAIL?  ", 0
+qk1:            .byte "TOPIC: BELL RINGS AT NOON!  ", 0
+qk2:            .byte "TOPIC: NEW BRIDGE PAINT?    ", 0
+qk3:            .byte "TOPIC: NIGHT BUS ROUTE 4?   ", 0
+
+na_au_lo:       .byte <au0, <au1, <au2, <au3
+na_au_hi:       .byte >au0, >au1, >au2, >au3
+au0:            .byte "[AUTH] MAIL GOES BY FERRY.", 0
+au1:            .byte "[AUTH] BELL FIXED BY NOON.", 0
+au2:            .byte "[AUTH] BRIDGE STAYS GREEN.", 0
+au3:            .byte "[AUTH] ROUTE 4 RUNS LATE. ", 0
+
+str_na_title:   .byte $0C,$0D," NOWHERE AM  EDITION #", 0
+str_na_live:    .byte $1B,"[4011] ", 0
+str_na_skip:    .byte "[TUNED OFF - AUTH SIGN-OFF]", 0
+str_na_mon:     .byte $1B," AIR: LIVE+$4011 DAC [ST]  ", 0
+str_na_moff:    .byte $1B," AIR: AUTHED CTRL    [ST]  ", 0
+str_na_ctrl:    .byte "A:AIR R:NEXT SEL:ED00 B:OFF ", 0
+
+.include "src/kernels/dac_speech.inc"
+.include "src/runtime/ricohlm_rt_bundle.inc"

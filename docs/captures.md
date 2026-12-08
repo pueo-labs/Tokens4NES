@@ -1,0 +1,35 @@
+# Visual Capture Gallery (All 15 NES 2.0 Cartridges)
+
+Every image in this gallery is an exact 256x240 RGB24 PPU frame rendered directly from a compiled NES 2.0 ROM (NTSC phosphor green `$0F/$1A/$2A/$3A` or warm amber `$0F/$17/$27/$37` on true black). Captures are strictly separated by verification source: **Independent MesenCE 2.2.1** vs **Internal Pure-Rust NES 2.0 Emulator**. None of these images are physical CRT photographs (physical hardware verification is tracked in Issue `#3`).
+
+## 1. Independent MesenCE 2.2.1 Captures (Stock Terminals & Midnight Signal)
+
+Captured directly from official headless **MesenCE 2.2.1** via `ricohlm-cli mesen-verify` (`test/emu/mesen_verify.lua`, Issue `#5`) and `ricohlm-cli mesen-midnight` (`test/emu/mesen_midnight.lua`, Issue `#19`):
+
+| MesenCE 2.2.1 Midnight Signal Title (2bpp Lighthouse) | MesenCE 2.2.1 Ending 1 (Correction Filed) | MesenCE 2.2.1 Ending 2 (Raw Entry Kept) |
+| :---: | :---: | :---: |
+| ![MesenCE Midnight Signal Title](captures/mesen_ms_e1_title.png) | ![MesenCE Midnight Signal Ending 1](captures/mesen_ms_e1_ending.png) | ![MesenCE Midnight Signal Ending 2](captures/mesen_ms_e2_ending.png) |
+
+| MesenCE 2.2.1 SXROM Terminal (Amber) | MesenCE 2.2.1 SXROM Inspector (Top-4 Q9) | MesenCE 2.2.1 MMC5 Terminal (Amber) | MesenCE 2.2.1 MMC5 Inspector (Top-4 Q9) |
+| :---: | :---: | :---: | :---: |
+| ![MesenCE SXROM Terminal](captures/mesen_sxrom_terminal.png) | ![MesenCE SXROM Inspector](captures/mesen_sxrom_inspector.png) | ![MesenCE MMC5 Terminal](captures/mesen_mmc5_terminal.png) | ![MesenCE MMC5 Inspector](captures/mesen_mmc5_inspector.png) |
+
+## 2. Flagship Adventure & Cozy Slow-LLM Cartridges (Internal Rust Emulator)
+
+| Midnight Signal EN (SXROM Title) | Midnight Signal EN (Live 4-Tok Burst) | Midnight Signal EN (Model Inspector) | Midnight Signal JA (Kana-First UI) |
+| :---: | :---: | :---: | :---: |
+| ![Midnight Signal Title EN](captures/midnight_signal_title_en.png) | ![Midnight Signal Live Burst EN](captures/midnight_signal_live_burst_en.png) | ![Midnight Signal Inspector EN](captures/midnight_signal_inspector_en.png) | ![Midnight Signal JA Act 1](captures/midnight_signal_act1_ja.png) |
+
+| TURTLE: A Very Slow Journey (`TR01` Multi-Day Pond) | Low Water Village (`LW01` Memory RPG, `#28`) | Nowhere AM (`NA01` + `$4011` DAC Speech, `#31`) | Intermission Club (2-Room Comedy, `#27`) |
+| :---: | :---: | :---: | :---: |
+| ![TURTLE Slow Journey](captures/turtle_sxrom.png) | ![Low Water Village](captures/low_water_sxrom.png) | ![Nowhere AM Radio](captures/nowhere_am_sxrom.png) | ![Intermission Club](captures/intermission_club_sxrom.png) |
+
+## 3. Reusable Kit Examples & Research Cartridges (Internal Rust Emulator)
+
+| Midnight Desk (`signal-chat`, `#10`/`#26`) | Prompt Painter (Lighthouse / Storm, `#6`) | Prompt Painter (Harbor / Clear, `#6`) | Signal Voice (2A03 Phoneme Synth, `#7`) |
+| :---: | :---: | :---: | :---: |
+| ![Signal Chat](captures/signal_chat_sxrom.png) | ![Prompt Painter Lighthouse Storm](captures/prompt_painter_lighthouse.png) | ![Prompt Painter Harbor Clear](captures/prompt_painter_harbor.png) | ![Signal Voice](captures/signal_voice_sxrom.png) |
+
+| Village Notice Board (`notice-board`) | Museum of Missing Things (`museum`) | Comet Dispatch (60 Hz Action, `comet-dispatch`) |
+| :---: | :---: | :---: |
+| ![Village Notice Board](captures/notice_board_sxrom.png) | ![Museum of Missing Things](captures/museum_sxrom.png) | ![Comet Dispatch](captures/comet_dispatch_sxrom.png) |

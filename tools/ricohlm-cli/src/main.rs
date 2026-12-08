@@ -10,6 +10,8 @@ mod foundry;
 mod mesen;
 mod nes2;
 mod nes_emu;
+mod playtest;
+mod preflight;
 mod ref_model;
 mod t0;
 mod verify;
@@ -21,7 +23,7 @@ use std::process::{Command, ExitCode};
 
 fn print_help() {
     println!(
-        "ricohlm-cli 0.4.0 - offline Rust developer & verification CLI for ricohlm
+        "ricohlm-cli 0.5.0 - offline Rust developer & verification CLI for ricohlm
 
 USAGE:
   ricohlm-cli <VERB> [OPTIONS]
@@ -31,6 +33,8 @@ DEVELOPER VERBS:
             Check required host tools (ca65, ld65, sim65) without modifying anything.
   inspect   <rom.nes> [--map <file.map>] [--json]
             Validate NES 2.0 header, mapper profile, SXROM Bank 15/31 mirror, and SHA-256.
+  rom-check <rom.nes> [--map <file.map>] [--manifest <file>] [--json]
+            Offline read-only deep ROM preflight (#29: boot vectors, map residency, digests).
   pack      <rom.nes> --out-dir <dir> [--force] [--dry-run] [--json]
             Extract raw PRG/CHR chip payloads for verified supported profiles only.
   convert   --model <stories260K.bin> --tokenizer <tok512.bin> --out-dir <dir>
@@ -39,7 +43,8 @@ DEVELOPER VERBS:
             [--repo-root <dir>] [--dry-run] [--force] [--json]
             Targets: stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
                      midnight-ja | notice-board | museum | comet-dispatch |
-                     signal-chat | prompt-painter | signal-voice
+                     signal-chat | prompt-painter | signal-voice |
+                     intermission-club | low-water | nowhere-am | turtle
   foundry   prepare | smoke-export | eval  (offline custom cart model workflow, Issue #2)
   run       --prompt <text> [--max-tokens N] [--top-k K] [--temp T] [--rep-pen]
             [--seed HEX] [--load-prefix <file.rkv>] [--save-prefix <file.rkv>] [--json]
@@ -60,7 +65,13 @@ VERIFICATION VERBS (100% Rust, zero Python):
   eval      Run full LLM evals (held-out PPL/BPB, 70-tok all-4-RAM-bank stress,
             decoding bake-off, on-ROM Top-4+RepPen parity, TTFT/TPS telemetry)
   mesen-verify --mesen <path> [--save-captures]
-            Run strict mode-separated independent MesenCE 2.2.1 suite (#5)
+            Run strict mode-separated independent MesenCE 2.2.1 stock suite (#5)
+  mesen-midnight --mesen <path> [--save-captures]
+            Run independent MesenCE 2.2.1 Midnight Signal full-game suite (#19)
+  playtest  [--json]
+            Run zero-cost Rust 2x2 graph coverage & rough-edge pad fuzzer (#25)
+  speedrun  [--seed N] [--budget N] [--json]
+            Run zero-cost evolutionary speedrun bench (Midnight Signal + Comet Dispatch, #25)
   hygiene   Run repository hygiene & policy check
   all       Run the complete end-to-end verification pipeline (zero Python)"
     );
@@ -120,17 +131,59 @@ fn cmd_doctor(args: &[String]) -> Result<(), String> {
     let sim65 = tool_version("sim65");
     let tools_ok = ca65.is_some() && ld65.is_some() && sim65.is_some();
 
-    let model_ok = model.as_ref().map(|p| p.exists());
-    let tok_ok = tok.as_ref().map(|p| p.exists());
+    let check_file_sha = |opt: &Option<PathBuf>, expected: &str| -> (Option<bool>, Option<String>, Option<String>) {
+        match opt {
+            None => (None, None, None),
+            Some(p) => match fs::read(p) {
+                Ok(raw) => {
+                    let h = nes2::sha256_hex(&raw);
+                    if h == expected {
+                        (Some(true), Some(h), None)
+                    } else {
+                        (
+                            Some(false),
+                            Some(h.clone()),
+                            Some(format!("SHA-256 mismatch: got {} expected {}", &h[..16], &expected[..16])),
+                        )
+                    }
+                }
+                Err(_) => (
+                    Some(false),
+                    None,
+                    Some(format!("file missing at {} (download verified karpathy/tinyllamas stories260K input)", p.display())),
+                ),
+            },
+        }
+    };
+
+    let (model_ok, model_sha, model_err) =
+        check_file_sha(&model, "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696");
+    let (tok_ok, tok_sha, tok_err) =
+        check_file_sha(&tok, "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312");
     let all_ok = tools_ok && model_ok.unwrap_or(true) && tok_ok.unwrap_or(true);
+
+    let opt_str_json = |o: &Option<String>| {
+        o.as_ref()
+            .map(|s| format!("\"{}\"", json_escape(s)))
+            .unwrap_or_else(|| "null".to_string())
+    };
+    let opt_bool_json = |o: Option<bool>| {
+        o.map(|b| if b { "true" } else { "false" })
+            .unwrap_or("null")
+            .to_string()
+    };
 
     if json {
         println!(
-            "{{\"schema_version\":\"1.0\",\"command\":\"doctor\",\"status\":\"{}\",\"ca65\":{},\"ld65\":{},\"sim65\":{}}}",
+            "{{\"schema_version\":\"1.1\",\"command\":\"doctor\",\"status\":\"{}\",\"ca65\":{},\"ld65\":{},\"sim65\":{},\"model_ok\":{},\"model_sha256\":{},\"tokenizer_ok\":{},\"tokenizer_sha256\":{}}}",
             if all_ok { "pass" } else { "fail" },
-            ca65.as_ref().map(|s| format!("\"{}\"", json_escape(s))).unwrap_or_else(|| "null".to_string()),
-            ld65.as_ref().map(|s| format!("\"{}\"", json_escape(s))).unwrap_or_else(|| "null".to_string()),
-            sim65.as_ref().map(|s| format!("\"{}\"", json_escape(s))).unwrap_or_else(|| "null".to_string()),
+            opt_str_json(&ca65),
+            opt_str_json(&ld65),
+            opt_str_json(&sim65),
+            opt_bool_json(model_ok),
+            opt_str_json(&model_sha),
+            opt_bool_json(tok_ok),
+            opt_str_json(&tok_sha),
         );
     } else {
         println!("ricohlm doctor (read-only):");
@@ -138,16 +191,24 @@ fn cmd_doctor(args: &[String]) -> Result<(), String> {
         println!("  ld65  : {}", ld65.as_deref().unwrap_or("MISSING (install pinned cc65 toolchain)"));
         println!("  sim65 : {}", sim65.as_deref().unwrap_or("MISSING (install pinned cc65 toolchain)"));
         if let Some(p) = &model {
-            println!("  model : {} ({})", p.display(), if p.exists() { "found" } else { "MISSING" });
+            println!(
+                "  model : {} ({})",
+                p.display(),
+                model_err.as_deref().unwrap_or("SHA-256 verified OK")
+            );
         }
         if let Some(p) = &tok {
-            println!("  tok   : {} ({})", p.display(), if p.exists() { "found" } else { "MISSING" });
+            println!(
+                "  tok   : {} ({})",
+                p.display(),
+                tok_err.as_deref().unwrap_or("SHA-256 verified OK")
+            );
         }
         println!("Status: {}", if all_ok { "PASS" } else { "FAIL" });
     }
 
     if !all_ok {
-        return Err("one or more required tools or inputs are missing".to_string());
+        return Err("one or more required tools or verified inputs failed doctor check".to_string());
     }
     Ok(())
 }
@@ -356,7 +417,7 @@ fn cmd_convert(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-const ALL_TARGETS: [&str; 11] = [
+const ALL_TARGETS: [&str; 15] = [
     "stock-sxrom",
     "stock-mmc5",
     "midnight-sxrom",
@@ -368,6 +429,10 @@ const ALL_TARGETS: [&str; 11] = [
     "signal-chat",
     "prompt-painter",
     "signal-voice",
+    "intermission-club",
+    "low-water",
+    "nowhere-am",
+    "turtle",
 ];
 
 fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str), String> {
@@ -383,6 +448,10 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
         "signal-chat" => Ok(("examples/signal_chat/rom_chat_sxrom.s", "cfg/sxrom.cfg", "signal_chat_sxrom.nes")),
         "prompt-painter" => Ok(("examples/prompt_painter/rom_painter_sxrom.s", "cfg/sxrom.cfg", "prompt_painter_sxrom.nes")),
         "signal-voice" => Ok(("examples/signal_voice/rom_voice_sxrom.s", "cfg/sxrom.cfg", "signal_voice_sxrom.nes")),
+        "intermission-club" => Ok(("examples/intermission_club/rom_club_sxrom.s", "cfg/sxrom.cfg", "intermission_club_sxrom.nes")),
+        "low-water" => Ok(("examples/low_water/rom_lowwater_sxrom.s", "cfg/sxrom.cfg", "low_water_sxrom.nes")),
+        "nowhere-am" => Ok(("examples/nowhere_am/rom_nowhere_sxrom.s", "cfg/sxrom.cfg", "nowhere_am_sxrom.nes")),
+        "turtle" => Ok(("examples/turtle/rom_turtle_sxrom.s", "cfg/sxrom.cfg", "turtle_sxrom.nes")),
         other => Err(format!(
             "unknown build target '{}'; expected one of: {}",
             other,
@@ -446,75 +515,109 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             .join(&out_dir)
     };
     let out_rom = abs_out_dir.join(rom_name);
-    let out_obj = abs_out_dir.join(format!("{}.o", target));
     let out_map = abs_out_dir.join(format!("{}.map", target));
-    let tables_dir = repo_root.join("tables");
 
     if !force && !dry_run && out_rom.exists() {
         return Err(format!(
-            "refusing to overwrite existing {} (pass --force to overwrite)",
+            "refusing to overwrite existing {} (choose a fresh --out dir or pass --force)",
             out_rom.display()
         ));
     }
 
-    let conv = convert::convert_stock_checkpoint(&model, &tok, &tables_dir, false, dry_run)?;
+    // Isolated per-build staging directory (#23): never mutates shared repo tables/
+    // and validates ROM + preflight BEFORE publishing into out_dir!
+    let stage_dir = abs_out_dir.join(format!(".stage_{}_{}", target, std::process::id()));
+    let stage_tables = stage_dir.join("tables");
+    let stage_obj = stage_dir.join(format!("{}.o", target));
+    let stage_rom = stage_dir.join(rom_name);
+    let stage_map = stage_dir.join(format!("{}.map", target));
+
+    let conv = convert::convert_stock_checkpoint(&model, &tok, &stage_tables, false, dry_run)?;
     if dry_run {
         if json {
             println!(
-                "{{\"schema_version\":\"1.0\",\"command\":\"build\",\"status\":\"pass\",\"dry_run\":true,\"target\":\"{}\",\"out_rom\":\"{}\",\"master_crc16\":\"0x{:04X}\"}}",
+                "{{\"schema_version\":\"1.1\",\"command\":\"build\",\"status\":\"pass\",\"dry_run\":true,\"target\":\"{}\",\"out_rom\":\"{}\",\"master_crc16\":\"0x{:04X}\"}}",
                 target,
                 json_escape(&out_rom.display().to_string()),
                 conv.master_crc16
             );
         } else {
-            println!("Build plan (dry-run): target={} -> {}", target, out_rom.display());
-            println!("  1. Rust convert -> {} (master CRC-16=0x{:04X})", tables_dir.display(), conv.master_crc16);
-            println!("  2. ca65 {} -> {}", src_rel, out_obj.display());
-            println!("  3. ld65 {} -> {}", cfg_rel, out_rom.display());
-            println!("  4. Rust NES 2.0 inspect & mirror verification");
+            println!("Build plan (dry-run, no files written): target={} -> {}", target, out_rom.display());
+            println!("  1. Isolated Rust convert -> {} (master CRC-16=0x{:04X})", stage_tables.display(), conv.master_crc16);
+            println!("  2. ca65 {} -> {}", src_rel, stage_obj.display());
+            println!("  3. ld65 {} -> {}", cfg_rel, stage_rom.display());
+            println!("  4. Rust NES 2.0 inspect + preflight -> publish {}", out_rom.display());
         }
         return Ok(());
     }
 
-    fs::create_dir_all(&out_dir)
-        .map_err(|e| format!("failed to create {}: {}", out_dir.display(), e))?;
+    let build_res = (|| -> Result<nes2::Nes2Report, String> {
+        fs::create_dir_all(&stage_dir)
+            .map_err(|e| format!("failed to create staging dir {}: {}", stage_dir.display(), e))?;
 
-    let st_ca = Command::new("ca65")
-        .current_dir(&repo_root)
-        .arg("-t")
-        .arg("none")
-        .arg("-I")
-        .arg(&repo_root)
-        .arg(repo_root.join(src_rel))
-        .arg("-o")
-        .arg(&out_obj)
-        .status()
-        .map_err(|e| format!("failed to invoke ca65: {} (run `ricohlm-cli doctor`)", e))?;
-    if !st_ca.success() {
-        return Err("ca65 assembly failed".to_string());
-    }
+        let ca_out = Command::new("ca65")
+            .current_dir(&repo_root)
+            .arg("-t")
+            .arg("none")
+            .arg("-I")
+            .arg(&stage_dir)
+            .arg("--bin-include-dir")
+            .arg(&stage_dir)
+            .arg("-I")
+            .arg(&repo_root)
+            .arg("--bin-include-dir")
+            .arg(&repo_root)
+            .arg(repo_root.join(src_rel))
+            .arg("-o")
+            .arg(&stage_obj)
+            .output()
+            .map_err(|e| format!("failed to invoke ca65: {} (run `ricohlm-cli doctor`)", e))?;
+        if !ca_out.status.success() {
+            let err_txt = String::from_utf8_lossy(&ca_out.stderr);
+            return Err(format!("ca65 assembly failed:\n{}", err_txt.trim()));
+        }
 
-    let st_ld = Command::new("ld65")
-        .current_dir(&repo_root)
-        .arg("-C")
-        .arg(repo_root.join(cfg_rel))
-        .arg(&out_obj)
-        .arg("-o")
-        .arg(&out_rom)
-        .arg("-m")
-        .arg(&out_map)
-        .status()
-        .map_err(|e| format!("failed to invoke ld65: {}", e))?;
-    if !st_ld.success() {
-        return Err("ld65 linking failed".to_string());
-    }
+        let ld_out = Command::new("ld65")
+            .current_dir(&repo_root)
+            .arg("-C")
+            .arg(repo_root.join(cfg_rel))
+            .arg(&stage_obj)
+            .arg("-o")
+            .arg(&stage_rom)
+            .arg("-m")
+            .arg(&stage_map)
+            .output()
+            .map_err(|e| format!("failed to invoke ld65: {}", e))?;
+        if !ld_out.status.success() {
+            let err_txt = String::from_utf8_lossy(&ld_out.stderr);
+            return Err(format!("ld65 linking failed:\n{}", err_txt.trim()));
+        }
 
-    let rep = nes2::verify_nes2_file(&out_rom)?;
+        // Validate staged ROM (NES 2.0 + deep preflight) BEFORE touching destination!
+        let rep = nes2::verify_nes2_file(&stage_rom)?;
+        let pf = preflight::run_preflight(&stage_rom, Some(&stage_map), None)?;
+        if !pf.passed {
+            return Err("staged ROM failed deep preflight; destination untouched".to_string());
+        }
+
+        fs::create_dir_all(&abs_out_dir)
+            .map_err(|e| format!("failed to create {}: {}", abs_out_dir.display(), e))?;
+        fs::copy(&stage_rom, &out_rom)
+            .map_err(|e| format!("failed to publish {}: {}", out_rom.display(), e))?;
+        let _ = fs::copy(&stage_map, &out_map);
+        Ok(rep)
+    })();
+
+    let _ = fs::remove_dir_all(&stage_dir);
+    let rep = build_res?;
+
     if json {
         println!(
-            "{{\"schema_version\":\"1.0\",\"command\":\"build\",\"status\":\"pass\",\"target\":\"{}\",\"out_rom\":\"{}\",\"rom_sha256\":\"{}\",\"prg_sha256\":\"{}\",\"master_crc16\":\"0x{:04X}\"}}",
+            "{{\"schema_version\":\"1.1\",\"command\":\"build\",\"status\":\"pass\",\"target\":\"{}\",\"out_rom\":\"{}\",\"out_map\":\"{}\",\"mapper\":\"{}\",\"rom_sha256\":\"{}\",\"prg_sha256\":\"{}\",\"master_crc16\":\"0x{:04X}\"}}",
             target,
             json_escape(&out_rom.display().to_string()),
+            json_escape(&out_map.display().to_string()),
+            json_escape(&rep.mapper_name),
             rep.rom_sha256,
             rep.prg_sha256,
             conv.master_crc16
@@ -523,6 +626,8 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         println!("Built & verified {} ({}):", out_rom.display(), rep.mapper_name);
         println!("  ROM SHA-256 : {}", rep.rom_sha256);
         println!("  PRG SHA-256 : {}", rep.prg_sha256);
+        println!("  Linker Map  : {}", out_map.display());
+        println!("  Next step   : open {} in MesenCE, or run `ricohlm-cli rom-check {} --map {}`", out_rom.display(), out_rom.display(), out_map.display());
     }
     Ok(())
 }
@@ -726,6 +831,66 @@ fn main() -> ExitCode {
     let res = match args[0].as_str() {
         "doctor" => cmd_doctor(&args[1..]),
         "inspect" => cmd_inspect(&args[1..]),
+        "rom-check" => (|| -> Result<(), String> {
+            if args.len() < 2 || args[1] == "-h" || args[1] == "--help" {
+                print_help();
+                return Ok(());
+            }
+            let rom = PathBuf::from(&args[1]);
+            let mut map_p: Option<PathBuf> = None;
+            let mut man_p: Option<PathBuf> = None;
+            let mut json = false;
+            let mut i = 2;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--map" if i + 1 < args.len() => {
+                        map_p = Some(PathBuf::from(&args[i + 1]));
+                        i += 1;
+                    }
+                    "--manifest" if i + 1 < args.len() => {
+                        man_p = Some(PathBuf::from(&args[i + 1]));
+                        i += 1;
+                    }
+                    "--json" => json = true,
+                    other => return Err(format!("unknown flag for rom-check: {}", other)),
+                }
+                i += 1;
+            }
+            let rep = preflight::run_preflight(&rom, map_p.as_deref(), man_p.as_deref())?;
+            preflight::print_preflight_report(&rep, json);
+            if rep.passed {
+                Ok(())
+            } else {
+                Err("ROM preflight failed one or more checks".to_string())
+            }
+        })(),
+        "playtest" => {
+            let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
+            let json = args.iter().any(|a| a == "--json");
+            playtest::run_playtest_suite(&root, json)
+        }
+        "speedrun" => {
+            let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
+            let json = args.iter().any(|a| a == "--json");
+            let mut seed = 1337u64;
+            let mut budget = 24usize;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--seed" if i + 1 < args.len() => {
+                        seed = args[i + 1].parse().unwrap_or(1337);
+                        i += 1;
+                    }
+                    "--budget" if i + 1 < args.len() => {
+                        budget = args[i + 1].parse().unwrap_or(24);
+                        i += 1;
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            playtest::run_speedrun_bench(&root, seed, budget, json)
+        }
         "pack" => cmd_pack(&args[1..]),
         "convert" => cmd_convert(&args[1..]),
         "build" => cmd_build(&args[1..]),
@@ -793,6 +958,22 @@ fn main() -> ExitCode {
             match mesen_bin {
                 Some(mb) => mesen::run_mesen_suite(&root, &mb, caps),
                 None => Err("mesen-verify requires --mesen <path/to/Mesen>".to_string()),
+            }
+        }
+        "mesen-midnight" => {
+            let (root, _, _, caps) = parse_model_tok_caps(&args[1..]);
+            let mut mesen_bin: Option<PathBuf> = None;
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--mesen" && i + 1 < args.len() {
+                    mesen_bin = Some(PathBuf::from(&args[i + 1]));
+                    i += 1;
+                }
+                i += 1;
+            }
+            match mesen_bin {
+                Some(mb) => mesen::run_mesen_midnight_suite(&root, &mb, caps),
+                None => Err("mesen-midnight requires --mesen <path/to/Mesen>".to_string()),
             }
         }
         "run" => {
@@ -894,6 +1075,22 @@ fn main() -> ExitCode {
                 verify::verify_midnight_signal(&root, &tables, caps)?;
                 verify::verify_kit_games(&root, &tables, caps)?;
                 verify::verify_research_roms(&root, &tables, caps)?;
+                // Deep ROM preflight (#29) across all built ROMs + zero-cost playtest & speedrun (#25)
+                let mut pf_count = 0usize;
+                for t in ALL_TARGETS {
+                    let (_, _, rom_name) = target_spec(t)?;
+                    let rom_p = root.join("build").join(rom_name);
+                    if rom_p.exists() {
+                        let pf = preflight::run_preflight(&rom_p, None, None)?;
+                        if !pf.passed {
+                            return Err(format!("ROM preflight failed on {}", rom_name));
+                        }
+                        pf_count += 1;
+                    }
+                }
+                println!("=== Deep ROM Preflight (#29): {}/{} ROMs PASSED ===", pf_count, ALL_TARGETS.len());
+                playtest::run_playtest_suite(&root, false)?;
+                playtest::run_speedrun_bench(&root, 1337, 16, false)?;
                 // Smoke-test custom foundry export -> manifest verify -> frozen eval
                 let fdir = root.join("build/foundry_ci");
                 let sm_bin = fdir.join("smoke.bin");
@@ -1234,6 +1431,62 @@ mod tests {
         raw[0] = b'X';
         fs::write(&p, &raw).unwrap();
         assert!(ref_model::KvSnapshot::load_file(&p).is_err());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn preflight_catches_bad_mmc5_mode3_reset_and_passes_clean_twin() {
+        let tmp = env::temp_dir().join("ricohlm_test_preflight");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        // 1. Header-valid MMC5 ROM with RESET=$C000 (invalid under Mode 3 power-on!)
+        let mut bad_m5 = make_valid_mmc5();
+        let last_bank = 16 + 31 * 16384;
+        bad_m5[last_bank + 0x3FFA] = 0x00;
+        bad_m5[last_bank + 0x3FFB] = 0xC1; // NMI=$C100
+        bad_m5[last_bank + 0x3FFC] = 0x00;
+        bad_m5[last_bank + 0x3FFD] = 0xC0; // BAD RESET=$C000 (< $E000!)
+        bad_m5[last_bank + 0x3FFE] = 0x10;
+        bad_m5[last_bank + 0x3FFF] = 0xC1; // IRQ=$C110
+        let p_bad = tmp.join("bad_m5.nes");
+        fs::write(&p_bad, &bad_m5).unwrap();
+        // Basic header inspect passes, but deep preflight MUST FAIL PF02_BOOT_VECTORS!
+        assert!(nes2::verify_nes2_file(&p_bad).is_ok());
+        let rep_bad = preflight::run_preflight(&p_bad, None, None).unwrap();
+        assert!(!rep_bad.passed);
+        assert!(rep_bad.findings.iter().any(|f| {
+            f.rule_id == "PF02_BOOT_VECTORS" && f.status == preflight::RuleStatus::Fail
+        }));
+
+        // 2. Clean twin with RESET=$FFE0 (valid Mode 3) + instruction-like weight bytes ($4C $00 $80) in Bank 0
+        let mut ok_m5 = bad_m5.clone();
+        ok_m5[16] = 0x4C;
+        ok_m5[17] = 0x00;
+        ok_m5[18] = 0x80; // looks like JMP $8000 inside data bank 0; must NOT false-positive!
+        ok_m5[last_bank + 0x3FFC] = 0xE0;
+        ok_m5[last_bank + 0x3FFD] = 0xFF; // RESET=$FFE0 in $E000-$FFFF!
+        let p_ok = tmp.join("ok_m5.nes");
+        fs::write(&p_ok, &ok_m5).unwrap();
+        let rep_ok = preflight::run_preflight(&p_ok, None, None).unwrap();
+        assert!(rep_ok.passed);
+        // Missing --map MUST report PF03_MAP_RESIDENCY as not_checked (never fake pass!)
+        assert!(rep_ok.findings.iter().any(|f| {
+            f.rule_id == "PF03_MAP_RESIDENCY" && f.status == preflight::RuleStatus::NotChecked
+        }));
+        assert!(rep_ok.findings.iter().any(|f| {
+            f.rule_id == "PF04_MANIFEST_DIGEST" && f.status == preflight::RuleStatus::NotChecked
+        }));
+
+        // 3. Bad manifest with mismatched bank_00 digest MUST fail PF04_MANIFEST_DIGEST!
+        let p_man = tmp.join("bad_manifest.txt");
+        fs::write(&p_man, "bank_00=0000000000000000000000000000000000000000000000000000000000000000\n").unwrap();
+        let rep_man = preflight::run_preflight(&p_ok, None, Some(&p_man)).unwrap();
+        assert!(!rep_man.passed);
+        assert!(rep_man.findings.iter().any(|f| {
+            f.rule_id == "PF04_MANIFEST_DIGEST" && f.status == preflight::RuleStatus::Fail
+        }));
 
         let _ = fs::remove_dir_all(&tmp);
     }

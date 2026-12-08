@@ -1,0 +1,815 @@
+; =============================================================================
+; Low Water - NES RPG Village That Remembers What You Did (Issue #28)
+; =============================================================================
+; Independent SXROM reference cart on ricohlm_rt_bundle.inc.
+;   - Walkable 4-spot village map (L/R moves player '@'):
+;       0 = DOCK (Ferryman) | 1 = GARDENS (Seed Keeper)
+;       2 = TIDE GATE (Dilemma!) | 3 = INN BOARD (Optional Live Rumor)
+;   - Consequential decision at Tide Gate (A=Divert for Ferry, B=Save Seed Beds):
+;       * Stored strictly in 6502 world flags & battery SRAM ("LW01" at $6F80).
+;       * Visibly alters village map state AND both villagers' dialogue!
+;       * Model NEVER has authority over world flags, items, or SRAM.
+;   - Staged optional 4-token live rumor at Inn Board conditioned on actual
+;     world history (Ferry vs Gardens -> distinct prompt tokens), with instant
+;     MODEL OFF authored rumor and safe B-cancel.
+; =============================================================================
+
+.include "tables/table_defs.inc"
+.include "src/zp_defs.inc"
+.include "src/nes_hw.inc"
+
+ZP_LW_LOC       = $B0   ; 0=DOCK, 1=GARDENS, 2=TIDE GATE, 3=INN BOARD
+ZP_LW_DECISION  = $B1   ; 0=JAMMED, 1=FERRY SAVED, 2=SEED BEDS SAVED
+ZP_LW_MODEL_ON  = $B2   ; 1=LIVE inn rumor, 0=AUTH instant control
+ZP_LW_LIVE      = $B3   ; 1=generating inn rumor
+ZP_LW_REQ_ID    = $B4
+ZP_LW_DIRTY     = $B5   ; bit0=hdr+map, bit1=pal, bit2=clr_dlg, bit3=dlg_auth, bit4=status
+ZP_LW_COL       = $B6
+ZP_LW_R_HEAD    = $B7
+ZP_LW_R_TAIL    = $B8
+ZP_LW_PAD_NEW   = $B9
+ZP_LW_PAD_OLD   = $BA
+ZP_LW_PTR       = $BB   ; 2B ($BB-$BC)
+ZP_LW_SPOKE     = $BD   ; bitmask of villagers spoken to after decision
+
+LW_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
+
+reset_handler:
+    sei
+    cld
+    ldx #$40
+    stx $4017
+    ldx #$FF
+    txs
+    inx
+    stx PPUCTRL
+    stx PPUMASK
+    stx $4010
+    bit PPUSTATUS
+@v1: bit PPUSTATUS
+    bpl @v1
+    lda #0
+    tax
+@zr:
+    sta $0000,x
+    sta $0200,x
+    sta $0300,x
+    sta $0400,x
+    sta $0500,x
+    sta $0600,x
+    sta $0700,x
+    inx
+    bne @zr
+@v2: bit PPUSTATUS
+    bpl @v2
+
+    jsr rt_init
+    jsr lw_sram_load
+
+    ; Upload 8x8 ASCII font from Bank 21 -> CHR-RAM
+    lda #21
+    jsr mapper_set_prg_bank
+    lda #$00
+    sta ZP_XPTR
+    lda #$80
+    sta ZP_XPTR+1
+    bit PPUSTATUS
+    lda #$00
+    sta PPUADDR
+    sta PPUADDR
+    ldx #8
+    ldy #0
+@chr:
+    lda (ZP_XPTR),y
+    sta PPUDATA
+    iny
+    bne @chr
+    inc ZP_XPTR+1
+    dex
+    bne @chr
+
+    ; Clear NT0 + attributes
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #4
+    ldy #0
+    lda #$20
+@nt:
+    sta PPUDATA
+    iny
+    bne @nt
+    dex
+    bne @nt
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$C0
+    sta PPUADDR
+    ldx #64
+    lda #0
+@at:
+    sta PPUDATA
+    dex
+    bne @at
+
+    lda #0
+    sta ZP_LW_LOC
+    sta ZP_LW_LIVE
+    sta ZP_TOP_K
+    lda #$1B                        ; hdr+map + pal + dlg + status
+    sta ZP_LW_DIRTY
+
+    bit PPUSTATUS
+@vw: bit PPUSTATUS
+    bpl @vw
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
+    lda #$80
+    sta PPUCTRL
+    lda #$0A
+    sta PPUMASK
+
+lw_main:
+    lda ZP_LW_LIVE
+    beq :+
+    jmp lw_step_live
+:
+    lda ZP_LW_PAD_NEW
+    beq lw_main
+    pha
+    lda #0
+    sta ZP_LW_PAD_NEW
+    pla
+    tax
+
+    ; RIGHT ($01): walk right on village map
+    and #$01
+    beq @chk_l
+    inc ZP_LW_LOC
+    lda ZP_LW_LOC
+    cmp #4
+    bcc :+
+    lda #0
+    sta ZP_LW_LOC
+:
+    lda ZP_LW_DIRTY
+    ora #$0D                        ; map + clear dlg + auth dlg
+    sta ZP_LW_DIRTY
+    jmp lw_main
+
+@chk_l:
+    txa
+    and #$02
+    beq @chk_sel
+    lda ZP_LW_LOC
+    bne :+
+    lda #4
+:
+    sec
+    sbc #1
+    sta ZP_LW_LOC
+    lda ZP_LW_DIRTY
+    ora #$0D
+    sta ZP_LW_DIRTY
+    jmp lw_main
+
+@chk_sel:
+    ; SELECT ($20): toggle MODEL ON/OFF for Inn Board rumor
+    txa
+    and #$20
+    beq @chk_start
+    lda ZP_LW_MODEL_ON
+    eor #1
+    sta ZP_LW_MODEL_ON
+    jsr lw_sram_save
+    lda ZP_LW_DIRTY
+    ora #$10
+    sta ZP_LW_DIRTY
+    jmp lw_main
+
+@chk_start:
+    ; START ($10): reset village world state cleanly (explicit replay!)
+    txa
+    and #$10
+    beq @chk_b
+    lda #0
+    sta ZP_LW_DECISION
+    sta ZP_LW_SPOKE
+    jsr lw_sram_save
+    lda ZP_LW_DIRTY
+    ora #$1D
+    sta ZP_LW_DIRTY
+    jmp lw_main
+
+@chk_b:
+    ; B ($40) at Tide Gate (loc==2): choose Option 2 = SAVE SEED BEDS!
+    txa
+    and #$40
+    beq @chk_a
+    lda ZP_LW_LOC
+    cmp #2
+    beq :+
+    jmp lw_main
+:
+    lda #2
+    sta ZP_LW_DECISION
+    jsr lw_sram_save
+    lda ZP_LW_DIRTY
+    ora #$1D
+    sta ZP_LW_DIRTY
+    jmp lw_main
+
+@chk_a:
+    txa
+    and #$80
+    bne :+
+    jmp lw_main
+:
+    lda ZP_LW_LOC
+    cmp #2
+    beq @choose_ferry
+    cmp #3
+    beq @inn_rumor
+    ; Dock (0) or Gardens (1): record villager conversation bit & refresh reaction
+    tax
+    lda lw_bit_tbl,x
+    ora ZP_LW_SPOKE
+    sta ZP_LW_SPOKE
+    jsr lw_sram_save
+    lda ZP_LW_DIRTY
+    ora #$0C
+    sta ZP_LW_DIRTY
+    jmp lw_main
+
+@choose_ferry:
+    ; A at Tide Gate: choose Option 1 = DIVERT FOR FERRY!
+    lda #1
+    sta ZP_LW_DECISION
+    jsr lw_sram_save
+    lda ZP_LW_DIRTY
+    ora #$1D
+    sta ZP_LW_DIRTY
+    jmp lw_main
+
+@inn_rumor:
+    jsr lw_start_inn_rumor
+    jmp lw_main
+
+lw_start_inn_rumor:
+    lda #0
+    sta ZP_LW_COL
+    sta ZP_LW_R_HEAD
+    sta ZP_LW_R_TAIL
+    lda ZP_LW_DIRTY
+    ora #$04
+    sta ZP_LW_DIRTY
+
+    lda ZP_LW_MODEL_ON
+    beq @auth_rumor
+    lda ZP_SELFTEST
+    cmp #1
+    bne @auth_rumor
+
+    ; History-conditioned prompt: Ferry(1)->[1,338] "She", Gardens(2)->[1,346] "He", Jammed(0)->[1,403] "Once"
+    lda #<str_lw_live_pfx
+    sta ZP_XPTR
+    lda #>str_lw_live_pfx
+    sta ZP_XPTR+1
+    jsr lw_push_str
+    ldx ZP_LW_DECISION
+    lda lw_pr_lo,x
+    sta ZP_RT_PROMPT_PTR
+    lda lw_pr_hi,x
+    sta ZP_RT_PROMPT_PTR+1
+    lda #2
+    sta ZP_RT_PROMPT_LEN
+    lda #4
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    bcs @auth_rumor
+    sta ZP_LW_REQ_ID
+    lda #1
+    sta ZP_LW_LIVE
+    rts
+
+@auth_rumor:
+    ldx ZP_LW_DECISION
+    lda lw_rm_lo,x
+    sta ZP_XPTR
+    lda lw_rm_hi,x
+    sta ZP_XPTR+1
+    jsr lw_push_str
+    rts
+
+lw_step_live:
+    jsr rt_step
+    cmp #RT_FRAG
+    beq @frag
+    cmp #RT_DONE
+    beq @done
+    cmp #RT_CANCEL
+    beq @cancel
+    cmp #RT_BUSY
+    bne :+
+    jmp lw_main
+:
+    jmp @cancel
+
+@frag:
+    lda ZP_LW_REQ_ID
+    jsr rt_get_fragment
+    beq :+
+    jsr lw_emit_tok
+:
+    jmp lw_main
+
+@done:
+    lda ZP_LW_REQ_ID
+    jsr rt_get_fragment
+    beq :+
+    jsr lw_emit_tok
+:
+    lda #0
+    sta ZP_LW_LIVE
+    lda ZP_LW_DIRTY
+    ora #$10
+    sta ZP_LW_DIRTY
+    jmp lw_main
+
+@cancel:
+    lda #0
+    sta ZP_LW_LIVE
+    sta ZP_LW_R_HEAD
+    sta ZP_LW_R_TAIL
+    lda #<str_lw_skip
+    sta ZP_XPTR
+    lda #>str_lw_skip
+    sta ZP_XPTR+1
+    jsr lw_push_str
+    lda ZP_LW_DIRTY
+    ora #$14
+    sta ZP_LW_DIRTY
+    jmp lw_main
+
+lw_emit_tok:
+    sta ZP_CNT
+    ldy #0
+@lp:
+    lda PRG_TOK_BUF,y
+    jsr lw_ring_push
+    iny
+    cpy ZP_CNT
+    bne @lp
+    rts
+
+lw_push_str:
+    ldy #0
+@lp:
+    lda (ZP_XPTR),y
+    beq @dn
+    jsr lw_ring_push
+    iny
+    bne @lp
+@dn:
+    rts
+
+lw_ring_push:
+    ldx ZP_LW_R_HEAD
+    sta LW_RING,x
+    inx
+    txa
+    and #$3F
+    cmp ZP_LW_R_TAIL
+    beq @full
+    sta ZP_LW_R_HEAD
+@full:
+    rts
+
+; -----------------------------------------------------------------------------
+; Battery SRAM World-Memory Save ("LW01", $6F80, strictly disjoint from KV)
+; -----------------------------------------------------------------------------
+lw_sram_load:
+    lda #0
+    jsr mapper_set_ram_bank
+    lda PRG_SAVE_HDR+0
+    cmp #'L'
+    bne @def
+    lda PRG_SAVE_HDR+1
+    cmp #'W'
+    bne @def
+    lda PRG_SAVE_HDR+2
+    cmp #'0'
+    bne @def
+    lda PRG_SAVE_HDR+3
+    cmp #'1'
+    bne @def
+    jsr crc16_init
+    ldy #0
+@vl:
+    lda PRG_SAVE_HDR,y
+    jsr crc16_update_byte
+    iny
+    cpy #8
+    bne @vl
+    lda ZP_CRC_LO
+    cmp PRG_SAVE_HDR+8
+    bne @def
+    lda ZP_CRC_HI
+    cmp PRG_SAVE_HDR+9
+    bne @def
+    lda PRG_SAVE_HDR+4
+    cmp #3
+    bcs @def
+    sta ZP_LW_DECISION
+    lda PRG_SAVE_HDR+5
+    and #1
+    sta ZP_LW_MODEL_ON
+    lda PRG_SAVE_HDR+6
+    sta ZP_LW_SPOKE
+    rts
+@def:
+    lda #0
+    sta ZP_LW_DECISION
+    sta ZP_LW_SPOKE
+    lda #1
+    sta ZP_LW_MODEL_ON
+lw_sram_save:
+    lda #0
+    jsr mapper_set_ram_bank
+    lda ZP_CRC_LO
+    pha
+    lda ZP_CRC_HI
+    pha
+    lda #'L'
+    sta PRG_SAVE_HDR+0
+    lda #'W'
+    sta PRG_SAVE_HDR+1
+    lda #'0'
+    sta PRG_SAVE_HDR+2
+    lda #'1'
+    sta PRG_SAVE_HDR+3
+    lda ZP_LW_DECISION
+    sta PRG_SAVE_HDR+4
+    lda ZP_LW_MODEL_ON
+    sta PRG_SAVE_HDR+5
+    lda ZP_LW_SPOKE
+    sta PRG_SAVE_HDR+6
+    lda #RICOHLM_ABI_VER
+    sta PRG_SAVE_HDR+7
+    jsr crc16_init
+    ldy #0
+@sl:
+    lda PRG_SAVE_HDR,y
+    jsr crc16_update_byte
+    iny
+    cpy #8
+    bne @sl
+    lda ZP_CRC_LO
+    sta PRG_SAVE_HDR+8
+    lda ZP_CRC_HI
+    sta PRG_SAVE_HDR+9
+    pla
+    sta ZP_CRC_HI
+    pla
+    sta ZP_CRC_LO
+    rts
+
+; =============================================================================
+; Bounded 60 Hz NMI Handler (Zero Mapper Writes)
+; =============================================================================
+nmi_handler:
+    pha
+    txa
+    pha
+    tya
+    pha
+
+    lda #$01
+    sta JOY1
+    lda #$00
+    sta JOY1
+    ldx #8
+    lda #0
+    sta ZP_NMI_TMP0
+@pad:
+    lda JOY1
+    lsr a
+    rol ZP_NMI_TMP0
+    dex
+    bne @pad
+    lda ZP_LW_PAD_OLD
+    eor #$FF
+    and ZP_NMI_TMP0
+    sta ZP_NMI_TMP1
+    lda ZP_NMI_TMP0
+    sta ZP_LW_PAD_OLD
+
+    lda ZP_LW_LIVE
+    beq @nl
+    lda ZP_NMI_TMP1
+    and #$40
+    beq @np
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+    jmp @np
+@nl:
+    lda ZP_NMI_TMP1
+    ora ZP_LW_PAD_NEW
+    sta ZP_LW_PAD_NEW
+@np:
+
+    ; P1: Palette
+    lda ZP_LW_DIRTY
+    and #$02
+    beq @p2
+    lda ZP_LW_DIRTY
+    and #$FD
+    sta ZP_LW_DIRTY
+    bit PPUSTATUS
+    lda #$3F
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #0
+@pl:
+    lda lw_pal,x
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @pl
+    jmp @done
+
+    ; P2: Clear rumor box ($2262)
+@p2:
+    lda ZP_LW_DIRTY
+    and #$04
+    beq @p3
+    lda ZP_LW_DIRTY
+    and #$FB
+    sta ZP_LW_DIRTY
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    ldx #26
+    lda #$20
+@cl:
+    sta PPUDATA
+    dex
+    bne @cl
+    jmp @done
+
+    ; P3: Header & Village Walkable Map with '@' player marker
+@p3:
+    lda ZP_LW_DIRTY
+    and #$01
+    bne :+
+    jmp @p4
+:
+    lda ZP_LW_DIRTY
+    and #$FE
+    sta ZP_LW_DIRTY
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #<str_lw_title
+    sta ZP_LW_PTR
+    lda #>str_lw_title
+    sta ZP_LW_PTR+1
+    jsr lw_puts
+
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+    ldx ZP_LW_DECISION
+    lda lw_map_lo,x
+    sta ZP_LW_PTR
+    lda lw_map_hi,x
+    sta ZP_LW_PTR+1
+    jsr lw_puts
+
+    ; Draw player '@' cursor row right under the 4 village spots ($2102)
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    ldx #0
+@pm:
+    lda #$20
+    cpx ZP_LW_LOC
+    bne :+
+    lda #$1E                        ; glowing 2bpp player marker under active village icon
+:
+    sta PPUDATA
+    lda #$20
+    sta PPUDATA
+    sta PPUDATA
+    sta PPUDATA
+    sta PPUDATA
+    sta PPUDATA
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @pm
+    jmp @done
+
+    ; P4: Location-specific Authored NPC Reaction (conditioned on ZP_LW_DECISION!)
+@p4:
+    lda ZP_LW_DIRTY
+    and #$08
+    beq @p5
+    lda ZP_LW_DIRTY
+    and #$F7
+    sta ZP_LW_DIRTY
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    ; Index = ZP_LW_LOC * 3 + ZP_LW_DECISION (0..11)
+    lda ZP_LW_LOC
+    asl a
+    clc
+    adc ZP_LW_LOC
+    clc
+    adc ZP_LW_DECISION
+    tax
+    lda lw_dlg_lo,x
+    sta ZP_LW_PTR
+    lda lw_dlg_hi,x
+    sta ZP_LW_PTR+1
+    jsr lw_puts
+    jmp @done
+
+    ; P5: Status + Controls
+@p5:
+    lda ZP_LW_DIRTY
+    and #$10
+    beq @drain
+    lda ZP_LW_DIRTY
+    and #$EF
+    sta ZP_LW_DIRTY
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    lda ZP_LW_MODEL_ON
+    bne @mo
+    lda #<str_lw_moff
+    sta ZP_LW_PTR
+    lda #>str_lw_moff
+    sta ZP_LW_PTR+1
+    jmp @mp
+@mo:
+    lda #<str_lw_mon
+    sta ZP_LW_PTR
+    lda #>str_lw_mon
+    sta ZP_LW_PTR+1
+@mp:
+    jsr lw_puts
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #<str_lw_ctrl
+    sta ZP_LW_PTR
+    lda #>str_lw_ctrl
+    sta ZP_LW_PTR+1
+    jsr lw_puts
+    jmp @done
+
+@drain:
+    ldx #4
+@dlp:
+    lda ZP_LW_R_TAIL
+    cmp ZP_LW_R_HEAD
+    beq @done
+    tay
+    lda LW_RING,y
+    pha
+    iny
+    tya
+    and #$3F
+    sta ZP_LW_R_TAIL
+    pla
+    cmp #$20
+    bcc @dnx
+    cmp #$7F
+    bcs @dnx
+    ldy ZP_LW_COL
+    cpy #26
+    bcs @dnx
+    pha
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$62
+    clc
+    adc ZP_LW_COL
+    sta PPUADDR
+    pla
+    sta PPUDATA
+    inc ZP_LW_COL
+@dnx:
+    dex
+    bne @dlp
+
+@done:
+    bit PPUSTATUS
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
+    lda #$80
+    sta PPUCTRL
+    pla
+    tay
+    pla
+    tax
+    pla
+    rti
+
+irq_handler:
+    rti
+
+lw_puts:
+    ldy #0
+@lp:
+    lda (ZP_LW_PTR),y
+    beq @dn
+    sta PPUDATA
+    iny
+    bne @lp
+@dn:
+    rts
+
+; =============================================================================
+; Village Map & Memory-Reactive Dialogue Tables (Issue #28)
+; =============================================================================
+lw_pal:         .byte $0F, $1A, $2A, $3A
+lw_bit_tbl:     .byte $01, $02
+
+lw_pr_lo:       .byte <lw_p0, <lw_p1, <lw_p2
+lw_pr_hi:       .byte >lw_p0, >lw_p1, >lw_p2
+lw_p0:          .word 1, 403        ; Jammed -> "Once"
+lw_p1:          .word 1, 338        ; Ferry saved -> "She"
+lw_p2:          .word 1, 346        ; Seed beds saved -> "He"
+
+lw_map_lo:      .byte <m_jam, <m_fer, <m_bed
+lw_map_hi:      .byte >m_jam, >m_fer, >m_bed
+m_jam:          .byte $17,"DOCK  ",$18,"BEDS  ",$19,"GATE! ",$1A,"INN  ", 0
+m_fer:          .byte $17,"FERRY ",$0A,"DRY   ",$19,"OPEN  ",$1A,"INN  ", 0
+m_bed:          .byte $0B,"MUD   ",$18,"LUSH! ",$19,"SHUT  ",$1A,"INN  ", 0
+
+lw_dlg_lo:
+    .byte <d_dk0, <d_dk1, <d_dk2
+    .byte <d_gd0, <d_gd1, <d_gd2
+    .byte <d_gt0, <d_gt1, <d_gt2
+    .byte <d_in0, <d_in1, <d_in2
+lw_dlg_hi:
+    .byte >d_dk0, >d_dk1, >d_dk2
+    .byte >d_gd0, >d_gd1, >d_gd2
+    .byte >d_gt0, >d_gt1, >d_gt2
+    .byte >d_in0, >d_in1, >d_in2
+
+d_dk0: .byte "FERRYMAN: GATE JAMMED!      ", 0
+d_dk1: .byte "FERRYMAN: YOU SAVED MY RUN! ", 0
+d_dk2: .byte "FERRYMAN: BOAT STUCK IN MUD.", 0
+
+d_gd0: .byte "KEEPER: SALT WILL RUIN BEDS!", 0
+d_gd1: .byte "KEEPER: SALT BURNT THE BEDS.", 0
+d_gd2: .byte "KEEPER: YOU SAVED THE SEEDS!", 0
+
+d_gt0: .byte "TIDE GATE: A:FERRY  B:SEEDS ", 0
+d_gt1: .byte "GATE OPEN -> FERRY CHANNEL. ", 0
+d_gt2: .byte "GATE SHUT -> SEED BEDS SAFE.", 0
+
+d_in0: .byte "INN BOARD: A:HEAR RUMOR     ", 0
+d_in1: .byte "INN: FERRY SAVED! (A:RUMOR) ", 0
+d_in2: .byte "INN: SEEDS SAVED! (A:RUMOR) ", 0
+
+lw_rm_lo:       .byte <rm0, <rm1, <rm2
+lw_rm_hi:       .byte >rm0, >rm1, >rm2
+rm0:            .byte "[AUTH] TIDE STILL RISING. ", 0
+rm1:            .byte "[AUTH] FERRY BELLS RING!  ", 0
+rm2:            .byte "[AUTH] GREEN SHOOTS SPROUT", 0
+
+str_lw_title:    .byte $01,$05," LOW WATER VILLAGE ",$1F," [LW01]", 0
+str_lw_live_pfx: .byte "[LIVE] ", 0
+str_lw_skip:     .byte "[SKIPPED - AUTH RUMOR OK] ", 0
+str_lw_mon:      .byte "INN RUMOR: LIVE (SEL:OFF)   ", 0
+str_lw_moff:     .byte "INN RUMOR: AUTH (SEL:ON)    ", 0
+str_lw_ctrl:     .byte "L/R:WALK A/B:ACT ST:RESET   ", 0
+
+.include "src/runtime/ricohlm_rt_bundle.inc"

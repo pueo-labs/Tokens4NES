@@ -12,7 +12,7 @@ Include [src/runtime/ricohlm_rt_bundle.inc](../src/runtime/ricohlm_rt_bundle.inc
 
 | Resource | Owner | Notes |
 | --- | --- | --- |
-| Zero Page `$00-$5F`, `$A0-$A9` | Runtime | Inference math, KV pointers, CRC-16, ABI state, cancel flag |
+| Zero Page `$00-$5F`, `$A0-$AF` | Runtime | Inference math, KV pointers, CRC-16, hardened ABI state (`ZP_RT_ACT_*`, `ZP_RT_LAST_ERR`, `ZP_RT_CANCEL_REQ`) |
 | Zero Page `$B0-$BF` | Consumer game | 16 bytes reserved exclusively for your game state & NMI scratch |
 | CPU RAM `$0200-$02FF` | Consumer game | OAM shadow / ASCII display ring buffer |
 | CPU RAM `$0300-$07FF` | Runtime | Activations, Q/K/V scratch, matvec RAM stub |
@@ -42,12 +42,14 @@ States stored in `ZP_RT_STATE`:
 | `6` | `RT_CTX_FULL` | Context limit (`RT_MAX_CONTEXT = 84`) reached or request exceeded limit |
 | `7` | `RT_ERROR` | Self-test failed or invalid request (length 0); game may fall back to authored text |
 
-Entry points:
+Entry points (hardened lifecycle, Issue #22):
 1. `rt_init`: Initializes the mapper, installs the fast RAM matvec stub, and runs `rom_selftest` (CRC-16/CCITT over Banks 19 and 20). Returns `A = RT_READY` or `RT_ERROR`.
-2. `rt_begin_job`: Inputs `ZP_RT_PROMPT_PTR` (16-bit LE prompt token ID array), `ZP_RT_PROMPT_LEN` (>= 1), `ZP_RT_MAX_GEN` (>= 1, `prompt_len + max_gen <= 84`). Returns `Carry = 0` and monotonic `A = req_id` on admission, or `Carry = 1` on refusal without corrupting prior state.
+2. `rt_begin_job`: Enforces strictly 1 in-flight request. Inputs `ZP_RT_PROMPT_PTR` (16-bit LE prompt token ID array), `ZP_RT_PROMPT_LEN` (>= 1), `ZP_RT_MAX_GEN` (>= 1, `prompt_len + max_gen <= 84`). Returns `Carry = 0` and monotonic 8-bit epoch `A = req_id` (`1..255` wrap, skipping `0`) on admission, copying prompt parameters into immutable `ZP_RT_ACT_*` storage. On refusal, returns `Carry = 1` with `A = ZP_RT_LAST_ERR` (`RT_ERR_NOT_READY = 1`, `RT_ERR_BUSY = 2`, `RT_ERR_BADARG = 3`, `RT_ERR_CTX_FULL = 4`) without corrupting the active request.
 3. `rt_step`: Advances the active job by one token position (prefill or generation). Returns `A = ZP_RT_STATE`.
-4. `rt_get_fragment`: Pass your saved `req_id` in `A`. Returns byte length in `A` (`PRG_TOK_BUF` holds NUL-terminated ASCII) ONLY if `req_id` matches and the job was not cancelled; otherwise returns `0`.
-5. `rt_cancel`: Explicitly aborts an in-flight job and invalidates pending fragments.
+4. `rt_get_fragment`: Pass your saved `req_id` in `A`. Read-once consumption: returns byte length in `A` (`PRG_TOK_BUF` holds NUL-terminated ASCII) and clears `ZP_RT_FRAG_LEN` to `0` ONLY if `req_id` matches and the job was not cancelled; subsequent reads for the same fragment return `0`.
+5. `rt_cancel`: Explicitly aborts an in-flight job, clears `ZP_RT_FRAG_LEN`, and invalidates pending fragments.
+
+All lifecycle invariants (not-ready, badarg, ctx-full, busy-preserve, read-once, cancel, and 256-request epoch wrap) are verified in a standalone 6502 `sim65` ABI suite (`ricohlm-cli t0`).
 
 ## 3. Minimal Consumer Example: Village Notice Board
 
@@ -60,22 +62,23 @@ Entry points:
 
 Assuming you have `ca65`, `ld65`, `cargo`, and local `models/stories260K.bin` + `models/tok512.bin`:
 
-1. Check your local toolchain (read-only):
+1. Check your local toolchain and verified input SHA-256 hashes (read-only):
    ```sh
-   cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- doctor
+   cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+     doctor --model models/stories260K.bin --tokenizer models/tok512.bin
    ```
-2. Edit one authored fallback line or prompt token ID in [examples/notice_board/notice_board.inc](../examples/notice_board/notice_board.inc) (for example `str_fb0` or `nb_p0`).
-3. Rebuild the ROM completely Python-free and verify its NES 2.0 header and SXROM mirror:
+2. Edit one authored fallback line or prompt token ID inside the clearly marked `BEGIN / END EDITABLE SCENE DATA` block in [examples/notice_board/notice_board.inc](../examples/notice_board/notice_board.inc) (for example `str_fb0` or `nb_p0`).
+3. Rebuild the ROM completely Python-free into a fresh directory (non-clobber default, staged atomically before publish, safe with spaces in paths):
    ```sh
    cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
      build --target notice-board \
      --model models/stories260K.bin --tokenizer models/tok512.bin \
-     --out build --force
+     --out build/my_notice
    ```
-4. Inspect the resulting ROM and linker residency:
+4. Run deep offline ROM preflight (`#29`) on the built ROM, linker map, and table manifest:
    ```sh
    cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
-     inspect build/notice_board_sxrom.nes --map build/notice-board.map
+     rom-check build/my_notice/notice_board_sxrom.nes --map build/my_notice/notice-board.map
    ```
 5. Optionally extract raw PRG/CHR chip payloads for flashcart or programmer workflows:
    ```sh
@@ -85,5 +88,10 @@ Assuming you have `ca65`, `ld65`, `cargo`, and local `models/stories260K.bin` + 
 
 ## 5. Additional Reference Games Using the Same Kit
 
-- **Museum of Missing Things** ([examples/museum/museum.inc](../examples/museum/museum.inc), Issue #13): 3-exhibit authored logic puzzle where the model is strictly an optional live tour-guide caption (`MODEL: ON / OFF`) and has zero authority over clues or puzzle solutions.
+- **Museum of Missing Things** ([examples/museum/museum.inc](../examples/museum/museum.inc), Issue #13): 3-exhibit authored logic mystery where the model is strictly an optional live tour-guide caption (`MODEL: ON / OFF`) and has zero authority over clues or puzzle solutions.
 - **Comet Dispatch** ([examples/comet_dispatch/comet_dispatch.inc](../examples/comet_dispatch/comet_dispatch.inc), Issue #14): 60 Hz real-time orbital routing action game that runs pure deterministic 6502 gameplay at full speed and invokes `ricohlm_rt.inc` strictly in a serial intermission sign-off (cancelable with `B`, skip/off via `SELECT`).
+- **Midnight Desk** ([examples/signal_chat/signal_chat.inc](../examples/signal_chat/signal_chat.inc), Issues #10 & #26): original-character chat desk with player Motif conditioning (`BELL`/`BOAT`/`STAR`), explicit `REQ:06/84` budget, and safe `B`-cancel.
+- **Intermission Club** ([examples/intermission_club/intermission_club.inc](../examples/intermission_club/intermission_club.inc), Issue #27): 2-room comedy showcase (`ALL-AGES` vs `AFTER HOURS`) with room-switch stage isolation and callback loop.
+- **Low Water Village** ([examples/low_water/low_water.inc](../examples/low_water/low_water.inc), Issue #28): walkable 4-location RPG village with Ferry vs Seed Beds consequence memory (`LW01` SRAM) and history-conditioned Inn rumors.
+- **Nowhere AM** ([examples/nowhere_am/nowhere_am.inc](../examples/nowhere_am/nowhere_am.inc), Issue #31): procedural radio (`NA01` dual-slot monotonic boot counter across 64 editions, `SELECT` `#00` repro) + pure-6502 `$4011` 7-bit DAC formant speech (`src/kernels/dac_speech.inc`).
+- **TURTLE: A Very Slow Journey** ([examples/turtle/turtle.inc](../examples/turtle/turtle.inc)): cozy multi-day 2bpp pond journey (`TR01` SRAM) celebrating the 6502's 15-22 s/token pace.

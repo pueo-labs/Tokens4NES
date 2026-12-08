@@ -36,6 +36,7 @@ ZP_SC_PAD_OLD   = $BD
 ZP_SC_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 
 SC_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
+SC_MOTIF        = $02C0 ; player-pinned motif (0=BELL, 1=BOAT, 2=STAR, #26)
 
 reset_handler:
     sei
@@ -164,7 +165,7 @@ sc_main:
 @chk_dn:
     txa
     and #$04
-    beq @chk_sel
+    beq @chk_lr
     inc ZP_SC_CUR
     lda ZP_SC_CUR
     cmp #4
@@ -172,6 +173,23 @@ sc_main:
     lda #0
     sta ZP_SC_CUR
     jmp @ref_menu
+
+@chk_lr:
+    ; LEFT/RIGHT ($02/$01): cycle pinned motif (0=BELL, 1=BOAT, 2=STAR, #26)
+    txa
+    and #$03
+    beq @chk_sel
+    inc SC_MOTIF
+    lda SC_MOTIF
+    cmp #3
+    bcc :+
+    lda #0
+    sta SC_MOTIF
+:
+    lda ZP_SC_DIRTY
+    ora #$01                        ; redraw header/motif bio bar
+    sta ZP_SC_DIRTY
+    jmp sc_main
 
 @chk_sel:
     txa
@@ -203,7 +221,9 @@ sc_main:
 @chk_a:
     txa
     and #$80
-    beq sc_main
+    bne :+
+    jmp sc_main
+:
     jsr sc_submit_intent
     jmp sc_main
 
@@ -243,13 +263,8 @@ sc_step_live:
 :
     lda #0
     sta ZP_SC_LIVE
-    lda ZP_SC_CTX_USED
-    clc
-    adc #6                          ; 2 prompt + 4 gen tokens
-    cmp #84
-    bcc :+
-    lda #84
-:
+    ; Honest single-request token budget (#26): 2 prompt + 4 gen = 6/84 (not fake cumulative memory!)
+    lda #6
     sta ZP_SC_CTX_USED
     lda ZP_SC_DIRTY
     ora #$10
@@ -293,7 +308,7 @@ sc_submit_intent:
     cmp #1
     bne @authored_reply
 
-    ; Live turn: emit "[LIVE] " + prefix word, then run bounded 4-token stories260K burst
+    ; Live turn: motif genuinely conditions prompt index = (cur + motif) % 3 (#26)
     lda #1
     sta ZP_SC_LAST_LIVE
     lda #<str_tag_live
@@ -301,14 +316,30 @@ sc_submit_intent:
     lda #>str_tag_live
     sta ZP_XPTR+1
     jsr sc_push_str
-    ldx ZP_SC_CUR
+    lda ZP_SC_CUR
+    clc
+    adc SC_MOTIF
+    cmp #3
+    bcc :+
+    sec
+    sbc #3
+:
+    tax
     lda sc_pfx_lo,x
     sta ZP_XPTR
     lda sc_pfx_hi,x
     sta ZP_XPTR+1
     jsr sc_push_str
 
-    ldx ZP_SC_CUR
+    lda ZP_SC_CUR
+    clc
+    adc SC_MOTIF
+    cmp #3
+    bcc :+
+    sec
+    sbc #3
+:
+    tax
     lda sc_pr_lo,x
     sta ZP_RT_PROMPT_PTR
     lda sc_pr_hi,x
@@ -327,9 +358,25 @@ sc_submit_intent:
 @authored_reply:
     lda #0
     sta ZP_SC_LAST_LIVE
+    sta ZP_SC_CTX_USED              ; honest: authored reply uses 0/84 model slots
     sta ZP_SC_R_HEAD
     sta ZP_SC_R_TAIL
-    ldx ZP_SC_CUR
+    lda ZP_SC_CUR
+    cmp #3
+    beq @auth_unsp
+    ; Motif-aware authored response (#26): index = (cur + motif) % 3
+    clc
+    adc SC_MOTIF
+    cmp #3
+    bcc :+
+    sec
+    sbc #3
+:
+    tax
+    jmp @auth_emit
+@auth_unsp:
+    ldx #3
+@auth_emit:
     lda sc_fb_lo,x
     sta ZP_XPTR
     lda sc_fb_hi,x
@@ -496,6 +543,12 @@ nmi_handler:
     lda #<str_sc_bio
     sta ZP_SC_PTR
     lda #>str_sc_bio
+    sta ZP_SC_PTR+1
+    jsr sc_puts
+    ldx SC_MOTIF
+    lda sc_mot_lo,x
+    sta ZP_SC_PTR
+    lda sc_mot_hi,x
     sta ZP_SC_PTR+1
     jsr sc_puts
     jmp @done
@@ -751,22 +804,28 @@ str_px2:        .byte "She", 0
 sc_fb_lo:       .byte <str_f0, <str_f1, <str_f2, <str_f3
 sc_fb_hi:       .byte >str_f0, >str_f1, >str_f2, >str_f3
 
+sc_mot_lo:      .byte <str_m0, <str_m1, <str_m2
+sc_mot_hi:      .byte >str_m0, >str_m1, >str_m2
+str_m0:         .byte "BELL    ", 0
+str_m1:         .byte "BOAT    ", 0
+str_m2:         .byte "STAR    ", 0
+
 str_sc_title:   .byte "MIDNIGHT DESK  [CHAT MODE]  ", 0
-str_sc_bio:     .byte "HOST: MARA  FREQ: 412KHZ    ", 0
+str_sc_bio:     .byte "HOST: MARA  MOTIF: ", 0
 str_o0:         .byte "1. STORY STARTER [LIVE] ", 0
 str_o1:         .byte "2. FRESH TITLE   [LIVE] ", 0
 str_o2:         .byte "3. HOST TAKE     [LIVE] ", 0
 str_o3:         .byte "4. WEATHER?      [AUTH] ", 0
 str_sc_turn:    .byte "TURN #", 0
-str_sc_ctx:     .byte "  HOST   CTX:", 0
+str_sc_ctx:     .byte "  HOST   REQ:", 0
 str_sc_mon:     .byte "MODEL: ON  [STOCK 260K]     ", 0
 str_sc_mbusy:   .byte "MODEL: ON  (THINKING.. B=X) ", 0
 str_sc_moff:    .byte "MODEL: OFF [AUTHORED CTRL]  ", 0
-str_sc_ctrl:    .byte "U/D A:ASK SEL:MOD ST:RESET  ", 0
+str_sc_ctrl:    .byte "U/D L/R:MTF A:ASK SEL:M ST:C", 0
 str_tag_live:   .byte "[LIVE] ", 0
-str_f0:         .byte "[AUTH] A BELL AT MIDNIGHT.", 0
-str_f1:         .byte "[AUTH] THE HARBOR STATIC.", 0
-str_f2:         .byte "[AUTH] SIGNAL HOLDS STEADY", 0
-str_f3:         .byte "[AUTH] NO EXTERNAL FEED.", 0
+str_f0:         .byte "[AUTH] BELL AT MIDNIGHT.  ", 0
+str_f1:         .byte "[AUTH] BOAT IN HARBOR FOG.", 0
+str_f2:         .byte "[AUTH] STAR OVER THE CAPE.", 0
+str_f3:         .byte "[AUTH] NO EXTERNAL FEED.  ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

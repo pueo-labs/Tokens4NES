@@ -274,3 +274,269 @@ pub fn run_mesen_suite(
     println!("INDEPENDENT MESENCE 2.2.1 SUITE PASSED (SXROM + FIXED MMC5 + 6/6 NEGATIVE CONTROLS)!");
     Ok(())
 }
+
+#[allow(clippy::too_many_arguments)]
+fn run_midnight_mesen_case(
+    mesen_bin: &Path,
+    cfg_dir: &Path,
+    rom_path: &Path,
+    lua_path: &Path,
+    input_file: &Path,
+    exp_ending: i32,
+    exp_tokens: i32,
+    exp_crc: u16,
+    exp_text: &str,
+    exp_amber: bool,
+    exp_cancel: bool,
+    max_frames: u32,
+    timeout_sec: u32,
+    cap_dir: Option<&Path>,
+    cap_pfx: &str,
+    receipt_file: &Path,
+) -> Result<MesenRun, String> {
+    if receipt_file.exists() {
+        let _ = fs::remove_file(receipt_file);
+    }
+    let abs_rom = fs::canonicalize(rom_path)
+        .map_err(|e| format!("canonicalize {}: {}", rom_path.display(), e))?;
+    let abs_lua = fs::canonicalize(lua_path)
+        .map_err(|e| format!("canonicalize {}: {}", lua_path.display(), e))?;
+
+    let mut cmd = Command::new(mesen_bin);
+    cmd.arg("--testrunner")
+        .arg(format!("--timeout={}", timeout_sec))
+        .arg(&abs_rom)
+        .arg(&abs_lua)
+        .env("HOME", cfg_dir)
+        .env("XDG_CONFIG_HOME", cfg_dir)
+        .env("APPDATA", cfg_dir)
+        .env("LOCALAPPDATA", cfg_dir)
+        .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEODRIVER", "dummy")
+        .env("RICOHLM_INPUT_FILE", input_file)
+        .env("RICOHLM_EXPECT_ENDING", exp_ending.to_string())
+        .env("RICOHLM_EXPECT_TOKENS", exp_tokens.to_string())
+        .env("RICOHLM_EXPECT_CRC", format!("0x{:04X}", exp_crc))
+        .env("RICOHLM_EXPECT_TEXT", exp_text)
+        .env("RICOHLM_EXPECT_AMBER", if exp_amber { "1" } else { "0" })
+        .env("RICOHLM_EXPECT_CANCEL", if exp_cancel { "1" } else { "0" })
+        .env("RICOHLM_MAX_FRAMES", max_frames.to_string())
+        .env("RICOHLM_CAPTURE_PFX", cap_pfx)
+        .env("RICOHLM_RECEIPT_FILE", receipt_file);
+    if let Some(cd) = cap_dir {
+        cmd.env("RICOHLM_CAPTURE_DIR", cd);
+    } else {
+        cmd.env("RICOHLM_CAPTURE_DIR", "");
+    }
+    let status = cmd
+        .status()
+        .map_err(|e| format!("failed to launch MesenCE: {}", e))?;
+    let code = status.code().unwrap_or(-1);
+    let receipt = fs::read_to_string(receipt_file).ok();
+    Ok(MesenRun {
+        exit_code: code,
+        receipt,
+    })
+}
+
+fn prepare_disposable_cfg(cfg_dir: &Path, mesen_bin: &Path) -> Result<(), String> {
+    if cfg_dir.exists() {
+        let _ = fs::remove_dir_all(cfg_dir);
+    }
+    let mesen_ce_dir = cfg_dir.join("MesenCE");
+    let mesen2_dir = cfg_dir.join("Mesen2");
+    fs::create_dir_all(&mesen_ce_dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&mesen2_dir).map_err(|e| e.to_string())?;
+    let settings_json =
+        "{\"Debug\":{\"ScriptWindow\":{\"AllowIoOsAccess\":true}},\"Nes\":{\"Port1\":{\"Type\":\"NesController\"}}}\n";
+    fs::write(cfg_dir.join("settings.json"), settings_json).map_err(|e| e.to_string())?;
+    fs::write(mesen_ce_dir.join("settings.json"), settings_json).map_err(|e| e.to_string())?;
+    fs::write(mesen2_dir.join("settings.json"), settings_json).map_err(|e| e.to_string())?;
+    if let Some(bin_dir) = mesen_bin.parent() {
+        let _ = fs::write(bin_dir.join("settings.json"), settings_json);
+        let saves_dir = bin_dir.join("Saves");
+        if saves_dir.exists() {
+            let _ = fs::remove_dir_all(&saves_dir);
+        }
+    }
+    Ok(())
+}
+
+/// Independent MesenCE 2.2.1 Midnight Signal Full-Game Verification Suite (#19).
+pub fn run_mesen_midnight_suite(
+    repo_root: &Path,
+    mesen_bin: &Path,
+    save_captures: bool,
+) -> Result<(), String> {
+    if !mesen_bin.exists() {
+        return Err(format!("MesenCE binary not found: {}", mesen_bin.display()));
+    }
+    let sx_en = repo_root.join("build/midnight_signal_sxrom.nes");
+    let m5_en = repo_root.join("build/midnight_signal_mmc5.nes");
+    let sx_ja = repo_root.join("build/midnight_signal_ja_sxrom.nes");
+    let lua = repo_root.join("test/emu/mesen_midnight.lua");
+    if !sx_en.exists() || !m5_en.exists() || !sx_ja.exists() {
+        return Err("Build Midnight Signal ROMs first (`ricohlm-cli build-all`)".to_string());
+    }
+
+    let work = repo_root.join("build/mesen_midnight_work");
+    if work.exists() {
+        let _ = fs::remove_dir_all(&work);
+    }
+    fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+    let cap_dir = if save_captures {
+        let d = repo_root.join("docs/captures");
+        fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+        d
+    } else {
+        let d = work.join("caps");
+        fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+        d
+    };
+
+    println!("=== Independent MesenCE 2.2.1 Midnight Signal Suite (#19) ===");
+    println!("  SXROM EN SHA-256 : {}", sha256_hex(&fs::read(&sx_en).map_err(|e| e.to_string())?));
+    println!("  MMC5  EN SHA-256 : {}", sha256_hex(&fs::read(&m5_en).map_err(|e| e.to_string())?));
+    println!("  SXROM JA SHA-256 : {}", sha256_hex(&fs::read(&sx_ja).map_err(|e| e.to_string())?));
+
+    // 1. EN SXROM MODEL OFF -> Ending 1 ("CORRECTION FILED" + "1984 VOICE STAMP") + held START safety
+    let cfg1 = work.join("cfg_off_e1");
+    prepare_disposable_cfg(&cfg1, mesen_bin)?;
+    let pad_off_e1 = work.join("pad_off_e1.txt");
+    fs::write(
+        &pad_off_e1,
+        "1 0x10\n180 0x00\n220 0x08\n224 0x00\n240 0x80\n244 0x00\n260 0x80\n264 0x00\n285 0x80\n289 0x00\n310 0x80\n314 0x00\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let r1 = run_midnight_mesen_case(
+        mesen_bin, &cfg1, &sx_en, &lua, &pad_off_e1, 0, 0, 0, "CORRECTION FILED", false, false,
+        345, 30, Some(&cap_dir), "mesen_ms_e1", &work.join("r1.json"),
+    )?;
+    if r1.exit_code != 0 {
+        return Err(format!("MesenCE Midnight SXROM MODEL OFF Ending 1 failed (rc={}): {:?}", r1.exit_code, r1.receipt));
+    }
+    println!("  [PASS] MesenCE 2.2.1 EN SXROM [MODEL OFF -> Ending 1]: held-START safe + CORRECTION FILED rendered");
+
+    // 2. EN SXROM MODEL OFF -> Ending 2 ("RAW ENTRY KEPT" + "OLD MAINT CADENCE") + pixel diff vs Ending 1
+    let cfg2 = work.join("cfg_off_e2");
+    prepare_disposable_cfg(&cfg2, mesen_bin)?;
+    let pad_off_e2 = work.join("pad_off_e2.txt");
+    fs::write(
+        &pad_off_e2,
+        "220 0x08\n224 0x00\n240 0x80\n244 0x00\n260 0x04\n264 0x00\n275 0x80\n279 0x00\n300 0x80\n304 0x00\n320 0x04\n324 0x00\n335 0x80\n339 0x00\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let r2 = run_midnight_mesen_case(
+        mesen_bin, &cfg2, &sx_en, &lua, &pad_off_e2, 1, 0, 0, "RAW ENTRY KEPT", false, false,
+        370, 30, Some(&cap_dir), "mesen_ms_e2", &work.join("r2.json"),
+    )?;
+    if r2.exit_code != 0 {
+        return Err(format!("MesenCE Midnight SXROM MODEL OFF Ending 2 failed (rc={}): {:?}", r2.exit_code, r2.receipt));
+    }
+    let png_e1 = fs::read(cap_dir.join("mesen_ms_e1_ending.png")).unwrap_or_default();
+    let png_e2 = fs::read(cap_dir.join("mesen_ms_e2_ending.png")).unwrap_or_default();
+    if png_e1.is_empty() || png_e2.is_empty() || png_e1 == png_e2 {
+        return Err("Ending 1 and Ending 2 MesenCE PNG captures were missing or identical!".to_string());
+    }
+    println!("  [PASS] MesenCE 2.2.1 EN SXROM [MODEL OFF -> Ending 2]: RAW ENTRY KEPT rendered + distinct PNG vs Ending 1");
+
+    // 3. EN SXROM MODEL ON -> Genuine 4-token live fragment -> Ending 1
+    let cfg3 = work.join("cfg_on_live");
+    prepare_disposable_cfg(&cfg3, mesen_bin)?;
+    let pad_on_live = work.join("pad_on_live.txt");
+    fs::write(
+        &pad_on_live,
+        "220 0x80\n224 0x00\n240 0x80\n244 0x00\n6050 0x80\n6054 0x00\n6080 0x80\n6084 0x00\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let r3 = run_midnight_mesen_case(
+        mesen_bin, &cfg3, &sx_en, &lua, &pad_on_live, 0, 4, 0xCA20, "CORRECTION FILED", false, false,
+        6120, 60, Some(&cap_dir), "mesen_ms_live", &work.join("r3.json"),
+    )?;
+    if r3.exit_code != 0 {
+        return Err(format!("MesenCE Midnight SXROM MODEL ON live route failed (rc={}): {:?}", r3.exit_code, r3.receipt));
+    }
+    println!("  [PASS] MesenCE 2.2.1 EN SXROM [MODEL ON -> Live 4/4 exact CRC=0xCA20 -> Ending 1]");
+
+    // 4. EN SXROM MODEL ON -> Mid-inference B-cancel -> 0 stale tokens -> Ending 2
+    let cfg4 = work.join("cfg_on_cancel");
+    prepare_disposable_cfg(&cfg4, mesen_bin)?;
+    let pad_cancel = work.join("pad_cancel.txt");
+    fs::write(
+        &pad_cancel,
+        "220 0x80\n224 0x00\n240 0x04\n244 0x00\n255 0x80\n259 0x00\n310 0x40\n314 0x00\n720 0x80\n724 0x00\n745 0x04\n749 0x00\n765 0x80\n769 0x00\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let r4 = run_midnight_mesen_case(
+        mesen_bin, &cfg4, &sx_en, &lua, &pad_cancel, 1, 0, 0, "RAW ENTRY KEPT", false, true,
+        800, 30, None, "ms_cancel", &work.join("r4.json"),
+    )?;
+    if r4.exit_code != 0 {
+        return Err(format!("MesenCE Midnight SXROM B-cancel route failed (rc={}): {:?}", r4.exit_code, r4.receipt));
+    }
+    println!("  [PASS] MesenCE 2.2.1 EN SXROM [MODEL ON -> Mid-inference B-cancel -> 0 stale tokens -> Ending 2]");
+
+    // 5. Saved-preferences persistence across two separate cold MesenCE launches (#19/#21)
+    let cfg5 = work.join("cfg_save_reload");
+    prepare_disposable_cfg(&cfg5, mesen_bin)?;
+    let pad_pref = work.join("pad_pref.txt");
+    fs::write(&pad_pref, "220 0x40\n224 0x00\n240 0x08\n244 0x00\n").map_err(|e| e.to_string())?;
+    let r5a = run_midnight_mesen_case(
+        mesen_bin, &cfg5, &sx_en, &lua, &pad_pref, -1, 0, 0, "RADIO AI: OFF", true, false,
+        270, 30, None, "ms_pref_a", &work.join("r5a.json"),
+    )?;
+    if r5a.exit_code != 0 {
+        return Err(format!("MesenCE pref save launch 1 failed (rc={}): {:?}", r5a.exit_code, r5a.receipt));
+    }
+    let pad_idle = work.join("pad_idle.txt");
+    fs::write(&pad_idle, "220 0x00\n").map_err(|e| e.to_string())?;
+    let r5b = run_midnight_mesen_case(
+        mesen_bin, &cfg5, &sx_en, &lua, &pad_idle, -1, 0, 0, "RADIO AI: OFF", true, false,
+        240, 30, None, "ms_pref_b", &work.join("r5b.json"),
+    )?;
+    if r5b.exit_code != 0 {
+        return Err(format!("MesenCE pref reload launch 2 failed (rc={}): {:?}", r5b.exit_code, r5b.receipt));
+    }
+    println!("  [PASS] MesenCE 2.2.1 EN SXROM [MS02 Save Reload]: Amber + MODEL OFF persisted across cold launches");
+
+    // 6. Negative Control: Wrong Ending MUST FAIL CLOSED (rc=4)
+    let cfg6 = work.join("cfg_neg_wrong_end");
+    prepare_disposable_cfg(&cfg6, mesen_bin)?;
+    let r6 = run_midnight_mesen_case(
+        mesen_bin, &cfg6, &sx_en, &lua, &pad_off_e1, 1, 0, 0, "RAW ENTRY KEPT", false, false,
+        345, 30, None, "ms_neg", &work.join("r6.json"),
+    )?;
+    if r6.exit_code == 0 {
+        return Err("MesenCE Midnight wrong-ending negative control falsely PASSED!".to_string());
+    }
+    println!("  [PASS] MesenCE 2.2.1 Negative Control (wrong ending): failed closed (rc={})", r6.exit_code);
+
+    // 7. EN MMC5 Separate Smoke (MODEL OFF Ending 1 + B-cancel)
+    let cfg7 = work.join("cfg_m5");
+    prepare_disposable_cfg(&cfg7, mesen_bin)?;
+    let r7 = run_midnight_mesen_case(
+        mesen_bin, &cfg7, &m5_en, &lua, &pad_off_e1, 0, 0, 0, "CORRECTION FILED", false, false,
+        345, 30, None, "ms_m5", &work.join("r7.json"),
+    )?;
+    if r7.exit_code != 0 {
+        return Err(format!("MesenCE Midnight EN MMC5 failed (rc={}): {:?}", r7.exit_code, r7.receipt));
+    }
+    println!("  [PASS] MesenCE 2.2.1 EN MMC5 [Mode 3 -> MODEL OFF Ending 1]: CORRECTION FILED verified");
+
+    // 8. JA SXROM Separate Smoke (boot -> Title -> A -> Act 1)
+    let cfg8 = work.join("cfg_ja");
+    prepare_disposable_cfg(&cfg8, mesen_bin)?;
+    let pad_ja = work.join("pad_ja.txt");
+    fs::write(&pad_ja, "220 0x80\n224 0x00\n").map_err(|e| e.to_string())?;
+    let r8 = run_midnight_mesen_case(
+        mesen_bin, &cfg8, &sx_ja, &lua, &pad_ja, -1, 0, 0, "ACT 1", false, false,
+        250, 30, None, "ms_ja", &work.join("r8.json"),
+    )?;
+    if r8.exit_code != 0 {
+        return Err(format!("MesenCE Midnight JA SXROM smoke failed (rc={}): {:?}", r8.exit_code, r8.receipt));
+    }
+    println!("  [PASS] MesenCE 2.2.1 JA SXROM [Kana-First Smoke]: cold boot + Title -> Act 1 verified");
+
+    println!("INDEPENDENT MESENCE 2.2.1 MIDNIGHT SIGNAL SUITE PASSED (8/8 CASES, #19)!");
+    Ok(())
+}

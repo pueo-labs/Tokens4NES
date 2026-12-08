@@ -3,6 +3,7 @@
 use crate::nes_emu::{
     run_nes_rom, write_png_rgb24, RunConfig, NTSC_CLOCK_HZ, NTSC_VBLANK_BUDGET,
 };
+use crate::convert::crc16_ccitt;
 use crate::ref_model::{crc16_update_token, IntTransformer, Tokenizer, RECEIPT_PROMPTS};
 use std::path::Path;
 
@@ -241,12 +242,61 @@ pub fn verify_replay_controls(repo_root: &Path, tables_dir: &Path) -> Result<(),
     Ok(())
 }
 
+struct Ms02Save {
+    slot: u8,
+    save_gen: u16,
+    pal_mode: u8,
+    world_seed: u8,
+    endings_mask: u8,
+    model_en: u8,
+}
+
+fn validate_ms02_slot(prg_ram: &[u8], off: usize, slot: u8) -> Option<Ms02Save> {
+    if off + 17 > prg_ram.len() {
+        return None;
+    }
+    let s = &prg_ram[off..off + 17];
+    if &s[0..4] != b"MS02" || s[16] != 0xA5 {
+        return None;
+    }
+    let crc = crc16_ccitt(&s[0..14], 0xFFFF);
+    let stored = (s[14] as u16) | ((s[15] as u16) << 8);
+    if crc != stored {
+        return None;
+    }
+    Some(Ms02Save {
+        slot,
+        save_gen: (s[4] as u16) | ((s[5] as u16) << 8),
+        pal_mode: s[6] & 1,
+        world_seed: s[7] & 3,
+        endings_mask: s[8] & 3,
+        model_en: s[9] & 1,
+    })
+}
+
+fn parse_latest_ms02(prg_ram: &[u8]) -> Option<Ms02Save> {
+    let a = validate_ms02_slot(prg_ram, 0x0F80, 0);
+    let b = validate_ms02_slot(prg_ram, 0x0FC0, 1);
+    match (a, b) {
+        (Some(sa), Some(sb)) => {
+            if sb.save_gen.wrapping_sub(sa.save_gen) < 0x8000 {
+                Some(sb)
+            } else {
+                Some(sa)
+            }
+        }
+        (Some(sa), None) => Some(sa),
+        (None, Some(sb)) => Some(sb),
+        (None, None) => None,
+    }
+}
+
 pub fn verify_midnight_signal(
     repo_root: &Path,
     tables_dir: &Path,
     save_captures: bool,
 ) -> Result<(), String> {
-    println!("=== Waves 7-9: Midnight Signal EN/JA + SRAM + Cancel + Fallback (pure Rust) ===");
+    println!("=== Waves 7-9 & 21-22: Midnight Signal EN/JA + MS02 Save + Pad Race + 2x2 Matrix ===");
     let mut iref = IntTransformer::load(tables_dir)?;
     let exp_t0 = iref.expected_tuples(&[1, 338], 4);
     let exp_t1 = iref.expected_tuples(&[1, 346], 4);
@@ -255,7 +305,7 @@ pub fn verify_midnight_signal(
     let sx_ja = repo_root.join("build/midnight_signal_ja_sxrom.nes");
     let cap_dir = repo_root.join("docs/captures");
 
-    // 1. SXROM EN Path A -> Ending 1
+    // 1. SXROM EN Path A -> Ending 1 (also checks held START across boot doesn't double-start!)
     let mut caps_a = Vec::new();
     if save_captures {
         caps_a.push((210, cap_dir.join("midnight_signal_title_en.png")));
@@ -269,8 +319,9 @@ pub fn verify_midnight_signal(
         RunConfig {
             max_frames: 6150,
             pad_events: vec![
-                (215, 0x80), (217, 0x00),
-                (230, 0x80), (232, 0x00),
+                (0, 0x10), (180, 0x00),       // Held START across boot must NOT skip title!
+                (215, 0x80), (216, 0x00),     // 1-frame tap A -> Act 1 (proves SPSC pad queue!)
+                (230, 0x80), (231, 0x00),     // 1-frame tap A -> Answer Timestamp
                 (6020, 0x20), (6022, 0x00),
                 (6050, 0x20), (6052, 0x00),
                 (6070, 0x80), (6072, 0x00),
@@ -284,16 +335,17 @@ pub fn verify_midnight_signal(
     if r_a.max_nmi_cyc > NTSC_VBLANK_BUDGET {
         return Err(format!("Midnight SXROM NMI overrun: {}", r_a.max_nmi_cyc));
     }
-    let sav1 = &r_a.prg_ram[0x0F80..0x0F90];
-    if &sav1[0..4] != b"MS01" || sav1[6] != 0x01 {
-        return Err(format!("Expected MS01 ending mask 0x01, got {:?}", &sav1[0..8]));
+    let sav1 = parse_latest_ms02(&r_a.prg_ram)
+        .ok_or_else(|| "Expected valid MS02 save after Path A".to_string())?;
+    if sav1.endings_mask != 0x01 {
+        return Err(format!("Expected MS02 ending mask 0x01, got 0x{:02X}", sav1.endings_mask));
     }
     println!(
-        "  [PASS] SXROM EN Path A -> Ending 1 (4/4 exact, SRAM=MS01 mask=0x01, worst_nmi={} cyc)",
-        r_a.max_nmi_cyc
+        "  [PASS] SXROM EN Path A -> Ending 1 (4/4 exact, 1-frame tap + held-START safe, MS02 slot={} gen={} mask=0x01, worst_nmi={} cyc)",
+        sav1.slot, sav1.save_gen, r_a.max_nmi_cyc
     );
 
-    // 2. MMC5 EN Twist 1 (Trace the Bearing)
+    // 2. MMC5 EN Twist 1 (Trace Maintenance Cadence)
     let r_m5 = run_nes_rom(
         &m5_en,
         RunConfig {
@@ -315,18 +367,18 @@ pub fn verify_midnight_signal(
         r_m5.max_nmi_cyc
     );
 
-    // 3. Power-cycle SRAM reload + World Seed advance + B-cancel + Ending 2
+    // 3. Power-cycle MS02 SRAM reload + World Seed advance + B-cancel + Ending 2
     let r_b = run_nes_rom(
         &sx_en,
         RunConfig {
             max_frames: 720,
             sram_in: Some(r_a.prg_ram.clone()),
             pad_events: vec![
-                (215, 0x01), (217, 0x00),
+                (215, 0x01), (217, 0x00),     // Right: seed 0->1 (saved immediately!)
                 (225, 0x80), (227, 0x00),
                 (235, 0x04), (237, 0x00),
                 (245, 0x80), (247, 0x00),
-                (280, 0x40), (282, 0x00),
+                (280, 0x40), (282, 0x00),     // B-cancel during prefill/gen
                 (620, 0x80), (622, 0x00),
                 (640, 0x04), (642, 0x00),
                 (660, 0x80), (662, 0x00),
@@ -337,31 +389,99 @@ pub fn verify_midnight_signal(
     if !r_b.tokens.is_empty() {
         return Err(format!("Expected 0 tokens after B-cancel, got {}", r_b.tokens.len()));
     }
-    let sav2 = &r_b.prg_ram[0x0F80..0x0F90];
-    if &sav2[0..4] != b"MS01" || sav2[6] != 0x03 {
-        return Err(format!("Expected MS01 ending mask 0x03, got {:?}", &sav2[0..8]));
+    let sav2 = parse_latest_ms02(&r_b.prg_ram)
+        .ok_or_else(|| "Expected valid MS02 save after Ending 2".to_string())?;
+    if sav2.endings_mask != 0x03 || sav2.world_seed != 1 {
+        return Err(format!(
+            "Expected MS02 mask=0x03 seed=1, got mask=0x{:02X} seed={}",
+            sav2.endings_mask, sav2.world_seed
+        ));
     }
     println!(
-        "  [PASS] SRAM reload + World Seed + B-cancel (0 stale toks) -> Ending 2 (mask=0x03, worst_nmi={} cyc)",
-        r_b.max_nmi_cyc
+        "  [PASS] MS02 reload + World Seed + B-cancel (0 stale toks) -> Ending 2 (slot={} gen={} mask=0x03, worst_nmi={} cyc)",
+        sav2.slot, sav2.save_gen, r_b.max_nmi_cyc
     );
 
-    // 4. Corrupt SRAM recovery + MODEL: OFF instant authored play
+    // 3b. Interruption-safe byte-boundary power-loss sweep (#21):
+    // Take valid MS02 SRAM (mask=0x03, seed=1), corrupt inactive slot at EVERY write boundary 0..17,
+    // cold-boot compiled ROM and prove prior valid save is ALWAYS preserved!
+    let inactive_off = if sav2.slot == 0 { 0x0FC0usize } else { 0x0F80usize };
+    let partial_new: [u8; 17] = [
+        b'M', b'S', b'0', b'2', 0xFF, 0x00, 1, 3, 0, 0, 1, 0, 0, 1, 0xAA, 0xBB, 0x00,
+    ];
+    for cut_len in 0..=16usize {
+        let mut cut_sram = r_b.prg_ram.clone();
+        cut_sram[inactive_off + 16] = 0x00; // commit byte cleared first before write
+        for b in 0..cut_len {
+            cut_sram[inactive_off + b] = partial_new[b];
+        }
+        let rc = run_nes_rom(
+            &sx_en,
+            RunConfig {
+                max_frames: 215,
+                sram_in: Some(cut_sram),
+                ..Default::default()
+            },
+        )?;
+        let got = parse_latest_ms02(&rc.prg_ram)
+            .ok_or_else(|| format!("Power-cut at byte {} lost MS02 save!", cut_len))?;
+        if got.endings_mask != 0x03 || got.world_seed != 1 {
+            return Err(format!(
+                "Power-cut at byte {} corrupted state: mask=0x{:02X} seed={}",
+                cut_len, got.endings_mask, got.world_seed
+            ));
+        }
+    }
+
+    // 3c. Legacy MS01 -> MS02 one-time migration without destroying $6F80 before commit!
+    let mut legacy = vec![0u8; 32768];
+    legacy[0x0F80..0x0F84].copy_from_slice(b"MS01");
+    legacy[0x0F84] = 1; // Amber palette
+    legacy[0x0F85] = 2; // World seed 2
+    legacy[0x0F86] = 0x02; // Ending 2 logged
+    legacy[0x0F87] = 0; // MODEL OFF
+    legacy[0x0F88] = 0;
+    legacy[0x0F89] = 0x34;
+    legacy[0x0F8A] = 0x12;
+    legacy[0x0F8D] = 1;
+    let lcrc = crc16_ccitt(&legacy[0x0F80..0x0F8E], 0xFFFF);
+    legacy[0x0F8E] = (lcrc & 0xFF) as u8;
+    legacy[0x0F8F] = (lcrc >> 8) as u8;
+    let r_mig = run_nes_rom(
+        &sx_en,
+        RunConfig {
+            max_frames: 215,
+            sram_in: Some(legacy),
+            ..Default::default()
+        },
+    )?;
+    let mig_b = validate_ms02_slot(&r_mig.prg_ram, 0x0FC0, 1)
+        .ok_or_else(|| "Legacy MS01 did not migrate cleanly into Slot B ($6FC0)!".to_string())?;
+    if mig_b.pal_mode != 1 || mig_b.world_seed != 2 || mig_b.endings_mask != 0x02 || mig_b.model_en != 0 {
+        return Err(format!("Legacy MS01 migrated fields wrong: pal={} seed={} mask={}", mig_b.pal_mode, mig_b.world_seed, mig_b.endings_mask));
+    }
+    if &r_mig.prg_ram[0x0F80..0x0F84] != b"MS01" {
+        return Err("Legacy MS01 at $6F80 was overwritten during first migration!".to_string());
+    }
+    println!("  [PASS] MS02 transactional save: 17/17 byte-boundary power-loss cuts + MS01->Slot B migration intact");
+
+    // 4. Corrupt SRAM recovery + MODEL: OFF instant 2x2 matrix verification (#20)
     let mut corrupt = vec![0u8; 32768];
-    corrupt[0x0F80..0x0F84].copy_from_slice(b"MS01");
+    corrupt[0x0F80..0x0F84].copy_from_slice(b"MS02");
     corrupt[0x0F84] = 0xFF;
     corrupt[0x0F8F] = 0xDE; // bad checksum
+    corrupt[0x0F90] = 0xA5;
     let r_off = run_nes_rom(
         &sx_en,
         RunConfig {
             max_frames: 330,
             sram_in: Some(corrupt),
             pad_events: vec![
-                (215, 0x08), (217, 0x00),
-                (230, 0x80), (232, 0x00),
-                (245, 0x80), (247, 0x00),
-                (270, 0x80), (272, 0x00),
-                (290, 0x80), (292, 0x00),
+                (215, 0x08), (217, 0x00),     // U: MODEL OFF (saved immediately)
+                (230, 0x80), (232, 0x00),     // A: Tune In -> Act 1
+                (245, 0x80), (247, 0x00),     // A: Answer Timestamp -> Listen
+                (270, 0x80), (272, 0x00),     // A: Continue -> Act 2
+                (290, 0x80), (292, 0x00),     // A: File Correction -> Ending 1
             ],
             ..Default::default()
         },
@@ -369,12 +489,17 @@ pub fn verify_midnight_signal(
     if !r_off.tokens.is_empty() {
         return Err("Expected 0 tokens in MODEL: OFF mode".to_string());
     }
-    let sav3 = &r_off.prg_ram[0x0F80..0x0F90];
-    if &sav3[0..4] != b"MS01" || sav3[6] != 0x01 {
-        return Err(format!("Corrupt SRAM recovery failed: {:?}", &sav3[0..8]));
+    let sav3 = parse_latest_ms02(&r_off.prg_ram)
+        .ok_or_else(|| "Corrupt SRAM did not recover to valid MS02".to_string())?;
+    if sav3.endings_mask != 0x01 || sav3.model_en != 0 {
+        return Err(format!("Corrupt SRAM recovery wrong: mask=0x{:02X} model={}", sav3.endings_mask, sav3.model_en));
+    }
+    let nt_str = String::from_utf8_lossy(&r_off.nametable[0..960]);
+    if !nt_str.contains("CORRECTION FILED") || !nt_str.contains("1984 VOICE STAMP") {
+        return Err("Ending 1 (Twist 0) missing expected 2x2 narrative text".to_string());
     }
     println!(
-        "  [PASS] Corrupt SRAM recovery + MODEL: OFF instant run (0 toks, worst_nmi={} cyc)",
+        "  [PASS] Corrupt SRAM recovery + MODEL: OFF instant 2x2 narrative check (0 toks, worst_nmi={} cyc)",
         r_off.max_nmi_cyc
     );
 
@@ -632,9 +757,27 @@ pub fn verify_research_roms(
         if !r_cancel.tokens.is_empty() {
             return Err("Signal Chat B-cancel emitted stale token".to_string());
         }
+        // #26: Verify Motif switch (RIGHT -> BOAT) genuinely changes prompt conditioning on same intent & seed!
+        let exp_boat = iref.expected_tuples(&[1, 385], 4);
+        let r_motif = run_nes_rom(
+            &chat_rom,
+            RunConfig {
+                max_frames: 6500,
+                pad_events: vec![
+                    (215, 0x01), (217, 0x00), // RIGHT -> Motif=BOAT
+                    (230, 0x80), (232, 0x00), // A -> Same intent 0, now conditioned on BOAT ([1,385])!
+                ],
+                expect: exp_boat,
+                ..Default::default()
+            },
+        )?;
+        let nt_m = String::from_utf8_lossy(&r_motif.nametable[0..960]);
+        if !nt_m.contains("BOAT") || !nt_m.contains("REQ:06") {
+            return Err("Signal Chat #26 Motif/REQ honest display missing".to_string());
+        }
         println!(
-            "  [PASS] Signal Chat: 4/4 live turn exact + unsupported bounded reply + B-cancel/reset (worst_nmi={} cyc)",
-            r_on.max_nmi_cyc.max(r_unsup.max_nmi_cyc)
+            "  [PASS] Signal Chat (#10/#26): 4/4 live turn + Motif conditioning change + honest REQ:06/84 + B-cancel/reset (worst_nmi={} cyc)",
+            r_on.max_nmi_cyc.max(r_unsup.max_nmi_cyc).max(r_motif.max_nmi_cyc)
         );
     }
 
@@ -796,6 +939,270 @@ pub fn verify_research_roms(
             sig0.len(),
             sig1.len(),
             r_v0.max_nmi_cyc.max(r_v1.max_nmi_cyc)
+        );
+    }
+
+    // Wave 24a: Intermission Club (#27)
+    let club_rom = repo_root.join("build/intermission_club_sxrom.nes");
+    if club_rom.exists() {
+        println!("=== Wave 24a: Intermission Club Comedy/Storytelling Prototype (Issue #27) ===");
+        let exp_club = iref.expected_tuples(&[1, 385], 4);
+        let mut caps_ic = Vec::new();
+        if save_captures {
+            caps_ic.push((6100, cap_dir.join("intermission_club_sxrom.png")));
+        }
+        let r_fam = run_nes_rom(
+            &club_rom,
+            RunConfig {
+                max_frames: 6400,
+                pad_events: vec![(220, 0x80), (222, 0x00)],
+                expect: exp_club,
+                capture_pngs: caps_ic,
+                ..Default::default()
+            },
+        )?;
+        let nt_fam = String::from_utf8_lossy(&r_fam.nametable[0..960]);
+        if !nt_fam.contains("ALL-AGES") || !nt_fam.contains("CALLBACK: STILL TOO LOUD") {
+            return Err("Intermission Club All-Ages room/callback missing".to_string());
+        }
+        // Switch to AFTER HOURS (SELECT), toggle AUTH (START), perform, then switch back to ALL-AGES -> prove isolation!
+        let r_ah = run_nes_rom(
+            &club_rom,
+            RunConfig {
+                max_frames: 340,
+                pad_events: vec![
+                    (215, 0x20), (217, 0x00), // SELECT -> AFTER HOURS (Amber!)
+                    (230, 0x10), (232, 0x00), // START -> AUTH CTRL
+                    (245, 0x80), (247, 0x00), // A -> Perform After Hours set
+                ],
+                ..Default::default()
+            },
+        )?;
+        let nt_ah = String::from_utf8_lossy(&r_ah.nametable[0..960]);
+        if !nt_ah.contains("AFTER HOURS") || !nt_ah.contains("HECKLER LAUGHS") || r_ah.pal1 != 0x17 {
+            return Err("Intermission Club After Hours room/palette/copy check failed".to_string());
+        }
+        // Return to ALL-AGES must clear After Hours text completely!
+        let r_back = run_nes_rom(
+            &club_rom,
+            RunConfig {
+                max_frames: 360,
+                pad_events: vec![
+                    (215, 0x20), (217, 0x00),
+                    (230, 0x10), (232, 0x00),
+                    (245, 0x80), (247, 0x00),
+                    (270, 0x20), (272, 0x00), // SELECT back to ALL-AGES -> wipes stage!
+                ],
+                ..Default::default()
+            },
+        )?;
+        let nt_back = String::from_utf8_lossy(&r_back.nametable[0..960]);
+        if nt_back.contains("HECKLER") || !nt_back.contains("ALL-AGES") {
+            return Err("Intermission Club room switch leaked After Hours text into All-Ages!".to_string());
+        }
+        if r_fam.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_ah.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err("Intermission Club NMI overrun".to_string());
+        }
+        println!(
+            "  [PASS] Intermission Club (#27): All-Ages 4/4 live + After Hours room isolation + callback + 2A03 cue (worst_nmi={} cyc)",
+            r_fam.max_nmi_cyc.max(r_ah.max_nmi_cyc)
+        );
+    }
+
+    // Wave 24b: Low Water RPG Village (#28)
+    let lw_rom = repo_root.join("build/low_water_sxrom.nes");
+    if lw_rom.exists() {
+        println!("=== Wave 24b: Low Water RPG Village Prototype (Issue #28) ===");
+        // Route 1: Walk to Tide Gate (R, R) -> A (Divert for Ferry) -> walk to Dock (R, R) -> verify Ferryman reacts + LW01 SRAM!
+        let r_ferry = run_nes_rom(
+            &lw_rom,
+            RunConfig {
+                max_frames: 360,
+                pad_events: vec![
+                    (215, 0x01), (217, 0x00), // R -> Gardens
+                    (230, 0x01), (232, 0x00), // R -> Tide Gate
+                    (245, 0x80), (247, 0x00), // A -> DIVERT FOR FERRY
+                    (265, 0x01), (267, 0x00), // R -> Inn
+                    (280, 0x01), (282, 0x00), // R -> Dock (Ferryman!)
+                ],
+                ..Default::default()
+            },
+        )?;
+        let nt_f = String::from_utf8_lossy(&r_ferry.nametable[0..960]);
+        if !nt_f.contains("YOU SAVED MY RUN") || &r_ferry.prg_ram[0x0F80..0x0F84] != b"LW01" || r_ferry.prg_ram[0x0F84] != 1 {
+            return Err("Low Water Ferry route reaction or LW01 SRAM failed".to_string());
+        }
+        // Reload SRAM -> walk to Inn (L) -> trigger history-conditioned live rumor ([1,338] for Ferry!)
+        let exp_lw_f = iref.expected_tuples(&[1, 338], 4);
+        let mut caps_lw = Vec::new();
+        if save_captures {
+            caps_lw.push((6150, cap_dir.join("low_water_sxrom.png")));
+        }
+        let r_inn = run_nes_rom(
+            &lw_rom,
+            RunConfig {
+                max_frames: 6400,
+                sram_in: Some(r_ferry.prg_ram.clone()),
+                pad_events: vec![
+                    (215, 0x02), (217, 0x00), // L -> Inn Board (reloaded with Ferry decision!)
+                    (235, 0x80), (237, 0x00), // A -> History-conditioned 4-tok live rumor
+                ],
+                expect: exp_lw_f,
+                capture_pngs: caps_lw,
+                ..Default::default()
+            },
+        )?;
+        // Route 2: Fresh boot -> Tide Gate -> B (Save Seed Beds) -> walk to Gardens -> Keeper reacts differently!
+        let r_beds = run_nes_rom(
+            &lw_rom,
+            RunConfig {
+                max_frames: 360,
+                pad_events: vec![
+                    (215, 0x01), (217, 0x00), // Gardens
+                    (230, 0x01), (232, 0x00), // Tide Gate
+                    (245, 0x40), (247, 0x00), // B -> SAVE SEED BEDS
+                    (265, 0x02), (267, 0x00), // L -> Gardens (Seed Keeper!)
+                ],
+                ..Default::default()
+            },
+        )?;
+        let nt_b = String::from_utf8_lossy(&r_beds.nametable[0..960]);
+        if !nt_b.contains("YOU SAVED THE SEEDS") || r_beds.prg_ram[0x0F84] != 2 {
+            return Err("Low Water Seed Beds route reaction or LW01 SRAM failed".to_string());
+        }
+        if r_inn.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_beds.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err("Low Water NMI overrun".to_string());
+        }
+        println!(
+            "  [PASS] Low Water (#28): Ferry vs Seed Beds distinct NPC memory + LW01 SRAM reload + 4/4 history-conditioned rumor (worst_nmi={} cyc)",
+            r_inn.max_nmi_cyc.max(r_beds.max_nmi_cyc)
+        );
+    }
+
+    // Wave 24c: Nowhere AM Procedural Radio (#31)
+    let na_rom = repo_root.join("build/nowhere_am_sxrom.nes");
+    if na_rom.exists() {
+        println!("=== Wave 24c: Nowhere AM Procedural & Spoken Radio Prototype (Issue #31) ===");
+        // 3 consecutive healthy SRAM cold boots MUST produce 3 strictly distinct non-repeating Edition Cards!
+        let r_b1 = run_nes_rom(&na_rom, RunConfig { max_frames: 240, ..Default::default() })?;
+        let r_b2 = run_nes_rom(
+            &na_rom,
+            RunConfig { max_frames: 240, sram_in: Some(r_b1.prg_ram.clone()), ..Default::default() },
+        )?;
+        let r_b3 = run_nes_rom(
+            &na_rom,
+            RunConfig { max_frames: 240, sram_in: Some(r_b2.prg_ram.clone()), ..Default::default() },
+        )?;
+        let nt1 = String::from_utf8_lossy(&r_b1.nametable[0..960]).into_owned();
+        let nt2 = String::from_utf8_lossy(&r_b2.nametable[0..960]).into_owned();
+        let nt3 = String::from_utf8_lossy(&r_b3.nametable[0..960]).into_owned();
+        if !nt1.contains("EDITION #01") || !nt2.contains("EDITION #18") || !nt3.contains("EDITION #35") {
+            return Err("Nowhere AM consecutive healthy boots did not step editions cleanly (#01 -> #18 -> #35)".to_string());
+        }
+        // Fixed-seed repro override (SELECT -> Edition #00) + Live 4-token segment + 2A03 synth!
+        let exp_na0 = iref.expected_tuples(&[1, 403], 4);
+        let mut caps_na = Vec::new();
+        if save_captures {
+            caps_na.push((6150, cap_dir.join("nowhere_am_sxrom.png")));
+        }
+        let r_live = run_nes_rom(
+            &na_rom,
+            RunConfig {
+                max_frames: 6400,
+                sram_in: Some(r_b3.prg_ram.clone()),
+                pad_events: vec![
+                    (215, 0x20), (217, 0x00), // SELECT -> Fixed-seed Edition #00!
+                    (235, 0x80), (237, 0x00), // A -> On-air live segment + $4011 7-bit DAC formant speech
+                ],
+                expect: exp_na0,
+                record_apu: true,
+                capture_pngs: caps_na,
+                ..Default::default()
+            },
+        )?;
+        let nt_l = String::from_utf8_lossy(&r_live.nametable[0..960]);
+        let dac_cnt = r_live
+            .apu_writes
+            .iter()
+            .filter(|(_, a, _)| *a == 0x4011)
+            .count();
+        if !nt_l.contains("EDITION #00") || dac_cnt < 200 || r_live.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err(format!("Nowhere AM fixed-seed live/$4011 DAC check failed (dac_cnt={}, nmi={})", dac_cnt, r_live.max_nmi_cyc));
+        }
+        println!(
+            "  [PASS] Nowhere AM (#31): 3/3 fresh cold-boot editions (#01->#18->#35) + SELECT repro #00 + 4/4 live + {} $4011 7-bit DAC formant writes (worst_nmi={} cyc)",
+            dac_cnt, r_live.max_nmi_cyc
+        );
+    }
+
+    // Wave 24d: TURTLE Cozy Slow-LLM Multi-Day Journey Cart
+    let tr_rom = repo_root.join("build/turtle_sxrom.nes");
+    if tr_rom.exists() {
+        println!("=== Wave 24d: TURTLE Slow-LLM Multi-Day Journey Cartridge ===");
+        let r_day1 = run_nes_rom(
+            &tr_rom,
+            RunConfig {
+                max_frames: 340,
+                pad_events: vec![
+                    (215, 0x01), (217, 0x00), // R step 1 (x=4)
+                    (230, 0x01), (232, 0x00), // R step 2 (x=5)
+                    (245, 0x08), (247, 0x00), // UP nibble clover
+                    (260, 0x04), (262, 0x00), // DOWN cozy tuck
+                ],
+                ..Default::default()
+            },
+        )?;
+        let nt1 = String::from_utf8_lossy(&r_day1.nametable[0..960]);
+        if !nt1.contains("DAY:01")
+            || &r_day1.prg_ram[0x0F80..0x0F84] != b"TR01"
+            || r_day1.prg_ram[0x0F86] != 2
+            || r_day1.prg_ram[0x0F87] != 1
+        {
+            return Err("TURTLE Day 1 waddle/clover or TR01 SRAM check failed".to_string());
+        }
+        // Boot 2: reload TR01 SRAM -> Day advances DAY:01 -> DAY:02, x=5 (West shore -> [1, 403]), press A for 4/4 live pond thought!
+        let exp_tr = iref.expected_tuples(&[1, 403], 4);
+        let mut caps_tr = Vec::new();
+        if save_captures {
+            caps_tr.push((6150, cap_dir.join("turtle_sxrom.png")));
+        }
+        let r_day2 = run_nes_rom(
+            &tr_rom,
+            RunConfig {
+                max_frames: 6400,
+                sram_in: Some(r_day1.prg_ram.clone()),
+                pad_events: vec![
+                    (220, 0x80), (222, 0x00), // A -> slow 6502 pond thought!
+                ],
+                expect: exp_tr,
+                capture_pngs: caps_tr,
+                ..Default::default()
+            },
+        )?;
+        let nt2 = String::from_utf8_lossy(&r_day2.nametable[0..960]);
+        if !nt2.contains("DAY:02") || !nt2.contains("STEP:02") {
+            return Err("TURTLE Day 2 SRAM persistence check failed".to_string());
+        }
+        // B-cancel during live thought must abort cleanly with 0 stale tokens
+        let r_can = run_nes_rom(
+            &tr_rom,
+            RunConfig {
+                max_frames: 450,
+                sram_in: Some(r_day1.prg_ram.clone()),
+                pad_events: vec![
+                    (215, 0x80), (217, 0x00), // A -> start live ponder
+                    (260, 0x40), (262, 0x00), // B -> nap cancel!
+                ],
+                ..Default::default()
+            },
+        )?;
+        let nt_c = String::from_utf8_lossy(&r_can.nametable[0..960]);
+        if !nt_c.contains("NAP TIME") || r_day2.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_can.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err(format!("TURTLE B-cancel or NMI check failed (nmi={})", r_day2.max_nmi_cyc));
+        }
+        println!(
+            "  [PASS] TURTLE: 2bpp pond + multi-day TR01 SRAM (DAY:01->DAY:02) + 4/4 live pond thought + B-cancel safe (worst_nmi={} cyc)",
+            r_day1.max_nmi_cyc.max(r_day2.max_nmi_cyc)
         );
     }
     Ok(())

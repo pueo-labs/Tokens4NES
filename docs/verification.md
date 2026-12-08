@@ -1,6 +1,6 @@
 # Emulator and Model Verification Receipts
 
-These are scoped technical receipts verified by the pure-Rust host toolchain (`tools/ricohlm-cli`), the pure-6502 language-rule auditor (`tools/audit/auditor.s` under `sim65`), and the independent external desktop emulator **MesenCE 2.2.1** ([test/emu/mesen_verify.lua](../test/emu/mesen_verify.lua)). They are **not** physical-console evidence; Stage 6 physical NES/Famicom board proof is tracked separately in [#3](https://github.com/pueo-labs/ricohlm/issues/3).
+These are scoped technical receipts verified by the pure-Rust host toolchain (`tools/ricohlm-cli`), the pure-6502 language-rule auditor (`tools/audit/auditor.s` under `sim65`), and the independent external desktop emulator **MesenCE 2.2.1** ([test/emu/mesen_verify.lua](../test/emu/mesen_verify.lua), [test/emu/mesen_midnight.lua](../test/emu/mesen_midnight.lua)). They are **not** physical-console evidence; Stage 6 physical NES/Famicom board proof is tracked separately in [#3](https://github.com/pueo-labs/ricohlm/issues/3).
 
 For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM decoding bake-offs (`Min-P` + `DRY`), KV-prefix caching, and constrained agent telemetry, see [docs/harness-and-evals.md](harness-and-evals.md) and [docs/eval-receipts.json](eval-receipts.json).
 
@@ -8,43 +8,47 @@ For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM 
 
 | Verification Tier | Target | Status | Measured Result |
 | --- | --- | --- | --- |
-| Language-rule audit | Pure 6502 `tools/audit/auditor.s` under `sim65` | **PASS** | 0 violations across all 44 `src/` and `examples/` files; 5/5 planted violations caught (`R1`..`R5`) |
+| Language-rule audit | Pure 6502 `tools/audit/auditor.s` under `sim65` | **PASS** | 0 violations across all 53 `src/` and `examples/` files; 5/5 planted violations caught (`R1`..`R5`) |
 | Converter reproducibility | Rust `ricohlm-cli convert` (`stories260K.bin` + `tok512.bin`) | **PASS** | SHA-256 verified (`b0a507e7...` / `037cb335...`); 2 runs byte-identical; 20 PRG banks, master CRC-16 `0x7432`, mean Frobenius err `0.610%` |
-| **T0** kernel parity | All 6502 kernels (`src/kernels/`) under `sim65 -c` | **PASS** | Bit-for-bit exact vs pure-Rust `IntTransformer`; self-mod `abs,y` `matvec_qsq` measured **64.45 cycles/MAC** (baseline spike 103.8, previous 68.45) |
+| Deep ROM Preflight (#29) | `ricohlm-cli rom-check` across all 15 built NES 2.0 ROMs | **PASS** | **15/15 ROMs passed** (`PF01`..`PF05`: NES 2.0 header, SXROM mirror & MMC5 Mode 3 `$E000-$FFFF` boot vectors, map residency, manifest digests, honest `not_checked` boundaries) |
+| **T0** kernel + Kit ABI (#22) | All 6502 kernels (`src/kernels/`) + `ricohlm_rt.inc` under `sim65 -c` | **PASS** | Bit-for-bit exact vs pure-Rust `IntTransformer`; `matvec_qsq` = **64.45 cycles/MAC**; `#22` ABI lifecycle exact (`not-ready`, `badarg`, `ctx-full`, `busy-preserve`, `read-once`, `cancel`, `256-wrap`) |
 | **T3** model fidelity | Pure-Rust `IntTransformer` vs `FloatTransformer` (240 pos, 5 prompts) | **PASS** | **96.67% top-1** (`232/240`), **0.004820 nats mean KL**, **0.039468 max KL**, **0 residual saturations** |
 | **T1 + T2** Stock SXROM | `ricohlm_sxrom.nes` (Mapper 1, mirrored banks 15 & 31) | **PASS** | 285/285 layers & 40/40 tokens exact across 5 presets; **17.17 s/tok** (`bos_only`) / **24.24 s/tok** mean; worst NMI **2,180 cyc** `[Rust NES 2.0 emu]` |
 | **T1 + T2** Stock MMC5 | `ricohlm_mmc5.nes` (Mapper 5 Mode 3 `$FFE0` stub, sign-split `$5205/$5206`) | **PASS** | 285/285 layers & 40/40 tokens exact across 5 presets; **12.14 s/tok** (`bos_only`) / **17.12 s/tok** mean (**1.42x speedup**); worst NMI **2,200 cyc** `[Rust NES 2.0 emu]` |
-| **Independent MesenCE 2.2.1** | External MesenCE 2.2.1 (`ricohlm-cli mesen-verify`, [#5](https://github.com/pueo-labs/ricohlm/issues/5)) | **PASS** | **10/10 cases passed:** Stock SXROM (`7dc155c4...`) & fixed MMC5 Mode 3 (`e68cb04b...`) pass strict `token-only` (4/4 exact, `selftest=1`, `sat=0`) and `controller` (`Terminal->Inspector->Terminal` + PPU NT2 + Amber `$17` + pixel-level PNG diff) + **6/6 fail-closed negative controls** (wrong CRC, swapped rows, timeout, missing pad, malformed pad, valid no-Select plan rejected despite 4/4 tokens) |
-| **Evals 1-5** (ML & Systems) | `ricohlm-cli eval` ([docs/eval-receipts.json](eval-receipts.json)) | **PASS** | Held-out 8 passages (394 pos): **PPL 5.707 vs 5.721** (`dPPL=-0.014`, **100.00% Top-5**); 70-tok all-4-RAM-bank stress exact (`CRC=0x7CA3`): **SXROM 16.19s TTFT / 21.87 s/tok (0.0457 tok/s)**, **MMC5 11.49s TTFT / 15.08 s/tok (0.0663 tok/s, 1.45x)**; 8-strategy decoding bake-off (`Min-P` + `DRY` vs legacy); **3.60x** bit-exact KV-prefix TTFT speedup; **4/4** constrained Q9 agent dispatch (`75/84` ctx) |
-| Fail-closed pad replay | `ricohlm-cli replay` (SXROM + MMC5 Mode 3) | **PASS** | Zero-RAM-injection controller replay + `SELECT`->NT2 & `B`->Amber live controls + 4/4 fail-closed negative controls; worst NMI **1,824 / 1,906 cyc** |
-| Midnight Signal EN & JA | `midnight_signal_{sxrom,mmc5,ja_sxrom}.nes` | **PASS** | 2 distinct prompt twists (`[1,338]` / `[1,346]`), 2 earned endings, confirm->TTFT **30.80s SXROM / 21.88s MMC5**, battery SRAM `"MS01"` save + corrupt-SRAM recovery, mid-inference `B`-cancel (0 stale tokens), `MODEL: OFF` instant control; worst NMI **1,755 / 1,757 / 853 cyc** |
-| Reusable 6502 Kit Games | `notice_board`, `museum`, `comet_dispatch` (SXROM) | **PASS** | 3 independent games on `ricohlm_rt_bundle.inc`: bit-exact live tokens, identical Case 0 solve (`MM01`) and 60 Hz score (`30/30`, `CD01`) with `MODEL: ON` vs `OFF`; worst NMI **1,434 / 1,906 / 1,363 cyc** |
-| Research Cartridges | `signal_chat`, `prompt_painter`, `signal_voice` (SXROM) | **PASS** | Live chat turns + unsupported reply + cancel (`1,817` cyc NMI); Prompt Painter repeat-seed bit-identical + 122 differing tiles across contrasting prompts (`1,799` cyc NMI); Signal Voice 30 vs 26 distinct 2A03 APU phoneme streams (`1,843` cyc NMI) |
-| Custom Cart Foundry | `ricohlm-cli foundry` (`prepare`, `smoke-export`, `eval`) | **PASS** | Offline JSONL family-split + exact/near-copy leakage rejection + 84-token truncation check + deterministic smoke export + custom manifest SHA-256 verification + frozen eval (0 saturations) |
+| **MesenCE 2.2.1 Stock (#5)** | External MesenCE 2.2.1 (`ricohlm-cli mesen-verify`) | **PASS** | **10/10 cases passed:** Stock SXROM & fixed MMC5 Mode 3 pass strict `token-only` + `controller` (`Terminal->Inspector->Terminal` + PPU NT2 + Amber `$17` + pixel PNG diff) + **6/6 fail-closed negative controls** |
+| **MesenCE 2.2.1 Midnight (#19)** | External MesenCE 2.2.1 (`ricohlm-cli mesen-midnight`) | **PASS** | **8/8 cases passed:** EN SXROM `MODEL OFF` Ending 1 & Ending 2 (held-START safe, pixel-distinct PNGs), EN SXROM `MODEL ON` live 4/4 (`CRC=0xCA20`) -> Ending 1, mid-inference `B`-cancel -> 0 stale tokens -> Ending 2, `MS02` Amber+`MODEL OFF` cold reload across 2 launches, wrong-ending reject (`rc=4`), EN MMC5 Mode 3 Ending 1, JA SXROM smoke |
+| **Evals 1-5** (ML & Systems) | `ricohlm-cli eval` ([docs/eval-receipts.json](eval-receipts.json)) | **PASS** | Held-out 8 passages (394 pos): **PPL 5.707 vs 5.721** (`dPPL=-0.014`, **100.00% Top-5**); 70-tok all-4-RAM-bank stress (`CRC=0x7CA3`): **SXROM 16.19s TTFT / 21.87 s/tok**, **MMC5 11.49s TTFT / 15.08 s/tok (1.45x)**; **3.60x** `RKV1` KV-prefix speedup; **4/4** constrained Q9 agent dispatch |
+| Fail-closed pad replay | `ricohlm-cli replay` (SXROM + MMC5 Mode 3) | **PASS** | Zero-RAM-injection controller replay + `SELECT`->NT2 & `B`->Amber + 4/4 fail-closed negative controls; worst NMI **1,824 / 1,906 cyc** |
+| Midnight Signal EN/JA (#20/#21/#24) | `midnight_signal_{sxrom,mmc5,ja_sxrom}.nes` | **PASS** | 2x2 "Correction for the Record" discrepancy, dual-slot transactional `MS02` save (**17/17 byte-boundary power-loss cuts** + legacy `MS01 -> Slot B` migration + corrupt SRAM recovery), SPSC pad queue + zero-blank cursor; confirm->TTFT **29.73s SXROM / 21.13s MMC5**; worst NMI dropped to **1,247 / 1,252 / 366 cyc** |
+| Zero-Cost Playtest & Speedrun (#25) | `ricohlm-cli playtest` & `ricohlm-cli speedrun` | **PASS** | 4/4 2x2 graph coverage + 8/8 1-frame tap phase sweep (`0` dropped edges) + held-START + Inspector roundtrip + planted-failure reject (`1.19s`); Speedrun: Midnight Signal `322f -> 238f` (saved `84f`), Comet Dispatch `336f -> 323f` (score `30/30`), 2/2 reject controls OK (`4.50s`) |
+| Reusable 6502 Kit Games | `notice_board`, `museum`, `comet_dispatch` (SXROM) | **PASS** | Bit-exact live tokens, identical Case 0 solve (`MM01`) and 60 Hz score (`30/30`, `CD01`) with `MODEL: ON` vs `OFF`; worst NMI **1,426 / 1,906 / 1,363 cyc** |
+| Research & Prototype Carts (#6/#7/#10/#26/#27/#28/#31 + TURTLE) | `signal_chat`, `prompt_painter`, `signal_voice`, `intermission_club`, `low_water`, `nowhere_am`, `turtle` (SXROM) | **PASS** | Signal Chat motif conditioning + `REQ:06/84` (`1,894` cyc); Prompt Painter repeat-seed exact + 122-tile diff (`1,799` cyc); Signal Voice 30 vs 26 2A03 phoneme writes (`1,843` cyc); Intermission Club 2-room isolation (`1,391` cyc); Low Water `LW01` Ferry vs Seed Beds + live rumor (`1,533` cyc); Nowhere AM 3/3 fresh editions (`#01->#18->#35`) + `#00` repro + **962 `$4011` 7-bit DAC formant writes** (`1,365` cyc); TURTLE 2bpp pond + `TR01` multi-day `DAY:01->DAY:02` + 4/4 live + `B`-cancel (`1,774` cyc) |
+| Custom Cart Foundry (#2) | `ricohlm-cli foundry` (`prepare`, `smoke-export`, `eval`) | **PASS** | Offline JSONL family-split + exact/near-copy leakage rejection + 84-token truncation check + deterministic smoke export + custom manifest SHA-256 verification + frozen eval (0 saturations) |
 | Physical NES Silicon | Real NTSC console + period mapper board ([#3](https://github.com/pueo-labs/ricohlm/issues/3)) | **NOT RUN** | Requires physical board build & console capture |
 
 ## Pure-Rust Verification Commands (Zero Python)
 
-All host utilities, conversion, float/int references, `sim65` T0 tests, cycle-accurate NES 2.0 emulation, controller replay tests, ML/systems evals, local runner & constrained agent, MesenCE driver, PNG capture generation, custom foundry utilities, and hygiene checks live in [tools/ricohlm-cli/](../tools/ricohlm-cli/).
+All host utilities, conversion, float/int references, `sim65` T0/audit drivers, cycle-accurate NES 2.0 emulation, controller replay tests, deep ROM preflight, playtest/speedrun bench, ML/systems evals, local runner & constrained agent, MesenCE drivers, PNG capture generation, custom foundry utilities, and hygiene checks live in [tools/ricohlm-cli/](../tools/ricohlm-cli/).
 
 ```bash
-# Run Rust unit tests (13 security, NES 2.0, converter, KV-snapshot, and foundry tests)
+# Run Rust unit tests (14 security, NES 2.0, preflight, converter, KV-snapshot, and foundry tests)
 cargo test --manifest-path tools/ricohlm-cli/Cargo.toml
 
-# Run the entire end-to-end verification pipeline in one command
+# Run the entire end-to-end 15-ROM verification pipeline in one command
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 
 # Run Evals 1-5 (held-out PPL/BPB, 70-tok stress, decoding bake-off, cycle profile, KV-prefix, agent)
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- eval --out docs/eval-receipts.json
 
-# Run independent MesenCE 2.2.1 strict suite (separate external emulator job)
+# Run independent MesenCE 2.2.1 suites (stock #5 + Midnight Signal #19)
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- mesen-verify --mesen /path/to/Mesen
+cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- mesen-midnight --mesen /path/to/Mesen
 ```
 
-Individual verbs: `doctor`, `inspect`, `pack`, `convert`, `build`, `foundry`, `run`, `agent`, `audit`, `build-all`, `t0`, `t3`, `t1t2`, `replay`, `midnight`, `kit`, `research`, `eval`, `mesen-verify`, `hygiene`, `all`.
+Individual verbs: `doctor`, `inspect`, `rom-check`, `pack`, `convert`, `build`, `foundry`, `run`, `agent`, `audit`, `build-all`, `t0`, `t3`, `t1t2`, `replay`, `midnight`, `kit`, `research`, `playtest`, `speedrun`, `eval`, `mesen-verify`, `mesen-midnight`, `hygiene`, `all`.
 
 ## Toolchain & Upstream Pins
 
 - **cc65 (`ca65`, `ld65`, `sim65`):** Pinned in [.github/workflows/ci.yml](../.github/workflows/ci.yml) to commit [`02647328e9d19ca765c3b209f619b0320335f2f0`](https://github.com/cc65/cc65/commit/02647328e9d19ca765c3b209f619b0320335f2f0).
-- **Independent desktop emulator:** Official **MesenCE 2.2.1** (`nesdev-org/MesenCE` tag `2.2.1`), run in a dedicated CI job (`mesen-verify`) outside the main Rust build.
+- **Independent desktop emulator:** Official **MesenCE 2.2.1** (`nesdev-org/MesenCE` tag `2.2.1`), run in a dedicated CI job (`mesen-verify`) executing both `mesen-verify` (`#5`) and `mesen-midnight` (`#19`).
 - **Upstream checkpoint (not committed):** `stories260K.bin` (`SHA-256: b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696`) and `tok512.bin` (`SHA-256: 037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312`) from [karpathy/tinyllamas](https://huggingface.co/karpathy/tinyllamas/tree/main/stories260K) (MIT).

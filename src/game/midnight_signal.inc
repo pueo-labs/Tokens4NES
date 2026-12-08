@@ -84,7 +84,7 @@ hex_digits:
 
 str_insp_hdr:     .byte "MODEL INSPECTOR [SEL:GAME]  "
 str_insp_sec1:    .byte "TOP-4 CANDIDATE LOGITS (Q9) "
-str_insp_row_tpl: .byte "#1 ID:0000  LOG:0000        "
+str_insp_row_tpl: .byte "#- ID:----  LOG:----        "
 str_insp_kv:      .byte "KV POS:00/54  ABI:01  ST:00 "
 str_insp_sat:     .byte "RES SAT:0000  OTH SAT:0000  "
 str_insp_cfg:     .byte "MODE:GRD REP:0 SFX:0 WSD:0  "
@@ -97,12 +97,171 @@ insp_row_hi: .byte $28, $29, $29, $29
 insp_row_lo: .byte $C2, $02, $42, $82
 
 ; -----------------------------------------------------------------------------
-; Midnight Signal Battery-Backed Checkpoint Save ("MS01", 16 B at $6F80)
-; Strictly disjoint from the 32 KiB KV region (PRG-RAM Bank 0 $6F80-$6FFF).
+; Midnight Signal Interruption-Safe Dual-Slot Save ("MS02", #21)
+; Slot A: $6F80-$6FBF (64 B) | Slot B: $6FC0-$6FFF (64 B)
+; Strictly disjoint from 32 KiB KV region ($7000-$7FFF Bank 0, $6000-$7FFF B1..3).
+; Layout per slot (17 bytes used):
+;   +0..+3  : "MS02"
+;   +4..+5  : uint16 LE monotonic generation (modular wrap diff < $8000)
+;   +6      : pal_mode (0/1)
+;   +7      : world_seed (0..3)
+;   +8      : endings_mask (0..3)
+;   +9      : model_en (0/1)
+;   +10     : audio_en (0/1)
+;   +11..+12: lfsr_lo, lfsr_hi
+;   +13     : RICOHLM_ABI_VER
+;   +14..+15: CRC-16/CCITT over bytes +0..+13
+;   +16     : write-last commit byte ($A5 = committed; cleared to $00 before write)
+; Migrates legacy "MS01" at $6F80 into Slot B first without overwriting $6F80.
 ; -----------------------------------------------------------------------------
+MS_SLOT_A = PRG_SAVE_HDR
+MS_SLOT_B = PRG_SAVE_HDR + 64
+MS_COMMIT_BYTE = $A5
+
+; Validate MS02 slot pointed to by ZP_PLO:HI. Carry=0 valid, Carry=1 invalid.
+ms_validate_ms02:
+    ldy #0
+    lda (ZP_PLO),y
+    cmp #'M'
+    bne @bad
+    iny
+    lda (ZP_PLO),y
+    cmp #'S'
+    bne @bad
+    iny
+    lda (ZP_PLO),y
+    cmp #'0'
+    bne @bad
+    iny
+    lda (ZP_PLO),y
+    cmp #'2'
+    bne @bad
+    ldy #16
+    lda (ZP_PLO),y
+    cmp #MS_COMMIT_BYTE
+    bne @bad
+
+    jsr crc16_init
+    ldy #0
+@vl:
+    lda (ZP_PLO),y
+    jsr crc16_update_byte
+    iny
+    cpy #14
+    bne @vl
+    ldy #14
+    lda ZP_CRC_LO
+    cmp (ZP_PLO),y
+    bne @bad
+    iny
+    lda ZP_CRC_HI
+    cmp (ZP_PLO),y
+    bne @bad
+    clc
+    rts
+@bad:
+    sec
+    rts
+
+ms_apply_ms02_slot:
+    ldy #4
+    lda (ZP_PLO),y
+    sta ZP_SAVE_GEN_LO
+    iny
+    lda (ZP_PLO),y
+    sta ZP_SAVE_GEN_HI
+    iny
+    lda (ZP_PLO),y
+    and #1
+    sta ZP_PAL_MODE
+    iny
+    lda (ZP_PLO),y
+    and #3
+    sta ZP_WORLD_SEED
+    iny
+    lda (ZP_PLO),y
+    and #3
+    sta ZP_ENDINGS_MASK
+    iny
+    lda (ZP_PLO),y
+    and #1
+    sta ZP_RT_MODEL_EN
+    iny
+    lda (ZP_PLO),y
+    and #1
+    sta ZP_AUDIO_EN
+    iny
+    lda (ZP_PLO),y
+    sta ZP_LFSR_LO
+    iny
+    lda (ZP_PLO),y
+    sta ZP_LFSR_HI
+    lda #1
+    sta ZP_TOP_K
+    lda #16
+    sta ZP_INV_TEMP
+    rts
+
 ms_sram_load:
     lda #0
     jsr mapper_set_ram_bank
+
+    ; Check Slot A ($6F80)
+    lda #<MS_SLOT_A
+    sta ZP_PLO
+    lda #>MS_SLOT_A
+    sta ZP_PLO+1
+    jsr ms_validate_ms02
+    lda #0
+    rol a                           ; 0=valid, 1=invalid
+    eor #1
+    sta ZP_T0                       ; ZP_T0 = 1 if Slot A valid
+
+    ; Check Slot B ($6FC0)
+    lda #<MS_SLOT_B
+    sta ZP_PLO
+    lda #>MS_SLOT_B
+    sta ZP_PLO+1
+    jsr ms_validate_ms02
+    lda #0
+    rol a
+    eor #1
+    sta ZP_T1                       ; ZP_T1 = 1 if Slot B valid
+
+    lda ZP_T0
+    beq @a_inv
+    lda ZP_T1
+    beq @pick_a                     ; only A valid
+
+    ; Both valid: modular compare (genB - genA); if high bit 0 (diff < $8000), B is newer
+    sec
+    lda MS_SLOT_B+4
+    sbc MS_SLOT_A+4
+    lda MS_SLOT_B+5
+    sbc MS_SLOT_A+5
+    bpl @pick_b
+@pick_a:
+    lda #<MS_SLOT_A
+    sta ZP_PLO
+    lda #>MS_SLOT_A
+    sta ZP_PLO+1
+    lda #0
+    sta ZP_SAVE_SLOT
+    jmp ms_apply_ms02_slot
+@a_inv:
+    lda ZP_T1
+    beq @try_ms01
+@pick_b:
+    lda #<MS_SLOT_B
+    sta ZP_PLO
+    lda #>MS_SLOT_B
+    sta ZP_PLO+1
+    lda #1
+    sta ZP_SAVE_SLOT
+    jmp ms_apply_ms02_slot
+
+@try_ms01:
+    ; Legacy MS01 migration (reads $6F80, commits into Slot B $6FC0 first!)
     lda PRG_SAVE_HDR+0
     cmp #'M'
     bne @defaults
@@ -115,7 +274,6 @@ ms_sram_load:
     lda PRG_SAVE_HDR+3
     cmp #'1'
     bne @defaults
-
     jsr crc16_init
     ldy #0
 @cl:
@@ -154,7 +312,11 @@ ms_sram_load:
     sta ZP_TOP_K
     lda #16
     sta ZP_INV_TEMP
-    rts
+    lda #0
+    sta ZP_SAVE_GEN_LO
+    sta ZP_SAVE_GEN_HI
+    sta ZP_SAVE_SLOT                ; active=0 -> ms_sram_save writes Slot B ($6FC0) first!
+    jmp ms_sram_save
 
 @defaults:
     lda #0
@@ -163,9 +325,12 @@ ms_sram_load:
     sta ZP_ENDINGS_MASK
     sta ZP_AUDIO_EN
     sta ZP_REP_PEN
+    sta ZP_SAVE_GEN_LO
+    sta ZP_SAVE_GEN_HI
     lda #1
     sta ZP_RT_MODEL_EN
     sta ZP_TOP_K
+    sta ZP_SAVE_SLOT                ; active=1 -> first save writes Slot A ($6F80)
     lda #16
     sta ZP_INV_TEMP
     lda #$34
@@ -177,51 +342,107 @@ ms_sram_load:
 ms_sram_save:
     lda #0
     jsr mapper_set_ram_bank
-    lda #'M'
-    sta PRG_SAVE_HDR+0
-    lda #'S'
-    sta PRG_SAVE_HDR+1
-    lda #'0'
-    sta PRG_SAVE_HDR+2
-    lda #'1'
-    sta PRG_SAVE_HDR+3
-    lda ZP_PAL_MODE
-    sta PRG_SAVE_HDR+4
-    lda ZP_WORLD_SEED
-    sta PRG_SAVE_HDR+5
-    lda ZP_ENDINGS_MASK
-    sta PRG_SAVE_HDR+6
-    lda ZP_RT_MODEL_EN
-    sta PRG_SAVE_HDR+7
-    lda ZP_AUDIO_EN
-    sta PRG_SAVE_HDR+8
-    lda ZP_LFSR_LO
-    sta PRG_SAVE_HDR+9
-    lda ZP_LFSR_HI
-    sta PRG_SAVE_HDR+10
+    ; Preserve active model CRC across SRAM CRC calculation
     lda ZP_CRC_LO
-    sta PRG_SAVE_HDR+11
+    pha
     lda ZP_CRC_HI
-    sta PRG_SAVE_HDR+12
-    lda #RICOHLM_ABI_VER
-    sta PRG_SAVE_HDR+13
+    pha
 
-    lda ZP_CRC_LO
-    pha
-    lda ZP_CRC_HI
-    pha
+    ; Choose INACTIVE slot = ZP_SAVE_SLOT ^ 1
+    lda ZP_SAVE_SLOT
+    eor #1
+    beq @dst_a
+    lda #<MS_SLOT_B
+    sta ZP_PLO
+    lda #>MS_SLOT_B
+    sta ZP_PLO+1
+    jmp @dst_ok
+@dst_a:
+    lda #<MS_SLOT_A
+    sta ZP_PLO
+    lda #>MS_SLOT_A
+    sta ZP_PLO+1
+@dst_ok:
+    ; Increment 16-bit monotonic generation
+    inc ZP_SAVE_GEN_LO
+    bne :+
+    inc ZP_SAVE_GEN_HI
+:
+    ; 1. Clear target commit marker FIRST (prevents half-written slot looking valid!)
+    ldy #16
+    lda #$00
+    sta (ZP_PLO),y
+
+    ; 2. Write header, generation, payload
+    ldy #0
+    lda #'M'
+    sta (ZP_PLO),y
+    iny
+    lda #'S'
+    sta (ZP_PLO),y
+    iny
+    lda #'0'
+    sta (ZP_PLO),y
+    iny
+    lda #'2'
+    sta (ZP_PLO),y
+    iny
+    lda ZP_SAVE_GEN_LO
+    sta (ZP_PLO),y
+    iny
+    lda ZP_SAVE_GEN_HI
+    sta (ZP_PLO),y
+    iny
+    lda ZP_PAL_MODE
+    sta (ZP_PLO),y
+    iny
+    lda ZP_WORLD_SEED
+    sta (ZP_PLO),y
+    iny
+    lda ZP_ENDINGS_MASK
+    sta (ZP_PLO),y
+    iny
+    lda ZP_RT_MODEL_EN
+    sta (ZP_PLO),y
+    iny
+    lda ZP_AUDIO_EN
+    sta (ZP_PLO),y
+    iny
+    lda ZP_LFSR_LO
+    sta (ZP_PLO),y
+    iny
+    lda ZP_LFSR_HI
+    sta (ZP_PLO),y
+    iny
+    lda #RICOHLM_ABI_VER
+    sta (ZP_PLO),y
+
+    ; 3. Compute CRC-16 over bytes +0..+13 and store at +14..+15
     jsr crc16_init
     ldy #0
 @sl:
-    lda PRG_SAVE_HDR,y
+    lda (ZP_PLO),y
     jsr crc16_update_byte
     iny
     cpy #14
     bne @sl
+    ldy #14
     lda ZP_CRC_LO
-    sta PRG_SAVE_HDR+14
+    sta (ZP_PLO),y
+    iny
     lda ZP_CRC_HI
-    sta PRG_SAVE_HDR+15
+    sta (ZP_PLO),y
+
+    ; 4. Write commit byte $A5 LAST!
+    ldy #16
+    lda #MS_COMMIT_BYTE
+    sta (ZP_PLO),y
+
+    ; Flip active slot index
+    lda ZP_SAVE_SLOT
+    eor #1
+    sta ZP_SAVE_SLOT
+
     pla
     sta ZP_CRC_HI
     pla
@@ -570,7 +791,7 @@ render_current_screen:
     bit PPUSTATUS
     lda #$22
     sta PPUADDR
-    lda #$92
+    lda #$94
     sta PPUADDR
     jsr count_endings_ascii
     sta PPUDATA
@@ -657,7 +878,7 @@ render_current_screen:
     lda #$42
 @c1_p:
     sta PPUADDR
-    lda #'>'
+    lda #$1E                        ; crisp 2bpp phosphor arrow pointer
     sta PPUDATA
 
     lda #<ms_a1_hint
@@ -811,7 +1032,7 @@ render_current_screen:
     lda #$22
 @c2_p:
     sta PPUADDR
-    lda #'>'
+    lda #$1E                        ; crisp 2bpp phosphor arrow pointer
     sta PPUDATA
 
     lda #<ms_a2_hint
@@ -899,8 +1120,26 @@ render_current_screen:
     ldx #$C2
     jsr ppu_write_str28
 @end_ft:
+    ; Display Act 1 evidence note (proves 2x2 matrix: Act 1 choice visibly shapes ending!)
+    lda ZP_GAME_TWIST
+    bne @ev_t1
+    lda #<ms_ev0_note
+    sta ZP_PLO
+    lda #>ms_ev0_note
+    sta ZP_PLO+1
+    jmp @ev_dr
+@ev_t1:
+    lda #<ms_ev1_note
+    sta ZP_PLO
+    lda #>ms_ev1_note
+    sta ZP_PLO+1
+@ev_dr:
     lda #$22
-    ldx #$42
+    ldx #$22
+    jsr ppu_write_str28
+
+    lda #$22
+    ldx #$62
     jsr ppu_write_world_info
 
     lda #<ms_end_hint
@@ -912,10 +1151,14 @@ render_current_screen:
     jsr ppu_write_str28
 
 @enable_ppu:
+    ; Wait for VBlank before re-enabling rendering so 2C02 never shows a 1-frame mid-scanline scroll tear (#19/#24)
+    jsr ppu_wait_vblank
     bit PPUSTATUS
     lda #0
     sta PPUSCROLL
     sta PPUSCROLL
+    lda #$FF
+    sta ZP_LAST_PHASE               ; force initial progress draw when burst starts
     lda ZP_VIEW_MODE
     beq @en_nt0
     lda #$82
@@ -924,7 +1167,7 @@ render_current_screen:
     lda #$80
 @en_set:
     sta PPUCTRL
-    lda #$1E
+    lda #$0E                        ; BG enabled, sprites disabled (zero wasted OAM DMA, #24)
     sta PPUMASK
     rts
 
@@ -946,11 +1189,8 @@ nmi_handler:
 :
     inc ZP_BLINK
 
-    ; OAM DMA (513 cyc)
-    lda #$00
-    sta OAMADDR
-    lda #$02
-    sta OAMDMA
+    ; NOTE (#24): Sprites are disabled (PPUMASK=$0E); skipping unused OAMDMA
+    ; saves 513/514 VBlank cycles every frame!
 
     ; Live palette reload uses this VBlank slot
     lda ZP_UI_DIRTY
@@ -962,6 +1202,53 @@ nmi_handler:
     jsr ppu_load_palette
     jmp @finish_ppu
 @no_pal:
+
+    ; Zero-blank cursor move update (bit 1 of ZP_UI_DIRTY, #24)
+    lda ZP_UI_DIRTY
+    and #$02
+    beq @no_cur_upd
+    lda ZP_UI_DIRTY
+    and #$FD
+    sta ZP_UI_DIRTY
+    lda ZP_GAME_STATE
+    cmp #GS_ACT1_CHOICE
+    beq @cur_a1
+    cmp #GS_ACT2_CHOICE
+    bne @no_cur_upd
+    ; Act 2 choice cursor rows: $2222 (opt 0) / $2262 (opt 1)
+    ldx #$22
+    ldy #$62
+    jmp @cur_write
+@cur_a1:
+    ; Act 1 choice cursor rows: $2242 (opt 0) / $2282 (opt 1)
+    ldx #$42
+    ldy #$82
+@cur_write:
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    stx PPUADDR
+    lda ZP_GAME_CURSOR
+    bne @cw_sp0
+    lda #'>'
+    jmp @cw_p0
+@cw_sp0:
+    lda #' '
+@cw_p0:
+    sta PPUDATA
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    sty PPUADDR
+    lda ZP_GAME_CURSOR
+    beq @cw_sp1
+    lda #'>'
+    jmp @cw_p1
+@cw_sp1:
+    lda #' '
+@cw_p1:
+    sta PPUDATA
+@no_cur_upd:
 
     ; Drain up to 3 chars/frame from RAM_UI_RING to NT0 ($2000)
     lda #3
@@ -1021,11 +1308,17 @@ nmi_handler:
     jmp @hud_inspector
 
 @hud_game:
-    ; Live progress bar on Row 22 ($22C2) ONLY while generating in Act 1 Listen
+    ; Dirty-tracked live progress bar on Row 22 ($22C2) ONLY when ZP_PHASE changed (#24)
     lda ZP_RUNNING
     bne :+
     jmp @finish_ppu
 :
+    lda ZP_PHASE
+    cmp ZP_LAST_PHASE
+    bne :+
+    jmp @finish_ppu
+:
+    sta ZP_LAST_PHASE
     bit PPUSTATUS
     lda #$22
     sta PPUADDR
@@ -1038,10 +1331,10 @@ nmi_handler:
     cpx ZP_PHASE
     bcc @bfull
     beq @bfull
-    lda #'.'
+    lda #$1D                        ; dim 2bpp recessed LED slot
     jmp @bput
 @bfull:
-    lda #'#'
+    lda #$1C                        ; glowing 2bpp LED pip
 @bput:
     sta PPUDATA
     inx
@@ -1185,11 +1478,23 @@ nmi_handler:
     lda #1
     sta ZP_RT_CANCEL_REQ
 @not_run:
-    ; Accumulate pressed buttons into ZP_UI_DIRTY? No, main consumes ZP_PAD_NEW?
-    ; Keep sticky latched edge bits in ZP_KB_X so main never misses a 1-frame tap!
-    lda ZP_KB_X
-    ora ZP_PAD_NEW
-    sta ZP_KB_X
+    ; Push non-zero rising edges into lock-free SPSC pad queue RAM_PAD_Q (#24)
+    ; NMI exclusively writes ZP_PAD_HEAD; Main exclusively writes ZP_PAD_TAIL!
+    lda ZP_PAD_NEW
+    beq @pad_q_done
+    ldx ZP_PAD_HEAD
+    txa
+    clc
+    adc #1
+    and #$07
+    cmp ZP_PAD_TAIL
+    beq @pad_q_done                 ; queue full: never overwrite unread tail
+    pha
+    lda ZP_PAD_NEW
+    sta RAM_PAD_Q,x
+    pla
+    sta ZP_PAD_HEAD
+@pad_q_done:
 
     pla
     tay
@@ -1237,13 +1542,22 @@ nmi_read_controller:
 irq_handler:
     rti
 
-; Consume latched button edges from NMI into A (clears latch atomically)
+; Consume next rising-edge pad event from lock-free SPSC queue RAM_PAD_Q (#24)
+; Zero race with NMI: Main reads ZP_PAD_HEAD and exclusively writes ZP_PAD_TAIL.
 poll_latched_pad:
-    lda ZP_KB_X
+    ldx ZP_PAD_TAIL
+    cpx ZP_PAD_HEAD
+    beq @pq_empty
+    lda RAM_PAD_Q,x
     pha
-    lda #0
-    sta ZP_KB_X
+    inx
+    txa
+    and #$07
+    sta ZP_PAD_TAIL
     pla
+    rts
+@pq_empty:
+    lda #0
     rts
 
 ; Wait for next NMI frame (16.6 ms)
@@ -1304,6 +1618,16 @@ reset_handler:
     jsr ms_sram_load
     jsr ppu_load_palette
     jsr ppu_init_inspector_nt2
+
+    ; Pre-seed live controller state BEFORE enabling NMI so holding START across
+    ; reset/title boundary never triggers a spurious edge or double-start (#19/#24)!
+    jsr nmi_read_controller
+    lda ZP_PAD_CUR
+    sta ZP_PAD_PREV
+    lda #0
+    sta ZP_PAD_NEW
+    sta ZP_PAD_HEAD
+    sta ZP_PAD_TAIL
 
     lda #GS_TITLE
     sta ZP_GAME_STATE
@@ -1374,6 +1698,7 @@ main_loop:
     lda ZP_RT_MODEL_EN
     eor #1
     sta ZP_RT_MODEL_EN
+    jsr ms_sram_save                ; persist title preference immediately (#21)
     lda #1
     sta ZP_GAME_REDRAW
     jmp main_loop
@@ -1385,6 +1710,7 @@ main_loop:
     lda ZP_WORLD_SEED
     and #$03
     sta ZP_WORLD_SEED
+    jsr ms_sram_save                ; persist title preference immediately (#21)
     lda #1
     sta ZP_GAME_REDRAW
     jmp main_loop
@@ -1401,7 +1727,7 @@ main_loop:
 @t_done:
     jmp main_loop
 
-; --- STATE 1: ACT 1 CHOICE ("LOST SIGNAL") ---
+; --- STATE 1: ACT 1 CHOICE ("CORRECTION FOR RECORD") ---
 @on_a1:
     lda ZP_T2
     and #(BTN_UP | BTN_DOWN)
@@ -1409,13 +1735,25 @@ main_loop:
     lda ZP_GAME_CURSOR
     eor #1
     sta ZP_GAME_CURSOR
-    lda #1
-    sta ZP_GAME_REDRAW
+    ; Zero-blank cursor update via NMI VBlank (no screen blank / no flicker, #24)
+    lda ZP_UI_DIRTY
+    ora #$02
+    sta ZP_UI_DIRTY
     jmp main_loop
 @a1_no_ud:
     lda ZP_T2
     and #BTN_B
     beq @a1_no_b
+    ; Pre-seed live controller state BEFORE enabling NMI so holding START across
+    ; reset/title boundary never triggers a spurious edge or double-start (#19/#24)!
+    jsr nmi_read_controller
+    lda ZP_PAD_CUR
+    sta ZP_PAD_PREV
+    lda #0
+    sta ZP_PAD_NEW
+    sta ZP_PAD_HEAD
+    sta ZP_PAD_TAIL
+
     lda #GS_TITLE
     sta ZP_GAME_STATE
     lda #1
@@ -1504,7 +1842,7 @@ run_act1_burst:
     sta PPUSCROLL
     lda #$80
     sta PPUCTRL
-    lda #$1E
+    lda #$0E
     sta PPUMASK
     lda #3
     sta ZP_SFX_REQ
@@ -1538,7 +1876,7 @@ run_act1_burst:
     sta PPUSCROLL
     lda #$80
     sta PPUCTRL
-    lda #$1E
+    lda #$0E
     sta PPUMASK
 @burst_done:
     rts
@@ -1581,8 +1919,10 @@ ms_on_a2:
     lda ZP_GAME_CURSOR
     eor #1
     sta ZP_GAME_CURSOR
-    lda #1
-    sta ZP_GAME_REDRAW
+    ; Zero-blank cursor update via NMI VBlank (no screen blank / no flicker, #24)
+    lda ZP_UI_DIRTY
+    ora #$02
+    sta ZP_UI_DIRTY
     jmp main_loop
 @a2_no_ud:
     lda ZP_T2
@@ -1628,6 +1968,16 @@ ms_on_end:
     and #(BTN_B | BTN_START)
     beq @e_done
     jsr ms_sram_save
+    ; Pre-seed live controller state BEFORE enabling NMI so holding START across
+    ; reset/title boundary never triggers a spurious edge or double-start (#19/#24)!
+    jsr nmi_read_controller
+    lda ZP_PAD_CUR
+    sta ZP_PAD_PREV
+    lda #0
+    sta ZP_PAD_NEW
+    sta ZP_PAD_HEAD
+    sta ZP_PAD_TAIL
+
     lda #GS_TITLE
     sta ZP_GAME_STATE
     lda #1

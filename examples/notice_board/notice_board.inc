@@ -659,8 +659,30 @@ nmi_puts:
     rts
 
 ; =============================================================================
-; Static Tables (28-tile title-safe strings & 2-token prompts)
+; BEGIN EDITABLE SCENE & AUTHORED FALLBACK DATA (#23 - START HERE!)
 ; =============================================================================
+; New NES developer on-ramp: edit any board name, authored fallback, or 2-token
+; prompt below without touching any 6502 kernel or mapper bank offset!
+; Title-safe width ruler (<= 26 chars inside notice box, <= 28 chars header):
+;                    "1234567890123456789012345678"
+str_nb_title:  .byte "VILLAGE NOTICE BOARD  [KIT] ", 0
+str_b0:        .byte "MILL SQUARE  (BOARD 1)  ", 0
+str_b1:        .byte "HARBOR PIER  (BOARD 2)  ", 0
+str_b2:        .byte "PINE TRAIL   (BOARD 3)  ", 0
+str_fb0:       .byte "FLOUR MILL OPENS AT DAWN.", 0
+str_fb1:       .byte "TIDE HIGH. NETS DRY BY NOON.", 0
+str_fb2:       .byte "SOUTH BRIDGE REPAIRED TODAY.", 0
+; 2-token prompts (BOS=1 + tok512 ID; budget = 2 prompt + 4 gen = 6/84 slots)
+nb_p0:         .word 1, 385         ; BOS + " One"  -> " day, a little"
+nb_p1:         .word 1, 326         ; BOS + " Tim"  -> " and Lily were"
+nb_p2:         .word 1, 403         ; BOS + " Once" -> " upon a time,"
+str_pfx0:      .byte "One", 0
+str_pfx1:      .byte "Tim", 0
+str_pfx2:      .byte "Once", 0
+; =============================================================================
+; END EDITABLE SCENE DATA
+; =============================================================================
+
 nb_pal_green: .byte $0F, $1A, $2A, $3A
 nb_pal_amber: .byte $0F, $17, $27, $37
 
@@ -674,30 +696,17 @@ nb_bname_hi:  .byte >str_b0, >str_b1, >str_b2
 
 nb_prompt_lo: .byte <nb_p0, <nb_p1, <nb_p2
 nb_prompt_hi: .byte >nb_p0, >nb_p1, >nb_p2
-nb_p0:        .word 1, 385          ; BOS + " One"  -> " day, a little"
-nb_p1:        .word 1, 326          ; BOS + " Tim"  -> " and Lily were"
-nb_p2:        .word 1, 403          ; BOS + " Once" -> " upon a time,"
 
 nb_pfx_lo:    .byte <str_pfx0, <str_pfx1, <str_pfx2
 nb_pfx_hi:    .byte >str_pfx0, >str_pfx1, >str_pfx2
-str_pfx0:     .byte "One", 0
-str_pfx1:     .byte "Tim", 0
-str_pfx2:     .byte "Once", 0
 
 nb_fallback_lo: .byte <str_fb0, <str_fb1, <str_fb2
 nb_fallback_hi: .byte >str_fb0, >str_fb1, >str_fb2
 
-str_nb_title:  .byte "VILLAGE NOTICE BOARD  [KIT] ", 0
-str_b0:        .byte "MILL SQUARE  (BOARD 1)  ", 0
-str_b1:        .byte "HARBOR PIER  (BOARD 2)  ", 0
-str_b2:        .byte "PINE TRAIL   (BOARD 3)  ", 0
 str_nb_m_on:   .byte "MODEL: ON  (READY)          ", 0
 str_nb_m_busy: .byte "MODEL: ON  (THINKING... B=X)", 0
 str_nb_m_off:  .byte "MODEL: OFF (AUTHORED ONLY)  ", 0
 str_nb_ctrl:   .byte "U/D:BOARD A:POST SEL:MOD B:X", 0
-str_fb0:       .byte "FLOUR MILL OPENS AT DAWN.", 0
-str_fb1:       .byte "TIDE HIGH. NETS DRY BY NOON.", 0
-str_fb2:       .byte "SOUTH BRIDGE REPAIRED TODAY.", 0
 
 ; =============================================================================
 ; Include Reusable 6502 Transformer Runtime Bundle (One-Line Integration!)

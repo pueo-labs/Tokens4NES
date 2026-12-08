@@ -843,6 +843,206 @@ out_path: .asciiz "build/t0/reppen_out.bin"
     Ok(())
 }
 
+fn test_rt_abi_lifecycle(repo_root: &Path) -> Result<(), String> {
+    println!("[T0] Testing 6502 Kit Runtime ABI lifecycle (#22: busy/badarg/read-once/260-wrap)...");
+    let asm = format!(
+        r#"{SIM65_PV_PREAMBLE}
+.segment "CODE"
+.include "src/kernels/crc16.inc"
+; Minimal stubs so ricohlm_rt.inc compiles standalone without linking a full ROM
+mapper_init:
+mapper_set_prg_bank:
+mapper_set_ram_bank:
+matvec_qsq_init_stub:
+forward_pass:
+apply_rep_penalty:
+argmax_512:
+sample_top4_temp:
+tok_decode_to_buf:
+    clc
+    rts
+.include "src/runtime/ricohlm_rt.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+
+    ; Zero ZP $A0..$AF and out buffer $0600..$061F
+    lda #0
+    ldx #$1F
+@clr:
+    sta $0600,x
+    dex
+    bpl @clr
+    ldx #$0F
+@clr_zp:
+    sta $A0,x
+    dex
+    bpl @clr_zp
+
+    ; Case 0: Refusal before rt_init -> Carry=1, A=RT_ERR_NOT_READY (1), state still RT_NOT_INIT (0)
+    lda #2
+    sta ZP_RT_PROMPT_LEN
+    lda #4
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    rol $0600                       ; bit 0 = Carry (expect 1)
+    sta $0601                       ; expect RT_ERR_NOT_READY (1)
+    lda ZP_RT_STATE
+    sta $0602                       ; expect RT_NOT_INIT (0)
+
+    ; Simulate healthy rt_init (selftest=1, state=RT_READY)
+    lda #1
+    sta ZP_SELFTEST
+    lda #RT_READY
+    sta ZP_RT_STATE
+
+    ; Case 1: Invalid prompt_len=0 -> Carry=1, RT_ERR_BADARG (3), state preserved RT_READY (1)
+    lda #0
+    sta ZP_RT_PROMPT_LEN
+    lda #4
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    rol $0603                       ; expect 1
+    sta $0604                       ; expect RT_ERR_BADARG (3)
+    lda ZP_RT_STATE
+    sta $0605                       ; expect RT_READY (1)
+
+    ; Case 2: Over-budget 80+5=85 -> Carry=1, RT_ERR_CTX_FULL (4), state preserved RT_READY (1)
+    lda #80
+    sta ZP_RT_PROMPT_LEN
+    lda #5
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    rol $0606                       ; expect 1
+    sta $0607                       ; expect RT_ERR_CTX_FULL (4)
+    lda ZP_RT_STATE
+    sta $0608                       ; expect RT_READY (1)
+
+    ; Case 3: Valid admission (ptr=$1234, plen=2, mgen=4) -> Carry=0, req_id=1, RT_BUSY (2)
+    lda #$34
+    sta ZP_RT_PROMPT_PTR
+    lda #$12
+    sta ZP_RT_PROMPT_PTR+1
+    lda #2
+    sta ZP_RT_PROMPT_LEN
+    lda #4
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    rol $0609                       ; expect 0
+    sta $060A                       ; expect req_id=1
+
+    ; Case 4: Busy refusal while RT_BUSY (caller scribbles ZP_RT_PROMPT_PTR=$9999, plen=9)
+    ; Must return Carry=1, RT_ERR_BUSY (2), AND preserve ZP_RT_ACT_PTR=$1234, ACT_PLEN=2, STATE=RT_BUSY!
+    lda #$99
+    sta ZP_RT_PROMPT_PTR
+    sta ZP_RT_PROMPT_PTR+1
+    lda #9
+    sta ZP_RT_PROMPT_LEN
+    jsr rt_begin_job
+    rol $060B                       ; expect 1
+    sta $060C                       ; expect RT_ERR_BUSY (2)
+    lda ZP_RT_ACT_PTR
+    sta $060D                       ; expect $34 (uncorrupted!)
+    lda ZP_RT_ACT_PLEN
+    sta $060E                       ; expect 2 (uncorrupted!)
+    lda ZP_RT_STATE
+    sta $060F                       ; expect RT_BUSY (2)
+
+    ; Case 5: Read-once fragment delivery (simulate RT_FRAG with len=5)
+    lda #RT_FRAG
+    sta ZP_RT_STATE
+    lda #5
+    sta ZP_RT_FRAG_LEN
+    ; Wrong req_id (2 != 1) must return 0 and NOT consume fragment!
+    lda #2
+    jsr rt_get_fragment
+    sta $0610                       ; expect 0
+    ; Matching req_id (1) returns 5 and consumes ZP_RT_FRAG_LEN -> 0!
+    lda #1
+    jsr rt_get_fragment
+    sta $0611                       ; expect 5
+    ; Second read of same fragment must return 0 (read-once guarantee!)
+    lda #1
+    jsr rt_get_fragment
+    sta $0612                       ; expect 0
+
+    ; Case 6: Cancel invalidates any pending fragment & allows next job
+    lda #7
+    sta ZP_RT_FRAG_LEN
+    jsr rt_cancel
+    lda #1
+    jsr rt_get_fragment
+    sta $0613                       ; expect 0
+
+    ; Case 7: >260 sequential admit/cancel cycles wrap 255 -> 1 (never 0!)
+    ; Currently req_id=1. Run 256 more admissions -> 1 + 256 -> wraps 255->1->2!
+    lda #$FF
+    sta ZP_T2
+    lda #0
+    sta ZP_T3                       ; loop counter 0..255 (256 iterations)
+@wrap_lp:
+    lda #2
+    sta ZP_RT_PROMPT_LEN
+    lda #4
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    bcs @wrap_fail
+    cmp ZP_T2
+    bcs :+
+    sta ZP_T2                       ; track minimum req_id (must be >= 1!)
+:
+    jsr rt_cancel
+    inc ZP_T3
+    bne @wrap_lp
+    lda ZP_T2
+    sta $0614                       ; expect 1 (never 0!)
+    lda ZP_RT_REQ_ID
+    sta $0615                       ; expect 2 (1 + 256 mod 255 -> 2!)
+    jmp @done_abi
+@wrap_fail:
+    lda #$EE
+    sta $0614
+@done_abi:
+    lda #$00
+    sta ZP_A0
+    lda #$06
+    sta ZP_A1
+    lda #22
+    sta ZP_B0
+    lda #0
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/abi_out.bin"
+"#
+    );
+    let (raw, _) = assemble_and_run(repo_root, "abi", &asm, &[], true)?;
+    let exp: [u8; 22] = [
+        1, 1, 0,       // Case 0: not ready
+        1, 3, 1,       // Case 1: badarg, state preserved
+        1, 4, 1,       // Case 2: ctx_full, state preserved
+        0, 1,          // Case 3: admitted req_id=1
+        1, 2, 0x34, 2, 2, // Case 4: busy refused, active ptr/plen/state intact
+        0, 5, 0,       // Case 5: wrong id=0, first read=5, second read=0 (read-once)
+        0,             // Case 6: cancel blocks fragment
+        1, 2,          // Case 7: 256+ wrap never hits 0, ends at 2
+    ];
+    if raw.len() < exp.len() || raw[..exp.len()] != exp {
+        return Err(format!(
+            "Kit ABI lifecycle mismatch: got {:02X?}, exp {:02X?}",
+            &raw[..raw.len().min(22)],
+            exp
+        ));
+    }
+    println!("  [PASS] 6502 Kit ABI lifecycle: not-ready, badarg, ctx-full, busy-preserve, read-once, cancel, 256-wrap exact");
+    Ok(())
+}
+
 pub fn run_t0_suite(repo_root: &Path, tables_dir: &Path) -> Result<(), String> {
     let mut iref = IntTransformer::load(tables_dir)?;
     let cyc = test_matvec_qsq(repo_root, &iref)?;
@@ -851,6 +1051,7 @@ pub fn run_t0_suite(repo_root: &Path, tables_dir: &Path) -> Result<(), String> {
     test_softmax(repo_root, &iref)?;
     test_swiglu(repo_root, &mut iref)?;
     test_sampler_crc_reppen(repo_root, &iref)?;
+    test_rt_abi_lifecycle(repo_root)?;
     println!(
         "\nALL T0 6502 KERNEL PARITY TESTS PASSED (pure Rust)! (matvec_qsq = {:.2} cycles/MAC)",
         cyc

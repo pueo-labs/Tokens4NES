@@ -213,6 +213,13 @@ ms_e1_l4:
     .byte "STATION 09 LOG SAVED."
     PAD28 ms_e1_l4
 
+ms_ev0_note:
+    .byte "EVIDENCE: 1984 VOICE STAMP"
+    PAD28 ms_ev0_note
+ms_ev1_note:
+    .byte "EVIDENCE: OLD MAINT CH."
+    PAD28 ms_ev1_note
+
 ms_end_hint:
     .byte "A:AGAIN   B:SAVE+TITLE"
     PAD28 ms_end_hint
