@@ -18,19 +18,19 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Install Python tooling dependency (numpy)
         run: python -m pip install --upgrade pip numpy
 
       - name: Cache pinned cc65 toolchain (ca65, ld65, sim65)
         id: cc65-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/cc65
           key: cc65-${{ runner.os }}-${{ env.CC65_COMMIT }}
@@ -52,7 +52,7 @@ jobs:
           ~/.local/cc65/bin/sim65 --version
 
       - name: Cache verified stories260K model and tokenizer
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: models
           key: stories260k-b0a507e7-037cb335
