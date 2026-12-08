@@ -1,6 +1,5 @@
 //! Pure-Rust host reference models for ricohlm (FloatTransformer + bit-exact IntTransformer).
 //!
-//! Replaces legacy tools/reference/float_ref.py and tools/reference/int_ref.py with zero Python.
 //! Every integer operation in IntTransformer mirrors the 6502 assembly kernels bit-for-bit.
 
 use crate::convert::crc16_ccitt;

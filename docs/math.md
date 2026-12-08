@@ -156,7 +156,7 @@ Row sums `sum_j w'_ij` (at most `172 * 255 = 43,860`, uint16) are precomputed in
 
 ## 4. Nonlinearities and tables
 
-All tables are generated deterministically by `tools/convert/convert.py` from closed-form functions and checksummed in the table manifest.
+All tables are generated deterministically by `ricohlm-cli convert` (`tools/ricohlm-cli/src/convert.rs`) from closed-form functions and checksummed with CRC-16/CCITT.
 
 - **RMSNorm:**
   1. Compute `ss = sum_i (x_i_q8)^2` via a 256-entry 16-bit square table into a 24-bit unsigned sum (or shift-scaled Q4.11 to int8 first so `ss <= 64 * 127^2 = 1,032,256 < 2^24`).
@@ -182,7 +182,7 @@ All tables are generated deterministically by `tools/convert/convert.py` from cl
   - **Repetition penalty (optional):** for each token ID in the recent history window, divide positive logits by penalty factor (e.g. `1.2x` via `* 213 >> 8`) or multiply negative logits by `1.2x` (`* 307 >> 8`).
   - **Top-K + Temperature sampling (optional):** find top `K` logits (`K in {4, 8, 16}`), scale differences by inverse temperature `1/T` into `1/64` nat units, reuse the exact same `exp(-k/64)` softmax table, and draw from the cumulative distribution using a 16-bit Galois LFSR (`poly = $B400`, printed as 4 hex digits on screen).
 - **Receipt Checksum (CRC-16/CCITT):**
-  - Polynomial `$1021`, initial value `$FFFF`, updated with each emitted token ID as 2 bytes (low byte, then high byte). Displayed live on screen and checked identically by `tools/reference/int_ref.py`.
+  - Polynomial `$1021`, initial value `$FFFF`, updated with each emitted token ID as 2 bytes (low byte, then high byte). Displayed live on screen and checked identically by `tools/ricohlm-cli/src/ref_model.rs`.
 
 ## 5. Memory map summary
 
@@ -220,7 +220,7 @@ Error enters at five places: weight rounding (2.1), block-float scale encoding (
 
 ### Measured T3 Results (full integer reference vs llama2.c float reference) **[measured]**
 
-Run via `python tools/reference/int_ref.py --steps 48` over all 5 receipt prompts (240 teacher-forced positions):
+Run via `cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- t3` over all 5 receipt prompts (240 teacher-forced positions):
 
 | metric | declared gate | measured result | status |
 |---|---|---|---|
@@ -234,7 +234,7 @@ Run via `python tools/reference/int_ref.py --steps 48` over all 5 receipt prompt
 
 ### Measured T1 + T2 Dual-Mapper ROM Receipts **[measured, headless NES-2.0 harness]**
 
-Run via `python test/emu/run_rom_parity.py` on compiled `ricohlm_sxrom.nes` (Mapper 1) and `ricohlm_mmc5.nes` (Mapper 5):
+Run via `cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- t1t2` on compiled `ricohlm_sxrom.nes` (Mapper 1) and `ricohlm_mmc5.nes` (Mapper 5):
 
 | suite | mapper | T1 layer parity | T2 token + CRC-16 parity | cold-boot self-test | avg cycles/tok | avg sec/tok (NTSC) |
 |---|---|---|---|---|---:|---:|

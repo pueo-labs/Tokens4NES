@@ -56,12 +56,12 @@ Implemented and verified both reference games on the unmodified reusable 6502 ki
 
 ## The parity ladder
 
-The float reference is `tools/reference/float_ref.py` matching llama2.c `run.c` on `stories260K.bin` + `tok512.bin`; it is a development-time reference, never a dependency. The integer reference is `tools/reference/int_ref.py` implementing [docs/math.md](docs/math.md) bit-for-bit; it is tooling, never linked into the ROM.
+The float reference (`FloatTransformer`) and integer reference (`IntTransformer`) live in `tools/ricohlm-cli/src/ref_model.rs`. `FloatTransformer` matches llama2.c `run.c` on `stories260K.bin` + `tok512.bin`; `IntTransformer` implements [docs/math.md](docs/math.md) bit-for-bit. Both are pure-Rust host tooling, never linked into any ROM.
 
-1. **T0 kernel parity:** each 6502 kernel (quarter-square matvec, MMC5 matvec, RMSNorm, softmax, SiLU, RoPE, argmax, sampler, CRC-16, tokenizer) matches `int_ref.py` bit for bit under `sim65` on randomized and edge-case vectors (all-127, all-minus-127, zeros, single nonzero).
-2. **T1 layer parity:** per-layer activations of the built `.nes` ROMs, dumped from an emulator or headless NES harness, match `int_ref.py` bit for bit.
-3. **T2 token parity:** the ROM's generated token IDs and running CRC-16 match `int_ref.py` for every receipt prompt.
-4. **T3 model fidelity:** `int_ref.py` against `float_ref.py`: top-1 agreement, max logit difference, mean and max KL divergence, teacher forced, on a fixed multi-prompt corpus, plus zero residual saturation.
+1. **T0 kernel parity:** each 6502 kernel (quarter-square matvec, MMC5 matvec, RMSNorm, softmax, SiLU, RoPE, argmax, sampler, CRC-16, tokenizer) matches `IntTransformer` bit for bit under `sim65` on randomized and edge-case vectors (all-127, all-minus-127, zeros, single nonzero).
+2. **T1 layer parity:** per-layer activations of the built `.nes` ROMs, dumped from `ricohlm-cli` (`nes_emu.rs`), match `IntTransformer` bit for bit.
+3. **T2 token parity:** the ROM's generated token IDs and running CRC-16 match `IntTransformer` for every receipt prompt.
+4. **T3 model fidelity:** `IntTransformer` against `FloatTransformer`: top-1 agreement, max logit difference, mean and max KL divergence, teacher forced, on a fixed multi-prompt corpus, plus zero residual saturation.
 
 **No speed number without its parity status next to it.** **No real-hardware claim without a real-hardware run.**
 

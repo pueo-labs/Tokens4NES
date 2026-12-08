@@ -1,5 +1,5 @@
 //! Pure-Rust driver for the 6502 language-rule auditor (tools/audit/auditor.s under sim65)
-//! and repository hygiene checker (replacing tools/audit/run_audit.py and tools/check_hygiene.py).
+//! and repository hygiene checker.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -179,10 +179,10 @@ fn has_emoji(s: &str) -> bool {
 
 pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
     let forbidden_exts = [
-        "bin", "pt", "gguf", "safetensors", "nes", "fds", "rom", "unf", "dsk", "sav", "ppm",
+        "bin", "pt", "gguf", "safetensors", "nes", "fds", "rom", "unf", "dsk", "sav", "ppm", "py",
     ];
     let text_exts = [
-        "md", "s", "inc", "cfg", "py", "c", "h", "lua", "yml", "yaml", "txt", "rs", "toml",
+        "md", "s", "inc", "cfg", "c", "h", "lua", "yml", "yaml", "txt", "rs", "toml",
     ];
     let tracked = git_ls_files(repo_root)?;
     let mut errors = Vec::new();

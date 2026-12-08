@@ -1,7 +1,7 @@
 ; =============================================================================
 ; ricohlm Argmax, Top-4 Inspector & Deterministic LFSR-16 Sampler (6502)
 ; =============================================================================
-; Exact bit-for-bit equivalents of int_ref.py::sample_next & lfsr16_next:
+; Exact bit-for-bit equivalents of ref_model.rs::sample_next & lfsr16_next:
 ;   - lfsr16_next       : 16-bit Galois LFSR (poly $B400, 0 -> $ACE1)
 ;   - argmax_512        : exact signed int16 argmax over 512 logits (tie: lowest ID)
 ;                         + populates RAM_TOP4_ID / RAM_TOP4_VAL for Model Inspector!
@@ -148,7 +148,7 @@ argmax_512:
 
 ; -----------------------------------------------------------------------------
 ; sample_top4_temp:
-; Deterministic Top-4 temperature sampler matching int_ref.py::sample_next(top_k=4)
+; Deterministic Top-4 temperature sampler matching ref_model.rs::sample_next(top_k=4)
 ; Requires argmax_512 already ran (RAM_TOP4_ID/VAL populated) and Bank 19 mapped!
 ; Input:  ZP_INV_TEMP (Q4 inverse temperature, 16 = 1.0)
 ;         ZP_LFSR_LO:HI
@@ -334,7 +334,7 @@ sample_top4_temp:
 
 ; -----------------------------------------------------------------------------
 ; apply_rep_penalty:
-; Exact bit-for-bit match to int_ref.py repetition penalty on PRG_LOGITS[0..511].
+; Exact bit-for-bit match to ref_model.rs repetition penalty on PRG_LOGITS[0..511].
 ; Walks PRG_HIST_L/H[0..ZP_GEN_CNT-1], deduplicating via a 64-byte bitmap in
 ; RAM_ACC0[0..63] (512 bits = 64 bytes!), and scales each unique recent token's
 ; logit by 213/256 (if positive) or 307/256 (if negative).

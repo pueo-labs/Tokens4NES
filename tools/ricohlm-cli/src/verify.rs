@@ -1,4 +1,4 @@
-//! Pure-Rust end-to-end ROM verification suites (replacing all test/emu/*.py scripts).
+//! Pure-Rust end-to-end ROM verification suites.
 
 use crate::nes_emu::{
     run_nes_rom, write_png_rgb24, RunConfig, NTSC_CLOCK_HZ, NTSC_VBLANK_BUDGET,

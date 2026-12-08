@@ -4,7 +4,7 @@
 ; Polynomial $1021, initial value $FFFF, MSB-first.
 ; Uses a 32-byte nibble lookup table (4.3x faster than bit-by-bit, ~42 cyc/byte)
 ; so cold-boot 32 KiB ROM self-test completes in ~0.75s (~45 NTSC frames).
-; Matches tools/convert/convert.py::crc16_ccitt and int_ref.py bit for bit.
+; Matches tools/ricohlm-cli/src/convert.rs::crc16_ccitt and ref_model.rs bit for bit.
 ; =============================================================================
 
 crc16_init:

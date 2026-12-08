@@ -1,7 +1,5 @@
 //! Pure-Rust cycle-accurate headless NES 2.0 emulator (2A03 6502, SXROM/MMC1, MMC5 Mode 0..3,
 //! 2C02 PPU RGB24 + PNG capture, Controller 1 $4016, APU telemetry trace, SRAM, NMI VBlank profiler).
-//!
-//! Replaces test/emu/nes_harness.c and all Python emulator wrappers with zero Python/C dependency.
 
 use flate2::write::ZlibEncoder;
 use flate2::Compression;

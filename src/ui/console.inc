@@ -22,7 +22,7 @@
 ;   - Reads ONLY internal RAM ($0000-$07FF) and PPU/APU/Controller registers.
 ; =============================================================================
 
-; Curated Receipt Presets (exact tok512 IDs matching tools/reference/int_ref.py)
+; Curated Receipt Presets (exact tok512 IDs matching tools/ricohlm-cli/src/ref_model.rs)
 preset_count = 5
 
 preset_ptrs_lo:

@@ -1,7 +1,7 @@
 ; =============================================================================
 ; ricohlm Complete 5-Layer Llama Forward Pass (100% 6502 Assembly)
 ; =============================================================================
-; Bit-for-bit equivalent of tools/reference/int_ref.py::IntTransformer::forward.
+; Bit-for-bit equivalent of tools/ricohlm-cli/src/ref_model.rs::IntTransformer::forward.
 ; Works identically on both SXROM (quarter-squares) and EWROM/MMC5 ($5205/$5206).
 ;
 ; Inputs:

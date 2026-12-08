@@ -1,7 +1,7 @@
 ; =============================================================================
 ; ricohlm Softmax Kernel (100% 6502 Assembly)
 ; =============================================================================
-; Exact bit-for-bit equivalent of int_ref.py::softmax_u8:
+; Exact bit-for-bit equivalent of ref_model.rs::softmax_u8:
 ;   Input:  ZP_XPTR = signed int16 Q6 scores[0..ZP_LEN-1] (ZP_LEN in 1..84)
 ;           Bank 19 (LUTs) MUST be mapped at $8000-$BFFF.
 ;   Output: ZP_YPTR = uint8 probabilities[0..ZP_LEN-1] in [0..255]

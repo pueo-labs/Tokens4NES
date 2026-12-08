@@ -1,7 +1,7 @@
 ; =============================================================================
 ; ricohlm SwiGLU / SiLU Kernel (100% 6502 Assembly)
 ; =============================================================================
-; Exact bit-for-bit equivalent of int_ref.py::swiglu_q11:
+; Exact bit-for-bit equivalent of ref_model.rs::swiglu_q11:
 ;   Given hb (w1*x) and hb2 (w3*x) in signed Q4.11 (length ZP_LEN = 172):
 ;     1. Find smallest exponent e in 0..7 so (max_abs(hb) >> (e + 4)) <= 127.
 ;     2. For each i:

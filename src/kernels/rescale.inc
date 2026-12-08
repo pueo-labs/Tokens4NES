@@ -2,7 +2,7 @@
 ; ricohlm MatVec Row Rescaler (100% 6502 Assembly)
 ; =============================================================================
 ; Converts signed 24-bit accumulators RAM_ACC0..2[0..ZP_NOUT-1] into signed
-; int16 Q-format outputs at (ZP_YPTR), matching int_ref.py::matvec_rescale
+; int16 Q-format outputs at (ZP_YPTR), matching ref_model.rs::matvec_rescale
 ; bit for bit:
 ;   m_comb = (m_x * m_w + 128) >> 8
 ;   shift  = e_x + e_w - 8 - out_q

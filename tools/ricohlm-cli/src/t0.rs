@@ -1,6 +1,4 @@
 //! Pure-Rust T0 6502 Kernel Parity & Cycle Benchmark Suite under sim65.
-//!
-//! Replaces test/sim65/test_kernels.py with zero Python or NumPy dependency.
 
 use crate::ref_model::{IntTransformer, crc16_update_token};
 use std::fs;
