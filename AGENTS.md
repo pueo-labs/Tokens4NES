@@ -43,7 +43,7 @@ Work here may come from several agent tools, and sessions can end partway throug
 <!-- end agent-baseline v1 -->
 
 ## Verify
-No build exists yet. From Stage 1 the commands are defined in the build docs and, once added, the CI workflow. Do not restate toolchain versions here; the README pins them.
+Run the full verification pipeline with `python tools/build.py all` (also run automatically by `.github/workflows/ci.yml`): 6502 auditor under `sim65`, converter reproducibility, T0 kernel parity under `sim65 -c`, T3 integer-vs-float fidelity gate, dual-mapper SXROM/MMC5 ROM builds with NES 2.0 header checks, T1/T2 ROM parity checks, and repository hygiene. Do not restate toolchain versions here; the README pins them.
 
 ## Repository gates
 - **Language rule:** the ROM is built only from ca65 assembly in `src/` and converter-generated tables. No C, no cc65 runtime library, no third-party 6502 code, no copied routines. Tooling stays in `tools/` and `test/` and is never linked into the ROM.

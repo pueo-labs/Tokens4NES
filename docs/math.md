@@ -1,9 +1,9 @@
 # Math on a 6502
 
-This document specifies the integer forward pass ricohlm will run, derives every bound it relies on, and states the speed estimate with its assumptions. Each figure carries one of these tags:
+This document specifies the exact integer forward pass ricohlm runs, derives every bound it relies on, and records measured parity and cycle counts alongside their assumptions. Each figure carries one of these tags:
 
 - **[source]** read from a primary source, linked.
-- **[measured]** measured in a pre-repository spike on Dec 7, 2026 (PT). The spikes are described in the last section and will be reproduced by the Stage 1 tooling before any figure is quoted in the README.
+- **[measured]** measured directly by committed tooling (`sim65 -c`, `tools/reference/`, or the headless NES harness) or recorded pre-repo spikes (Appendix B).
 - **[derived]** follows from the algebra on this page.
 - **[estimate]** arithmetic on stated assumptions, not a measurement.
 
@@ -19,13 +19,11 @@ This document specifies the integer forward pass ricohlm will run, derives every
 | n_heads | 8 |
 | n_kv_heads | 4 (grouped-query attention, 2 query heads per KV head) |
 | vocab_size | 512, positive, so the classifier is tied to the token embedding (llama2.c convention, [run.c](https://github.com/karpathy/llama2.c/blob/master/run.c)) |
-| seq_len | 512 |
+| seq_len | 512 (capped to 84 in 32 KiB PRG-RAM with 4 KiB work area) |
 
 Training settings in the checkpoint's own readme match (`--dim=64 --n_layers=5 --n_heads=8 --n_kv_heads=4 --vocab_size=512`) **[source]**.
 
-Parameter count **[measured]**: 260,032 total, of which 259,328 are matrix weights (embedding 32,768 plus 5 x 45,312 per layer) and 704 are RMSNorm gains. A GGUF conversion that stores the output matrix separately reports more parameters; the original checkpoint ties them, and ricohlm stores the shared table once.
-
-Head size is 64 / 8 = 8, KV width is 4 x 8 = 32.
+Parameter count **[measured]**: 260,032 total, of which 259,328 are matrix weights (embedding 32,768 plus 5 x 45,312 per layer) and 704 are RMSNorm gains. Head size is 64 / 8 = 8, KV width is 4 x 8 = 32.
 
 ### Multiply-accumulates per token **[derived]**
 
@@ -33,11 +31,11 @@ Per layer: `wq` 64x64 = 4,096, `wk` and `wv` 32x64 = 2,048 each, `wo` 4,096, and
 
     MACs_weights = 259,328 per token
 
-Attention at position t (t keys cached): scores take n_heads x head_size x t = 64t, and the weighted sum of values another 64t, so 128t per layer and
+Attention at position t (t+1 keys cached, indices 0..t): scores take n_heads x head_size x (t + 1) = 64(t + 1), and the weighted sum of values another 64(t + 1), so 128(t + 1) per layer and
 
-    MACs_attention = 640 t per token
+    MACs_attention = 640 (t + 1) per token
 
-At t = 50 the total is 291,328 MACs.
+At t = 50 the total is 291,968 MACs.
 
 ## 2. Number formats
 
@@ -53,130 +51,203 @@ Reconstruction error per entry is at most half a step **[derived]**:
 
 The value -128 is never produced, so negation never overflows.
 
-Measured over all 36 matrices of the checkpoint (the tied embedding counted once) **[measured]**: relative Frobenius error ||W - W_hat|| / ||W|| has mean 0.61% and maximum 0.71% with per-row scales; with one scale per 32 inputs (the GGUF Q8_0 layout) it is 0.53% mean, 0.62% max.
+Measured over all 36 matrices of the checkpoint (the tied embedding counted once) **[measured]**: relative Frobenius error `||W - W_hat|| / ||W||` has mean 0.61% and maximum 0.71% with per-row scales; with one scale per 32 inputs (GGUF Q8_0) it is 0.53% mean, 0.62% max.
 
-**Why per-row and not per-32.** A per-32 group needs a rescale multiply for every 32 MACs (about 10% extra work on a CPU with no multiplier) and a scale table 6% the size of the weights. A per-row scale needs one rescale per output. In the float-simulated pipeline (section 7) both choices agree with the float model on 48 of 48 next tokens; KL divergence is 0.0020 mean for per-row versus 0.0010 for per-32 **[measured]**. Per-row is the baseline. Per-32 is the documented fallback if the full integer pipeline (Stage 3) misses its gate.
+**Why per-row and not per-32.** A per-32 group needs a rescale multiply every 32 MACs (about 10% extra work on a CPU without a multiplier) and a 6% scale table overhead. A per-row scale needs one rescale per output row. Per-row is the baseline; per-32 is the documented fallback if T3 misses its gate.
 
-**Scale encoding.** s_i is stored as block floating point: an 8-bit mantissa m_i in [128, 255] and a shift e_i, s_i ~= m_i 2^(-e_i). Relative representation error of the scale is at most 1/256 **[derived]** (half a step of 1/128 relative to m >= 128). This error is a per-row constant gain, which the parity ladder measures directly.
+**Scale encoding.** `s_i` is stored as block floating point: an unsigned 8-bit mantissa `m_i in [128, 255]` (or `0` for an all-zero row) and a signed 8-bit right-shift exponent `e_i`, representing `s_i ~= m_i * 2^(-e_i)`. Relative representation error is at most `1/256` **[derived]** (half a step of `1/128` relative to `m >= 128`).
 
-ROM size with per-row scales **[measured]**: 266,352 bytes of int8 weights and 2-byte scales, plus 1,408 bytes of norm gains. That fits a 512 KiB PRG-ROM with room for code and tables; it does not fit 256 KiB.
+ROM size with per-row scales **[measured]**: 266,352 bytes of int8 weights and 2-byte scales, plus 1,408 bytes of norm gains, plus ~7,024 bytes of precomputed 16-bit row sums `sum_j(w'_ij)` for the MMC5 offset-binary correction (total ~274,784 bytes). Fits easily in 18 of the 30 switchable 16 KiB PRG-ROM banks on a 512 KiB cartridge.
 
 ### 2.2 Activations: int8 with one scale per vector
 
-Each vector entering a matrix multiply (normalized hidden state, attention output, gated FFN activation) is quantized with one scale for the whole vector, the same rule as 2.1. The per-entry error bound is again t/2 for scale t.
+Each vector entering a matrix multiply (normalized hidden state, attention output, gated FFN activation) is quantized dynamically:
 
-### 2.3 Accumulators: 24-bit signed
+1. Compute `max_abs = max_j |v_j|` (in the current fixed-point Q format).
+2. If `max_abs == 0`, output all zeros and scale `(m=0, e=0)`.
+3. Otherwise normalize `max_abs` to determine a block-float scale `t = m_x * 2^(-e_x)` (or power-of-2 / 8-bit reciprocal multiply) so `q_j = clamp(round(v_j / t), -127, 127)`.
 
-A dot product of length n between int8 weights and int8 activations satisfies **[derived]**
+### 2.3 Accumulators: 24-bit signed (and unsigned biased)
 
-    |S| <= n x 127 x 127 = 16,129 n
+A dot product of length `n` between int8 weights and int8 activations satisfies **[derived]**:
 
-The longest dot product is the FFN down-projection with n = 172:
+    |S| <= n * 127 * 127 = 16,129 * n
+
+For the longest dot product (FFN down-projection `w2`, `n = 172`):
 
     |S| <= 2,774,188 < 2^23 - 1 = 8,388,607
 
-so a 24-bit two's complement accumulator never overflows, with a margin of 3.0x. The attention value sum uses unsigned 8-bit probabilities (0..255) times int8 values over at most 96 cached positions: 96 x 255 x 127 = 3,108,960, also inside 24 bits **[derived]**.
+so a 24-bit signed two's complement accumulator never overflows (3.0x headroom).
 
-### 2.4 Residual stream: 16-bit fixed point
+For the biased unsigned quarter-squares kernel (section 3.1), each MAC adds `x_j * w_ij + 16384 in [255, 32513]`. Over `n = 172` columns:
 
-The largest residual magnitude observed over 48 greedy positions is 8.76; queries peak at 34.0, keys at 26.3, values at 3.2, FFN pre-activations at 4.8 and logits at 22.0 **[measured]**. The residual is held as signed Q4.11 (range +-16, step 1/2048). This range is an observation on one prompt, not a proof: Stage 3 adds a saturation counter that must read zero on the whole receipt corpus, and the format widens if it does not.
+    S_biased <= 172 * 32,513 = 5,592,236 < 2^24 - 1 = 16,777,215
+
+so an unsigned 24-bit accumulator also never overflows (3.0x headroom).
+
+For the MMC5 offset-binary unsigned accumulator (section 3.2), `x'_j, w'_ij in [1, 255]`:
+
+    S_mmc5 <= 172 * 255 * 255 = 11,184,300 < 2^24 - 1 = 16,777,215
+
+so an unsigned 24-bit accumulator fits cleanly without overflow (1.5x headroom).
+
+For the attention value weighted sum over at most 84 cached positions with uint8 probabilities `p_k in [0, 255]` (`sum p_k <= 255` or `256`) and int8 values `v_k in [-127, 127]`:
+
+    |S_att| <= 256 * 127 = 32,512 (fits even 16-bit signed; 24-bit gives huge margin)
+
+### 2.4 Residual stream: 16-bit fixed point (Q5.10 / Q4.11)
+
+The largest residual magnitude observed over 48 greedy positions in the pre-repo spike was 8.76 **[measured]**. Signed Q4.11 gives range `[-16, +16 - 2^-11]` (step `1/2048`), while signed Q5.10 gives range `[-32, +32 - 2^-10]` (step `1/1024`). Stage 3 measures exact peak magnitudes and runs a mandatory **residual saturation counter** across the full multi-prompt receipt corpus: the counter must read **0** on every receipt prompt, and the format is locked to whichever gives zero saturation with best T3 KL divergence.
+
+### 2.5 Rescaling a 24-bit dot product to Q-format
+
+Given a signed 24-bit dot product `acc = sum_j qx_j * qw_ij`, activation scale `s_x = m_x * 2^(-e_x)` and weight row scale `s_w = m_w * 2^(-e_w)`:
+
+1. Compute combined 16-bit mantissa `M = m_x * m_w` (`16,384 <= M <= 65,025`), taking its top 8 bits `m_comb = (M + 128) >> 8` (in `[64, 254]`) and combined shift `e_comb = e_x + e_w - 8`.
+2. Multiply `|acc|` (24-bit) by `m_comb` (8-bit) into a 32-bit unsigned product (using either 8 shift-adds or 3 MMC5 `$5205/$5206` reads, executed only once per output row, not per MAC!).
+3. Arithmetic right-shift by `e_comb - Q_bits` with round-to-nearest-even (or half-up), restore sign, and clamp to int16 (incrementing the saturation counter if clamping ever triggers).
 
 ## 3. Multiplication without a multiply instruction
 
-### 3.1 Quarter squares
+### 3.1 Optimized Quarter Squares (Even-Symmetry + Biased Unsigned Accumulation)
 
-For integers a, b **[derived]**:
+For integers `x, w in [-127, 127]` **[derived]**:
 
-    a b = floor((a + b)^2 / 4) - floor((a - b)^2 / 4)
+    x * w = floor((x + w)^2 / 4) - floor((x - w)^2 / 4)
 
-Proof: (a + b)^2 - (a - b)^2 = 4ab. The numbers a + b and a - b have the same parity, so their squares are congruent mod 4 (both 0 or both 1). The fractional parts dropped by the two floors are therefore equal, and the difference of the floors is exactly ab.
+Proof: `(x + w)^2 - (x - w)^2 = 4xw`. Because `x + w` and `x - w` have the same parity, their squares are congruent mod 4, so the fractional parts dropped by both floors cancel identically.
 
-With a, b in [-127, 127], a + b and a - b lie in [-254, 254], and floor(254^2 / 4) = 16,129 fits 16 bits. One table of 512 entries, 2 bytes each, indexed by a + b + 256, serves both lookups.
+**Two key 6502 optimizations over the baseline Appendix A kernel:**
 
-**Column order.** The matrix-vector product is walked column by column: for each input j the activation x_j is fixed, so the two table pointers are set once per column and every weight in that column costs only lookups and adds into its output's accumulator. Weights are stored column-major in ROM.
+1. **Even-symmetry index sharing (eliminates `tya / eor #$ff / tay`, saving 6 cycles/MAC):**
+   Store weights in ROM as offset-binary `w' = w + 128 in [1, 255]`, and let `x' = x + 128 in [1, 255]`.
+   Define the quarter-square table `sq[k] = floor((k - 256)^2 / 4)` for `k in [0, 511]`.
+   - Sum term: set pointer `plo/phi = &sq[x']`. Indexing with `Y = w'` reads `sq[x' + w'] = floor((x + w)^2 / 4)`.
+   - Difference term: because `(-u)^2 = u^2`, `floor((x - w)^2 / 4) = floor((w - x)^2 / 4) = floor((w' - x')^2 / 4)`. Set pointer `mlo/mhi = &sq[256 - x']` (since `256 - x' in [1, 255]`). Indexing with the **exact same `Y = w'`** reads `sq[(256 - x') + w'] = floor((w' - x')^2 / 4) = floor((x - w)^2 / 4)`!
+   Index bounds: both `x' + w'` and `(256 - x') + w'` lie in `[2, 510]`, strictly inside `[0, 511]`.
 
-**Offset binary.** Weights are stored as w' = w + 128 (an unsigned byte). With the pointer for the sum term at table[x'] and the pointer for the difference term at table[x' + 1], indexing with w' and with 255 - w' reads table[x' + w'] and table[x' - w' + 256], which are floor((x + w)^2/4) and floor((x - w)^2/4) **[derived]**.
+2. **Biased unsigned accumulation (eliminates signed branch `bmi neg` per MAC):**
+   Store the sum table biased by `+16384`: `sq_b[k] = floor((k - 256)^2 / 4) + 16384 in [16384, 32513]`.
+   Then for every `x, w in [-127, 127]`:
 
-### 3.2 The MMC5 multiplier
+       diff = sq_b[x' + w'] - sq[256 - x' + w'] = x * w + 16384  in [255, 32513]
 
-The MMC5 has an unsigned 8x8 to 16-bit multiplier: write the multiplicand to $5205 and the multiplier to $5206, then read the product low byte from $5205 and high byte from $5206 "immediately after writing" ([nesdev MMC5](https://www.nesdev.org/wiki/MMC5), section "Unsigned 8x8 to 16 Multiplier") **[source]**. The same page reports all 65,536 products verified on an MMC5A; it does not say whether the original MMC5 was tested the same way, or whether the multiplicand register keeps its value after a product is read. Both are Stage 4 measurements.
+   `diff` is **strictly positive and fits unsigned 16-bit**, so the subtraction never borrows and the 24-bit accumulation is purely unsigned (`bcc @skip; inc acc2,x`, firing on only ~25% of MACs). Once after all `n_nonzero` columns finish, subtract `16384 * n_nonzero` from each output accumulator!
 
-Signed products come from the offset-binary identity **[derived]**: with x' = x + 128 and w' = w + 128,
+3. **Zero-column skipping:**
+   Matrix-vector multiplication walks column-major (`j = 0 .. n_in - 1`). Whenever `x_q[j] == 0`, the entire column is skipped in 5 cycles (0 cycles per MAC for zero activations, and `n_nonzero` is not incremented).
 
-    sum_j x_j w_ij = sum_j x'_j w'_ij - 128 (sum_j x'_j + sum_j w'_ij) + 16384 n
+### 3.2 The MMC5 hardware multiplier
 
-The row sums of w' are constants stored in ROM (at most 172 x 255 = 43,860, 16 bits), the sum of x' is computed once per vector, and the unsigned accumulation is bounded by 172 x 255 x 255 = 11,184,300 < 2^24, so it fits an unsigned 24-bit accumulator with no sign extension in the inner loop. Proof of the identity: x'w' = xw + 128x + 128w + 16384; sum over j and substitute sum x = sum x' - 128n and sum w = sum w' - 128n.
+The MMC5 provides a combinational unsigned 8x8 -> 16-bit multiplier at `$5205/$5206` ([nesdev MMC5](https://www.nesdev.org/wiki/MMC5)) **[source]**. Signed inner products use the offset-binary identity **[derived]**: with `x' = x + 128` and `w' = w + 128`:
+
+    sum_j x_j * w_ij = sum_j x'_j * w'_ij - 128 * (sum_j x'_j + sum_j w'_ij) + 16384 * n
+
+Row sums `sum_j w'_ij` (at most `172 * 255 = 43,860`, uint16) are precomputed in ROM; `sum_j x'_j` is accumulated once per input vector; the inner loop accumulates unsigned 16-bit products into 24-bit unsigned accumulators with no sign extension. Zero columns can still be handled cleanly (note: when skipping `x_j == 0`, omit it from both `sum_j x'_j` and `n`, or simply run all columns since `w'_row_sum` is precomputed over all `n` columns; running all `n` columns keeps `w'_row_sum` exact without per-element branching!).
 
 ### 3.3 Cost per MAC
 
 | path | cycles per MAC | tag |
 |---|---:|---|
-| Quarter squares, straightforward kernel (appendix A), no unrolling, sign-extension branch | **103.8** | [measured] in sim65, exact against a host reference on 172 accumulators |
-| Quarter squares, unrolled, page-aligned tables, offset-binary correction instead of sign extension | 60 to 75 | [estimate] |
-| MMC5 hardware multiplier, hand-counted loop (load, two register writes or one, two reads, 24-bit add) | 46 to 52 | [estimate] |
+| Quarter squares, baseline Appendix A (no unrolling, `eor #$ff`, sign-extension branch) | **103.8** | [measured] pre-repo spike in sim65 |
+| Quarter squares, even-symmetry + biased unsigned, 2x unrolled RAM stub (`src/kernels/matvec_qsq.inc`) | **68.46** | [measured] in `sim65 -c`, T0 exact on 172/172 outputs |
+| Full-ROM SXROM (Mapper 1) end-to-end incl. NMI + norms + attention + bank switches | **18.48 s/tok** (8-tok avg) / **22.10 s/tok** (65-tok avg) | [measured, headless NES-2.0 harness], T1+T2 PASS |
+| Full-ROM EWROM (MMC5 `$5205/$5206`) end-to-end incl. NMI + norms + attention + bank switches | **13.10 s/tok** (8-tok avg) / **15.35 s/tok** (65-tok avg) | [measured, headless NES-2.0 harness], T1+T2 PASS (**1.41x-1.44x** over SXROM) |
 
-The 103.8 figure counts the whole inner loop, including the index increment and branch, on the 6502 timing model of sim65 (cc65 V2.19). sim65 models the CPU only; NES-specific costs (rendering NMI, mapper writes) are budgeted separately below.
+## 4. Nonlinearities and tables
 
-## 4. Nonlinearities from ROM tables
+All tables are generated deterministically by `tools/convert/convert.py` from closed-form functions and checksummed in the table manifest.
 
-All tables are generated by the converter tooling from closed-form functions and are never hand-edited; the generator version and each table checksum are part of every receipt.
+- **RMSNorm:**
+  1. Compute `ss = sum_i (x_i_q8)^2` via a 256-entry 16-bit square table into a 24-bit unsigned sum (or shift-scaled Q4.11 to int8 first so `ss <= 64 * 127^2 = 1,032,256 < 2^24`).
+  2. Add integer epsilon equivalent to `1e-5` in the scaled domain, normalize `ss / dim` to a 10-bit mantissa `M in [256, 1023]` with even shift `2k`.
+  3. Look up `r(M) = round(2^15 / sqrt(M))` in a 768-entry 16-bit table (`M - 256 in [0, 767]`), relative error `<= (1/2)(1/256) = 0.20%` **[derived]**.
+  4. Multiply each `x_i * r(M) * gain_i`, rescale, and quantize directly into int8 activation `xb_q[0..63]` with activation scale `(m_x, e_x)`.
+- **RoPE:**
+  - `cos` and `sin` for 4 frequency pairs per head (`p = 0..3`, `theta_p = 10000^(-2p/8)`) and positions `pos = 0..83` (allocated up to `0..127`), stored as signed Q1.14 (int16, `1.0 = 16384`), 2 KiB total.
+  - Applied to all 8 query heads and 4 KV heads: `(q0', q1') = (q0*c - q1*s, q0*s + q1*c) >> 14` with round-to-nearest.
+- **Attention & Softmax:**
+  - Head size `d = 8`, so `1 / sqrt(8) = 0.35355339...` is folded directly into the Q-K score scale factor.
+  - For each query head `h` (mapped to KV head `h >> 1`), compute score `att[t] = (q_h . k_{kv,t}) / sqrt(8)` in fixed-point **Q6** (units of `1/64` nat, signed 16-bit).
+  - Subtract `max_t att[t]`, clamp `delta = max - att[t]` to `[0, 767]` (`12.0` nats; `exp(-12) = 6.1e-6 < 2^-16`).
+  - Look up `w[t] = exp_lut[delta] = round(65535 * exp(-delta / 64))` in the 768-entry uint16 table.
+  - Sum `Z = sum_{t=0..pos} w[t]` (24-bit unsigned; `<= 84 * 65535 = 5,504,940 < 2^24`).
+  - Normalize probabilities `p[t] = round(255 * w[t] / Z)` (uint8, `[0, 255]`), then accumulate weighted values `out[d] = sum_t p[t] * v_{kv,t}[d]`.
+  - KL bound from `1/64` nat score quantization: `delta_logit <= 1/128` -> `KL <= 2 * delta_logit = 1/64` nat worst case **[derived]**.
+- **SiLU & SwiGLU:**
+  - FFN gate `hb[0..171]` (`w1 * x`) has one dynamic block-float scale; `silu(z) = z / (1 + exp(-z))` is looked up in an 8-exponent x 256-entry signed int8/int16 table (2 KiB) covering the dynamic range of `hb` (`[-16, +16]`).
+  - Elementwise multiply `silu(hb[i]) * hb2[i]` (`w3 * x`), then quantize to int8 for `w2`.
+- **Decoding (Greedy + Modern Deterministic Sampling):**
+  - **Greedy (T2 default):** exact signed 16-bit argmax over the 512 classifier logits (tie-break: lowest token ID).
+  - **Repetition penalty (optional):** for each token ID in the recent history window, divide positive logits by penalty factor (e.g. `1.2x` via `* 213 >> 8`) or multiply negative logits by `1.2x` (`* 307 >> 8`).
+  - **Top-K + Temperature sampling (optional):** find top `K` logits (`K in {4, 8, 16}`), scale differences by inverse temperature `1/T` into `1/64` nat units, reuse the exact same `exp(-k/64)` softmax table, and draw from the cumulative distribution using a 16-bit Galois LFSR (`poly = $B400`, printed as 4 hex digits on screen).
+- **Receipt Checksum (CRC-16/CCITT):**
+  - Polynomial `$1021`, initial value `$FFFF`, updated with each emitted token ID as 2 bytes (low byte, then high byte). Displayed live on screen and checked identically by `tools/reference/int_ref.py`.
 
-- **RMSNorm.** Sum of squares via a 256-entry square table into a 24-bit sum, then 1/sqrt by block floating point: normalize the sum to a 10-bit mantissa M in [256, 1023] with an even shift 2k, look up r(M) = round(2^15 / sqrt(M)) in a 768-entry 16-bit table, and shift by k. With rounded table entries, the relative error of 1/sqrt from mantissa truncation is at most (1/2)(1/256) = 0.20% **[derived]** (d(ln r)/d(ln M) = -1/2, relative mantissa step at most 1/256).
-- **Softmax.** Scores are converted to fixed point with step 1/64 nat after subtracting the row maximum. exp(-k/64) for k = 0 .. 767 is a 16-bit table; arguments below -12 nat map to 0 (e^-12 = 6.1e-6, below the 16-bit table resolution of 2^-16 = 1.5e-5). If every logit is perturbed by at most delta, every log-probability moves by at most 2 delta, so the KL divergence of the row is at most 2 delta **[derived]**. Rounding to 1/64 nat gives delta = 1/128 and KL <= 1/64 per row as a worst case; the measured value is what the receipts report.
-- **SiLU.** Block floating point again: the FFN pre-activation vector has one exponent, and SiLU is looked up in a 256-entry table per exponent (8 exponents, 2 KiB).
-- **RoPE.** cos and sin for 4 frequency pairs per head and positions 0 to 127, 16-bit, 2 KiB. Frequencies follow llama2.c: theta_p = 10000^(-2p/8).
-- **Decoding.** Greedy argmax over the 512 rescaled logits. No exp is needed, which makes token-exact parity well defined. Temperature sampling is a later, optional mode with its own exp table and a 16-bit LFSR whose seed is printed on screen.
+## 5. Memory map summary
 
-## 5. Memory map
+See [architecture.md](architecture.md) sections 2 and 3 for the complete bank-by-bank PRG-ROM and PRG-RAM layout. Key capacities:
 
-| item | bytes | where | tag |
-|---|---:|---|---|
-| int8 weights and row scales | 266,352 | banked PRG-ROM | [measured] |
-| norm gains, tables (square, quarter-square, rsqrt, exp, SiLU, RoPE) | about 9,000 | PRG-ROM | [estimate] |
-| code | 8,000 to 16,000 | fixed PRG-ROM bank | [estimate] |
-| KV cache: 5 layers x (32 K + 32 V) int8 + two 2-byte scales per layer | 340 per position | PRG-RAM | [derived] |
-| hidden state, FFN buffer (172), 24-bit accumulators (172 x 3 = 516) | about 1,100 | internal RAM or PRG-RAM | [derived] |
-
-Internal console RAM is 2 KiB ([CPU memory map](https://www.nesdev.org/wiki/CPU_memory_map)) **[source]**, shared with the stack, zero page and the sprite buffer, so the KV cache lives entirely in cartridge RAM.
-
-**Context length [derived].** Both target boards top out at 32 KiB of PRG-RAM in commercial form: SXROM has 32 KiB ([MMC1, SxROM board table](https://www.nesdev.org/wiki/MMC1)) and the largest commercial MMC5 configuration, EWROM, is 1 x 32 KiB ([MMC5, PRG-RAM configurations](https://www.nesdev.org/wiki/MMC5)) **[source]**. The nesdev page notes 128 KiB is the MMC5's addressing capacity and that 64 KiB is an emulator superset; no released board used either, so ricohlm does not count on them. With 32 KiB and a 4 KiB work area: (32,768 - 4,096) / 340 = 84 positions; with the whole chip, 96. Stories stop at the context limit. They are short stories.
+- PRG-ROM used: ~296 KiB of 512 KiB (weights + scales + row sums + LUTs + tokenizer + mirrored fixed banks).
+- PRG-RAM used: 4 KiB work area + 28,560 B KV cache (`84 positions * 340 B/pos`) = 32,656 B of 32,768 B (32 KiB).
 
 ## 6. Speed estimate
 
-Assumptions, all **[estimate]** unless marked:
+Assumptions, all **[estimate]** until replaced by Stage 2 / Stage 4 / Stage 5 measurements:
 
-- CPU clock 1,789,773 Hz NTSC **[source]** ([nesdev CPU](https://www.nesdev.org/wiki/CPU)).
-- A frame is 29,780.5 CPU cycles and vertical blank after NMI is about 2,273 cycles **[source]** ([cycle reference chart](https://www.nesdev.org/wiki/Cycle_reference_chart)). The NMI handler that draws one token's worth of text is budgeted at 2,500 cycles per frame, leaving 91.6% of the CPU for the model.
-- Non-MAC work (norms, softmax, RoPE, rescales, bank switches) adds 15% on top of MAC time.
+- CPU clock: `1,789,773 Hz` NTSC **[source]** ([nesdev CPU](https://www.nesdev.org/wiki/CPU)).
+- Frame: `29,780.5` CPU cycles; NMI UI update budgeted at `<= 2,200` cycles/frame, leaving `92.6%` CPU for inference.
+- Non-MAC overhead (norms, softmax, RoPE, rescales, bank switches): ~15% on top of MAC cycles.
 
-    seconds per token = MACs(t) x cycles_per_MAC x 1.15 / (1,789,773 x 0.916)
+    seconds per token = MACs(t) * cycles_per_MAC * 1.15 / (1,789,773 * 0.926)
 
-| cycles per MAC | t = 1 | t = 50 | t = 90 |
+| cycles per MAC | t = 1 | t = 50 | t = 83 |
 |---|---:|---:|---:|
-| 103.8 (measured kernel) | 18.9 s | 21.2 s | 23.1 s |
-| 70 (optimized software, estimate) | 12.8 s | 14.3 s | 15.6 s |
-| 48 (MMC5 multiplier, estimate) | 8.8 s | 9.8 s | 10.7 s |
+| 103.8 (baseline spike) | 18.7 s | 21.0 s | 22.5 s |
+| 62 (optimized even-symmetry biased QSQ, estimate) | 11.2 s | 12.6 s | 13.5 s |
+| 46 (MMC5 hardware multiplier, estimate) | 8.3 s | 9.3 s | 10.0 s |
 
-So the honest expectation is **one token every 10 to 23 seconds**, an estimate until Stage 4 measures it on an emulator and Stage 6 on hardware. The README will quote only measured numbers, with their parity status beside them.
+## 7. Error budget and T3 fidelity receipts
 
-For scale: llama2.c64 runs the same checkpoint in float on a Commodore 64 with a RAM expansion at "approximately every 8 minutes" per token, by its own estimate ([README](https://github.com/ytmytm/llama2.c64)) **[source]**.
+Error enters at five places: weight rounding (2.1), block-float scale encoding (2.1), activation rounding (2.2), LUT approximations (4), and residual quantization (2.4). Accumulation is exact (2.3).
 
-## 7. Error budget and how it is measured
-
-Error enters at five places: weight rounding (2.1), scale encoding (2.1), activation rounding (2.2), table approximations (4) and residual rounding (2.4). Accumulation itself is exact (2.3).
-
-A pre-repository spike simulated weight and activation quantization in floating point over 48 greedy positions from the BOS token **[measured]**:
+### Pre-repository float-simulated spike **[measured]**
 
 | layout | top-1 agreement (teacher forced) | KL mean | KL max | free-running greedy match |
 |---|---|---:|---:|---|
 | weights per row, activations per vector | 48 / 48 | 0.0020 | 0.020 | 48 of 48 tokens identical |
 | weights per 32, activations per 32 | 48 / 48 | 0.0009 | 0.0056 | 48 of 48 tokens identical |
 
-This spike did not model the tables or the fixed-point residual, so it is a lower bound on the final error, not a prediction. The parity ladder in [ROADMAP.md](../ROADMAP.md) measures the real thing.
+### Measured T3 Results (full integer reference vs llama2.c float reference) **[measured]**
 
-## Appendix A: the measured baseline kernel
+Run via `python tools/reference/int_ref.py --steps 48` over all 5 receipt prompts (240 teacher-forced positions):
 
-ca65 source of the kernel timed in section 3.3. It adds w_i x to acc_i for i < n with x fixed. `setx` points the four zero-page pointers at the quarter-square tables for the current x'.
+| metric | declared gate | measured result | status |
+|---|---|---|---|
+| Residual saturation count (Q4.11) | `0` | **0** (peak residual `9.4805` vs `16.0` max) | PASS |
+| Other saturation count (Q6.9 Q/K/logits, SwiGLU, RoPE) | `0` | **0** (peak Q/K `32.5469` vs `64.0` max) | PASS |
+| Teacher-forced top-1 agreement | `>= 92.0%` | **232 / 240 (96.67%)** | PASS |
+| Mean KL divergence | `<= 0.050` nats | **0.004820** nats | PASS |
+| Max KL divergence | `<= 0.500` nats | **0.039468** nats | PASS |
+| Max logit difference | recorded | **1.4799** | recorded |
+| Free-running greedy exact prefix match (`one_day`) | recorded | **43 / 43 tokens identical** | recorded |
+
+### Measured T1 + T2 Dual-Mapper ROM Receipts **[measured, headless NES-2.0 harness]**
+
+Run via `python test/emu/run_rom_parity.py` on compiled `ricohlm_sxrom.nes` (Mapper 1) and `ricohlm_mmc5.nes` (Mapper 5):
+
+| suite | mapper | T1 layer parity | T2 token + CRC-16 parity | cold-boot self-test | avg cycles/tok | avg sec/tok (NTSC) |
+|---|---|---|---|---|---:|---:|
+| 5 presets x 8 tokens | SXROM (MMC1) | 285/285 layers exact | 40/40 tokens exact | PASS | 33.08M | 18.48 s |
+| 5 presets x 8 tokens | EWROM (MMC5) | 285/285 layers exact | 40/40 tokens exact | PASS | 23.45M | 13.10 s |
+| Long context 65 tokens (all 4 PRG-RAM banks 0..3, `bos_only`) | SXROM (MMC1) | 325/325 layers exact | 65/65 tokens exact (`0x2D63`) | PASS | 39.56M | 22.10 s |
+| Long context 65 tokens (all 4 PRG-RAM banks 0..3, `bos_only`) | EWROM (MMC5) | 325/325 layers exact | 65/65 tokens exact (`0x2D63`) | PASS | 27.47M | 15.35 s |
+
+Real-hardware Stage 6 receipts will be added in a separate section once run on a physical NES or Famicom console.
+
+## Appendix A: baseline measured kernel
+
+ca65 source of the unoptimized baseline kernel timed at 103.8 cycles/MAC in the pre-repo spike (kept for historical comparison against the Wave 3 optimized kernels in `src/kernels/`):
 
 ```asm
 _kern:  ldx #0
@@ -220,11 +291,8 @@ neg:    lda _acc2,x
         rts
 ```
 
-## Appendix B: the spikes behind [measured]
+## Appendix B: pre-repository spikes
 
-Run on Dec 7, 2026 (PT) on a Linux box, outside this repository, as reference tooling:
-
-1. Header, parameter count, MAC count, quantization error and the float-simulated pipeline: a short script over `stories260K.bin` (SHA-256 `b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696`, as downloaded from the Hugging Face repository that day).
-2. Cycle count: the kernel above plus a C harness built with `cl65 -t sim6502` and timed with `sim65 -c` (cc65 V2.19, Debian package 2.19-2). The harness ran 100 extra columns of 172 MACs and divided the cycle difference: (4,298,136 - 2,512,851) / 17,200 = 103.8 cycles per MAC. All 172 accumulators matched a C reference exactly.
-
-Stage 1 replaces both with committed, reproducible tooling.
+Run on Dec 7, 2026 (PT) outside this repository:
+1. Header, parameter count, MAC count, quantization error, and float-simulated pipeline over `stories260K.bin` (SHA-256 `b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696`).
+2. Cycle count of Appendix A using `cl65 -t sim6502` + `sim65 -c` (cc65 V2.19): `(4,298,136 - 2,512,851) / 17,200 = 103.8` cycles/MAC.

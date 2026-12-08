@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Audit, T0 sim65, T3 Fidelity, Dual-Mapper ROMs & T1/T2 Parity
+    runs-on: ubuntu-latest
+    env:
+      CC65_COMMIT: 02647328e9d19ca765c3b209f619b0320335f2f0
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python tooling dependency (numpy)
+        run: python -m pip install --upgrade pip numpy
+
+      - name: Cache pinned cc65 toolchain (ca65, ld65, sim65)
+        id: cc65-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/cc65
+          key: cc65-${{ runner.os }}-${{ env.CC65_COMMIT }}
+
+      - name: Build pinned cc65 from source on cache miss
+        if: steps.cc65-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone https://github.com/cc65/cc65.git /tmp/cc65-src
+          git -C /tmp/cc65-src checkout "${CC65_COMMIT}"
+          make -C /tmp/cc65-src -j"$(nproc)" ca65 ld65 sim65
+          mkdir -p ~/.local/cc65/bin
+          cp /tmp/cc65-src/bin/ca65 /tmp/cc65-src/bin/ld65 /tmp/cc65-src/bin/sim65 ~/.local/cc65/bin/
+
+      - name: Add pinned cc65 to PATH and verify versions
+        run: |
+          echo "$HOME/.local/cc65/bin" >> "$GITHUB_PATH"
+          ~/.local/cc65/bin/ca65 --version
+          ~/.local/cc65/bin/ld65 --version
+          ~/.local/cc65/bin/sim65 --version
+
+      - name: Cache verified stories260K model and tokenizer
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: stories260k-b0a507e7-037cb335
+
+      - name: Stage 1 - 6502 Language-Rule Auditor (sim65 + 5 planted self-tests)
+        run: python tools/build.py audit
+
+      - name: Stage 1 - Weight & Tokenizer Converter (SHA-256 + reproducibility)
+        run: python tools/build.py convert
+
+      - name: Stage 2 - T0 6502 Kernel Parity & Cycle Benchmark (sim65 -c)
+        run: python tools/build.py t0
+
+      - name: Stage 3 - T3 Integer vs Float Model Fidelity Gate
+        run: python tools/build.py t3
+
+      - name: Stage 4/5 - Build SXROM (MMC1) and EWROM (MMC5) NES 2.0 ROMs
+        run: python tools/build.py build
+
+      - name: Stage 4/5 - T1 Layer & T2 Token Parity on Both Compiled ROMs
+        run: python test/emu/run_rom_parity.py --tokens 8 --presets 0 1 2 3 4
+
+      - name: Repository Hygiene Check (no forbidden chars or binaries)
+        run: python tools/check_hygiene.py
