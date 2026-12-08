@@ -1,0 +1,861 @@
+//! Pure-Rust T0 6502 Kernel Parity & Cycle Benchmark Suite under sim65.
+//!
+//! Replaces test/sim65/test_kernels.py with zero Python or NumPy dependency.
+
+use crate::ref_model::{IntTransformer, crc16_update_token};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+const SIM65_PV_PREAMBLE: &str = r#"
+.setcpu "6502"
+PV_OPEN  = $FFF4
+PV_CLOSE = $FFF5
+PV_READ  = $FFF6
+PV_WRITE = $FFF7
+PV_EXIT  = $FFF9
+PV_SP    = $FE
+
+.include "src/zp_defs.inc"
+.include "src/nes_hw.inc"
+.include "tables/table_defs.inc"
+
+QSQ_B_LO = LUT_QSQ_BIASED_LO
+QSQ_B_HI = LUT_QSQ_BIASED_HI
+QSQ_P_LO = LUT_QSQ_PLAIN_LO
+QSQ_P_HI = LUT_QSQ_PLAIN_HI
+
+.segment "SIMHDR"
+    .byte $73, $69, $6D, $36, $35
+    .byte $02
+    .byte $00
+    .byte PV_SP
+    .word $6000
+    .word test_start
+
+.segment "BANK19"
+    .incbin "tables/bank_19.bin"
+"#;
+
+const SIM65_PV_IO: &str = r#"
+pv_push_ax:
+    pha
+    sec
+    lda PV_SP
+    sbc #2
+    sta PV_SP
+    bcs :+
+    dec PV_SP+1
+:
+    pla
+    ldy #0
+    sta (PV_SP),y
+    txa
+    iny
+    sta (PV_SP),y
+    rts
+
+write_out_and_exit:
+    lda #<out_path
+    ldx #>out_path
+    jsr pv_push_ax
+    lda #$32
+    ldx #$00
+    jsr pv_push_ax
+    ldy #4
+    jsr PV_OPEN
+    sta ZP_T2
+    stx ZP_T3
+
+    lda ZP_T2
+    ldx ZP_T3
+    jsr pv_push_ax
+    lda ZP_A0
+    ldx ZP_A1
+    jsr pv_push_ax
+    lda ZP_B0
+    ldx ZP_B1
+    jsr PV_WRITE
+
+    lda ZP_T2
+    ldx ZP_T3
+    jsr PV_CLOSE
+    lda #0
+    jsr PV_EXIT
+"#;
+
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn new(seed: u64) -> Self {
+        Self(seed)
+    }
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    fn range_i32(&mut self, lo: i32, hi_excl: i32) -> i32 {
+        let span = (hi_excl - lo) as u64;
+        lo + ((self.next_u64() % span) as i32)
+    }
+}
+
+fn parse_cycles(stdout: &str) -> u64 {
+    for line in stdout.lines() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        for w in parts.windows(2) {
+            if w[1] == "cycles" {
+                if let Ok(c) = w[0].parse::<u64>() {
+                    return c;
+                }
+            }
+        }
+    }
+    0
+}
+
+fn assemble_and_run(
+    repo_root: &Path,
+    name: &str,
+    asm_src: &str,
+    testdata: &[u8],
+    expect_out: bool,
+) -> Result<(Vec<u8>, u64), String> {
+    let build = repo_root.join("build/t0");
+    fs::create_dir_all(&build).map_err(|e| format!("mkdir build/t0: {}", e))?;
+    let data_bin = build.join(format!("{}_in.bin", name));
+    let out_bin = build.join(format!("{}_out.bin", name));
+    let s_file = build.join(format!("{}.s", name));
+    let o_file = build.join(format!("{}.o", name));
+    let sim_file = build.join(format!("{}.sim", name));
+
+    if out_bin.exists() {
+        let _ = fs::remove_file(&out_bin);
+    }
+    fs::write(&data_bin, testdata).map_err(|e| format!("write {}: {}", data_bin.display(), e))?;
+    fs::write(&s_file, asm_src).map_err(|e| format!("write {}: {}", s_file.display(), e))?;
+
+    let st = Command::new("ca65")
+        .current_dir(repo_root)
+        .args(["-t", "none", "-I"])
+        .arg(repo_root)
+        .arg(&s_file)
+        .arg("-o")
+        .arg(&o_file)
+        .status()
+        .map_err(|e| format!("ca65 failed: {}", e))?;
+    if !st.success() {
+        return Err(format!("ca65 failed on T0 harness {}", name));
+    }
+    let st = Command::new("ld65")
+        .current_dir(repo_root)
+        .arg("-C")
+        .arg(repo_root.join("cfg/sim65_test.cfg"))
+        .arg(&o_file)
+        .arg("-o")
+        .arg(&sim_file)
+        .status()
+        .map_err(|e| format!("ld65 failed: {}", e))?;
+    if !st.success() {
+        return Err(format!("ld65 failed on T0 harness {}", name));
+    }
+    let res = Command::new("sim65")
+        .current_dir(repo_root)
+        .args(["-c"])
+        .arg(&sim_file)
+        .output()
+        .map_err(|e| format!("sim65 failed: {}", e))?;
+    if !res.status.success() {
+        return Err(format!(
+            "sim65 failed on {}: {}",
+            name,
+            String::from_utf8_lossy(&res.stderr)
+        ));
+    }
+    let cyc = parse_cycles(&String::from_utf8_lossy(&res.stdout));
+    let out = if expect_out {
+        fs::read(&out_bin).map_err(|e| format!("read {}: {}", out_bin.display(), e))?
+    } else {
+        Vec::new()
+    };
+    Ok((out, cyc))
+}
+
+fn pack_i16_le(vals: &[i16]) -> Vec<u8> {
+    let mut b = Vec::with_capacity(vals.len() * 2);
+    for &v in vals {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b
+}
+
+fn unpack_i16_le(raw: &[u8], count: usize) -> Vec<i16> {
+    (0..count)
+        .map(|i| i16::from_le_bytes([raw[i * 2], raw[i * 2 + 1]]))
+        .collect()
+}
+
+fn test_matvec_qsq(repo_root: &Path, iref: &IntTransformer) -> Result<f64, String> {
+    println!("[T0] Testing matvec_qsq + matvec_rescale_rows (pure Rust)...");
+    let mut rng = SplitMix64::new(42);
+    let (n_in, n_out) = (16usize, 172usize);
+
+    let rand_w = |r: &mut SplitMix64| -> Vec<u8> {
+        (0..n_in * n_out)
+            .map(|_| r.range_i32(1, 256) as u8)
+            .collect()
+    };
+    let w_z = rand_w(&mut rng);
+    let w_s = rand_w(&mut rng);
+    let w_r = rand_w(&mut rng);
+    let x_r: Vec<i8> = (0..n_in)
+        .map(|i| {
+            let v = rng.range_i32(-127, 128) as i8;
+            if i % 3 == 0 { 0 } else { v }
+        })
+        .collect();
+    let mut x_single = vec![0i8; n_in];
+    x_single[3] = -93;
+
+    let cases: [(&str, Vec<u8>, Vec<i8>); 5] = [
+        ("all_127", vec![255u8; n_in * n_out], vec![127i8; n_in]),
+        ("all_m127", vec![1u8; n_in * n_out], vec![-127i8; n_in]),
+        ("zeros", w_z, vec![0i8; n_in]),
+        ("single_nz", w_s, x_single),
+        ("random_sparse", w_r, x_r),
+    ];
+
+    for (cname, w_col, x_q) in cases {
+        let sm: Vec<u8> = (0..n_out).map(|_| rng.range_i32(128, 256) as u8).collect();
+        let se: Vec<u8> = (0..n_out).map(|_| rng.range_i32(14, 21) as u8).collect();
+        let (m_x, e_x, out_q) = (197u8, 15u8, 11i32);
+
+        let mut blob = Vec::new();
+        for &v in &x_q {
+            blob.push(v as u8);
+        }
+        blob.extend_from_slice(&w_col);
+        blob.extend_from_slice(&sm);
+        blob.extend_from_slice(&se);
+
+        let exp_acc = iref.matvec_qsq_kernel(&w_col, n_in, n_out, &x_q);
+        let mut sat = 0usize;
+        let exp_out = iref.matvec_rescale_raw(&w_col, &sm, &se, n_in, n_out, &x_q, m_x, e_x, out_q, &mut sat);
+
+        let off_w = 0x6000 + n_in;
+        let off_sm = off_w + n_in * n_out;
+        let off_se = off_sm + n_out;
+        let off_res = 0x7400usize;
+        let asm = format!(
+            r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/qsq_{cname}_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+.include "src/kernels/matvec_qsq.inc"
+.include "src/kernels/rescale.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+    jsr matvec_qsq_init_stub
+    lda #{n_out}
+    sta ZP_NOUT
+    jsr matvec_zero_acc
+    lda #<{off_w}
+    sta ZP_WPTR
+    lda #>{off_w}
+    sta ZP_WPTR+1
+    lda #$00
+    sta ZP_XPTR
+    lda #$60
+    sta ZP_XPTR+1
+    lda #{n_in}
+    sta ZP_NIN
+    jsr matvec_qsq_accum_pass
+    jsr matvec_qsq_finish_bias
+    ldx #0
+@cp_acc:
+    lda RAM_ACC0,x
+    sta $7600,x
+    lda RAM_ACC1,x
+    sta $7700,x
+    lda RAM_ACC2,x
+    sta $7800,x
+    inx
+    cpx #{n_out}
+    bne @cp_acc
+    lda #{m_x}
+    sta ZP_MX
+    lda #{e_x}
+    sta ZP_EX
+    lda #{out_q}
+    sta ZP_OUTQ
+    lda #<{off_sm}
+    sta ZP_MPTR
+    lda #>{off_sm}
+    sta ZP_MPTR+1
+    lda #<{off_se}
+    sta ZP_PLO
+    lda #>{off_se}
+    sta ZP_PLO+1
+    lda #<{off_res}
+    sta ZP_YPTR
+    lda #>{off_res}
+    sta ZP_YPTR+1
+    jsr matvec_rescale_rows
+    lda #$00
+    sta ZP_A0
+    lda #$74
+    sta ZP_A1
+    lda #<1280
+    sta ZP_B0
+    lda #>1280
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/qsq_{cname}_out.bin"
+"#
+        );
+
+        let (raw, _) = assemble_and_run(repo_root, &format!("qsq_{}", cname), &asm, &blob, true)?;
+        let got_out = unpack_i16_le(&raw, n_out);
+        let mut got_acc = Vec::with_capacity(n_out);
+        for i in 0..n_out {
+            let mut v = (raw[0x200 + i] as i32)
+                | ((raw[0x300 + i] as i32) << 8)
+                | ((raw[0x400 + i] as i32) << 16);
+            if v >= 0x80_0000 {
+                v -= 0x100_0000;
+            }
+            got_acc.push(v);
+        }
+        if got_acc != exp_acc {
+            return Err(format!("matvec_qsq acc mismatch on {}", cname));
+        }
+        if got_out != exp_out {
+            return Err(format!("matvec_rescale mismatch on {}", cname));
+        }
+        println!("  [PASS] matvec_qsq + rescale ({}): 172/172 exact", cname);
+    }
+
+    let mut run_bench = |cols: usize| -> Result<u64, String> {
+        let mut blob = Vec::with_capacity(cols + cols * 172);
+        for i in 0..cols {
+            blob.push((((i * 17) % 120) + 1) as u8);
+        }
+        for _ in 0..cols * 172 {
+            blob.push(rng.range_i32(1, 256) as u8);
+        }
+        let off_w = 0x6000 + cols;
+        let asm = format!(
+            r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/qsq_bench_{cols}_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+.include "src/kernels/matvec_qsq.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+    jsr matvec_qsq_init_stub
+    lda #172
+    sta ZP_NOUT
+    jsr matvec_zero_acc
+    lda #<{off_w}
+    sta ZP_WPTR
+    lda #>{off_w}
+    sta ZP_WPTR+1
+    lda #$00
+    sta ZP_XPTR
+    lda #$60
+    sta ZP_XPTR+1
+    lda #{cols}
+    sta ZP_NIN
+    jsr matvec_qsq_accum_pass
+    jsr matvec_qsq_finish_bias
+    lda #0
+    jsr PV_EXIT
+.segment "RODATA"
+out_path: .asciiz "build/t0/qsq_bench_{cols}_out.bin"
+"#
+        );
+        let (_, cyc) =
+            assemble_and_run(repo_root, &format!("qsq_bench_{}", cols), &asm, &blob, false)?;
+        Ok(cyc)
+    };
+    let c1 = run_bench(1)?;
+    let c17 = run_bench(17)?;
+    let cyc_per_mac = ((c17 - c1) as f64) / (16.0 * 172.0);
+    println!(
+        "  [MEASURED] matvec_qsq steady-state: {:.2} cycles/MAC (baseline spike was 103.8)",
+        cyc_per_mac
+    );
+    Ok(cyc_per_mac)
+}
+
+fn test_rmsnorm(repo_root: &Path, iref: &mut IntTransformer) -> Result<(), String> {
+    println!("[T0] Testing rmsnorm_quant + quantize_vec_i16...");
+    let mut rng = SplitMix64::new(101);
+    let gain = iref.layers[0].rms_att;
+    let rand_v: Vec<i16> = (0..64).map(|_| rng.range_i32(-12000, 12000) as i16).collect();
+    let small_v: Vec<i16> = (0..64).map(|_| rng.range_i32(-40, 40) as i16).collect();
+    let mut single_v = vec![0i16; 64];
+    single_v[17] = 5120;
+    let max_v: Vec<i16> = (0..64).map(|i| if i % 2 == 0 { 16384 } else { -16384 }).collect();
+
+    for (cname, xv) in [
+        ("random", rand_v),
+        ("small", small_v),
+        ("all_zero", vec![0i16; 64]),
+        ("single_nz", single_v),
+        ("max_edge", max_v),
+    ] {
+        let (exp_q, exp_m, exp_e) = iref.rmsnorm_quant(&xv, &gain);
+        let mut blob = pack_i16_le(&xv);
+        blob.extend_from_slice(&pack_i16_le(&gain));
+        let asm = format!(
+            r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/rms_{cname}_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+.include "src/kernels/rmsnorm.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+    lda #$00
+    sta ZP_XPTR
+    lda #$60
+    sta ZP_XPTR+1
+    lda #$80
+    sta ZP_MPTR
+    lda #$60
+    sta ZP_MPTR+1
+    lda #$00
+    sta ZP_YPTR
+    lda #$62
+    sta ZP_YPTR+1
+    jsr rmsnorm_quant
+    ldx #0
+@cp:
+    lda RAM_XQ,x
+    sta $6400,x
+    inx
+    cpx #64
+    bne @cp
+    lda ZP_MX
+    sta $6440
+    lda ZP_EX
+    sta $6441
+    lda #$00
+    sta ZP_A0
+    lda #$64
+    sta ZP_A1
+    lda #66
+    sta ZP_B0
+    lda #0
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/rms_{cname}_out.bin"
+"#
+        );
+        let (raw, _) = assemble_and_run(repo_root, &format!("rms_{}", cname), &asm, &blob, true)?;
+        let got_q: Vec<i8> = raw[0..64].iter().map(|&b| b as i8).collect();
+        let (got_m, got_e) = (raw[64], raw[65]);
+        if got_q != exp_q || got_m != exp_m || got_e != exp_e {
+            return Err(format!("rmsnorm_quant mismatch on {}", cname));
+        }
+        println!("  [PASS] rmsnorm_quant ({}): 64/64 + scale exact", cname);
+    }
+    Ok(())
+}
+
+fn test_rope(repo_root: &Path, iref: &mut IntTransformer) -> Result<(), String> {
+    println!("[T0] Testing rope_inplace...");
+    let mut rng = SplitMix64::new(202);
+    for pos in [0usize, 1, 17, 83] {
+        let vec: Vec<i16> = (0..64).map(|_| rng.range_i32(-16000, 16000) as i16).collect();
+        let mut exp = vec.clone();
+        iref.rope_inplace(&mut exp, 8, pos);
+        let blob = pack_i16_le(&vec);
+        let asm = format!(
+            r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/rope_{pos}_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+.include "src/kernels/rope.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+    lda #$00
+    sta ZP_XPTR
+    lda #$60
+    sta ZP_XPTR+1
+    lda #8
+    sta ZP_LEN
+    lda #{pos}
+    sta ZP_POS
+    jsr rope_inplace
+    lda #$00
+    sta ZP_A0
+    lda #$60
+    sta ZP_A1
+    lda #128
+    sta ZP_B0
+    lda #0
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/rope_{pos}_out.bin"
+"#
+        );
+        let (raw, _) = assemble_and_run(repo_root, &format!("rope_{}", pos), &asm, &blob, true)?;
+        let got = unpack_i16_le(&raw, 64);
+        if got != exp {
+            return Err(format!("rope mismatch at pos={}", pos));
+        }
+        println!("  [PASS] rope_inplace (pos={}): 64/64 exact", pos);
+    }
+    Ok(())
+}
+
+fn test_softmax(repo_root: &Path, iref: &IntTransformer) -> Result<(), String> {
+    println!("[T0] Testing softmax_u8...");
+    let mut rng = SplitMix64::new(303);
+    let rand84: Vec<i16> = (0..84).map(|_| rng.range_i32(-400, 400) as i16).collect();
+    for (cname, scores) in [
+        ("len1", vec![123i16]),
+        ("uniform", vec![-50i16; 16]),
+        ("extreme_spread", vec![1000, -2000, 990, 500, 0, -500, 1000, 950]),
+        ("len84_random", rand84),
+    ] {
+        let exp = iref.softmax_u8(&scores);
+        let n = scores.len();
+        let blob = pack_i16_le(&scores);
+        let asm = format!(
+            r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/sm_{cname}_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+.include "src/kernels/softmax.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+    lda #$00
+    sta ZP_XPTR
+    lda #$60
+    sta ZP_XPTR+1
+    lda #$00
+    sta ZP_YPTR
+    lda #$62
+    sta ZP_YPTR+1
+    lda #{n}
+    sta ZP_LEN
+    jsr softmax_u8
+    lda #$00
+    sta ZP_A0
+    lda #$62
+    sta ZP_A1
+    lda #{n}
+    sta ZP_B0
+    lda #0
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/sm_{cname}_out.bin"
+"#
+        );
+        let (raw, _) = assemble_and_run(repo_root, &format!("sm_{}", cname), &asm, &blob, true)?;
+        if raw != exp {
+            return Err(format!("softmax_u8 mismatch on {}", cname));
+        }
+        println!("  [PASS] softmax_u8 ({}, n={}): {}/{} exact", cname, n, n, n);
+    }
+    Ok(())
+}
+
+fn test_swiglu(repo_root: &Path, iref: &mut IntTransformer) -> Result<(), String> {
+    println!("[T0] Testing swiglu_q11...");
+    let mut rng = SplitMix64::new(404);
+    let mut mk_vec = |lo: i32, hi: i32| -> Vec<i16> {
+        (0..172).map(|_| rng.range_i32(lo, hi) as i16).collect()
+    };
+    let cases = [
+        ("typical", mk_vec(-6000, 6000), mk_vec(-6000, 6000)),
+        ("large", mk_vec(-28000, 28000), mk_vec(-4000, 4000)),
+        ("zeros", vec![0i16; 172], mk_vec(-5000, 5000)),
+    ];
+    for (cname, hb, hb2) in cases {
+        let exp = iref.swiglu_q11(&hb, &hb2);
+        let mut blob = pack_i16_le(&hb);
+        blob.extend_from_slice(&pack_i16_le(&hb2));
+        let off_hb2 = 0x6000 + 344;
+        let asm = format!(
+            r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/sw_{cname}_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+.include "src/kernels/rmsnorm.inc"
+.include "src/kernels/silu.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+    lda #$00
+    sta ZP_XPTR
+    lda #$60
+    sta ZP_XPTR+1
+    lda #<{off_hb2}
+    sta ZP_YPTR
+    lda #>{off_hb2}
+    sta ZP_YPTR+1
+    lda #172
+    sta ZP_LEN
+    jsr swiglu_q11
+    lda #$00
+    sta ZP_A0
+    lda #$60
+    sta ZP_A1
+    lda #<344
+    sta ZP_B0
+    lda #>344
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/sw_{cname}_out.bin"
+"#
+        );
+        let (raw, _) = assemble_and_run(repo_root, &format!("sw_{}", cname), &asm, &blob, true)?;
+        let got = unpack_i16_le(&raw, 172);
+        if got != exp {
+            return Err(format!("swiglu_q11 mismatch on {}", cname));
+        }
+        println!("  [PASS] swiglu_q11 ({}): 172/172 exact", cname);
+    }
+    Ok(())
+}
+
+fn test_sampler_crc_reppen(repo_root: &Path, iref: &IntTransformer) -> Result<(), String> {
+    println!("[T0] Testing argmax_512, sample_top4_temp, crc16, and apply_rep_penalty...");
+    let mut rng = SplitMix64::new(505);
+    let mut logits: Vec<i16> = (0..512).map(|_| rng.range_i32(-12000, 12000) as i16).collect();
+    logits[42] = 12500;
+    logits[300] = 12500;
+    let (exp_greedy, _) = iref.sample_next(&logits, 1, 16, 0x1337, &[], false);
+    let (exp_sampled, exp_lfsr) = iref.sample_next(&logits, 4, 16, 0x1337, &[], false);
+    let mut exp_crc = 0xFFFFu16;
+    for tid in [1u16, 278, 511, 0, exp_greedy as u16, exp_sampled as u16] {
+        exp_crc = crc16_update_token(exp_crc, tid);
+    }
+    let blob = pack_i16_le(&logits);
+    let asm = format!(
+        r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/samp_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+.include "src/kernels/sampler.inc"
+.include "src/kernels/crc16.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+    lda #$00
+    sta ZP_XPTR
+    lda #$60
+    sta ZP_XPTR+1
+    jsr argmax_512
+    lda ZP_BEST_ID_L
+    sta $6500
+    lda ZP_BEST_ID_H
+    sta $6501
+    lda #$37
+    sta ZP_LFSR_LO
+    lda #$13
+    sta ZP_LFSR_HI
+    lda #16
+    sta ZP_INV_TEMP
+    jsr sample_top4_temp
+    lda ZP_BEST_ID_L
+    sta $6502
+    lda ZP_BEST_ID_H
+    sta $6503
+    lda ZP_LFSR_LO
+    sta $6504
+    lda ZP_LFSR_HI
+    sta $6505
+    jsr crc16_init
+    lda #<1
+    ldy #>1
+    jsr crc16_update_token
+    lda #<278
+    ldy #>278
+    jsr crc16_update_token
+    lda #<511
+    ldy #>511
+    jsr crc16_update_token
+    lda #<0
+    ldy #>0
+    jsr crc16_update_token
+    lda $6500
+    ldy $6501
+    jsr crc16_update_token
+    lda $6502
+    ldy $6503
+    jsr crc16_update_token
+    lda ZP_CRC_LO
+    sta $6506
+    lda ZP_CRC_HI
+    sta $6507
+    lda #$00
+    sta ZP_A0
+    lda #$65
+    sta ZP_A1
+    lda #8
+    sta ZP_B0
+    lda #0
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/samp_out.bin"
+"#
+    );
+    let (raw, _) = assemble_and_run(repo_root, "samp", &asm, &blob, true)?;
+    let got_greedy = u16::from_le_bytes([raw[0], raw[1]]) as usize;
+    let got_sampled = u16::from_le_bytes([raw[2], raw[3]]) as usize;
+    let got_lfsr = u16::from_le_bytes([raw[4], raw[5]]);
+    let got_crc = u16::from_le_bytes([raw[6], raw[7]]);
+    if got_greedy != exp_greedy || got_greedy != 42 {
+        return Err(format!("argmax mismatch: {} != {}", got_greedy, exp_greedy));
+    }
+    if got_sampled != exp_sampled || got_lfsr != exp_lfsr || got_crc != exp_crc {
+        return Err("sample_top4_temp or crc16 mismatch".to_string());
+    }
+    println!(
+        "  [PASS] argmax_512 (tie->42), sample_top4_temp ({}, LFSR=0x{:04X}), crc16 (0x{:04X}): exact",
+        got_sampled, got_lfsr, got_crc
+    );
+
+    // apply_rep_penalty
+    let mut lg2: Vec<i16> = (0..512).map(|_| rng.range_i32(-10000, 10000) as i16).collect();
+    lg2[10] = 4096;
+    lg2[300] = -4096;
+    lg2[511] = 2000;
+    let history = [10usize, 300, 10, 511, 300, 1, 261];
+    let mut exp2 = lg2.clone();
+    let mut seen = [false; 512];
+    for &tid in &history {
+        if !seen[tid] {
+            seen[tid] = true;
+            let v = exp2[tid] as i32;
+            if v > 0 {
+                exp2[tid] = ((v * 213) >> 8) as i16;
+            } else if v < 0 {
+                exp2[tid] = -((((-v) * 307) >> 8) as i16);
+            }
+        }
+    }
+    let mut pad = vec![0u8; 0x0C00];
+    for (idx, &tid) in history.iter().enumerate() {
+        pad[0x0700 + idx] = (tid & 0xFF) as u8;
+        pad[0x0760 + idx] = ((tid >> 8) & 0xFF) as u8;
+    }
+    let lg2_bytes = pack_i16_le(&lg2);
+    pad[0x0800..0x0C00].copy_from_slice(&lg2_bytes);
+    let asm2 = format!(
+        r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/reppen_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+.include "src/kernels/sampler.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+    lda #1
+    sta ZP_REP_PEN
+    lda #{}
+    sta ZP_GEN_CNT
+    jsr apply_rep_penalty
+    lda #<PRG_LOGITS
+    sta ZP_A0
+    lda #>PRG_LOGITS
+    sta ZP_A1
+    lda #<1024
+    sta ZP_B0
+    lda #>1024
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/reppen_out.bin"
+"#,
+        history.len()
+    );
+    let (raw2, _) = assemble_and_run(repo_root, "reppen", &asm2, &pad, true)?;
+    let got2 = unpack_i16_le(&raw2, 512);
+    if got2 != exp2 {
+        return Err("apply_rep_penalty mismatch".to_string());
+    }
+    println!("  [PASS] apply_rep_penalty (512 logits, pos/neg/dups/ID>255): 512/512 exact");
+    Ok(())
+}
+
+pub fn run_t0_suite(repo_root: &Path, tables_dir: &Path) -> Result<(), String> {
+    let mut iref = IntTransformer::load(tables_dir)?;
+    let cyc = test_matvec_qsq(repo_root, &iref)?;
+    test_rmsnorm(repo_root, &mut iref)?;
+    test_rope(repo_root, &mut iref)?;
+    test_softmax(repo_root, &iref)?;
+    test_swiglu(repo_root, &mut iref)?;
+    test_sampler_crc_reppen(repo_root, &iref)?;
+    println!(
+        "\nALL T0 6502 KERNEL PARITY TESTS PASSED (pure Rust)! (matvec_qsq = {:.2} cycles/MAC)",
+        cyc
+    );
+    Ok(())
+}

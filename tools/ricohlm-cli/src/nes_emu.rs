@@ -1,0 +1,1183 @@
+//! Pure-Rust cycle-accurate headless NES 2.0 emulator (2A03 6502, SXROM/MMC1, MMC5 Mode 0..3,
+//! 2C02 PPU RGB24 + PNG capture, Controller 1 $4016, APU telemetry trace, SRAM, NMI VBlank profiler).
+//!
+//! Replaces test/emu/nes_harness.c and all Python emulator wrappers with zero Python/C dependency.
+
+use flate2::write::ZlibEncoder;
+use flate2::Compression;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+pub const NTSC_CLOCK_HZ: f64 = 1_789_773.0;
+pub const CYCLES_PER_FRAME: u64 = 29_781;
+pub const VBLANK_START: u64 = 27_508;
+pub const NTSC_VBLANK_BUDGET: u64 = 2_273;
+
+const F_C: u8 = 0x01;
+const F_Z: u8 = 0x02;
+const F_I: u8 = 0x04;
+const F_D: u8 = 0x08;
+const F_B: u8 = 0x10;
+const F_U: u8 = 0x20;
+const F_V: u8 = 0x40;
+const F_N: u8 = 0x80;
+
+const NES_PAL_RGB: [[u8; 3]; 64] = [
+    [84, 84, 84], [0, 30, 116], [8, 16, 144], [48, 0, 136],
+    [68, 0, 100], [92, 0, 48], [84, 4, 0], [60, 24, 0],
+    [32, 42, 0], [8, 58, 0], [0, 64, 0], [0, 60, 0],
+    [0, 50, 60], [0, 0, 0], [0, 0, 0], [0, 0, 0],
+    [152, 150, 152], [8, 76, 196], [48, 50, 236], [92, 30, 228],
+    [136, 20, 176], [160, 20, 100], [152, 34, 32], [120, 60, 0],
+    [84, 90, 0], [40, 114, 0], [8, 124, 0], [0, 118, 40],
+    [0, 102, 120], [0, 0, 0], [0, 0, 0], [0, 0, 0],
+    [236, 238, 236], [76, 154, 236], [120, 124, 236], [176, 98, 236],
+    [228, 84, 236], [236, 88, 180], [236, 106, 100], [212, 136, 32],
+    [160, 170, 0], [116, 196, 0], [76, 208, 32], [56, 204, 108],
+    [56, 180, 204], [60, 60, 60], [0, 0, 0], [0, 0, 0],
+    [236, 238, 236], [168, 204, 236], [188, 188, 236], [212, 178, 236],
+    [236, 174, 236], [236, 174, 212], [236, 180, 176], [228, 196, 144],
+    [204, 210, 120], [180, 222, 120], [168, 226, 144], [152, 226, 180],
+    [160, 214, 228], [160, 162, 160], [0, 0, 0], [0, 0, 0],
+];
+
+#[allow(dead_code)]
+#[derive(Clone, Debug)]
+pub struct EmittedToken {
+    pub pos: usize,
+    pub id: u16,
+    pub crc: u16,
+    pub sat: u16,
+    pub osat: u16,
+    pub cycles: u64,
+    pub frame: u32,
+    pub selftest: u8,
+}
+
+#[derive(Clone, Debug)]
+pub struct RunConfig {
+    pub target_preset: Option<u8>,
+    pub max_gen_tokens: usize,
+    pub max_frames: u32,
+    pub pad_events: Vec<(u32, u8)>,
+    pub expect: Vec<(usize, u16, u16)>,
+    pub capture_pngs: Vec<(u32, PathBuf)>,
+    pub capture_frame_at: Option<u32>,
+    pub sram_in: Option<Vec<u8>>,
+    pub record_t1: bool,
+    pub record_apu: bool,
+}
+
+impl Default for RunConfig {
+    fn default() -> Self {
+        Self {
+            target_preset: None,
+            max_gen_tokens: 0,
+            max_frames: 0,
+            pad_events: Vec::new(),
+            expect: Vec::new(),
+            capture_pngs: Vec::new(),
+            capture_frame_at: None,
+            sram_in: None,
+            record_t1: false,
+            record_apu: false,
+        }
+    }
+}
+
+#[allow(dead_code)]
+pub struct RunResult {
+    pub mapper: u8,
+    pub tokens: Vec<EmittedToken>,
+    pub frames: u32,
+    pub total_cycles: u64,
+    pub max_nmi_cyc: u64,
+    pub selftest: u8,
+    pub nt_index: u8,
+    pub pal1: u8,
+    pub prg_ram: Vec<u8>,
+    pub nametable: [u8; 2048],
+    pub t1_layers: Vec<(u8, u8, Vec<i16>)>,
+    pub apu_writes: Vec<(u32, u16, u8)>,
+    pub captured_fb: Option<Vec<u8>>,
+}
+
+fn crc32_ieee(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in data {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            if (crc & 1) != 0 {
+                crc = (crc >> 1) ^ 0xEDB8_8320;
+            } else {
+                crc >>= 1;
+            }
+        }
+    }
+    !crc
+}
+
+pub fn write_png_rgb24(path: &Path, fb: &[u8]) -> Result<(), String> {
+    assert_eq!(fb.len(), 256 * 240 * 3);
+    let mut scanlines = Vec::with_capacity(240 * (1 + 256 * 3));
+    for y in 0..240 {
+        scanlines.push(0u8);
+        scanlines.extend_from_slice(&fb[y * 256 * 3..(y + 1) * 256 * 3]);
+    }
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::best());
+    enc.write_all(&scanlines)
+        .map_err(|e| format!("zlib write error: {}", e))?;
+    let idat = enc.finish().map_err(|e| format!("zlib finish error: {}", e))?;
+
+    let mut png = Vec::with_capacity(idat.len() + 64);
+    png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+    let push_chunk = |out: &mut Vec<u8>, tag: &[u8; 4], body: &[u8]| {
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        out.extend_from_slice(tag);
+        out.extend_from_slice(body);
+        let mut crc_in = Vec::with_capacity(4 + body.len());
+        crc_in.extend_from_slice(tag);
+        crc_in.extend_from_slice(body);
+        out.extend_from_slice(&crc32_ieee(&crc_in).to_be_bytes());
+    };
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&256u32.to_be_bytes());
+    ihdr.extend_from_slice(&240u32.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+    push_chunk(&mut png, b"IHDR", &ihdr);
+    push_chunk(&mut png, b"IDAT", &idat);
+    push_chunk(&mut png, b"IEND", &[]);
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {}", parent.display(), e))?;
+    }
+    fs::write(path, png).map_err(|e| format!("write {}: {}", path.display(), e))?;
+    Ok(())
+}
+
+struct NesState {
+    a: u8,
+    x: u8,
+    y: u8,
+    sp: u8,
+    p: u8,
+    pc: u16,
+    cycles: u64,
+    ram: [u8; 2048],
+    oam: [u8; 256],
+    prg_rom: Vec<u8>,
+    chr_mem: [u8; 8192],
+    chr_is_rom: bool,
+    prg_ram: Vec<u8>,
+    exram: [u8; 1024],
+    mapper: u8,
+    // MMC1
+    mmc1_sr: u8,
+    mmc1_ctrl: u8,
+    mmc1_chr0: u8,
+    mmc1_chr1: u8,
+    mmc1_prg: u8,
+    // MMC5
+    mmc5_prg_mode: u8,
+    mmc5_ram_pro1: u8,
+    mmc5_ram_pro2: u8,
+    mmc5_exram_mode: u8,
+    mmc5_ram_bank: u8,
+    mmc5_prg_reg: [u8; 4],
+    mmc5_mul_a: u8,
+    mmc5_mul_b: u8,
+    // PPU
+    ppuctrl: u8,
+    ppumask: u8,
+    ppustatus: u8,
+    oamaddr: u8,
+    ppu_latch: u8,
+    ppu_addr: u16,
+    ppu_buf: u8,
+    nametable: [u8; 2048],
+    palette: [u8; 32],
+    frame_cycle: u64,
+    frame_count: u32,
+    nmi_pending: bool,
+    vblank_fired: bool,
+    in_nmi: bool,
+    nmi_start_cyc: u64,
+    max_nmi_cyc: u64,
+    // Pad
+    pad_state: u8,
+    pad_shift: u8,
+    pad_strobe: u8,
+    // Harness state
+    cfg: RunConfig,
+    tokens: Vec<EmittedToken>,
+    expect_idx: usize,
+    done: bool,
+    fail_msg: Option<String>,
+    preset_injected: bool,
+    prev_token_cycles: u64,
+    t1_layers: Vec<(u8, u8, Vec<i16>)>,
+    apu_writes: Vec<(u32, u16, u8)>,
+    captured_fb: Option<Vec<u8>>,
+}
+
+impl NesState {
+    fn load(rom_path: &Path, cfg: RunConfig) -> Result<Self, String> {
+        let raw = fs::read(rom_path)
+            .map_err(|e| format!("failed to read {}: {}", rom_path.display(), e))?;
+        if raw.len() < 16 || &raw[0..4] != b"NES\x1a" {
+            return Err("invalid NES header".to_string());
+        }
+        let mapper = (raw[6] >> 4) | (raw[7] & 0xF0);
+        let prg_size = (raw[4] as usize) * 16384;
+        let chr_size = (raw[5] as usize) * 8192;
+        if raw.len() < 16 + prg_size + chr_size {
+            return Err("truncated NES ROM".to_string());
+        }
+        let prg_rom = raw[16..16 + prg_size].to_vec();
+        let mut chr_mem = [0u8; 8192];
+        let chr_is_rom = chr_size > 0;
+        if chr_is_rom {
+            let copy_len = chr_size.min(8192);
+            chr_mem[..copy_len].copy_from_slice(&raw[16 + prg_size..16 + prg_size + copy_len]);
+        }
+        let mut prg_ram = vec![0u8; 32768];
+        if let Some(ref sram) = cfg.sram_in {
+            let n = sram.len().min(32768);
+            prg_ram[..n].copy_from_slice(&sram[..n]);
+        }
+
+        let mut s = Self {
+            a: 0,
+            x: 0,
+            y: 0,
+            sp: 0xFD,
+            p: F_I | F_U,
+            pc: 0,
+            cycles: 0,
+            ram: [0; 2048],
+            oam: [0; 256],
+            prg_rom,
+            chr_mem,
+            chr_is_rom,
+            prg_ram,
+            exram: [0; 1024],
+            mapper,
+            mmc1_sr: 0x10,
+            mmc1_ctrl: 0x0C,
+            mmc1_chr0: 0,
+            mmc1_chr1: 0,
+            mmc1_prg: 0,
+            // Authentic MMC5 Mode 3 power-on default (MesenCE 2.2.1 MMC5.h)
+            mmc5_prg_mode: 3,
+            mmc5_ram_pro1: 0,
+            mmc5_ram_pro2: 0,
+            mmc5_exram_mode: 0,
+            mmc5_ram_bank: 0,
+            mmc5_prg_reg: [0x00, 0x00, 0x00, 0xFF],
+            mmc5_mul_a: 0xFF,
+            mmc5_mul_b: 0xFF,
+            ppuctrl: 0,
+            ppumask: 0,
+            ppustatus: 0,
+            oamaddr: 0,
+            ppu_latch: 0,
+            ppu_addr: 0,
+            ppu_buf: 0,
+            nametable: [0; 2048],
+            palette: [0; 32],
+            frame_cycle: 0,
+            frame_count: 0,
+            nmi_pending: false,
+            vblank_fired: false,
+            in_nmi: false,
+            nmi_start_cyc: 0,
+            max_nmi_cyc: 0,
+            pad_state: 0,
+            pad_shift: 0,
+            pad_strobe: 0,
+            cfg,
+            tokens: Vec::new(),
+            expect_idx: 0,
+            done: false,
+            fail_msg: None,
+            preset_injected: false,
+            prev_token_cycles: 0,
+            t1_layers: Vec::new(),
+            apu_writes: Vec::new(),
+            captured_fb: None,
+        };
+        s.pc = s.read16(0xFFFC);
+        Ok(s)
+    }
+
+    #[inline]
+    fn set_zn(&mut self, v: u8) {
+        self.p = (self.p & !(F_Z | F_N)) | if v == 0 { F_Z } else { 0 } | (v & F_N);
+    }
+
+    #[inline]
+    fn nt_mirror_offset(addr: u16) -> usize {
+        let a = (addr & 0x0FFF) as usize;
+        if a < 0x0800 { a & 0x03FF } else { 0x0400 | (a & 0x03FF) }
+    }
+
+    fn ppu_vram_read(&self, addr: u16) -> u8 {
+        let a = addr & 0x3FFF;
+        if a < 0x2000 {
+            self.chr_mem[a as usize]
+        } else if a < 0x3F00 {
+            self.nametable[Self::nt_mirror_offset(a)]
+        } else {
+            let mut pidx = (a & 0x1F) as usize;
+            if (pidx & 0x13) == 0x10 {
+                pidx &= 0x0F;
+            }
+            self.palette[pidx]
+        }
+    }
+
+    fn ppu_vram_write(&mut self, addr: u16, val: u8) {
+        let a = addr & 0x3FFF;
+        if a < 0x2000 {
+            if !self.chr_is_rom {
+                self.chr_mem[a as usize] = val;
+            }
+        } else if a < 0x3F00 {
+            self.nametable[Self::nt_mirror_offset(a)] = val;
+        } else {
+            let mut pidx = (a & 0x1F) as usize;
+            if (pidx & 0x13) == 0x10 {
+                pidx &= 0x0F;
+            }
+            self.palette[pidx] = val & 0x3F;
+        }
+    }
+
+    fn render_rgb24(&self) -> Vec<u8> {
+        let mut fb = vec![0u8; 256 * 240 * 3];
+        let nt_base = if (self.ppuctrl & 0x02) != 0 { 0x0400 } else { 0x0000 };
+        let bg_chr_base = if (self.ppuctrl & 0x10) != 0 { 0x1000usize } else { 0x0000 };
+        let sp_chr_base = if (self.ppuctrl & 0x08) != 0 { 0x1000usize } else { 0x0000 };
+        let bg_col = NES_PAL_RGB[(self.palette[0] & 0x3F) as usize];
+        for px in fb.chunks_exact_mut(3) {
+            px.copy_from_slice(&bg_col);
+        }
+
+        if (self.ppumask & 0x08) != 0 {
+            for ty in 0..30usize {
+                for tx in 0..32usize {
+                    let tile = self.nametable[nt_base + ty * 32 + tx] as usize;
+                    let attr = self.nametable[nt_base + 960 + (ty / 4) * 8 + (tx / 4)];
+                    let shift = (if (ty & 2) != 0 { 4 } else { 0 }) + (if (tx & 2) != 0 { 2 } else { 0 });
+                    let pal = ((attr >> shift) & 0x03) as usize;
+                    let chr_off = bg_chr_base + tile * 16;
+                    for py in 0..8usize {
+                        let p0 = self.chr_mem[(chr_off + py) & 0x1FFF];
+                        let p1 = self.chr_mem[(chr_off + py + 8) & 0x1FFF];
+                        for px in 0..8usize {
+                            let bit = 7 - px;
+                            let ci = (((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1)) as usize;
+                            if ci == 0 {
+                                continue;
+                            }
+                            let c = (self.palette[pal * 4 + ci] & 0x3F) as usize;
+                            let off = ((ty * 8 + py) * 256 + (tx * 8 + px)) * 3;
+                            fb[off..off + 3].copy_from_slice(&NES_PAL_RGB[c]);
+                        }
+                    }
+                }
+            }
+        }
+        if (self.ppumask & 0x10) != 0 {
+            for sp in (0..64usize).rev() {
+                let sy = self.oam[sp * 4] as usize;
+                if sy >= 239 {
+                    continue;
+                }
+                let tile = self.oam[sp * 4 + 1] as usize;
+                let attr = self.oam[sp * 4 + 2];
+                let sx = self.oam[sp * 4 + 3] as usize;
+                let pal = (attr & 0x03) as usize;
+                let chr_off = sp_chr_base + tile * 16;
+                for py in 0..8usize {
+                    let y = sy + 1 + py;
+                    if y >= 240 {
+                        continue;
+                    }
+                    let p0 = self.chr_mem[(chr_off + py) & 0x1FFF];
+                    let p1 = self.chr_mem[(chr_off + py + 8) & 0x1FFF];
+                    for px in 0..8usize {
+                        let x = sx + px;
+                        if x >= 256 {
+                            continue;
+                        }
+                        let bit = 7 - px;
+                        let ci = (((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1)) as usize;
+                        if ci == 0 {
+                            continue;
+                        }
+                        let c = (self.palette[16 + pal * 4 + ci] & 0x3F) as usize;
+                        let off = (y * 256 + x) * 3;
+                        fb[off..off + 3].copy_from_slice(&NES_PAL_RGB[c]);
+                    }
+                }
+            }
+        }
+        fb
+    }
+
+    #[inline]
+    fn sxrom_prg_addr(&self, addr: u16) -> usize {
+        let outer = if (self.mmc1_chr0 & 0x10) != 0 { 16usize } else { 0 };
+        let mode = (self.mmc1_ctrl >> 2) & 0x03;
+        let bank16 = if mode == 3 {
+            if addr < 0xC000 { outer + ((self.mmc1_prg & 0x0F) as usize) } else { outer + 15 }
+        } else if mode == 2 {
+            if addr < 0xC000 { outer } else { outer + ((self.mmc1_prg & 0x0F) as usize) }
+        } else {
+            outer + ((self.mmc1_prg & 0x0E) as usize) + if addr >= 0xC000 { 1 } else { 0 }
+        };
+        (bank16 * 16384 + ((addr & 0x3FFF) as usize)) % self.prg_rom.len()
+    }
+
+    #[inline]
+    fn mmc5_read_8000(&self, addr: u16) -> u8 {
+        let (is_ram, page8k) = match self.mmc5_prg_mode {
+            0 => (false, ((self.mmc5_prg_reg[3] & 0x7C) as usize) + (((addr - 0x8000) >> 13) as usize)),
+            1 => {
+                if addr < 0xC000 {
+                    let reg = self.mmc5_prg_reg[1];
+                    ((reg & 0x80) == 0, ((reg & 0x7E) as usize) + (((addr - 0x8000) >> 13) as usize))
+                } else {
+                    let reg = self.mmc5_prg_reg[3];
+                    (false, ((reg & 0x7E) as usize) + (((addr - 0xC000) >> 13) as usize))
+                }
+            }
+            2 => {
+                if addr < 0xC000 {
+                    let reg = self.mmc5_prg_reg[1];
+                    ((reg & 0x80) == 0, ((reg & 0x7E) as usize) + (((addr - 0x8000) >> 13) as usize))
+                } else if addr < 0xE000 {
+                    let reg = self.mmc5_prg_reg[2];
+                    ((reg & 0x80) == 0, (reg & 0x7F) as usize)
+                } else {
+                    (false, (self.mmc5_prg_reg[3] & 0x7F) as usize)
+                }
+            }
+            _ => {
+                let slot = ((addr - 0x8000) >> 13) as usize;
+                let reg = self.mmc5_prg_reg[slot];
+                (slot < 3 && (reg & 0x80) == 0, (reg & 0x7F) as usize)
+            }
+        };
+        if is_ram {
+            let rbank = page8k & 0x07;
+            if rbank >= 4 { 0 } else { self.prg_ram[rbank * 8192 + ((addr & 0x1FFF) as usize)] }
+        } else {
+            self.prg_rom[(page8k * 8192 + ((addr & 0x1FFF) as usize)) % self.prg_rom.len()]
+        }
+    }
+
+    fn cpu_read(&mut self, addr: u16) -> u8 {
+        if addr < 0x2000 {
+            return self.ram[(addr & 0x07FF) as usize];
+        }
+        if addr < 0x4000 {
+            match addr & 0x07 {
+                2 => {
+                    let v = self.ppustatus;
+                    self.ppustatus &= !0x80;
+                    self.ppu_latch = 0;
+                    return v;
+                }
+                7 => {
+                    let a = self.ppu_addr & 0x3FFF;
+                    let ret = if a >= 0x3F00 {
+                        self.ppu_buf = self.ppu_vram_read(a - 0x1000);
+                        self.ppu_vram_read(a)
+                    } else {
+                        let r = self.ppu_buf;
+                        self.ppu_buf = self.ppu_vram_read(a);
+                        r
+                    };
+                    self.ppu_addr = (self.ppu_addr + if (self.ppuctrl & 0x04) != 0 { 32 } else { 1 }) & 0x3FFF;
+                    return ret;
+                }
+                _ => return 0,
+            }
+        }
+        if addr == 0x4016 {
+            if self.pad_strobe != 0 {
+                return if (self.pad_state & 0x80) != 0 { 1 } else { 0 };
+            }
+            let bit = if (self.pad_shift & 0x80) != 0 { 1 } else { 0 };
+            self.pad_shift = (self.pad_shift << 1) | 1;
+            return bit;
+        }
+        if addr < 0x4020 {
+            return 0;
+        }
+        if self.mapper == 5 {
+            if addr == 0x5205 {
+                return (((self.mmc5_mul_a as u16) * (self.mmc5_mul_b as u16)) & 0xFF) as u8;
+            }
+            if addr == 0x5206 {
+                return (((self.mmc5_mul_a as u16) * (self.mmc5_mul_b as u16)) >> 8) as u8;
+            }
+            if (0x5C00..0x6000).contains(&addr) {
+                return self.exram[(addr - 0x5C00) as usize];
+            }
+        }
+        if (0x6000..0x8000).contains(&addr) {
+            let rbank = if self.mapper == 1 {
+                ((self.mmc1_chr0 >> 2) & 0x03) as usize
+            } else {
+                (self.mmc5_ram_bank & 0x07) as usize
+            };
+            if rbank >= 4 {
+                return 0;
+            }
+            return self.prg_ram[rbank * 8192 + ((addr - 0x6000) as usize)];
+        }
+        if addr >= 0x8000 {
+            return if self.mapper == 1 {
+                self.prg_rom[self.sxrom_prg_addr(addr)]
+            } else {
+                self.mmc5_read_8000(addr)
+            };
+        }
+        0
+    }
+
+    fn on_diag_signal(&mut self, sig: u8) {
+        if (1..=5).contains(&sig) {
+            if self.cfg.record_t1 {
+                let pos = self.ram[0x42];
+                let mut vec = Vec::with_capacity(64);
+                for i in 0..64 {
+                    let o = 0x0F00 + i * 2;
+                    vec.push(i16::from_le_bytes([self.prg_ram[o], self.prg_ram[o + 1]]));
+                }
+                self.t1_layers.push((pos, sig, vec));
+            }
+        } else if sig == 0x80 {
+            let tok = (self.ram[0x4E] as u16) | ((self.ram[0x50] as u16) << 8);
+            let crc = (self.ram[0x35] as u16) | ((self.ram[0x36] as u16) << 8);
+            let sat = (self.ram[0x39] as u16) | ((self.ram[0x3A] as u16) << 8);
+            let osat = (self.ram[0x3B] as u16) | ((self.ram[0x3C] as u16) << 8);
+            let pos = self.ram[0x42] as usize;
+            let dt = self.cycles.saturating_sub(self.prev_token_cycles);
+            self.prev_token_cycles = self.cycles;
+            let st = self.ram[0x51];
+            self.tokens.push(EmittedToken {
+                pos,
+                id: tok,
+                crc,
+                sat,
+                osat,
+                cycles: dt,
+                frame: self.frame_count,
+                selftest: st,
+            });
+
+            if !self.cfg.expect.is_empty() {
+                if st != 1 {
+                    self.fail_msg = Some(format!("cold-boot selftest={} != 1", st));
+                    self.done = true;
+                    return;
+                }
+                if sat != 0 {
+                    self.fail_msg = Some(format!("non-zero residual saturation ({})", sat));
+                    self.done = true;
+                    return;
+                }
+                if self.expect_idx >= self.cfg.expect.len() {
+                    self.fail_msg = Some(format!("unexpected extra token #{}", self.expect_idx + 1));
+                    self.done = true;
+                    return;
+                }
+                let (ep, eid, ecrc) = self.cfg.expect[self.expect_idx];
+                self.expect_idx += 1;
+                if pos != ep || tok != eid || crc != ecrc {
+                    self.fail_msg = Some(format!(
+                        "tuple mismatch at row {}: got (pos={} id={} crc=0x{:04X}) != exp (pos={} id={} crc=0x{:04X})",
+                        self.expect_idx, pos, tok, crc, ep, eid, ecrc
+                    ));
+                    self.done = true;
+                    return;
+                }
+                if self.expect_idx == self.cfg.expect.len()
+                    && self.cfg.max_gen_tokens == 0
+                    && self.cfg.max_frames == 0
+                {
+                    self.done = true;
+                }
+            }
+            if self.cfg.max_gen_tokens > 0 && self.tokens.len() >= self.cfg.max_gen_tokens {
+                if !self.cfg.expect.is_empty() && self.expect_idx < self.cfg.expect.len() {
+                    self.fail_msg = Some(format!(
+                        "stopped after {}/{} expected tuples",
+                        self.expect_idx,
+                        self.cfg.expect.len()
+                    ));
+                }
+                self.done = true;
+            }
+        } else if sig == 0xFF {
+            if !self.cfg.expect.is_empty() && self.expect_idx < self.cfg.expect.len() {
+                self.fail_msg = Some(format!(
+                    "premature end marker ($FF) after {}/{} expected tuples",
+                    self.expect_idx,
+                    self.cfg.expect.len()
+                ));
+            }
+            self.done = true;
+        }
+    }
+
+    fn cpu_write(&mut self, addr: u16, val: u8) {
+        if addr < 0x2000 {
+            let zp = (addr & 0x07FF) as usize;
+            self.ram[zp] = val;
+            if zp == 0x004F {
+                self.on_diag_signal(val);
+            } else if zp == 0x004B && val == 1 && !self.preset_injected {
+                if let Some(p) = self.cfg.target_preset {
+                    self.ram[0x91] = p;
+                    self.preset_injected = true;
+                    self.prev_token_cycles = self.cycles;
+                }
+            }
+            return;
+        }
+        if addr < 0x4000 {
+            match addr & 0x07 {
+                0 => self.ppuctrl = val,
+                1 => self.ppumask = val,
+                3 => self.oamaddr = val,
+                4 => {
+                    self.oam[self.oamaddr as usize] = val;
+                    self.oamaddr = self.oamaddr.wrapping_add(1);
+                }
+                5 => self.ppu_latch ^= 1,
+                6 => {
+                    if self.ppu_latch == 0 {
+                        self.ppu_addr = (self.ppu_addr & 0x00FF) | (((val & 0x3F) as u16) << 8);
+                        self.ppu_latch = 1;
+                    } else {
+                        self.ppu_addr = (self.ppu_addr & 0xFF00) | (val as u16);
+                        self.ppu_latch = 0;
+                    }
+                }
+                7 => {
+                    let a = self.ppu_addr;
+                    self.ppu_vram_write(a, val);
+                    self.ppu_addr =
+                        (self.ppu_addr + if (self.ppuctrl & 0x04) != 0 { 32 } else { 1 }) & 0x3FFF;
+                }
+                _ => {}
+            }
+            return;
+        }
+        if addr == 0x4014 {
+            let base = (val as u16) << 8;
+            for i in 0..256u16 {
+                let b = self.cpu_read(base + i);
+                let idx = self.oamaddr.wrapping_add(i as u8) as usize;
+                self.oam[idx] = b;
+            }
+            self.cycles += 513;
+            self.frame_cycle += 513;
+            return;
+        }
+        if addr == 0x4016 {
+            self.pad_strobe = val & 1;
+            if self.pad_strobe != 0 {
+                self.pad_shift = self.pad_state;
+            }
+            return;
+        }
+        if (0x4000..=0x4015).contains(&addr) {
+            if self.cfg.record_apu {
+                self.apu_writes.push((self.frame_count, addr, val));
+            }
+            return;
+        }
+        if addr < 0x4020 {
+            return;
+        }
+        if self.mapper == 5 {
+            match addr {
+                0x5100 => { self.mmc5_prg_mode = val & 0x03; return; }
+                0x5102 => { self.mmc5_ram_pro1 = val & 0x03; return; }
+                0x5103 => { self.mmc5_ram_pro2 = val & 0x03; return; }
+                0x5104 => { self.mmc5_exram_mode = val & 0x03; return; }
+                0x5113 => { self.mmc5_ram_bank = val & 0x07; return; }
+                0x5114 => { self.mmc5_prg_reg[0] = val; return; }
+                0x5115 => { self.mmc5_prg_reg[1] = val; return; }
+                0x5116 => { self.mmc5_prg_reg[2] = val; return; }
+                0x5117 => { self.mmc5_prg_reg[3] = val; return; }
+                0x5205 => { self.mmc5_mul_a = val; return; }
+                0x5206 => { self.mmc5_mul_b = val; return; }
+                0x5C00..=0x5FFF => {
+                    if self.mmc5_exram_mode == 2 {
+                        self.exram[(addr - 0x5C00) as usize] = val;
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
+        if (0x6000..0x8000).contains(&addr) {
+            if self.mapper == 5 && (self.mmc5_ram_pro1 != 0x02 || self.mmc5_ram_pro2 != 0x01) {
+                return;
+            }
+            let rbank = if self.mapper == 1 {
+                ((self.mmc1_chr0 >> 2) & 0x03) as usize
+            } else {
+                (self.mmc5_ram_bank & 0x07) as usize
+            };
+            if rbank < 4 {
+                self.prg_ram[rbank * 8192 + ((addr - 0x6000) as usize)] = val;
+            }
+            return;
+        }
+        if addr >= 0x8000 && self.mapper == 1 {
+            if (val & 0x80) != 0 {
+                self.mmc1_sr = 0x10;
+                self.mmc1_ctrl |= 0x0C;
+            } else {
+                let complete = (self.mmc1_sr & 0x01) != 0;
+                self.mmc1_sr = (self.mmc1_sr >> 1) | ((val & 0x01) << 4);
+                if complete {
+                    let rv = self.mmc1_sr & 0x1F;
+                    if addr < 0xA000 { self.mmc1_ctrl = rv; }
+                    else if addr < 0xC000 { self.mmc1_chr0 = rv; }
+                    else if addr < 0xE000 { self.mmc1_chr1 = rv; }
+                    else { self.mmc1_prg = rv; }
+                    self.mmc1_sr = 0x10;
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn read16(&mut self, addr: u16) -> u16 {
+        let lo = self.cpu_read(addr) as u16;
+        let hi = self.cpu_read(addr.wrapping_add(1)) as u16;
+        lo | (hi << 8)
+    }
+
+    #[inline]
+    fn read16_zp(&self, zp: u8) -> u16 {
+        (self.ram[zp as usize] as u16) | ((self.ram[zp.wrapping_add(1) as usize] as u16) << 8)
+    }
+
+    #[inline]
+    fn push(&mut self, v: u8) {
+        self.ram[0x0100 + (self.sp as usize)] = v;
+        self.sp = self.sp.wrapping_sub(1);
+    }
+
+    #[inline]
+    fn pop(&mut self) -> u8 {
+        self.sp = self.sp.wrapping_add(1);
+        self.ram[0x0100 + (self.sp as usize)]
+    }
+
+    #[inline]
+    fn fetch(&mut self) -> u8 {
+        let pc = self.pc;
+        self.pc = pc.wrapping_add(1);
+        self.cpu_read(pc)
+    }
+
+    #[inline]
+    fn fetch16(&mut self) -> u16 {
+        let pc = self.pc;
+        self.pc = pc.wrapping_add(2);
+        self.read16(pc)
+    }
+
+    #[inline]
+    fn do_adc(&mut self, v: u8) {
+        let sum = (self.a as u16) + (v as u16) + ((self.p & F_C) as u16);
+        let res = sum as u8;
+        let ov = if (!(self.a ^ v) & (self.a ^ res) & 0x80) != 0 { F_V } else { 0 };
+        self.p = (self.p & !(F_C | F_V)) | if sum > 0xFF { F_C } else { 0 } | ov;
+        self.a = res;
+        self.set_zn(res);
+    }
+
+    #[inline]
+    fn do_cmp(&mut self, reg: u8, v: u8) {
+        let diff = reg.wrapping_sub(v);
+        self.p = (self.p & !F_C) | if reg >= v { F_C } else { 0 };
+        self.set_zn(diff);
+    }
+
+    #[inline]
+    fn do_branch(&mut self, cond: bool) -> u64 {
+        let rel = self.fetch() as i8;
+        if !cond {
+            return 2;
+        }
+        let old = self.pc;
+        self.pc = old.wrapping_add(rel as i16 as u16);
+        if (old & 0xFF00) != (self.pc & 0xFF00) { 4 } else { 3 }
+    }
+
+    fn on_frame_boundary(&mut self) {
+        self.frame_count += 1;
+        for &(f, mask) in &self.cfg.pad_events {
+            if f == self.frame_count {
+                self.pad_state = mask;
+            }
+        }
+        if let Some(cf) = self.cfg.capture_frame_at {
+            if cf == self.frame_count {
+                self.captured_fb = Some(self.render_rgb24());
+            }
+        }
+        for i in 0..self.cfg.capture_pngs.len() {
+            if self.cfg.capture_pngs[i].0 == self.frame_count {
+                let fb = self.render_rgb24();
+                let path = self.cfg.capture_pngs[i].1.clone();
+                if let Err(e) = write_png_rgb24(&path, &fb) {
+                    self.fail_msg = Some(e);
+                    self.done = true;
+                }
+            }
+        }
+        if self.cfg.max_frames > 0 && self.frame_count >= self.cfg.max_frames {
+            if !self.cfg.expect.is_empty() && self.expect_idx < self.cfg.expect.len() {
+                self.fail_msg = Some(format!(
+                    "frame timeout after {} frames ({}/{} expected tuples)",
+                    self.frame_count,
+                    self.expect_idx,
+                    self.cfg.expect.len()
+                ));
+            }
+            self.done = true;
+        }
+    }
+
+    fn step_cpu(&mut self) {
+        if self.nmi_pending {
+            self.nmi_pending = false;
+            self.in_nmi = true;
+            self.nmi_start_cyc = self.cycles;
+            let pc = self.pc;
+            self.push((pc >> 8) as u8);
+            self.push((pc & 0xFF) as u8);
+            let p = (self.p & !F_B) | F_U;
+            self.push(p);
+            self.p |= F_I;
+            self.pc = self.read16(0xFFFA);
+            self.cycles += 7;
+            self.frame_cycle += 7;
+            return;
+        }
+
+        let op = self.fetch();
+        let mut cyc = 2u64;
+
+        macro_rules! am_abx {
+            () => {{
+                let base = self.fetch16();
+                let eff = base.wrapping_add(self.x as u16);
+                (eff, (base & 0xFF00) != (eff & 0xFF00))
+            }};
+        }
+        macro_rules! am_aby {
+            () => {{
+                let base = self.fetch16();
+                let eff = base.wrapping_add(self.y as u16);
+                (eff, (base & 0xFF00) != (eff & 0xFF00))
+            }};
+        }
+        macro_rules! am_izy {
+            () => {{
+                let zp = self.fetch();
+                let base = self.read16_zp(zp);
+                let eff = base.wrapping_add(self.y as u16);
+                (eff, (base & 0xFF00) != (eff & 0xFF00))
+            }};
+        }
+
+        match op {
+            // LDA
+            0xA9 => { let v = self.fetch(); self.a = v; self.set_zn(v); cyc = 2; }
+            0xA5 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.a = v; self.set_zn(v); cyc = 3; }
+            0xB5 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); self.a = v; self.set_zn(v); cyc = 4; }
+            0xAD => { let a = self.fetch16(); let v = self.cpu_read(a); self.a = v; self.set_zn(v); cyc = 4; }
+            0xBD => { let (a, px) = am_abx!(); let v = self.cpu_read(a); self.a = v; self.set_zn(v); cyc = 4 + px as u64; }
+            0xB9 => { let (a, px) = am_aby!(); let v = self.cpu_read(a); self.a = v; self.set_zn(v); cyc = 4 + px as u64; }
+            0xA1 => { let zp = self.fetch().wrapping_add(self.x); let a = self.read16_zp(zp); let v = self.cpu_read(a); self.a = v; self.set_zn(v); cyc = 6; }
+            0xB1 => { let (a, px) = am_izy!(); let v = self.cpu_read(a); self.a = v; self.set_zn(v); cyc = 5 + px as u64; }
+            // LDX
+            0xA2 => { let v = self.fetch(); self.x = v; self.set_zn(v); cyc = 2; }
+            0xA6 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.x = v; self.set_zn(v); cyc = 3; }
+            0xB6 => { let a = self.fetch().wrapping_add(self.y) as u16; let v = self.cpu_read(a); self.x = v; self.set_zn(v); cyc = 4; }
+            0xAE => { let a = self.fetch16(); let v = self.cpu_read(a); self.x = v; self.set_zn(v); cyc = 4; }
+            0xBE => { let (a, px) = am_aby!(); let v = self.cpu_read(a); self.x = v; self.set_zn(v); cyc = 4 + px as u64; }
+            // LDY
+            0xA0 => { let v = self.fetch(); self.y = v; self.set_zn(v); cyc = 2; }
+            0xA4 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.y = v; self.set_zn(v); cyc = 3; }
+            0xB4 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); self.y = v; self.set_zn(v); cyc = 4; }
+            0xAC => { let a = self.fetch16(); let v = self.cpu_read(a); self.y = v; self.set_zn(v); cyc = 4; }
+            0xBC => { let (a, px) = am_abx!(); let v = self.cpu_read(a); self.y = v; self.set_zn(v); cyc = 4 + px as u64; }
+            // STA
+            0x85 => { let a = self.fetch() as u16; self.cpu_write(a, self.a); cyc = 3; }
+            0x95 => { let a = self.fetch().wrapping_add(self.x) as u16; self.cpu_write(a, self.a); cyc = 4; }
+            0x8D => { let a = self.fetch16(); self.cpu_write(a, self.a); cyc = 4; }
+            0x9D => { let (a, _) = am_abx!(); self.cpu_write(a, self.a); cyc = 5; }
+            0x99 => { let (a, _) = am_aby!(); self.cpu_write(a, self.a); cyc = 5; }
+            0x81 => { let zp = self.fetch().wrapping_add(self.x); let a = self.read16_zp(zp); self.cpu_write(a, self.a); cyc = 6; }
+            0x91 => { let (a, _) = am_izy!(); self.cpu_write(a, self.a); cyc = 6; }
+            // STX / STY
+            0x86 => { let a = self.fetch() as u16; self.cpu_write(a, self.x); cyc = 3; }
+            0x96 => { let a = self.fetch().wrapping_add(self.y) as u16; self.cpu_write(a, self.x); cyc = 4; }
+            0x8E => { let a = self.fetch16(); self.cpu_write(a, self.x); cyc = 4; }
+            0x84 => { let a = self.fetch() as u16; self.cpu_write(a, self.y); cyc = 3; }
+            0x94 => { let a = self.fetch().wrapping_add(self.x) as u16; self.cpu_write(a, self.y); cyc = 4; }
+            0x8C => { let a = self.fetch16(); self.cpu_write(a, self.y); cyc = 4; }
+            // Transfers
+            0xAA => { self.x = self.a; self.set_zn(self.x); }
+            0xA8 => { self.y = self.a; self.set_zn(self.y); }
+            0x8A => { self.a = self.x; self.set_zn(self.a); }
+            0x98 => { self.a = self.y; self.set_zn(self.a); }
+            0xBA => { self.x = self.sp; self.set_zn(self.x); }
+            0x9A => { self.sp = self.x; }
+            // Stack
+            0x48 => { let a = self.a; self.push(a); cyc = 3; }
+            0x68 => { let v = self.pop(); self.a = v; self.set_zn(v); cyc = 4; }
+            0x08 => { let p = self.p | F_B | F_U; self.push(p); cyc = 3; }
+            0x28 => { let v = self.pop(); self.p = (v & !F_B) | F_U; cyc = 4; }
+            // Logic AND
+            0x29 => { let v = self.fetch(); self.a &= v; self.set_zn(self.a); cyc = 2; }
+            0x25 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.a &= v; self.set_zn(self.a); cyc = 3; }
+            0x35 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); self.a &= v; self.set_zn(self.a); cyc = 4; }
+            0x2D => { let a = self.fetch16(); let v = self.cpu_read(a); self.a &= v; self.set_zn(self.a); cyc = 4; }
+            0x3D => { let (a, px) = am_abx!(); let v = self.cpu_read(a); self.a &= v; self.set_zn(self.a); cyc = 4 + px as u64; }
+            0x39 => { let (a, px) = am_aby!(); let v = self.cpu_read(a); self.a &= v; self.set_zn(self.a); cyc = 4 + px as u64; }
+            0x21 => { let zp = self.fetch().wrapping_add(self.x); let a = self.read16_zp(zp); let v = self.cpu_read(a); self.a &= v; self.set_zn(self.a); cyc = 6; }
+            0x31 => { let (a, px) = am_izy!(); let v = self.cpu_read(a); self.a &= v; self.set_zn(self.a); cyc = 5 + px as u64; }
+            // ORA
+            0x09 => { let v = self.fetch(); self.a |= v; self.set_zn(self.a); cyc = 2; }
+            0x05 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.a |= v; self.set_zn(self.a); cyc = 3; }
+            0x15 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); self.a |= v; self.set_zn(self.a); cyc = 4; }
+            0x0D => { let a = self.fetch16(); let v = self.cpu_read(a); self.a |= v; self.set_zn(self.a); cyc = 4; }
+            0x1D => { let (a, px) = am_abx!(); let v = self.cpu_read(a); self.a |= v; self.set_zn(self.a); cyc = 4 + px as u64; }
+            0x19 => { let (a, px) = am_aby!(); let v = self.cpu_read(a); self.a |= v; self.set_zn(self.a); cyc = 4 + px as u64; }
+            0x01 => { let zp = self.fetch().wrapping_add(self.x); let a = self.read16_zp(zp); let v = self.cpu_read(a); self.a |= v; self.set_zn(self.a); cyc = 6; }
+            0x11 => { let (a, px) = am_izy!(); let v = self.cpu_read(a); self.a |= v; self.set_zn(self.a); cyc = 5 + px as u64; }
+            // EOR
+            0x49 => { let v = self.fetch(); self.a ^= v; self.set_zn(self.a); cyc = 2; }
+            0x45 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.a ^= v; self.set_zn(self.a); cyc = 3; }
+            0x55 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); self.a ^= v; self.set_zn(self.a); cyc = 4; }
+            0x4D => { let a = self.fetch16(); let v = self.cpu_read(a); self.a ^= v; self.set_zn(self.a); cyc = 4; }
+            0x5D => { let (a, px) = am_abx!(); let v = self.cpu_read(a); self.a ^= v; self.set_zn(self.a); cyc = 4 + px as u64; }
+            0x59 => { let (a, px) = am_aby!(); let v = self.cpu_read(a); self.a ^= v; self.set_zn(self.a); cyc = 4 + px as u64; }
+            0x41 => { let zp = self.fetch().wrapping_add(self.x); let a = self.read16_zp(zp); let v = self.cpu_read(a); self.a ^= v; self.set_zn(self.a); cyc = 6; }
+            0x51 => { let (a, px) = am_izy!(); let v = self.cpu_read(a); self.a ^= v; self.set_zn(self.a); cyc = 5 + px as u64; }
+            // BIT
+            0x24 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.p = (self.p & !(F_Z | F_V | F_N)) | if (self.a & v) == 0 { F_Z } else { 0 } | (v & (F_V | F_N)); cyc = 3; }
+            0x2C => { let a = self.fetch16(); let v = self.cpu_read(a); self.p = (self.p & !(F_Z | F_V | F_N)) | if (self.a & v) == 0 { F_Z } else { 0 } | (v & (F_V | F_N)); cyc = 4; }
+            // ADC
+            0x69 => { let v = self.fetch(); self.do_adc(v); cyc = 2; }
+            0x65 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.do_adc(v); cyc = 3; }
+            0x75 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); self.do_adc(v); cyc = 4; }
+            0x6D => { let a = self.fetch16(); let v = self.cpu_read(a); self.do_adc(v); cyc = 4; }
+            0x7D => { let (a, px) = am_abx!(); let v = self.cpu_read(a); self.do_adc(v); cyc = 4 + px as u64; }
+            0x79 => { let (a, px) = am_aby!(); let v = self.cpu_read(a); self.do_adc(v); cyc = 4 + px as u64; }
+            0x61 => { let zp = self.fetch().wrapping_add(self.x); let a = self.read16_zp(zp); let v = self.cpu_read(a); self.do_adc(v); cyc = 6; }
+            0x71 => { let (a, px) = am_izy!(); let v = self.cpu_read(a); self.do_adc(v); cyc = 5 + px as u64; }
+            // SBC
+            0xE9 => { let v = !self.fetch(); self.do_adc(v); cyc = 2; }
+            0xE5 => { let a = self.fetch() as u16; let v = !self.cpu_read(a); self.do_adc(v); cyc = 3; }
+            0xF5 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = !self.cpu_read(a); self.do_adc(v); cyc = 4; }
+            0xED => { let a = self.fetch16(); let v = !self.cpu_read(a); self.do_adc(v); cyc = 4; }
+            0xFD => { let (a, px) = am_abx!(); let v = !self.cpu_read(a); self.do_adc(v); cyc = 4 + px as u64; }
+            0xF9 => { let (a, px) = am_aby!(); let v = !self.cpu_read(a); self.do_adc(v); cyc = 4 + px as u64; }
+            0xE1 => { let zp = self.fetch().wrapping_add(self.x); let a = self.read16_zp(zp); let v = !self.cpu_read(a); self.do_adc(v); cyc = 6; }
+            0xF1 => { let (a, px) = am_izy!(); let v = !self.cpu_read(a); self.do_adc(v); cyc = 5 + px as u64; }
+            // CMP / CPX / CPY
+            0xC9 => { let v = self.fetch(); self.do_cmp(self.a, v); cyc = 2; }
+            0xC5 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.do_cmp(self.a, v); cyc = 3; }
+            0xD5 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); self.do_cmp(self.a, v); cyc = 4; }
+            0xCD => { let a = self.fetch16(); let v = self.cpu_read(a); self.do_cmp(self.a, v); cyc = 4; }
+            0xDD => { let (a, px) = am_abx!(); let v = self.cpu_read(a); self.do_cmp(self.a, v); cyc = 4 + px as u64; }
+            0xD9 => { let (a, px) = am_aby!(); let v = self.cpu_read(a); self.do_cmp(self.a, v); cyc = 4 + px as u64; }
+            0xC1 => { let zp = self.fetch().wrapping_add(self.x); let a = self.read16_zp(zp); let v = self.cpu_read(a); self.do_cmp(self.a, v); cyc = 6; }
+            0xD1 => { let (a, px) = am_izy!(); let v = self.cpu_read(a); self.do_cmp(self.a, v); cyc = 5 + px as u64; }
+            0xE0 => { let v = self.fetch(); self.do_cmp(self.x, v); cyc = 2; }
+            0xE4 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.do_cmp(self.x, v); cyc = 3; }
+            0xEC => { let a = self.fetch16(); let v = self.cpu_read(a); self.do_cmp(self.x, v); cyc = 4; }
+            0xC0 => { let v = self.fetch(); self.do_cmp(self.y, v); cyc = 2; }
+            0xC4 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.do_cmp(self.y, v); cyc = 3; }
+            0xCC => { let a = self.fetch16(); let v = self.cpu_read(a); self.do_cmp(self.y, v); cyc = 4; }
+            // INC / DEC / INX / DEX / INY / DEY
+            0xE6 => { let a = self.fetch() as u16; let v = self.cpu_read(a).wrapping_add(1); self.cpu_write(a, v); self.set_zn(v); cyc = 5; }
+            0xF6 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a).wrapping_add(1); self.cpu_write(a, v); self.set_zn(v); cyc = 6; }
+            0xEE => { let a = self.fetch16(); let v = self.cpu_read(a).wrapping_add(1); self.cpu_write(a, v); self.set_zn(v); cyc = 6; }
+            0xFE => { let (a, _) = am_abx!(); let v = self.cpu_read(a).wrapping_add(1); self.cpu_write(a, v); self.set_zn(v); cyc = 7; }
+            0xC6 => { let a = self.fetch() as u16; let v = self.cpu_read(a).wrapping_sub(1); self.cpu_write(a, v); self.set_zn(v); cyc = 5; }
+            0xD6 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a).wrapping_sub(1); self.cpu_write(a, v); self.set_zn(v); cyc = 6; }
+            0xCE => { let a = self.fetch16(); let v = self.cpu_read(a).wrapping_sub(1); self.cpu_write(a, v); self.set_zn(v); cyc = 6; }
+            0xDE => { let (a, _) = am_abx!(); let v = self.cpu_read(a).wrapping_sub(1); self.cpu_write(a, v); self.set_zn(v); cyc = 7; }
+            0xE8 => { self.x = self.x.wrapping_add(1); self.set_zn(self.x); }
+            0xCA => { self.x = self.x.wrapping_sub(1); self.set_zn(self.x); }
+            0xC8 => { self.y = self.y.wrapping_add(1); self.set_zn(self.y); }
+            0x88 => { self.y = self.y.wrapping_sub(1); self.set_zn(self.y); }
+            // Shifts & Rotates
+            0x0A => { self.p = (self.p & !F_C) | (self.a >> 7); self.a <<= 1; self.set_zn(self.a); }
+            0x06 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.p = (self.p & !F_C) | (v >> 7); let r = v << 1; self.cpu_write(a, r); self.set_zn(r); cyc = 5; }
+            0x16 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); self.p = (self.p & !F_C) | (v >> 7); let r = v << 1; self.cpu_write(a, r); self.set_zn(r); cyc = 6; }
+            0x0E => { let a = self.fetch16(); let v = self.cpu_read(a); self.p = (self.p & !F_C) | (v >> 7); let r = v << 1; self.cpu_write(a, r); self.set_zn(r); cyc = 6; }
+            0x1E => { let (a, _) = am_abx!(); let v = self.cpu_read(a); self.p = (self.p & !F_C) | (v >> 7); let r = v << 1; self.cpu_write(a, r); self.set_zn(r); cyc = 7; }
+            0x4A => { self.p = (self.p & !F_C) | (self.a & 1); self.a >>= 1; self.set_zn(self.a); }
+            0x46 => { let a = self.fetch() as u16; let v = self.cpu_read(a); self.p = (self.p & !F_C) | (v & 1); let r = v >> 1; self.cpu_write(a, r); self.set_zn(r); cyc = 5; }
+            0x56 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); self.p = (self.p & !F_C) | (v & 1); let r = v >> 1; self.cpu_write(a, r); self.set_zn(r); cyc = 6; }
+            0x4E => { let a = self.fetch16(); let v = self.cpu_read(a); self.p = (self.p & !F_C) | (v & 1); let r = v >> 1; self.cpu_write(a, r); self.set_zn(r); cyc = 6; }
+            0x5E => { let (a, _) = am_abx!(); let v = self.cpu_read(a); self.p = (self.p & !F_C) | (v & 1); let r = v >> 1; self.cpu_write(a, r); self.set_zn(r); cyc = 7; }
+            0x2A => { let c = self.p & F_C; self.p = (self.p & !F_C) | (self.a >> 7); self.a = (self.a << 1) | c; self.set_zn(self.a); }
+            0x26 => { let a = self.fetch() as u16; let v = self.cpu_read(a); let c = self.p & F_C; self.p = (self.p & !F_C) | (v >> 7); let r = (v << 1) | c; self.cpu_write(a, r); self.set_zn(r); cyc = 5; }
+            0x36 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); let c = self.p & F_C; self.p = (self.p & !F_C) | (v >> 7); let r = (v << 1) | c; self.cpu_write(a, r); self.set_zn(r); cyc = 6; }
+            0x2E => { let a = self.fetch16(); let v = self.cpu_read(a); let c = self.p & F_C; self.p = (self.p & !F_C) | (v >> 7); let r = (v << 1) | c; self.cpu_write(a, r); self.set_zn(r); cyc = 6; }
+            0x3E => { let (a, _) = am_abx!(); let v = self.cpu_read(a); let c = self.p & F_C; self.p = (self.p & !F_C) | (v >> 7); let r = (v << 1) | c; self.cpu_write(a, r); self.set_zn(r); cyc = 7; }
+            0x6A => { let c = (self.p & F_C) << 7; self.p = (self.p & !F_C) | (self.a & 1); self.a = (self.a >> 1) | c; self.set_zn(self.a); }
+            0x66 => { let a = self.fetch() as u16; let v = self.cpu_read(a); let c = (self.p & F_C) << 7; self.p = (self.p & !F_C) | (v & 1); let r = (v >> 1) | c; self.cpu_write(a, r); self.set_zn(r); cyc = 5; }
+            0x76 => { let a = self.fetch().wrapping_add(self.x) as u16; let v = self.cpu_read(a); let c = (self.p & F_C) << 7; self.p = (self.p & !F_C) | (v & 1); let r = (v >> 1) | c; self.cpu_write(a, r); self.set_zn(r); cyc = 6; }
+            0x6E => { let a = self.fetch16(); let v = self.cpu_read(a); let c = (self.p & F_C) << 7; self.p = (self.p & !F_C) | (v & 1); let r = (v >> 1) | c; self.cpu_write(a, r); self.set_zn(r); cyc = 6; }
+            0x7E => { let (a, _) = am_abx!(); let v = self.cpu_read(a); let c = (self.p & F_C) << 7; self.p = (self.p & !F_C) | (v & 1); let r = (v >> 1) | c; self.cpu_write(a, r); self.set_zn(r); cyc = 7; }
+            // Branches
+            0x10 => cyc = self.do_branch((self.p & F_N) == 0),
+            0x30 => cyc = self.do_branch((self.p & F_N) != 0),
+            0x50 => cyc = self.do_branch((self.p & F_V) == 0),
+            0x70 => cyc = self.do_branch((self.p & F_V) != 0),
+            0x90 => cyc = self.do_branch((self.p & F_C) == 0),
+            0xB0 => cyc = self.do_branch((self.p & F_C) != 0),
+            0xD0 => cyc = self.do_branch((self.p & F_Z) == 0),
+            0xF0 => cyc = self.do_branch((self.p & F_Z) != 0),
+            // Jumps & Subroutines
+            0x4C => { self.pc = self.fetch16(); cyc = 3; }
+            0x6C => {
+                let ptr = self.fetch16();
+                let lo = self.cpu_read(ptr) as u16;
+                let hi_addr = (ptr & 0xFF00) | (((ptr as u8).wrapping_add(1)) as u16);
+                let hi = self.cpu_read(hi_addr) as u16;
+                self.pc = lo | (hi << 8);
+                cyc = 5;
+            }
+            0x20 => {
+                let target = self.fetch16();
+                let ret = self.pc.wrapping_sub(1);
+                self.push((ret >> 8) as u8);
+                self.push((ret & 0xFF) as u8);
+                self.pc = target;
+                cyc = 6;
+            }
+            0x60 => {
+                let lo = self.pop() as u16;
+                let hi = self.pop() as u16;
+                self.pc = (lo | (hi << 8)).wrapping_add(1);
+                cyc = 6;
+            }
+            0x40 => {
+                let p = self.pop();
+                self.p = (p & !F_B) | F_U;
+                let lo = self.pop() as u16;
+                let hi = self.pop() as u16;
+                self.pc = lo | (hi << 8);
+                cyc = 6;
+                if self.in_nmi {
+                    let dur = (self.cycles + cyc).saturating_sub(self.nmi_start_cyc);
+                    if dur > self.max_nmi_cyc {
+                        self.max_nmi_cyc = dur;
+                    }
+                    self.in_nmi = false;
+                }
+            }
+            0x00 => {
+                self.pc = self.pc.wrapping_add(1);
+                let pc = self.pc;
+                self.push((pc >> 8) as u8);
+                self.push((pc & 0xFF) as u8);
+                let p = self.p | F_B | F_U;
+                self.push(p);
+                self.p |= F_I;
+                self.pc = self.read16(0xFFFE);
+                cyc = 7;
+            }
+            // Flags & NOP
+            0x18 => self.p &= !F_C,
+            0x38 => self.p |= F_C,
+            0x58 => self.p &= !F_I,
+            0x78 => self.p |= F_I,
+            0xB8 => self.p &= !F_V,
+            0xD8 => self.p &= !F_D,
+            0xF8 => self.p |= F_D,
+            0xEA => {}
+            other => {
+                self.fail_msg = Some(format!(
+                    "unimplemented 6502 opcode 0x{:02X} at PC=0x{:04X}",
+                    other,
+                    self.pc.wrapping_sub(1)
+                ));
+                self.done = true;
+                return;
+            }
+        }
+
+        self.cycles += cyc;
+        self.frame_cycle += cyc;
+        if !self.vblank_fired && self.frame_cycle >= VBLANK_START {
+            self.vblank_fired = true;
+            self.ppustatus |= 0x80;
+            if (self.ppuctrl & 0x80) != 0 {
+                self.nmi_pending = true;
+            }
+        }
+        if self.frame_cycle >= CYCLES_PER_FRAME {
+            self.frame_cycle -= CYCLES_PER_FRAME;
+            self.vblank_fired = false;
+            self.ppustatus &= !0x80;
+            self.on_frame_boundary();
+        }
+    }
+}
+
+pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String> {
+    let mut s = NesState::load(rom_path, cfg)?;
+    let max_total_cycles = 40_000_000_000u64;
+    while !s.done && s.cycles < max_total_cycles {
+        s.step_cpu();
+    }
+    if let Some(err) = s.fail_msg {
+        return Err(err);
+    }
+    if !s.cfg.expect.is_empty() && s.expect_idx < s.cfg.expect.len() {
+        return Err(format!(
+            "completed with only {}/{} expected tuples",
+            s.expect_idx,
+            s.cfg.expect.len()
+        ));
+    }
+    Ok(RunResult {
+        mapper: s.mapper,
+        tokens: s.tokens,
+        frames: s.frame_count,
+        total_cycles: s.cycles,
+        max_nmi_cyc: s.max_nmi_cyc,
+        selftest: s.ram[0x51],
+        nt_index: if (s.ppuctrl & 0x02) != 0 { 2 } else { 0 },
+        pal1: s.palette[1],
+        prg_ram: s.prg_ram,
+        nametable: s.nametable,
+        t1_layers: s.t1_layers,
+        apu_writes: s.apu_writes,
+        captured_fb: s.captured_fb,
+    })
+}

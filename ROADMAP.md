@@ -41,14 +41,15 @@ Implemented and verified both reference games on the unmodified reusable 6502 ki
 - [#14 Comet Dispatch](https://github.com/pueo-labs/ricohlm/issues/14) (`examples/comet_dispatch/`): 60 Hz real-time orbital routing action game achieving an identical deterministic `30/30` score (`"CD01"` SRAM receipt) with `MODEL: ON` or `MODEL: OFF` and serial intermission radio sign-off (worst NMI 1,363 cyc).
 - Concrete reusable kit improvement merged back from building independent consumers: moved `rom_selftest` + `crc16_bank_8000` into `src/runtime/ricohlm_rt.inc` and added `src/runtime/ricohlm_rt_bundle.inc` for one-line consumer integration.
 
-## Optional research lanes, not blockers
+## Optional research lanes & Waves 12-16 status
 
-| Lane | Admission test |
+| Lane | Status & Evidence |
 | --- | --- |
-| [#10 Original-character chat](https://github.com/pueo-labs/ricohlm/issues/10) | Short controller-first creative exchange demonstrably worth keeping over authored controls. Honest context/replay boundaries and no generic-chat claims. |
-| [#2 Custom student/foundry](https://github.com/pueo-labs/ricohlm/issues/2) | BYO permitted local teacher, frozen held-out tests, reproducible same-geometry export, parity and better short outcomes under the measured cart budget. No default swap until proof; training remains off-cart. |
-| [#7 Original speech](https://github.com/pueo-labs/ricohlm/issues/7) | Try brief authored cues, then an unseen generated line through a bounded synthesizer. Measure fixed-bank space and DMC/controller behavior; do not call prerecorded cues narration. |
-| [#6 Prompt Painter](https://github.com/pueo-labs/ricohlm/issues/6) | Explore separately: procedural tile grammar as control, model only if it improves prompt interpretation. Budget PPU tile/palette assets honestly; not image diffusion. |
+| **Wave 12: 100% Rust host cutover** ([#15](https://github.com/pueo-labs/ricohlm/issues/15), [#17](https://github.com/pueo-labs/ricohlm/issues/17)) | **DONE.** All host utilities, float/int references, `sim65` T0/audit drivers, cycle-accurate NES 2.0 emulator, controller replays, PNG capture renderer, and hygiene checker run in pure Rust (`tools/ricohlm-cli`). Legacy Python scripts and Python CI setup removed; detailed receipts split into [docs/verification.md](docs/verification.md). |
+| **Wave 13:** [#10 Original-character chat](https://github.com/pueo-labs/ricohlm/issues/10) | **PROTOTYPED & VERIFIED.** `examples/signal_chat/` (`signal_chat_sxrom.nes`): 3 live quick-reply intents + 1 bounded unsupported authored reply, turn numbering, `[LIVE]` vs `[AUTH]` tags, `CTX: XX/84`, `B`-cancel, `START` reset, worst NMI `1,817` cyc, real capture in `docs/captures/signal_chat_sxrom.png`. |
+| **Wave 14:** [#6 Prompt Painter](https://github.com/pueo-labs/ricohlm/issues/6) | **PROTOTYPED & VERIFIED.** `examples/prompt_painter/` (`prompt_painter_sxrom.nes`): 20 hand-authored 8x8 2bpp pixel-art tiles + 24x10 deterministic scene grammar modulated by live `stories260K` tokens vs `GRAMMAR ONLY` control; repeat-seed bit-identical, 122 differing tiles across contrasting prompts, worst NMI `1,799` cyc, captures in `docs/captures/prompt_painter_*.png`. |
+| **Wave 15:** [#7 Original speech](https://github.com/pueo-labs/ricohlm/issues/7) | **PROTOTYPED & VERIFIED (emulator APU trace).** `examples/signal_voice/` (`signal_voice_sxrom.nes`): Stage A authored 3-note 2A03 chime + Stage B pure-6502 2A03 Pulse/Triangle/Noise formant/phoneme synth serialized over live generated ASCII text (< 350 B fixed ROM, 0 DMC controller interference, 30 vs 26 distinct APU phoneme writes on reject control, worst NMI `1,843` cyc). Physical-hardware listening check remains part of Stage 6 (#3). |
+| **Wave 16:** [#2 Custom student/foundry](https://github.com/pueo-labs/ricohlm/issues/2) | **IMPLEMENTED & VERIFIED.** Pure-Rust offline `ricohlm-cli foundry` (`prepare`, `smoke-export`, `eval`): local JSONL ingestion, family-disjoint split, exact/near-copy leakage rejection, 84-token cart-budget check (no silent truncation), deterministic smoke export with explicit custom hash manifest, and frozen side-by-side comparison vs stock `stories260K`. |
 | PAL timing; Famicom Keyboard | Independent hardware compatibility work with separate acceptance receipts, not inferred from NTSC/pad support. |
 
 ## Completed baseline phases (historical)

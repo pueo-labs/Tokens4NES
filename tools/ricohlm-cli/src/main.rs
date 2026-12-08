@@ -1,54 +1,56 @@
-//! ricohlm-cli: Human-first, offline, Python-free Rust developer CLI (Issue #15).
+//! ricohlm-cli: Offline, Python-free Rust developer & verification CLI for ricohlm.
 //!
-//! Verbs:
-//!   doctor    Read-only environment & toolchain check (ca65, ld65, sim65, local files)
-//!   inspect   Strict NES 2.0 header, mapper, mirror, SHA-256, and linker-map report
-//!   pack      Extract raw PRG/CHR chip payloads for verified supported profiles only
-//!   convert   Offline pure-Rust stories260K.bin + tok512.bin converter (byte-exact)
-//!   build     One-command Python-free build (convert -> ca65 -> ld65 -> inspect)
+//! All maintained host utilities and test suites live here in pure Rust (6502 on cart, Rust on host).
 
+mod audit;
 mod convert;
+mod foundry;
 mod nes2;
+mod nes_emu;
+mod ref_model;
+mod t0;
+mod verify;
 
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 fn print_help() {
     println!(
-        "ricohlm-cli 0.2.0 - offline Rust developer utility for ricohlm (6502 NES transformer)
+        "ricohlm-cli 0.3.0 - offline Rust developer & verification CLI for ricohlm
 
 USAGE:
   ricohlm-cli <VERB> [OPTIONS]
 
-VERBS:
-  doctor   [--model <path>] [--tokenizer <path>] [--json]
-           Check required host tools (ca65, ld65, sim65) without modifying anything.
+DEVELOPER VERBS:
+  doctor    [--model <path>] [--tokenizer <path>] [--json]
+            Check required host tools (ca65, ld65, sim65) without modifying anything.
+  inspect   <rom.nes> [--map <file.map>] [--json]
+            Validate NES 2.0 header, mapper profile, SXROM Bank 15/31 mirror, and SHA-256.
+  pack      <rom.nes> --out-dir <dir> [--force] [--dry-run] [--json]
+            Extract raw PRG/CHR chip payloads for verified supported profiles only.
+  convert   --model <stories260K.bin> --tokenizer <tok512.bin> --out-dir <dir>
+            [--check-repro] [--allow-custom-hashes] [--dry-run] [--json]
+  build     --target <TARGET> --model <path> --tokenizer <path> [--out-dir <dir>]
+            [--repo-root <dir>] [--dry-run] [--force] [--json]
+            Targets: stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
+                     midnight-ja | notice-board | museum | comet-dispatch |
+                     signal-chat | prompt-painter | signal-voice
+  foundry   prepare | smoke-export | eval  (offline custom cart model workflow, Issue #2)
 
-  inspect  <rom.nes> [--map <file.map>] [--json]
-           Validate NES 2.0 header, mapper profile, SXROM Bank 15/31 mirror,
-           and print exact whole-ROM / PRG / CHR SHA-256 hashes.
-
-  pack     <rom.nes> --out-dir <dir> [--force] [--dry-run] [--json]
-           Extract raw PRG/CHR chip payloads for verified supported profiles only.
-           Never writes to hardware; refuses overwrite unless --force is passed.
-
-  convert  --model <stories260K.bin> --tokenizer <tok512.bin> --out-dir <dir>
-           [--allow-custom-hashes] [--dry-run] [--json]
-           Convert local checkpoint & tokenizer into exact 16 KiB PRG-ROM banks
-           and LUTs (byte-for-byte identical to the Python oracle, zero Python needed).
-
-  build    --target <TARGET> --model <path> --tokenizer <path> [--out-dir <dir>]
-           [--tables-dir <dir>] [--repo-root <dir>] [--dry-run] [--force] [--json]
-           Offline Python-free build: convert -> ca65 -> ld65 -> inspect.
-           Targets: stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
-                    midnight-ja | notice-board
-
-EXAMPLES:
-  ricohlm-cli doctor
-  ricohlm-cli build --target midnight-sxrom --model models/stories260K.bin --tokenizer models/tok512.bin
-  ricohlm-cli inspect build/midnight_signal_sxrom.nes --map build/midnight_signal_sxrom.map --json"
+VERIFICATION VERBS (100% Rust, zero Python):
+  audit     Run pure-6502 language-rule auditor under sim65 (+ 5 planted self-tests)
+  t0        Run T0 6502 kernel parity & cycle benchmark suite under sim65 -c
+  t3        Run T3 integer vs float model fidelity gate (240 positions, 5 prompts)
+  build-all Convert + assemble + link + NES 2.0 verify all present ROM targets
+  t1t2      Run T1 per-layer & T2 per-token parity on stock SXROM & MMC5 ROMs
+  replay    Run Wave 6 fail-closed pad replay + 4 mandatory negative controls
+  midnight  Run Waves 7-9 Midnight Signal EN/JA + SRAM + cancel + fallback suite
+  kit       Run Waves 10-11 Notice Board, Museum & Comet Dispatch suite
+  research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
+  hygiene   Run repository hygiene & policy check
+  all       Run the complete end-to-end verification pipeline (zero Python)"
     );
 }
 
@@ -342,6 +344,20 @@ fn cmd_convert(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+const ALL_TARGETS: [&str; 11] = [
+    "stock-sxrom",
+    "stock-mmc5",
+    "midnight-sxrom",
+    "midnight-mmc5",
+    "midnight-ja",
+    "notice-board",
+    "museum",
+    "comet-dispatch",
+    "signal-chat",
+    "prompt-painter",
+    "signal-voice",
+];
+
 fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str), String> {
     match target {
         "stock-sxrom" => Ok(("src/rom_sxrom.s", "cfg/sxrom.cfg", "ricohlm_sxrom.nes")),
@@ -352,9 +368,13 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
         "notice-board" => Ok(("examples/notice_board/rom_notice_sxrom.s", "cfg/sxrom.cfg", "notice_board_sxrom.nes")),
         "museum" => Ok(("examples/museum/rom_museum_sxrom.s", "cfg/sxrom.cfg", "museum_sxrom.nes")),
         "comet-dispatch" => Ok(("examples/comet_dispatch/rom_comet_sxrom.s", "cfg/sxrom.cfg", "comet_dispatch_sxrom.nes")),
+        "signal-chat" => Ok(("examples/signal_chat/rom_chat_sxrom.s", "cfg/sxrom.cfg", "signal_chat_sxrom.nes")),
+        "prompt-painter" => Ok(("examples/prompt_painter/rom_painter_sxrom.s", "cfg/sxrom.cfg", "prompt_painter_sxrom.nes")),
+        "signal-voice" => Ok(("examples/signal_voice/rom_voice_sxrom.s", "cfg/sxrom.cfg", "signal_voice_sxrom.nes")),
         other => Err(format!(
-            "unknown build target '{}'; expected stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 | midnight-ja | notice-board | museum | comet-dispatch",
-            other
+            "unknown build target '{}'; expected one of: {}",
+            other,
+            ALL_TARGETS.join(" | ")
         )),
     }
 }
@@ -495,6 +515,195 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn assemble_target(repo_root: &Path, target: &str, out_dir: &Path) -> Result<nes2::Nes2Report, String> {
+    let (src_rel, cfg_rel, rom_name) = target_spec(target)?;
+    fs::create_dir_all(out_dir).map_err(|e| format!("mkdir {}: {}", out_dir.display(), e))?;
+    let out_rom = out_dir.join(rom_name);
+    let out_obj = out_dir.join(format!("{}.o", target));
+    let out_map = out_dir.join(format!("{}.map", target));
+
+    let st_ca = Command::new("ca65")
+        .current_dir(repo_root)
+        .args(["-t", "none", "-I"])
+        .arg(repo_root)
+        .arg(repo_root.join(src_rel))
+        .arg("-o")
+        .arg(&out_obj)
+        .status()
+        .map_err(|e| format!("ca65 failed: {}", e))?;
+    if !st_ca.success() {
+        return Err(format!("ca65 assembly failed for {}", target));
+    }
+    let st_ld = Command::new("ld65")
+        .current_dir(repo_root)
+        .arg("-C")
+        .arg(repo_root.join(cfg_rel))
+        .arg(&out_obj)
+        .arg("-o")
+        .arg(&out_rom)
+        .arg("-m")
+        .arg(&out_map)
+        .status()
+        .map_err(|e| format!("ld65 failed: {}", e))?;
+    if !st_ld.success() {
+        return Err(format!("ld65 linking failed for {}", target));
+    }
+    nes2::verify_nes2_file(&out_rom)
+}
+
+fn build_all_present(repo_root: &Path, model: &Path, tok: &Path) -> Result<(), String> {
+    let tables_dir = repo_root.join("tables");
+    let build_dir = repo_root.join("build");
+    let c1 = convert::convert_stock_checkpoint(model, tok, &tables_dir, false, false)?;
+    // Reproducibility check: second convert into temp dir must be 100% byte-identical
+    let repro_dir = build_dir.join("repro_check");
+    if repro_dir.exists() {
+        let _ = fs::remove_dir_all(&repro_dir);
+    }
+    let c2 = convert::convert_stock_checkpoint(model, tok, &repro_dir, false, false)?;
+    if c1.master_crc16 != c2.master_crc16 {
+        return Err("converter reproducibility CRC mismatch".to_string());
+    }
+    for entry in fs::read_dir(&repro_dir).map_err(|e| e.to_string())? {
+        let p = entry.map_err(|e| e.to_string())?.path();
+        if p.is_file() {
+            let name = p.file_name().unwrap();
+            let a = fs::read(tables_dir.join(name)).map_err(|e| e.to_string())?;
+            let b = fs::read(&p).map_err(|e| e.to_string())?;
+            if a != b {
+                return Err(format!("reproducibility diff in {:?}", name));
+            }
+        }
+    }
+    let _ = fs::remove_dir_all(&repro_dir);
+    println!(
+        "Rust converter reproducibility PASSED (20 banks, master CRC-16=0x{:04X}, frob mean={:.3}%).",
+        c1.master_crc16,
+        c1.frob_mean * 100.0
+    );
+
+    let mut built = 0usize;
+    for target in ALL_TARGETS {
+        let (src_rel, _, rom_name) = target_spec(target)?;
+        if !repo_root.join(src_rel).exists() {
+            continue;
+        }
+        let rep = assemble_target(repo_root, target, &build_dir)?;
+        if !rep.supported_profile {
+            return Err(format!("{} failed NES 2.0 supported profile check", rom_name));
+        }
+        println!(
+            "  NES 2.0 OK: {:<29} | Mapper {} ({:<13}) | SHA-256 {}",
+            rom_name,
+            rep.mapper,
+            rep.mapper_name,
+            &rep.rom_sha256[..16]
+        );
+        built += 1;
+    }
+    println!("Built & verified {} NES 2.0 ROM targets (pure Rust).", built);
+    Ok(())
+}
+
+fn cmd_foundry(args: &[String]) -> Result<(), String> {
+    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
+        println!("ricohlm-cli foundry <prepare | smoke-export | eval> [OPTIONS]");
+        return Ok(());
+    }
+    match args[0].as_str() {
+        "prepare" => {
+            let mut corpus: Option<PathBuf> = None;
+            let mut tok = PathBuf::from("models/tok512.bin");
+            let mut out = PathBuf::from("build/foundry_corpus_manifest.json");
+            let mut teacher = "local-curated".to_string();
+            let mut terms = "user-verified-local".to_string();
+            let mut seed = 42u64;
+            let mut dry_run = false;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--corpus" if i + 1 < args.len() => { corpus = Some(PathBuf::from(&args[i + 1])); i += 1; }
+                    "--tokenizer" if i + 1 < args.len() => { tok = PathBuf::from(&args[i + 1]); i += 1; }
+                    "--out" if i + 1 < args.len() => { out = PathBuf::from(&args[i + 1]); i += 1; }
+                    "--teacher-id" if i + 1 < args.len() => { teacher = args[i + 1].clone(); i += 1; }
+                    "--terms" if i + 1 < args.len() => { terms = args[i + 1].clone(); i += 1; }
+                    "--seed" if i + 1 < args.len() => { seed = args[i + 1].parse().map_err(|_| "bad --seed")?; i += 1; }
+                    "--dry-run" => dry_run = true,
+                    other => return Err(format!("unknown flag for foundry prepare: {}", other)),
+                }
+                i += 1;
+            }
+            let corpus = corpus.ok_or("foundry prepare requires --corpus <file.jsonl>")?;
+            let s = foundry::prepare_corpus(&corpus, &tok, &out, &teacher, &terms, seed, dry_run)?;
+            println!(
+                "Foundry corpus PASSED: {} records (train={} [{} fams], held_out={} [{} fams]), max_toks={}/84, sha256={}",
+                s.total_records, s.train_count, s.train_families, s.held_out_count, s.held_out_families, s.max_total_tokens, s.corpus_sha256
+            );
+            Ok(())
+        }
+        "smoke-export" => {
+            let mut out_model = PathBuf::from("build/foundry_smoke_student.bin");
+            let mut out_manifest = PathBuf::from("build/foundry_smoke_manifest.json");
+            let mut seed = 1337u64;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--out-model" if i + 1 < args.len() => { out_model = PathBuf::from(&args[i + 1]); i += 1; }
+                    "--out-manifest" if i + 1 < args.len() => { out_manifest = PathBuf::from(&args[i + 1]); i += 1; }
+                    "--seed" if i + 1 < args.len() => { seed = args[i + 1].parse().map_err(|_| "bad --seed")?; i += 1; }
+                    other => return Err(format!("unknown flag for foundry smoke-export: {}", other)),
+                }
+                i += 1;
+            }
+            let sha = foundry::export_smoke_student(&out_model, &out_manifest, seed)?;
+            println!("Exported deterministic smoke student {} (SHA-256={})", out_model.display(), sha);
+            Ok(())
+        }
+        "eval" => {
+            let mut stock = PathBuf::from("models/stories260K.bin");
+            let mut student: Option<PathBuf> = None;
+            let mut manifest: Option<PathBuf> = None;
+            let mut tok = PathBuf::from("models/tok512.bin");
+            let mut work = PathBuf::from("build/foundry_eval");
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--stock" if i + 1 < args.len() => { stock = PathBuf::from(&args[i + 1]); i += 1; }
+                    "--student" if i + 1 < args.len() => { student = Some(PathBuf::from(&args[i + 1])); i += 1; }
+                    "--manifest" if i + 1 < args.len() => { manifest = Some(PathBuf::from(&args[i + 1])); i += 1; }
+                    "--tokenizer" if i + 1 < args.len() => { tok = PathBuf::from(&args[i + 1]); i += 1; }
+                    "--work-dir" if i + 1 < args.len() => { work = PathBuf::from(&args[i + 1]); i += 1; }
+                    other => return Err(format!("unknown flag for foundry eval: {}", other)),
+                }
+                i += 1;
+            }
+            let student = student.ok_or("foundry eval requires --student <custom.bin>")?;
+            let manifest = manifest.ok_or("foundry eval requires --manifest <custom_manifest.json>")?;
+            foundry::eval_custom_student(&stock, &student, &manifest, &tok, &work)
+        }
+        other => Err(format!("unknown foundry subcommand '{}'", other)),
+    }
+}
+
+fn parse_model_tok_caps(args: &[String]) -> (PathBuf, PathBuf, PathBuf, bool) {
+    let mut repo_root = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let mut model = PathBuf::from("models/stories260K.bin");
+    let mut tok = PathBuf::from("models/tok512.bin");
+    let mut save_caps = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo-root" if i + 1 < args.len() => { repo_root = PathBuf::from(&args[i + 1]); i += 1; }
+            "--model" if i + 1 < args.len() => { model = PathBuf::from(&args[i + 1]); i += 1; }
+            "--tokenizer" if i + 1 < args.len() => { tok = PathBuf::from(&args[i + 1]); i += 1; }
+            "--save-captures" => save_caps = true,
+            _ => {}
+        }
+        i += 1;
+    }
+    (repo_root, model, tok, save_caps)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
@@ -508,6 +717,72 @@ fn main() -> ExitCode {
         "pack" => cmd_pack(&args[1..]),
         "convert" => cmd_convert(&args[1..]),
         "build" => cmd_build(&args[1..]),
+        "foundry" => cmd_foundry(&args[1..]),
+        "audit" => {
+            let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
+            audit::run_6502_audit(&root)
+        }
+        "t0" => {
+            let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
+            t0::run_t0_suite(&root, &root.join("tables"))
+        }
+        "t3" => {
+            let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
+            ref_model::run_t3_fidelity_suite(&model, &tok, &root.join("tables"), 48)
+        }
+        "build-all" => {
+            let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
+            build_all_present(&root, &model, &tok)
+        }
+        "t1t2" => {
+            let (root, _, tok, _) = parse_model_tok_caps(&args[1..]);
+            verify::verify_t1t2(&root, &tok, &root.join("tables"), 8)
+        }
+        "replay" => {
+            let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
+            verify::verify_replay_controls(&root, &root.join("tables"))
+        }
+        "midnight" => {
+            let (root, _, _, caps) = parse_model_tok_caps(&args[1..]);
+            verify::verify_midnight_signal(&root, &root.join("tables"), caps)
+        }
+        "kit" => {
+            let (root, _, _, caps) = parse_model_tok_caps(&args[1..]);
+            verify::verify_kit_games(&root, &root.join("tables"), caps)
+        }
+        "research" => {
+            let (root, _, _, caps) = parse_model_tok_caps(&args[1..]);
+            verify::verify_research_roms(&root, &root.join("tables"), caps)
+        }
+        "hygiene" => {
+            let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
+            audit::run_hygiene_check(&root)
+        }
+        "all" => {
+            let (root, model, tok, caps) = parse_model_tok_caps(&args[1..]);
+            let tables = root.join("tables");
+            (|| -> Result<(), String> {
+                audit::run_6502_audit(&root)?;
+                build_all_present(&root, &model, &tok)?;
+                t0::run_t0_suite(&root, &tables)?;
+                ref_model::run_t3_fidelity_suite(&model, &tok, &tables, 48)?;
+                verify::verify_t1t2(&root, &tok, &tables, 8)?;
+                verify::verify_replay_controls(&root, &tables)?;
+                verify::verify_midnight_signal(&root, &tables, caps)?;
+                verify::verify_kit_games(&root, &tables, caps)?;
+                verify::verify_research_roms(&root, &tables, caps)?;
+                // Smoke-test custom foundry export -> manifest verify -> frozen eval
+                let fdir = root.join("build/foundry_ci");
+                let sm_bin = fdir.join("smoke.bin");
+                let sm_man = fdir.join("smoke_manifest.json");
+                foundry::export_smoke_student(&sm_bin, &sm_man, 1337)?;
+                foundry::eval_custom_student(&model, &sm_bin, &sm_man, &tok, &fdir)?;
+                let _ = fs::remove_dir_all(&fdir);
+                audit::run_hygiene_check(&root)?;
+                println!("\nALL PURE-RUST VERIFICATION STAGES PASSED (ZERO PYTHON)!");
+                Ok(())
+            })()
+        }
         other => Err(format!(
             "unknown command '{}'. Run `ricohlm-cli --help` to see available verbs.",
             other
@@ -656,6 +931,98 @@ mod tests {
         fs::write(&t, &tok).unwrap();
         let err = convert::convert_stock_checkpoint(&m, &t, &tmp.join("out"), true, true).unwrap_err();
         assert!(err.contains("non-finite"));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn foundry_rejects_near_copy_leakage_and_truncation() {
+        let tmp = env::temp_dir().join("ricohlm_test_foundry");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        // Minimal 512-entry tokenizer with single-byte ASCII fallback
+        let tok_path = tmp.join("tok.bin");
+        let mut tok = Vec::new();
+        tok.extend_from_slice(&7i32.to_le_bytes());
+        for i in 0..512u32 {
+            tok.extend_from_slice(&0.0f32.to_le_bytes());
+            if i == 32 {
+                tok.extend_from_slice(&1i32.to_le_bytes());
+                tok.push(b' ');
+            } else {
+                tok.extend_from_slice(&1i32.to_le_bytes());
+                tok.push((i & 0x7F) as u8);
+            }
+        }
+        fs::write(&tok_path, &tok).unwrap();
+
+        // 1. Valid disjoint corpus passes
+        let ok_corpus = tmp.join("ok.jsonl");
+        fs::write(
+            &ok_corpus,
+            "{\"family\":\"harbor\",\"prompt\":\"A\",\"completion\":\" calm sea\"}\n\
+             {\"family\":\"forest\",\"prompt\":\"B\",\"completion\":\" pine wind\"}\n\
+             {\"family\":\"desert\",\"prompt\":\"C\",\"completion\":\" warm dune\"}\n\
+             {\"family\":\"alpine\",\"prompt\":\"D\",\"completion\":\" crisp snow\"}\n",
+        )
+        .unwrap();
+        let sum = foundry::prepare_corpus(
+            &ok_corpus,
+            &tok_path,
+            &tmp.join("ok_manifest.json"),
+            "local-test",
+            "mit-reviewed",
+            7,
+            false,
+        )
+        .unwrap();
+        assert!(sum.train_count > 0 && sum.held_out_count > 0);
+
+        // 2. Exact/near-copy leakage across families is rejected
+        let leak_corpus = tmp.join("leak.jsonl");
+        fs::write(
+            &leak_corpus,
+            "{\"family\":\"f1\",\"prompt\":\"Signal\",\"completion\":\" echoes in the dark bay\"}\n\
+             {\"family\":\"f2\",\"prompt\":\"Signal\",\"completion\":\" echoes in the dark bay\"}\n",
+        )
+        .unwrap();
+        let err = foundry::prepare_corpus(
+            &leak_corpus,
+            &tok_path,
+            &tmp.join("leak_m.json"),
+            "local-test",
+            "mit",
+            1,
+            true,
+        )
+        .err()
+        .unwrap();
+        assert!(err.contains("leakage"));
+
+        // 3. Over-budget (>84 tokens) is rejected (no silent truncation)
+        let long_corpus = tmp.join("long.jsonl");
+        let long_txt = "x".repeat(100);
+        fs::write(
+            &long_corpus,
+            format!(
+                "{{\"family\":\"f1\",\"prompt\":\"A\",\"completion\":\"{}\"}}\n\
+                 {{\"family\":\"f2\",\"prompt\":\"B\",\"completion\":\"short\"}}\n",
+                long_txt
+            ),
+        )
+        .unwrap();
+        let err = foundry::prepare_corpus(
+            &long_corpus,
+            &tok_path,
+            &tmp.join("long_m.json"),
+            "local-test",
+            "mit",
+            1,
+            true,
+        )
+        .err()
+        .unwrap();
+        assert!(err.contains("cart limit"));
+
         let _ = fs::remove_dir_all(&tmp);
     }
 }

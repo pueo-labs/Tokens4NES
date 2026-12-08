@@ -1,0 +1,772 @@
+; =============================================================================
+; Midnight Desk - Compact Original-Character Chat Mode (Issue #10, 100% 6502)
+; =============================================================================
+; Standalone SXROM ROM built on src/runtime/ricohlm_rt_bundle.inc.
+;   - Deterministic host facts (HOST: MARA / 412KHZ) strictly separated from
+;     generated text.
+;   - 3 live stock-model quick-reply intents + 1 explicit unsupported request:
+;       0: STORY STARTER  -> [LIVE] BOS + " Once"  (stories260K)
+;       1: FRESH TITLE    -> [LIVE] BOS + " One"   (stories260K)
+;       2: HOST TAKE      -> [LIVE] BOS + " She"   (stories260K)
+;       3: WEATHER?       -> [AUTH] NO EXTERNAL FEED (bounded unsupported reply)
+;   - Explicit turn numbering, [LIVE] vs [AUTH] tag, context meter (XX/84),
+;     B layer-boundary cancel (0 stale output), START context reset, SELECT
+;     MODEL ON/OFF toggle.
+; =============================================================================
+
+.include "tables/table_defs.inc"
+.include "src/zp_defs.inc"
+.include "src/nes_hw.inc"
+
+; Consumer-owned ZP ($B0-$BF)
+ZP_SC_CUR       = $B0   ; menu cursor 0..3
+ZP_SC_MODEL_ON  = $B1   ; 1=ON, 0=OFF
+ZP_SC_LIVE      = $B2   ; 1=active live job
+ZP_SC_REQ_ID    = $B3
+ZP_SC_TURN      = $B4   ; numbered turn counter (0..9)
+ZP_SC_CTX_USED  = $B5   ; tokens used in current session (0..84)
+ZP_SC_DIRTY     = $B6   ; bit0=hdr+m0..1, bit1=pal, bit2=clr_resp, bit3=m2..3, bit4=status+ctrl
+ZP_SC_LAST_LIVE = $B7   ; 1=last reply was [LIVE], 0=[AUTH]
+ZP_SC_COL       = $B8
+ZP_SC_ROW       = $B9
+ZP_SC_R_HEAD    = $BA
+ZP_SC_R_TAIL    = $BB
+ZP_SC_PAD_NEW   = $BC
+ZP_SC_PAD_OLD   = $BD
+ZP_SC_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
+
+SC_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
+
+reset_handler:
+    sei
+    cld
+    ldx #$40
+    stx $4017
+    ldx #$FF
+    txs
+    inx
+    stx PPUCTRL
+    stx PPUMASK
+    stx $4010
+
+    bit PPUSTATUS
+@v1: bit PPUSTATUS
+    bpl @v1
+    lda #0
+    tax
+@clr_ram:
+    sta $0000,x
+    sta $0200,x
+    sta $0300,x
+    sta $0400,x
+    sta $0500,x
+    sta $0600,x
+    sta $0700,x
+    inx
+    bne @clr_ram
+@v2: bit PPUSTATUS
+    bpl @v2
+
+    jsr rt_init
+
+    ; Upload 8x8 ASCII font from Bank 21 -> CHR-RAM
+    lda #21
+    jsr mapper_set_prg_bank
+    lda #$00
+    sta ZP_XPTR
+    lda #$80
+    sta ZP_XPTR+1
+    bit PPUSTATUS
+    lda #$00
+    sta PPUADDR
+    sta PPUADDR
+    ldx #8
+    ldy #0
+@chr_lp:
+    lda (ZP_XPTR),y
+    sta PPUDATA
+    iny
+    bne @chr_lp
+    inc ZP_XPTR+1
+    dex
+    bne @chr_lp
+
+    ; Clear NT0
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #4
+    ldy #0
+    lda #$20
+@clr_nt:
+    sta PPUDATA
+    iny
+    bne @clr_nt
+    dex
+    bne @clr_nt
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$C0
+    sta PPUADDR
+    ldx #64
+    lda #0
+@clr_at:
+    sta PPUDATA
+    dex
+    bne @clr_at
+
+    lda #0
+    sta ZP_SC_CUR
+    sta ZP_SC_LIVE
+    sta ZP_SC_TURN
+    sta ZP_SC_CTX_USED
+    sta ZP_SC_LAST_LIVE
+    sta ZP_TOP_K
+    lda #1
+    sta ZP_SC_MODEL_ON
+    lda #$3B                        ; pal + hdr/bio + opt0..1 + opt2..3 + status/ctrl
+    sta ZP_SC_DIRTY
+
+    bit PPUSTATUS
+    lda #$80
+    sta PPUCTRL
+    lda #$0A
+    sta PPUMASK
+
+sc_main:
+    lda ZP_SC_LIVE
+    beq :+
+    jmp sc_step_live
+:
+    lda ZP_SC_PAD_NEW
+    beq sc_main
+    pha
+    lda #0
+    sta ZP_SC_PAD_NEW
+    pla
+    tax
+
+    ; UP ($08)
+    and #$08
+    beq @chk_dn
+    lda ZP_SC_CUR
+    beq @up_w
+    dec ZP_SC_CUR
+    jmp @ref_menu
+@up_w:
+    lda #3
+    sta ZP_SC_CUR
+    jmp @ref_menu
+
+@chk_dn:
+    txa
+    and #$04
+    beq @chk_sel
+    inc ZP_SC_CUR
+    lda ZP_SC_CUR
+    cmp #4
+    bcc @ref_menu
+    lda #0
+    sta ZP_SC_CUR
+    jmp @ref_menu
+
+@chk_sel:
+    txa
+    and #$20
+    beq @chk_start
+    lda ZP_SC_MODEL_ON
+    eor #1
+    sta ZP_SC_MODEL_ON
+    lda ZP_SC_DIRTY
+    ora #$10
+    sta ZP_SC_DIRTY
+    jmp sc_main
+
+@chk_start:
+    ; START ($10): Clear transcript & reset context counter
+    txa
+    and #$10
+    beq @chk_a
+    lda #0
+    sta ZP_SC_TURN
+    sta ZP_SC_CTX_USED
+    sta ZP_SC_R_HEAD
+    sta ZP_SC_R_TAIL
+    lda ZP_SC_DIRTY
+    ora #$14
+    sta ZP_SC_DIRTY
+    jmp sc_main
+
+@chk_a:
+    txa
+    and #$80
+    beq sc_main
+    jsr sc_submit_intent
+    jmp sc_main
+
+@ref_menu:
+    lda ZP_SC_DIRTY
+    ora #$28                        ; redraw menu rows 0..1 ($20) and 2..3 ($08)
+    sta ZP_SC_DIRTY
+    jmp sc_main
+
+sc_step_live:
+    jsr rt_step
+    cmp #RT_FRAG
+    beq @frag
+    cmp #RT_DONE
+    beq @done
+    cmp #RT_CANCEL
+    beq @cancel
+    cmp #RT_BUSY
+    bne :+
+    jmp sc_main
+:
+    jmp @cancel
+
+@frag:
+    lda ZP_SC_REQ_ID
+    jsr rt_get_fragment
+    beq :+
+    jsr sc_emit_tok
+:
+    jmp sc_main
+
+@done:
+    lda ZP_SC_REQ_ID
+    jsr rt_get_fragment
+    beq :+
+    jsr sc_emit_tok
+:
+    lda #0
+    sta ZP_SC_LIVE
+    lda ZP_SC_CTX_USED
+    clc
+    adc #6                          ; 2 prompt + 4 gen tokens
+    cmp #84
+    bcc :+
+    lda #84
+:
+    sta ZP_SC_CTX_USED
+    lda ZP_SC_DIRTY
+    ora #$10
+    sta ZP_SC_DIRTY
+    jmp sc_main
+
+@cancel:
+    lda #0
+    sta ZP_SC_LIVE
+    sta ZP_SC_R_HEAD
+    sta ZP_SC_R_TAIL
+    lda ZP_SC_DIRTY
+    ora #$14
+    sta ZP_SC_DIRTY
+    jmp sc_main
+
+sc_submit_intent:
+    lda #0
+    sta ZP_SC_COL
+    sta ZP_SC_ROW
+    sta ZP_SC_R_HEAD
+    sta ZP_SC_R_TAIL
+    inc ZP_SC_TURN
+    lda ZP_SC_TURN
+    cmp #10
+    bcc :+
+    lda #1
+    sta ZP_SC_TURN
+:
+    lda ZP_SC_DIRTY
+    ora #$14
+    sta ZP_SC_DIRTY
+
+    ; Intent 3 ("WEATHER?") is always an explicit bounded unsupported authored reply
+    lda ZP_SC_CUR
+    cmp #3
+    beq @authored_reply
+    lda ZP_SC_MODEL_ON
+    beq @authored_reply
+    lda ZP_SELFTEST
+    cmp #1
+    bne @authored_reply
+
+    ; Live turn: emit "[LIVE] " + prefix word, then run bounded 4-token stories260K burst
+    lda #1
+    sta ZP_SC_LAST_LIVE
+    lda #<str_tag_live
+    sta ZP_XPTR
+    lda #>str_tag_live
+    sta ZP_XPTR+1
+    jsr sc_push_str
+    ldx ZP_SC_CUR
+    lda sc_pfx_lo,x
+    sta ZP_XPTR
+    lda sc_pfx_hi,x
+    sta ZP_XPTR+1
+    jsr sc_push_str
+
+    ldx ZP_SC_CUR
+    lda sc_pr_lo,x
+    sta ZP_RT_PROMPT_PTR
+    lda sc_pr_hi,x
+    sta ZP_RT_PROMPT_PTR+1
+    lda #2
+    sta ZP_RT_PROMPT_LEN
+    lda #4
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    bcs @authored_reply
+    sta ZP_SC_REQ_ID
+    lda #1
+    sta ZP_SC_LIVE
+    rts
+
+@authored_reply:
+    lda #0
+    sta ZP_SC_LAST_LIVE
+    sta ZP_SC_R_HEAD
+    sta ZP_SC_R_TAIL
+    ldx ZP_SC_CUR
+    lda sc_fb_lo,x
+    sta ZP_XPTR
+    lda sc_fb_hi,x
+    sta ZP_XPTR+1
+    jmp sc_push_str
+
+sc_push_str:
+    ldy #0
+@lp:
+    lda (ZP_XPTR),y
+    beq @dn
+    jsr sc_ring_push
+    iny
+    bne @lp
+@dn:
+    rts
+
+sc_emit_tok:
+    sta ZP_T0
+    ldy #0
+@lp:
+    lda PRG_TOK_BUF,y
+    jsr sc_ring_push
+    iny
+    cpy ZP_T0
+    bne @lp
+    rts
+
+sc_ring_push:
+    ldx ZP_SC_R_HEAD
+    sta SC_RING,x
+    inx
+    txa
+    and #$3F
+    cmp ZP_SC_R_TAIL
+    beq @full
+    sta ZP_SC_R_HEAD
+@full:
+    rts
+
+; =============================================================================
+; NMI Handler (strict <= 1,600 cyc budget, zero mapper writes)
+; =============================================================================
+nmi_handler:
+    pha
+    txa
+    pha
+    tya
+    pha
+
+    inc ZP_FRAME_LO
+    bne :+
+    inc ZP_FRAME_HI
+:
+    lda #1
+    sta JOY1
+    lda #0
+    sta JOY1
+    ldx #8
+    lda #0
+@plp:
+    asl a
+    pha
+    lda JOY1
+    and #$03
+    cmp #1
+    pla
+    adc #0
+    dex
+    bne @plp
+    tax
+    txa
+    eor #$FF
+    ora ZP_SC_PAD_OLD
+    eor #$FF
+    stx ZP_SC_PAD_OLD
+    pha
+    and #$40
+    beq @nc
+    lda ZP_SC_LIVE
+    beq @nc
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+@nc:
+    pla
+    ora ZP_SC_PAD_NEW
+    sta ZP_SC_PAD_NEW
+
+    ; P1: Palette
+    lda ZP_SC_DIRTY
+    and #$02
+    beq @p2
+    lda ZP_SC_DIRTY
+    and #$FD
+    sta ZP_SC_DIRTY
+    bit PPUSTATUS
+    lda #$3F
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #0
+@pal:
+    lda sc_pal,x
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @pal
+    jmp @done
+
+    ; P2: Clear 2-row transcript reply box (rows 17..18)
+@p2:
+    lda ZP_SC_DIRTY
+    and #$04
+    beq @p3a
+    lda ZP_SC_DIRTY
+    and #$FB
+    sta ZP_SC_DIRTY
+    lda #0
+    sta ZP_SC_COL
+    sta ZP_SC_ROW
+    ldy #0
+@cr:
+    bit PPUSTATUS
+    lda sc_box_hi,y
+    sta PPUADDR
+    lda sc_box_lo,y
+    sta PPUADDR
+    lda #$20
+    ldx #26
+@cc:
+    sta PPUDATA
+    dex
+    bne @cc
+    iny
+    cpy #2
+    bne @cr
+    jmp @done
+
+    ; P3a: Header + Host Bio (56 chars -> <= 1,250 cyc)
+@p3a:
+    lda ZP_SC_DIRTY
+    and #$01
+    bne :+
+    jmp @p3a2
+:
+    lda ZP_SC_DIRTY
+    and #$FE
+    sta ZP_SC_DIRTY
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    lda #<str_sc_title
+    sta ZP_SC_PTR
+    lda #>str_sc_title
+    sta ZP_SC_PTR+1
+    jsr sc_puts
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    lda #<str_sc_bio
+    sta ZP_SC_PTR
+    lda #>str_sc_bio
+    sta ZP_SC_PTR+1
+    jsr sc_puts
+    jmp @done
+
+    ; P3a2: Options 0 & 1 (52 chars -> <= 1,250 cyc)
+@p3a2:
+    lda ZP_SC_DIRTY
+    and #$20
+    bne :+
+    jmp @p3b
+:
+    lda ZP_SC_DIRTY
+    and #$DF
+    sta ZP_SC_DIRTY
+    ldx #0
+    jsr sc_draw_opt
+    ldx #1
+    jsr sc_draw_opt
+    jmp @done
+
+    ; P3b: Options 2 & 3
+@p3b:
+    lda ZP_SC_DIRTY
+    and #$08
+    bne :+
+    jmp @p3c
+:
+    lda ZP_SC_DIRTY
+    and #$F7
+    sta ZP_SC_DIRTY
+    ldx #2
+    jsr sc_draw_opt
+    ldx #3
+    jsr sc_draw_opt
+    jmp @done
+
+    ; P3c: Turn/CTX header + status + controls
+@p3c:
+    lda ZP_SC_DIRTY
+    and #$10
+    bne :+
+    jmp @drain
+:
+    lda ZP_SC_DIRTY
+    and #$EF
+    sta ZP_SC_DIRTY
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    lda #<str_sc_turn
+    sta ZP_SC_PTR
+    lda #>str_sc_turn
+    sta ZP_SC_PTR+1
+    jsr sc_puts
+    lda ZP_SC_TURN
+    clc
+    adc #'0'
+    sta PPUDATA
+    lda #<str_sc_ctx
+    sta ZP_SC_PTR
+    lda #>str_sc_ctx
+    sta ZP_SC_PTR+1
+    jsr sc_puts
+    ; Print 2-digit ZP_SC_CTX_USED
+    lda #'0'
+    ldx ZP_SC_CTX_USED
+@t10:
+    cpx #10
+    bcc @t10d
+    clc
+    adc #1
+    pha
+    txa
+    sec
+    sbc #10
+    tax
+    pla
+    jmp @t10
+@t10d:
+    sta PPUDATA
+    txa
+    clc
+    adc #'0'
+    sta PPUDATA
+    lda #'/'
+    sta PPUDATA
+    lda #'8'
+    sta PPUDATA
+    lda #'4'
+    sta PPUDATA
+
+    ; Row 21: mode
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    lda ZP_SC_MODEL_ON
+    beq @moff
+    lda ZP_SC_LIVE
+    bne @mbusy
+    lda #<str_sc_mon
+    sta ZP_SC_PTR
+    lda #>str_sc_mon
+    sta ZP_SC_PTR+1
+    jmp @mp
+@mbusy:
+    lda #<str_sc_mbusy
+    sta ZP_SC_PTR
+    lda #>str_sc_mbusy
+    sta ZP_SC_PTR+1
+    jmp @mp
+@moff:
+    lda #<str_sc_moff
+    sta ZP_SC_PTR
+    lda #>str_sc_moff
+    sta ZP_SC_PTR+1
+@mp:
+    jsr sc_puts
+
+    ; Row 23: controls
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    lda #<str_sc_ctrl
+    sta ZP_SC_PTR
+    lda #>str_sc_ctrl
+    sta ZP_SC_PTR+1
+    jsr sc_puts
+    jmp @done
+
+@drain:
+    ldx #4
+@dl:
+    lda ZP_SC_R_TAIL
+    cmp ZP_SC_R_HEAD
+    beq @done
+    tay
+    lda SC_RING,y
+    pha
+    iny
+    tya
+    and #$3F
+    sta ZP_SC_R_TAIL
+    pla
+    cmp #$20
+    bcc @dn
+    cmp #$7F
+    bcs @dn
+    ldy ZP_SC_ROW
+    cpy #2
+    bcs @dn
+    pha
+    bit PPUSTATUS
+    lda sc_box_lo,y
+    clc
+    adc ZP_SC_COL
+    pha
+    lda sc_box_hi,y
+    adc #0
+    sta PPUADDR
+    pla
+    sta PPUADDR
+    pla
+    sta PPUDATA
+    inc ZP_SC_COL
+    lda ZP_SC_COL
+    cmp #26
+    bcc @dn
+    lda #0
+    sta ZP_SC_COL
+    inc ZP_SC_ROW
+@dn:
+    dex
+    bne @dl
+
+@done:
+    bit PPUSTATUS
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
+    lda #$80
+    sta PPUCTRL
+    pla
+    tay
+    pla
+    tax
+    pla
+    rti
+
+irq_handler:
+    rti
+
+sc_draw_opt:
+    bit PPUSTATUS
+    lda sc_opt_hi,x
+    sta PPUADDR
+    lda sc_opt_lo,x
+    sta PPUADDR
+    lda #$20
+    cpx ZP_SC_CUR
+    bne :+
+    lda #'>'
+:
+    sta PPUDATA
+    lda #' '
+    sta PPUDATA
+    lda sc_opt_str_lo,x
+    sta ZP_SC_PTR
+    lda sc_opt_str_hi,x
+    sta ZP_SC_PTR+1
+    jmp sc_puts
+
+sc_puts:
+    ldy #0
+@lp:
+    lda (ZP_SC_PTR),y
+    beq @dn
+    sta PPUDATA
+    iny
+    bne @lp
+@dn:
+    rts
+
+; =============================================================================
+; Static Tables
+; =============================================================================
+sc_pal:         .byte $0F, $1A, $2A, $3A
+sc_opt_hi:      .byte $20, $21, $21, $21
+sc_opt_lo:      .byte $E2, $22, $62, $A2
+sc_box_hi:      .byte $22, $22
+sc_box_lo:      .byte $23, $43
+
+sc_opt_str_lo:  .byte <str_o0, <str_o1, <str_o2, <str_o3
+sc_opt_str_hi:  .byte >str_o0, >str_o1, >str_o2, >str_o3
+
+sc_pr_lo:       .byte <sc_p0, <sc_p1, <sc_p2
+sc_pr_hi:       .byte >sc_p0, >sc_p1, >sc_p2
+sc_p0:          .word 1, 403        ; BOS + " Once"
+sc_p1:          .word 1, 385        ; BOS + " One"
+sc_p2:          .word 1, 338        ; BOS + " She"
+
+sc_pfx_lo:      .byte <str_px0, <str_px1, <str_px2
+sc_pfx_hi:      .byte >str_px0, >str_px1, >str_px2
+str_px0:        .byte "Once", 0
+str_px1:        .byte "One", 0
+str_px2:        .byte "She", 0
+
+sc_fb_lo:       .byte <str_f0, <str_f1, <str_f2, <str_f3
+sc_fb_hi:       .byte >str_f0, >str_f1, >str_f2, >str_f3
+
+str_sc_title:   .byte "MIDNIGHT DESK  [CHAT MODE]  ", 0
+str_sc_bio:     .byte "HOST: MARA  FREQ: 412KHZ    ", 0
+str_o0:         .byte "1. STORY STARTER [LIVE] ", 0
+str_o1:         .byte "2. FRESH TITLE   [LIVE] ", 0
+str_o2:         .byte "3. HOST TAKE     [LIVE] ", 0
+str_o3:         .byte "4. WEATHER?      [AUTH] ", 0
+str_sc_turn:    .byte "TURN #", 0
+str_sc_ctx:     .byte "  HOST   CTX:", 0
+str_sc_mon:     .byte "MODEL: ON  [STOCK 260K]     ", 0
+str_sc_mbusy:   .byte "MODEL: ON  (THINKING.. B=X) ", 0
+str_sc_moff:    .byte "MODEL: OFF [AUTHORED CTRL]  ", 0
+str_sc_ctrl:    .byte "U/D A:ASK SEL:MOD ST:RESET  ", 0
+str_tag_live:   .byte "[LIVE] ", 0
+str_f0:         .byte "[AUTH] A BELL AT MIDNIGHT.", 0
+str_f1:         .byte "[AUTH] THE HARBOR STATIC.", 0
+str_f2:         .byte "[AUTH] SIGNAL HOLDS STEADY", 0
+str_f3:         .byte "[AUTH] NO EXTERNAL FEED.", 0
+
+.include "src/runtime/ricohlm_rt_bundle.inc"

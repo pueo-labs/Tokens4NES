@@ -3,9 +3,10 @@
 An open-weight transformer (`stories260K`, int8, no training) running on period NES cartridge hardware in 100% 6502 assembly, verified token by token against a host integer reference. See [README.md](README.md) and [ROADMAP.md](ROADMAP.md).
 
 ## Layout and seams
-- Product: `src/` (ca65 assembly only) and `cfg/` (ld65 linker configs).
-- Tooling, never linked into the ROM: `tools/convert/` (checkpoint to int8 tables), `tools/reference/` (host integer reference), `tools/audit/` (language-rule auditor, 6502 under sim65), `test/` (sim65 kernel tests, emulator scripts).
-- Sources of truth: `README.md`, `ROADMAP.md`, `docs/math.md`, `docs/research.md`. Source, tests and linker configs outrank prose.
+- Product: `src/` and `examples/` (ca65 6502 assembly only) and `cfg/` (ld65 linker configs).
+- Tooling, never linked into the ROM: `tools/ricohlm-cli/` (all maintained host utilities, converter, float/int references, T0 `sim65` runner, cycle-accurate NES 2.0 emulator, controller replay suites, foundry utility, and hygiene checker in pure Rust), `tools/audit/auditor.s` (language-rule auditor, pure 6502 under `sim65`), and `test/emu/mesen_verify.lua` (MesenCE Lua verifier).
+- Sources of truth: `README.md`, `ROADMAP.md`, `docs/math.md`, `docs/research.md`, `docs/verification.md`. Source, tests and linker configs outrank prose.
+- All maintained host utility code and tests use Rust ([#15](https://github.com/pueo-labs/ricohlm/issues/15)). The repository is 6502 on cart and Rust on host, with no Python or other in-repo host fallback. This does not change the 6502 cartridge rule.
 - Agent scratch directory: `.agents/` (gitignored).
 
 <!-- agent-baseline v1. Shared across repositories. Edit the canonical copy, not this block. -->
@@ -43,7 +44,7 @@ Work here may come from several agent tools, and sessions can end partway throug
 <!-- end agent-baseline v1 -->
 
 ## Verify
-Run the full verification pipeline with `python tools/build.py all` (also run automatically by `.github/workflows/ci.yml`): 6502 auditor under `sim65`, converter reproducibility, T0 kernel parity under `sim65 -c`, T3 integer-vs-float fidelity gate, dual-mapper SXROM/MMC5 ROM builds with NES 2.0 header checks, T1/T2 ROM parity checks, and repository hygiene. Do not restate toolchain versions here; the README pins them.
+Run the full zero-Python verification pipeline with `cargo test --manifest-path tools/ricohlm-cli/Cargo.toml && cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all` (also run automatically by `.github/workflows/ci.yml`): 6502 auditor under `sim65`, Rust converter reproducibility, all NES 2.0 ROM builds with header checks, T0 kernel parity under `sim65 -c`, T3 integer-vs-float fidelity gate, T1/T2 dual-mapper ROM parity, Wave 6 fail-closed pad replays & 4 negative controls, Midnight Signal EN/JA, kit reference games, research ROMs, custom foundry smoke eval, and repository hygiene. Do not restate toolchain versions here; the README pins them.
 
 ## Repository gates
 - **Language rule:** the ROM is built only from ca65 assembly in `src/` and converter-generated tables. No C, no cc65 runtime library, no third-party 6502 code, no copied routines. Tooling stays in `tools/` and `test/` and is never linked into the ROM.

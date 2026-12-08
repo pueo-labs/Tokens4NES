@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verify:
-    name: Audit, T0 sim65, T3 Fidelity, 8 ROMs, Replay, Kit Games & Rust CLI
+    name: 100% Rust Host & 6502 Cart Verification (Zero Python)
     runs-on: ubuntu-latest
     env:
       CC65_COMMIT: 02647328e9d19ca765c3b209f619b0320335f2f0
@@ -20,18 +20,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-
-      - name: Install Python tooling dependency (numpy)
-        run: python -m pip install --upgrade pip numpy
-
       - name: Verify host Rust toolchain
         run: |
           rustc --version
           cargo --version
+
+      - name: Cache Rust cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tools/ricohlm-cli/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('tools/ricohlm-cli/Cargo.lock') }}
 
       - name: Cache pinned cc65 toolchain (ca65, ld65, sim65)
         id: cc65-cache
@@ -62,35 +63,54 @@ jobs:
           path: models
           key: stories260k-b0a507e7-037cb335
 
-      - name: Stage 1 - 6502 Language-Rule Auditor (sim65 + 5 planted self-tests)
-        run: python tools/build.py audit
+      - name: Fetch pinned upstream stories260K checkpoint on cache miss (SHA-256 verified by Rust CLI)
+        run: |
+          mkdir -p models
+          if [ ! -f models/stories260K.bin ]; then
+            curl -fsSL "https://huggingface.co/karpathy/tinyllamas/resolve/main/stories260K/stories260K.bin" -o models/stories260K.bin
+          fi
+          if [ ! -f models/tok512.bin ]; then
+            curl -fsSL "https://huggingface.co/karpathy/tinyllamas/resolve/main/stories260K/tok512.bin" -o models/tok512.bin
+          fi
 
-      - name: Stage 1 - Weight & Tokenizer Converter (SHA-256 + reproducibility)
-        run: python tools/build.py convert
+      - name: Rust CLI Unit Tests & Release Build
+        run: |
+          cargo test --manifest-path tools/ricohlm-cli/Cargo.toml
+          cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
+
+      - name: Stage 1 - Doctor & Pure-6502 Language-Rule Auditor (sim65 + 5 self-tests)
+        run: |
+          tools/ricohlm-cli/target/release/ricohlm-cli doctor --model models/stories260K.bin --tokenizer models/tok512.bin
+          tools/ricohlm-cli/target/release/ricohlm-cli audit
+
+      - name: Stage 1 & 4/5 - Rust Converter Reproducibility & Build All NES 2.0 ROMs
+        run: tools/ricohlm-cli/target/release/ricohlm-cli build-all
 
       - name: Stage 2 - T0 6502 Kernel Parity & Cycle Benchmark (sim65 -c)
-        run: python tools/build.py t0
+        run: tools/ricohlm-cli/target/release/ricohlm-cli t0
 
       - name: Stage 3 - T3 Integer vs Float Model Fidelity Gate
-        run: python tools/build.py t3
-
-      - name: Stage 4/5 - Build All 8 SXROM/MMC5 NES 2.0 ROM Targets
-        run: python tools/build.py build
+        run: tools/ricohlm-cli/target/release/ricohlm-cli t3
 
       - name: Stage 4/5 - T1 Layer & T2 Token Parity on Stock SXROM & MMC5 ROMs
-        run: python tools/build.py t1t2
+        run: tools/ricohlm-cli/target/release/ricohlm-cli t1t2
 
-      - name: Wave 6 - Fail-Closed Controller Replay & 4 Negative Controls (SXROM + MMC5 Mode 3)
-        run: python tools/build.py replay
+      - name: Wave 6 - Fail-Closed Controller Replay & 4 Negative Controls
+        run: tools/ricohlm-cli/target/release/ricohlm-cli replay
 
       - name: Waves 7-9 - Midnight Signal EN/JA, SRAM, Cancel & Fallback Suite
-        run: python tools/build.py midnight
+        run: tools/ricohlm-cli/target/release/ricohlm-cli midnight
 
-      - name: Waves 10-11 - Notice Board, Museum & Comet Dispatch Kit Reference Games
-        run: python tools/build.py kit
+      - name: Waves 10-11 - Notice Board, Museum & Comet Dispatch Kit Games
+        run: tools/ricohlm-cli/target/release/ricohlm-cli kit
 
-      - name: Wave 10 - Rust CLI Unit Tests, 37-File Convert Parity & NES 2.0 Inspect
-        run: python tools/build.py rust
+      - name: Waves 13-15 - Signal Chat, Prompt Painter & On-Cart Speech ROMs
+        run: tools/ricohlm-cli/target/release/ricohlm-cli research
 
-      - name: Repository Hygiene Check (no forbidden chars or binaries)
-        run: python tools/build.py hygiene
+      - name: Wave 16 - Offline Custom Cart Foundry Smoke Export & Frozen Eval
+        run: |
+          tools/ricohlm-cli/target/release/ricohlm-cli foundry smoke-export --out-model build/ci_smoke.bin --out-manifest build/ci_smoke.json
+          tools/ricohlm-cli/target/release/ricohlm-cli foundry eval --stock models/stories260K.bin --student build/ci_smoke.bin --manifest build/ci_smoke.json --tokenizer models/tok512.bin --work-dir build/ci_foundry
+
+      - name: Repository Hygiene Check (pure Rust)
+        run: tools/ricohlm-cli/target/release/ricohlm-cli hygiene

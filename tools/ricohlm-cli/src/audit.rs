@@ -1,0 +1,231 @@
+//! Pure-Rust driver for the 6502 language-rule auditor (tools/audit/auditor.s under sim65)
+//! and repository hygiene checker (replacing tools/audit/run_audit.py and tools/check_hygiene.py).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn walk_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .map_err(|e| format!("failed to read {}: {}", dir.display(), e))?
+        .filter_map(|e| e.ok().map(|x| x.path()))
+        .collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            walk_files(root, &p, out)?;
+        } else if p.is_file() {
+            let rel = p
+                .strip_prefix(root)
+                .map_err(|e| format!("strip_prefix error: {}", e))?
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push(rel);
+        }
+    }
+    Ok(())
+}
+
+fn git_ls_files(repo_root: &Path) -> Result<Vec<String>, String> {
+    let out = Command::new("git")
+        .current_dir(repo_root)
+        .args(["ls-files"])
+        .output()
+        .map_err(|e| format!("failed to run git ls-files: {}", e))?;
+    if !out.status.success() {
+        return Err("git ls-files failed".to_string());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect())
+}
+
+pub fn run_6502_audit(repo_root: &Path) -> Result<(), String> {
+    let build_dir = repo_root.join("build");
+    fs::create_dir_all(&build_dir).map_err(|e| format!("mkdir build failed: {}", e))?;
+    let auditor_s = repo_root.join("tools/audit/auditor.s");
+    let auditor_cfg = repo_root.join("cfg/sim65_raw.cfg");
+    let auditor_o = build_dir.join("auditor.o");
+    let auditor_sim = build_dir.join("auditor.sim");
+
+    let st = Command::new("ca65")
+        .current_dir(repo_root)
+        .args(["-t", "none"])
+        .arg(&auditor_s)
+        .arg("-o")
+        .arg(&auditor_o)
+        .status()
+        .map_err(|e| format!("failed to invoke ca65: {}", e))?;
+    if !st.success() {
+        return Err("ca65 failed on auditor.s".to_string());
+    }
+    let st = Command::new("ld65")
+        .current_dir(repo_root)
+        .arg("-C")
+        .arg(&auditor_cfg)
+        .arg(&auditor_o)
+        .arg("-o")
+        .arg(&auditor_sim)
+        .status()
+        .map_err(|e| format!("failed to invoke ld65: {}", e))?;
+    if !st.success() {
+        return Err("ld65 failed on auditor.s".to_string());
+    }
+
+    let mut src_files = Vec::new();
+    walk_files(repo_root, &repo_root.join("src"), &mut src_files)?;
+    walk_files(repo_root, &repo_root.join("examples"), &mut src_files)?;
+    let git_files = git_ls_files(repo_root)?;
+
+    let mut manifest = String::new();
+    for p in &src_files {
+        manifest.push_str(&format!("SRC {}\n", p));
+    }
+    for p in &git_files {
+        manifest.push_str(&format!("GIT {}\n", p));
+    }
+    let manifest_path = build_dir.join("audit_repo.manifest");
+    fs::write(&manifest_path, &manifest).map_err(|e| format!("write manifest failed: {}", e))?;
+
+    let res = Command::new("sim65")
+        .current_dir(repo_root)
+        .args(["-c"])
+        .arg(&auditor_sim)
+        .arg(&manifest_path)
+        .output()
+        .map_err(|e| format!("failed to invoke sim65: {}", e))?;
+    let stdout = String::from_utf8_lossy(&res.stdout);
+    let stderr = String::from_utf8_lossy(&res.stderr);
+    print!("{}", stdout);
+    if !res.status.success() {
+        return Err(format!("6502 auditor FAILED:\n{}{}", stdout, stderr));
+    }
+    println!(
+        "Repository audit PASSED (scanned {} src/examples files, {} git files).",
+        src_files.len(),
+        git_files.len()
+    );
+
+    // 5 planted-violation self-tests
+    println!("Running 5 planted-violation self-tests under sim65...");
+    let tmp_dir = build_dir.join("audit_selftest");
+    if tmp_dir.exists() {
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+    fs::create_dir_all(&tmp_dir).map_err(|e| format!("mkdir audit_selftest failed: {}", e))?;
+
+    let cases: [(&str, &str, &str, &str, &str); 5] = [
+        ("R1_non_asm", "evil.c", "int main() { return 0; }\n", "SRC {path}\n", "[R1]"),
+        ("R2_cc65_runtime", "bad_rt.s", ".import pushax\nlda #0\nrts\n", "SRC {path}\n", "[R2]"),
+        ("R3_bad_incbin", "bad_inc.s", ".incbin \"thirdparty/stolen_kernel.bin\"\n", "SRC {path}\n", "[R3]"),
+        ("R4_fpga_reg", "bad_hw.s", "; comment mentioning $5500 is fine\nlda $5500\nrts\n", "SRC {path}\n", "[R4]"),
+        ("R5_tracked_bin", "dummy.s", "lda #0\n", "GIT models/stories260K.bin\n", "[R5]"),
+    ];
+
+    let mut selftest_err: Option<String> = None;
+    for (name, fname, content, tpl, tag) in cases {
+        let fpath = tmp_dir.join(fname);
+        fs::write(&fpath, content).map_err(|e| format!("write {}: {}", fname, e))?;
+        let rel = fpath
+            .strip_prefix(repo_root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let mpath = tmp_dir.join(format!("{}.manifest", name));
+        fs::write(&mpath, tpl.replace("{path}", &rel))
+            .map_err(|e| format!("write {}: {}", mpath.display(), e))?;
+        let r = Command::new("sim65")
+            .current_dir(repo_root)
+            .args(["-c"])
+            .arg(&auditor_sim)
+            .arg(&mpath)
+            .output()
+            .map_err(|e| format!("sim65 selftest failed: {}", e))?;
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&r.stdout),
+            String::from_utf8_lossy(&r.stderr)
+        );
+        if r.status.success() || !combined.contains(tag) {
+            selftest_err = Some(format!(
+                "planted self-test {} failed to catch {}:\n{}",
+                name, tag, combined
+            ));
+            break;
+        }
+        println!("  [OK] planted violation caught: {} -> {}", name, tag);
+    }
+    let _ = fs::remove_dir_all(&tmp_dir);
+    if let Some(e) = selftest_err {
+        return Err(e);
+    }
+    println!("All 5 planted-violation self-tests PASSED.");
+    Ok(())
+}
+
+fn has_emoji(s: &str) -> bool {
+    s.chars().any(|ch| {
+        let cp = ch as u32;
+        (0x1F300..=0x1FAFF).contains(&cp)
+            || (0x2600..=0x27BF).contains(&cp)
+            || (0xFE00..=0xFE0F).contains(&cp)
+    })
+}
+
+pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
+    let forbidden_exts = [
+        "bin", "pt", "gguf", "safetensors", "nes", "fds", "rom", "unf", "dsk", "sav", "ppm",
+    ];
+    let text_exts = [
+        "md", "s", "inc", "cfg", "py", "c", "h", "lua", "yml", "yaml", "txt", "rs", "toml",
+    ];
+    let tracked = git_ls_files(repo_root)?;
+    let mut errors = Vec::new();
+
+    for rel in &tracked {
+        let p = Path::new(rel);
+        let ext = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        if forbidden_exts.contains(&ext.as_str()) {
+            errors.push(format!("Forbidden binary tracked in git: {}", rel));
+            continue;
+        }
+        if !text_exts.contains(&ext.as_str()) {
+            continue;
+        }
+        let full = repo_root.join(p);
+        if !full.exists() {
+            continue;
+        }
+        let content = fs::read_to_string(&full).unwrap_or_default();
+        if content.contains('\u{2014}') {
+            errors.push(format!("Em dash found in {}", rel));
+        }
+        if content.contains('\u{2013}') {
+            errors.push(format!("En dash found in {}", rel));
+        }
+        if has_emoji(&content) {
+            errors.push(format!("Emoji character found in {}", rel));
+        }
+        if rel.starts_with(".github/workflows/") && content.contains("cancel-in-progress: true") {
+            errors.push(format!("Forbidden cancel-in-progress: true in {}", rel));
+        }
+    }
+
+    if !errors.is_empty() {
+        return Err(format!("HYGIENE FAIL:\n  {}", errors.join("\n  ")));
+    }
+    println!(
+        "Repository hygiene PASSED ({} tracked files checked, pure Rust).",
+        tracked.len()
+    );
+    Ok(())
+}
