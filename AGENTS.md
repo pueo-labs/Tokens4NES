@@ -6,6 +6,7 @@ An open-weight transformer (`stories260K`, int8, no training) running on period 
 - Product: `src/` (ca65 assembly only) and `cfg/` (ld65 linker configs).
 - Tooling, never linked into the ROM: `tools/convert/` (checkpoint to int8 tables), `tools/reference/` (host integer reference), `tools/audit/` (language-rule auditor, 6502 under sim65), `test/` (sim65 kernel tests, emulator scripts).
 - Sources of truth: `README.md`, `ROADMAP.md`, `docs/math.md`, `docs/research.md`. Source, tests and linker configs outrank prose.
+- New maintained host utility code uses Rust ([#15](https://github.com/pueo-labs/ricohlm/issues/15)). Existing Python/NumPy build and reference scripts remain the parity oracle during the port. Do not add new Python dependencies or present a Rust workflow as available before it passes the documented cutover. This does not change the 6502 cartridge rule.
 - Agent scratch directory: `.agents/` (gitignored).
 
 <!-- agent-baseline v1. Shared across repositories. Edit the canonical copy, not this block. -->
