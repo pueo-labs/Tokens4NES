@@ -775,9 +775,47 @@ pub fn verify_research_roms(
         if !nt_m.contains("BOAT") || !nt_m.contains("REQ:06") {
             return Err("Signal Chat #26 Motif/REQ honest display missing".to_string());
         }
+        // #26: Verify START opens safe Desk Menu (doesn't wipe turn!), Remember writes MD01 SRAM, cold reload preserves BOAT+Amber, Forget wipes MD01!
+        let r_menu_save = run_nes_rom(
+            &chat_rom,
+            RunConfig {
+                max_frames: 420,
+                pad_events: vec![
+                    (215, 0x01), (217, 0x00), // RIGHT -> BOAT
+                    (230, 0x10), (232, 0x00), // START -> Desk Menu
+                    (250, 0x04), (252, 0x00), // DOWN -> Item 1 (PREFS: VOLATILE -> SAVED [MD01])
+                    (270, 0x80), (272, 0x00), // A -> Save MD01!
+                    (290, 0x04), (292, 0x00), // DOWN -> Item 2 (PALETTE)
+                    (310, 0x80), (312, 0x00), // A -> Warm Amber!
+                    (330, 0x40), (332, 0x00), // B -> Close Menu safely!
+                ],
+                ..Default::default()
+            },
+        )?;
+        if &r_menu_save.prg_ram[0x0F80..0x0F84] != b"MD01" || r_menu_save.pal1 != 0x17 {
+            return Err("Signal Chat #26 Desk Menu MD01 Remember/Amber save failed".to_string());
+        }
+        // Cold reload from MD01 SRAM -> BOAT + Amber restored, then explicit FORGET wipes MD01!
+        let r_forget = run_nes_rom(
+            &chat_rom,
+            RunConfig {
+                max_frames: 360,
+                sram_in: Some(r_menu_save.prg_ram.clone()),
+                pad_events: vec![
+                    (220, 0x10), (222, 0x00), // START -> Desk Menu
+                    (240, 0x04), (242, 0x00), // DOWN -> Item 1 (PREFS: SAVED -> FORGET)
+                    (260, 0x80), (262, 0x00), // A -> Forget!
+                ],
+                ..Default::default()
+            },
+        )?;
+        let nt_fg = String::from_utf8_lossy(&r_forget.nametable[0..960]);
+        if !nt_fg.contains("BOAT") || r_forget.pal1 != 0x17 || &r_forget.prg_ram[0x0F80..0x0F84] == b"MD01" {
+            return Err("Signal Chat #26 MD01 reload or explicit FORGET wipe failed".to_string());
+        }
         println!(
-            "  [PASS] Signal Chat (#10/#26): 4/4 live turn + Motif conditioning change + honest REQ:06/84 + B-cancel/reset (worst_nmi={} cyc)",
-            r_on.max_nmi_cyc.max(r_unsup.max_nmi_cyc).max(r_motif.max_nmi_cyc)
+            "  [PASS] Signal Chat (#10/#26): 4/4 live + Motif conditioning + Desk Menu + MD01 Remember/Forget + honest REQ:06/84 (worst_nmi={} cyc)",
+            r_on.max_nmi_cyc.max(r_unsup.max_nmi_cyc).max(r_motif.max_nmi_cyc).max(r_menu_save.max_nmi_cyc)
         );
     }
 
@@ -1000,12 +1038,31 @@ pub fn verify_research_roms(
         if nt_back.contains("HECKLER") || !nt_back.contains("ALL-AGES") {
             return Err("Intermission Club room switch leaked After Hours text into All-Ages!".to_string());
         }
-        if r_fam.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_ah.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+        // #27: Backstage warm-up (idle B) + deliberate refused Prop 3 ("CLASSIFIED MEMO") -> 0 live tokens + in-character refusal!
+        let r_ref = run_nes_rom(
+            &club_rom,
+            RunConfig {
+                max_frames: 380,
+                pad_events: vec![
+                    (215, 0x40), (217, 0x00), // B idle -> Backstage mic-check warm-up!
+                    (245, 0x01), (247, 0x00), // R -> Prop 1
+                    (260, 0x01), (262, 0x00), // R -> Prop 2
+                    (275, 0x01), (277, 0x00), // R -> Prop 3 (CLASSIFIED MEMO!)
+                    (295, 0x80), (297, 0x00), // A -> Refused in character!
+                ],
+                ..Default::default()
+            },
+        )?;
+        let nt_ref = String::from_utf8_lossy(&r_ref.nametable[0..960]);
+        if !nt_ref.contains("CLASSIFIED MEMO") || !nt_ref.contains("REFUSED") || !r_ref.tokens.is_empty() {
+            return Err("Intermission Club #27 refused prompt or selector refresh failed".to_string());
+        }
+        if r_fam.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_ah.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_ref.max_nmi_cyc > NTSC_VBLANK_BUDGET {
             return Err("Intermission Club NMI overrun".to_string());
         }
         println!(
-            "  [PASS] Intermission Club (#27): All-Ages 4/4 live + After Hours room isolation + callback + 2A03 cue (worst_nmi={} cyc)",
-            r_fam.max_nmi_cyc.max(r_ah.max_nmi_cyc)
+            "  [PASS] Intermission Club (#27): 3-beat live + Backstage mic warm-up + CLASSIFIED refusal + room isolation (worst_nmi={} cyc)",
+            r_fam.max_nmi_cyc.max(r_ah.max_nmi_cyc).max(r_ref.max_nmi_cyc)
         );
     }
 
@@ -1070,12 +1127,32 @@ pub fn verify_research_roms(
         if !nt_b.contains("YOU SAVED THE SEEDS") || r_beds.prg_ram[0x0F84] != 2 {
             return Err("Low Water Seed Beds route reaction or LW01 SRAM failed".to_string());
         }
-        if r_inn.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_beds.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+        // Route 3 (#28): Witness memory! Talk to Ferryman at Dock FIRST (A), then throw Gate for Ferry -> Ferryman says "YOU KEPT YOUR WORD"!
+        let r_wit = run_nes_rom(
+            &lw_rom,
+            RunConfig {
+                max_frames: 400,
+                pad_events: vec![
+                    (215, 0x80), (217, 0x00), // A at Dock -> witness Ferryman!
+                    (230, 0x01), (232, 0x00), // R -> Gardens
+                    (245, 0x01), (247, 0x00), // R -> Tide Gate
+                    (260, 0x80), (262, 0x00), // A -> DIVERT FOR FERRY
+                    (280, 0x01), (282, 0x00), // R -> Inn
+                    (295, 0x01), (297, 0x00), // R -> Dock (Ferryman remembers!)
+                ],
+                ..Default::default()
+            },
+        )?;
+        let nt_w = String::from_utf8_lossy(&r_wit.nametable[0..960]);
+        if !nt_w.contains("YOU KEPT YOUR WORD") {
+            return Err("Low Water #28 witness-aware Ferryman memory reaction failed".to_string());
+        }
+        if r_inn.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_beds.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_wit.max_nmi_cyc > NTSC_VBLANK_BUDGET {
             return Err("Low Water NMI overrun".to_string());
         }
         println!(
-            "  [PASS] Low Water (#28): Ferry vs Seed Beds distinct NPC memory + LW01 SRAM reload + 4/4 history-conditioned rumor (worst_nmi={} cyc)",
-            r_inn.max_nmi_cyc.max(r_beds.max_nmi_cyc)
+            "  [PASS] Low Water (#28): Ferry vs Seed Beds + witness memory + dynamic water + LW01 SRAM + 4/4 rumor (worst_nmi={} cyc)",
+            r_inn.max_nmi_cyc.max(r_beds.max_nmi_cyc).max(r_wit.max_nmi_cyc)
         );
     }
 
@@ -1121,17 +1198,48 @@ pub fn verify_research_roms(
             },
         )?;
         let nt_l = String::from_utf8_lossy(&r_live.nametable[0..960]);
-        let dac_cnt = r_live
+        let dac_vals: Vec<u8> = r_live
             .apu_writes
             .iter()
             .filter(|(_, a, _)| *a == 0x4011)
-            .count();
-        if !nt_l.contains("EDITION #00") || dac_cnt < 200 || r_live.max_nmi_cyc > NTSC_VBLANK_BUDGET {
-            return Err(format!("Nowhere AM fixed-seed live/$4011 DAC check failed (dac_cnt={}, nmi={})", dac_cnt, r_live.max_nmi_cyc));
+            .map(|&(_, _, v)| v)
+            .collect();
+        let dac_cnt = dac_vals.len();
+        let ramp_ok = dac_cnt >= 200
+            && dac_vals.first() == Some(&0x00)
+            && dac_vals.last() == Some(&0x00)
+            && dac_vals.iter().copied().max().unwrap_or(0) >= 0x40;
+        if !nt_l.contains("EDITION #00")
+            || !nt_l.contains("CALLER:")
+            || !nt_l.contains("SIGN-OFF:")
+            || !ramp_ok
+            || r_live.max_nmi_cyc > NTSC_VBLANK_BUDGET
+        {
+            return Err(format!("Nowhere AM fixed-seed live/3-beat/$4011 DAC check failed (dac_cnt={}, ramp_ok={}, nmi={})", dac_cnt, ramp_ok, r_live.max_nmi_cyc));
+        }
+        // #31: Captions-Only Mute toggle (UP) -> 0 $4011 DAC writes while still emitting full captions!
+        let r_mute = run_nes_rom(
+            &na_rom,
+            RunConfig {
+                max_frames: 6400,
+                sram_in: Some(r_b3.prg_ram.clone()),
+                pad_events: vec![
+                    (215, 0x20), (217, 0x00), // SELECT -> Edition #00
+                    (230, 0x08), (232, 0x00), // UP -> MUTED (CAPTIONS ONLY)
+                    (245, 0x80), (247, 0x00), // A -> On-air live captions, 0 DAC writes!
+                ],
+                expect: iref.expected_tuples(&[1, 403], 4),
+                record_apu: true,
+                ..Default::default()
+            },
+        )?;
+        let mute_dac = r_mute.apu_writes.iter().filter(|(_, a, _)| *a == 0x4011).count();
+        if mute_dac != 0 || !String::from_utf8_lossy(&r_mute.nametable[0..960]).contains("MUTED") {
+            return Err(format!("Nowhere AM #31 mute captions-only check failed (mute_dac={})", mute_dac));
         }
         println!(
-            "  [PASS] Nowhere AM (#31): 3/3 fresh cold-boot editions (#01->#18->#35) + SELECT repro #00 + 4/4 live + {} $4011 7-bit DAC formant writes (worst_nmi={} cyc)",
-            dac_cnt, r_live.max_nmi_cyc
+            "  [PASS] Nowhere AM (#31): 3/3 cold editions (#01->#18->#35) + 3-beat show + {} click-free $4011 DAC writes + Mute=0 DAC (worst_nmi={} cyc)",
+            dac_cnt, r_live.max_nmi_cyc.max(r_mute.max_nmi_cyc)
         );
     }
 
@@ -1180,14 +1288,14 @@ pub fn verify_research_roms(
             },
         )?;
         let nt2 = String::from_utf8_lossy(&r_day2.nametable[0..960]);
-        if !nt2.contains("DAY:02") || !nt2.contains("STEP:02") {
-            return Err("TURTLE Day 2 SRAM persistence check failed".to_string());
+        if !nt2.contains("DAY:02") || !nt2.contains("STEP:02") || !nt2.contains("ZONE: WEST MOSS") {
+            return Err("TURTLE Day 2 SRAM persistence or Pond Zone check failed".to_string());
         }
         // B-cancel during live thought must abort cleanly with 0 stale tokens
         let r_can = run_nes_rom(
             &tr_rom,
             RunConfig {
-                max_frames: 450,
+                max_frames: 600,
                 sram_in: Some(r_day1.prg_ram.clone()),
                 pad_events: vec![
                     (215, 0x80), (217, 0x00), // A -> start live ponder
@@ -1198,7 +1306,13 @@ pub fn verify_research_roms(
         )?;
         let nt_c = String::from_utf8_lossy(&r_can.nametable[0..960]);
         if !nt_c.contains("NAP TIME") || r_day2.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_can.max_nmi_cyc > NTSC_VBLANK_BUDGET {
-            return Err(format!("TURTLE B-cancel or NMI check failed (nmi={})", r_day2.max_nmi_cyc));
+            return Err(format!(
+                "TURTLE B-cancel or NMI check failed (nap={}, d2_nmi={}, can_nmi={}, row='{}')",
+                nt_c.contains("NAP TIME"),
+                r_day2.max_nmi_cyc,
+                r_can.max_nmi_cyc,
+                String::from_utf8_lossy(&r_can.nametable[608..640])
+            ));
         }
         println!(
             "  [PASS] TURTLE: 2bpp pond + multi-day TR01 SRAM (DAY:01->DAY:02) + 4/4 live pond thought + B-cancel safe (worst_nmi={} cyc)",

@@ -37,6 +37,10 @@ ZP_SC_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 
 SC_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
 SC_MOTIF        = $02C0 ; player-pinned motif (0=BELL, 1=BOAT, 2=STAR, #26)
+SC_MENU_OPEN    = $02C1 ; 0=Chat Desk, 1=START Desk Menu (never wipes on START!)
+SC_MENU_CUR     = $02C2 ; Desk Menu cursor 0..3
+SC_SAVE_ON      = $02C3 ; 0=volatile default, 1=remember motif+palette in MD01 SRAM
+SC_PAL_AMBER    = $02C4 ; 0=phosphor green, 1=warm amber
 
 reset_handler:
     sei
@@ -69,6 +73,7 @@ reset_handler:
     bpl @v2
 
     jsr rt_init
+    jsr sc_sram_load
 
     ; Upload 8x8 ASCII font from Bank 21 -> CHR-RAM
     lda #21
@@ -126,12 +131,19 @@ reset_handler:
     sta ZP_SC_CTX_USED
     sta ZP_SC_LAST_LIVE
     sta ZP_TOP_K
+    sta SC_MENU_OPEN
+    sta SC_MENU_CUR
     lda #1
     sta ZP_SC_MODEL_ON
     lda #$3B                        ; pal + hdr/bio + opt0..1 + opt2..3 + status/ctrl
     sta ZP_SC_DIRTY
 
     bit PPUSTATUS
+@vw: bit PPUSTATUS
+    bpl @vw
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
     lda #$80
     sta PPUCTRL
     lda #$0A
@@ -150,17 +162,23 @@ sc_main:
     pla
     tax
 
+    lda SC_MENU_OPEN
+    beq @in_chat
+    jmp sc_handle_menu
+
+@in_chat:
     ; UP ($08)
+    txa
     and #$08
     beq @chk_dn
     lda ZP_SC_CUR
     beq @up_w
     dec ZP_SC_CUR
-    jmp @ref_menu
+    jmp sc_ref_menu
 @up_w:
     lda #3
     sta ZP_SC_CUR
-    jmp @ref_menu
+    jmp sc_ref_menu
 
 @chk_dn:
     txa
@@ -169,10 +187,12 @@ sc_main:
     inc ZP_SC_CUR
     lda ZP_SC_CUR
     cmp #4
-    bcc @ref_menu
+    bcs :+
+    jmp sc_ref_menu
+:
     lda #0
     sta ZP_SC_CUR
-    jmp @ref_menu
+    jmp sc_ref_menu
 
 @chk_lr:
     ; LEFT/RIGHT ($02/$01): cycle pinned motif (0=BELL, 1=BOAT, 2=STAR, #26)
@@ -186,6 +206,7 @@ sc_main:
     lda #0
     sta SC_MOTIF
 :
+    jsr sc_sram_sync
     lda ZP_SC_DIRTY
     ora #$01                        ; redraw header/motif bio bar
     sta ZP_SC_DIRTY
@@ -204,17 +225,16 @@ sc_main:
     jmp sc_main
 
 @chk_start:
-    ; START ($10): Clear transcript & reset context counter
+    ; START ($10): Open safe Desk Menu (never silently wipes chat thread!)
     txa
     and #$10
     beq @chk_a
+    lda #1
+    sta SC_MENU_OPEN
     lda #0
-    sta ZP_SC_TURN
-    sta ZP_SC_CTX_USED
-    sta ZP_SC_R_HEAD
-    sta ZP_SC_R_TAIL
+    sta SC_MENU_CUR
     lda ZP_SC_DIRTY
-    ora #$14
+    ora #$28                        ; draw Desk Menu items
     sta ZP_SC_DIRTY
     jmp sc_main
 
@@ -227,7 +247,84 @@ sc_main:
     jsr sc_submit_intent
     jmp sc_main
 
-@ref_menu:
+sc_handle_menu:
+    ; B ($40) or START ($10): close Desk Menu safely without clearing anything
+    txa
+    and #$50
+    beq @m_up
+@m_close:
+    lda #0
+    sta SC_MENU_OPEN
+    lda ZP_SC_DIRTY
+    ora #$28
+    sta ZP_SC_DIRTY
+    jmp sc_main
+@m_up:
+    txa
+    and #$08
+    beq @m_dn
+    lda SC_MENU_CUR
+    beq :+
+    dec SC_MENU_CUR
+    jmp sc_ref_menu
+:
+    lda #3
+    sta SC_MENU_CUR
+    jmp sc_ref_menu
+@m_dn:
+    txa
+    and #$04
+    beq @m_a
+    inc SC_MENU_CUR
+    lda SC_MENU_CUR
+    cmp #4
+    bcc sc_ref_menu
+    lda #0
+    sta SC_MENU_CUR
+    jmp sc_ref_menu
+@m_a:
+    txa
+    and #$80
+    bne :+
+    jmp sc_main
+:
+    lda SC_MENU_CUR
+    beq @m_close
+    cmp #1
+    beq @m_save
+    cmp #2
+    beq @m_pal
+    ; Item 3: Explicit Clear Thread
+    lda #0
+    sta ZP_SC_TURN
+    sta ZP_SC_CTX_USED
+    sta ZP_SC_R_HEAD
+    sta ZP_SC_R_TAIL
+    sta SC_MENU_OPEN
+    lda ZP_SC_DIRTY
+    ora #$3C                        ; clear reply + redraw chat + status
+    sta ZP_SC_DIRTY
+    jmp sc_main
+@m_save:
+    lda SC_SAVE_ON
+    eor #1
+    sta SC_SAVE_ON
+    jsr sc_sram_sync
+    lda ZP_SC_DIRTY
+    ora #$29                        ; refresh menu + header SRAM badge
+    sta ZP_SC_DIRTY
+    jmp sc_main
+@m_pal:
+    lda SC_PAL_AMBER
+    eor #1
+    sta SC_PAL_AMBER
+    jsr sc_sram_sync
+    lda ZP_SC_DIRTY
+    ora #$02
+    sta ZP_SC_DIRTY
+    jmp sc_main
+
+sc_ref_menu:
     lda ZP_SC_DIRTY
     ora #$28                        ; redraw menu rows 0..1 ($20) and 2..3 ($08)
     sta ZP_SC_DIRTY
@@ -417,6 +514,109 @@ sc_ring_push:
 @full:
     rts
 
+; -----------------------------------------------------------------------------
+; Player-Approved Profile SRAM ("MD01", $6F80, volatile by default!)
+; Persists ONLY player-approved motif + palette; NEVER raw transcript or KV.
+; -----------------------------------------------------------------------------
+sc_sram_load:
+    lda #0
+    jsr mapper_set_ram_bank
+    lda PRG_SAVE_HDR+0
+    cmp #'M'
+    bne @def
+    lda PRG_SAVE_HDR+1
+    cmp #'D'
+    bne @def
+    lda PRG_SAVE_HDR+2
+    cmp #'0'
+    bne @def
+    lda PRG_SAVE_HDR+3
+    cmp #'1'
+    bne @def
+    jsr crc16_init
+    ldy #0
+@vl:
+    lda PRG_SAVE_HDR,y
+    jsr crc16_update_byte
+    iny
+    cpy #8
+    bne @vl
+    lda ZP_CRC_LO
+    cmp PRG_SAVE_HDR+8
+    bne @def
+    lda ZP_CRC_HI
+    cmp PRG_SAVE_HDR+9
+    bne @def
+    lda PRG_SAVE_HDR+4
+    cmp #3
+    bcc :+
+    lda #0
+:
+    sta SC_MOTIF
+    lda PRG_SAVE_HDR+5
+    and #1
+    sta SC_PAL_AMBER
+    lda #1
+    sta SC_SAVE_ON
+    rts
+@def:
+    lda #0
+    sta SC_MOTIF
+    sta SC_PAL_AMBER
+    sta SC_SAVE_ON
+    rts
+
+sc_sram_sync:
+    lda #0
+    jsr mapper_set_ram_bank
+    lda SC_SAVE_ON
+    bne @write
+    ; Explicit FORGET: wipe magic bytes so battery SRAM stores nothing
+    lda #0
+    sta PRG_SAVE_HDR+0
+    sta PRG_SAVE_HDR+1
+    sta PRG_SAVE_HDR+2
+    sta PRG_SAVE_HDR+3
+    rts
+@write:
+    lda ZP_CRC_LO
+    pha
+    lda ZP_CRC_HI
+    pha
+    lda #'M'
+    sta PRG_SAVE_HDR+0
+    lda #'D'
+    sta PRG_SAVE_HDR+1
+    lda #'0'
+    sta PRG_SAVE_HDR+2
+    lda #'1'
+    sta PRG_SAVE_HDR+3
+    lda SC_MOTIF
+    sta PRG_SAVE_HDR+4
+    lda SC_PAL_AMBER
+    sta PRG_SAVE_HDR+5
+    lda #1
+    sta PRG_SAVE_HDR+6
+    lda #RICOHLM_ABI_VER
+    sta PRG_SAVE_HDR+7
+    jsr crc16_init
+    ldy #0
+@sl:
+    lda PRG_SAVE_HDR,y
+    jsr crc16_update_byte
+    iny
+    cpy #8
+    bne @sl
+    lda ZP_CRC_LO
+    sta PRG_SAVE_HDR+8
+    lda ZP_CRC_HI
+    sta PRG_SAVE_HDR+9
+    pla
+    sta ZP_CRC_HI
+    pla
+    sta ZP_CRC_LO
+    rts
+
 ; =============================================================================
 ; NMI Handler (strict <= 1,600 cyc budget, zero mapper writes)
 ; =============================================================================
@@ -478,12 +678,21 @@ nmi_handler:
     lda #$00
     sta PPUADDR
     ldx #0
+    lda SC_PAL_AMBER
+    bne @pal_a
 @pal:
     lda sc_pal,x
     sta PPUDATA
     inx
     cpx #4
     bne @pal
+    jmp @done
+@pal_a:
+    lda sc_pal_amber,x
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @pal_a
     jmp @done
 
     ; P2: Clear 2-row transcript reply box (rows 17..18)
@@ -752,10 +961,12 @@ sc_draw_opt:
     sta PPUADDR
     lda sc_opt_lo,x
     sta PPUADDR
+    lda SC_MENU_OPEN
+    bne @draw_menu_row
     lda #$20
     cpx ZP_SC_CUR
     bne :+
-    lda #'>'
+    lda #$1E
 :
     sta PPUDATA
     lda #' '
@@ -763,6 +974,36 @@ sc_draw_opt:
     lda sc_opt_str_lo,x
     sta ZP_SC_PTR
     lda sc_opt_str_hi,x
+    sta ZP_SC_PTR+1
+    jmp sc_puts
+@draw_menu_row:
+    lda #$20
+    cpx SC_MENU_CUR
+    bne :+
+    lda #$1E
+:
+    sta PPUDATA
+    lda #' '
+    sta PPUDATA
+    cpx #1
+    bne @mr_std
+    lda SC_SAVE_ON
+    beq @mr_sv0
+    lda #<str_dm1_on
+    sta ZP_SC_PTR
+    lda #>str_dm1_on
+    sta ZP_SC_PTR+1
+    jmp sc_puts
+@mr_sv0:
+    lda #<str_dm1_off
+    sta ZP_SC_PTR
+    lda #>str_dm1_off
+    sta ZP_SC_PTR+1
+    jmp sc_puts
+@mr_std:
+    lda sc_dm_lo,x
+    sta ZP_SC_PTR
+    lda sc_dm_hi,x
     sta ZP_SC_PTR+1
     jmp sc_puts
 
@@ -781,6 +1022,7 @@ sc_puts:
 ; Static Tables
 ; =============================================================================
 sc_pal:         .byte $0F, $1A, $2A, $3A
+sc_pal_amber:   .byte $0F, $17, $27, $37
 sc_opt_hi:      .byte $20, $21, $21, $21
 sc_opt_lo:      .byte $E2, $22, $62, $A2
 sc_box_hi:      .byte $22, $22
@@ -788,6 +1030,14 @@ sc_box_lo:      .byte $23, $43
 
 sc_opt_str_lo:  .byte <str_o0, <str_o1, <str_o2, <str_o3
 sc_opt_str_hi:  .byte >str_o0, >str_o1, >str_o2, >str_o3
+
+sc_dm_lo:       .byte <str_dm0, <str_dm1_off, <str_dm2, <str_dm3
+sc_dm_hi:       .byte >str_dm0, >str_dm1_off, >str_dm2, >str_dm3
+str_dm0:        .byte "MENU: RESUME DESK       ", 0
+str_dm1_off:    .byte "PREFS: VOLATILE (A:SAVE)", 0
+str_dm1_on:     .byte "PREFS: SAVED [MD01](A:X)", 0
+str_dm2:        .byte "PALETTE: GREEN / AMBER  ", 0
+str_dm3:        .byte "CLEAR THREAD (EXPLICIT) ", 0
 
 sc_pr_lo:       .byte <sc_p0, <sc_p1, <sc_p2
 sc_pr_hi:       .byte >sc_p0, >sc_p1, >sc_p2
@@ -810,10 +1060,10 @@ str_m0:         .byte "BELL    ", 0
 str_m1:         .byte "BOAT    ", 0
 str_m2:         .byte "STAR    ", 0
 
-str_sc_title:   .byte "MIDNIGHT DESK  [CHAT MODE]  ", 0
+str_sc_title:   .byte $0C,$0D," MIDNIGHT DESK ",$0D,$0C," [CHAT] ", 0
 str_sc_bio:     .byte "HOST: MARA  MOTIF: ", 0
 str_o0:         .byte "1. STORY STARTER [LIVE] ", 0
-str_o1:         .byte "2. FRESH TITLE   [LIVE] ", 0
+str_o1:         .byte "2. FOLLOW-UP     [LIVE] ", 0
 str_o2:         .byte "3. HOST TAKE     [LIVE] ", 0
 str_o3:         .byte "4. WEATHER?      [AUTH] ", 0
 str_sc_turn:    .byte "TURN #", 0
@@ -821,7 +1071,7 @@ str_sc_ctx:     .byte "  HOST   REQ:", 0
 str_sc_mon:     .byte "MODEL: ON  [STOCK 260K]     ", 0
 str_sc_mbusy:   .byte "MODEL: ON  (THINKING.. B=X) ", 0
 str_sc_moff:    .byte "MODEL: OFF [AUTHORED CTRL]  ", 0
-str_sc_ctrl:    .byte "U/D L/R:MTF A:ASK SEL:M ST:C", 0
+str_sc_ctrl:    .byte "U/D L/R:MTF A:ASK ST:MENU   ", 0
 str_tag_live:   .byte "[LIVE] ", 0
 str_f0:         .byte "[AUTH] BELL AT MIDNIGHT.  ", 0
 str_f1:         .byte "[AUTH] BOAT IN HARBOR FOG.", 0

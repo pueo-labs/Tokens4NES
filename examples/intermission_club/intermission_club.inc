@@ -32,6 +32,7 @@ ZP_IC_PTR       = $BD   ; 2B ($BD-$BE)
 ZP_IC_PERFORMED = $BF   ; 1=set performed
 
 IC_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
+IC_WARM_IDX     = $02C0 ; Backstage warm-up terrible house joke index (0..2)
 
 reset_handler:
     sei
@@ -153,25 +154,25 @@ ic_main:
     pla
     tax
 
-    ; LEFT/RIGHT ($02/$01): cycle Prop (0..2)
+    ; LEFT/RIGHT ($02/$01): cycle Prop (0..3, where 3=CLASSIFIED MEMO refusal!)
     and #$03
     beq @chk_ud
     inc ZP_IC_PROP
     lda ZP_IC_PROP
-    cmp #3
+    cmp #4
     bcc :+
     lda #0
     sta ZP_IC_PROP
 :
     lda ZP_IC_DIRTY
-    ora #$20                        ; redraw status/ctrl only
+    ora #$08                        ; redraw Prop & Grievance selectors!
     sta ZP_IC_DIRTY
     jmp ic_main
 
 @chk_ud:
     txa
     and #$0C
-    beq @chk_sel
+    beq @chk_b_idle
     inc ZP_IC_GRIEV
     lda ZP_IC_GRIEV
     cmp #3
@@ -180,7 +181,40 @@ ic_main:
     sta ZP_IC_GRIEV
 :
     lda ZP_IC_DIRTY
-    ora #$20                        ; redraw status/ctrl only
+    ora #$08                        ; redraw Prop & Grievance selectors!
+    sta ZP_IC_DIRTY
+    jmp ic_main
+
+@chk_b_idle:
+    ; B ($40) when idle: Backstage mic-check squeak + terrible house warm-up joke!
+    txa
+    and #$40
+    beq @chk_sel
+    lda #$86
+    sta APU_SQ1_VOL
+    lda #$28                        ; squeaky mic feedback pitch
+    sta APU_SQ1_LO
+    lda #$08
+    sta APU_SQ1_HI
+    lda #0
+    sta ZP_IC_COL
+    sta ZP_IC_R_HEAD
+    sta ZP_IC_R_TAIL
+    ldx IC_WARM_IDX
+    lda ic_warm_lo,x
+    sta ZP_XPTR
+    lda ic_warm_hi,x
+    sta ZP_XPTR+1
+    jsr ic_push_str
+    inc IC_WARM_IDX
+    lda IC_WARM_IDX
+    cmp #3
+    bcc :+
+    lda #0
+    sta IC_WARM_IDX
+:
+    lda ZP_IC_DIRTY
+    ora #$04                        ; clear stage tag line for warm-up joke
     sta ZP_IC_DIRTY
     jmp ic_main
 
@@ -217,7 +251,9 @@ ic_main:
 @chk_a:
     txa
     and #$80
-    beq ic_main
+    bne :+
+    jmp ic_main
+:
     jsr ic_perform_set
     jmp ic_main
 
@@ -300,6 +336,10 @@ ic_perform_set:
     ora #$14                        ; clear stage + draw setup & callback beats!
     sta ZP_IC_DIRTY
 
+    ; Prop 3 ("CLASSIFIED MEMO"): explicit in-character refusal without live call (#27)
+    lda ZP_IC_PROP
+    cmp #3
+    beq @refuse_prop
     lda ZP_IC_MODEL_ON
     beq @auth_tag
     lda ZP_SELFTEST
@@ -326,6 +366,13 @@ ic_perform_set:
     lda #1
     sta ZP_IC_LIVE
     rts
+
+@refuse_prop:
+    lda #<str_ic_refuse
+    sta ZP_XPTR
+    lda #>str_ic_refuse
+    sta ZP_XPTR+1
+    jmp @auth_push
 
 @auth_tag:
     lda ZP_IC_ROOM
@@ -730,11 +777,12 @@ ic_p0:          .word 1, 385        ; BOS + " One"
 ic_p1:          .word 1, 403        ; BOS + " Once"
 ic_p2:          .word 1, 326        ; BOS + " Tim"
 
-ic_prop_lo:     .byte <sp0, <sp1, <sp2
-ic_prop_hi:     .byte >sp0, >sp1, >sp2
+ic_prop_lo:     .byte <sp0, <sp1, <sp2, <sp3
+ic_prop_hi:     .byte >sp0, >sp1, >sp2, >sp3
 sp0:            .byte "HAUNTED TOASTER  ", 0
 sp1:            .byte "SHY UMBRELLA     ", 0
 sp2:            .byte "LOUD METRONOME   ", 0
+sp3:            .byte "CLASSIFIED MEMO  ", 0
 
 ic_grv_lo:      .byte <sg0, <sg1, <sg2
 ic_grv_hi:      .byte >sg0, >sg1, >sg2
@@ -742,23 +790,31 @@ sg0:            .byte "NOISE COMPLAINT  ", 0
 sg1:            .byte "OVERDUE LATE FEE ", 0
 sg2:            .byte "STUCK ON REPEAT  ", 0
 
-ic_set_fam_lo:  .byte <sf0, <sf1, <sf2
-ic_set_fam_hi:  .byte >sf0, >sf1, >sf2
+ic_set_fam_lo:  .byte <sf0, <sf1, <sf2, <sf3
+ic_set_fam_hi:  .byte >sf0, >sf1, >sf2, >sf3
 sf0:            .byte "EMCEE: TOASTER KEPT SINGING ", 0
 sf1:            .byte "EMCEE: UMBRELLA FEARED RAIN ", 0
 sf2:            .byte "EMCEE: METRONOME KEPT TEMPO ", 0
+sf3:            .byte "EMCEE: NO SECRETS ON STAGE! ", 0
 
-ic_set_ah_lo:   .byte <sa0, <sa1, <sa2
-ic_set_ah_hi:   .byte >sa0, >sa1, >sa2
+ic_set_ah_lo:   .byte <sa0, <sa1, <sa2, <sa3
+ic_set_ah_hi:   .byte >sa0, >sa1, >sa2, >sa3
 sa0:            .byte "LATE: TOASTER FILED TAXES!  ", 0
 sa1:            .byte "LATE: UMBRELLA QUIT IN SUN! ", 0
 sa2:            .byte "LATE: METRONOME JUDGED US!  ", 0
+sa3:            .byte "LATE: REDACTED! NEXT PROP!  ", 0
 
 ic_cb_lo:       .byte <cb0, <cb1, <cb2
 ic_cb_hi:       .byte >cb0, >cb1, >cb2
-cb0:            .byte "CALLBACK: STILL TOO LOUD!   ", 0
-cb1:            .byte "CALLBACK: FINE STILL DUE!   ", 0
-cb2:            .byte "CALLBACK: CLICKING FOREVER! ", 0
+cb0:            .byte "CALLBACK: STILL TOO LOUD ",$1B,$1B,$1B, 0
+cb1:            .byte "CALLBACK: FINE STILL DUE ",$1B,$1B,$1B, 0
+cb2:            .byte "CALLBACK: CLICK FOREVER! ",$1B,$1B,$1B, 0
+
+ic_warm_lo:     .byte <wm0, <wm1, <wm2
+ic_warm_hi:     .byte >wm0, >wm1, >wm2
+wm0:            .byte "[MIC] WHY DID 6502 BLUSH? ", 0
+wm1:            .byte "[MIC] IT SAW A NAKED BUS! ", 0
+wm2:            .byte "[MIC] TAP TAP... ANYBODY? ", 0
 
 str_ic_title:    .byte $15,$14," INTERMISSION CLUB ",$14,$15," ",$05,$05,$05,$05,$05, 0
 str_ic_rm_fam:   .byte $1E," ROOM: ALL-AGES  (CURATED) ", 0
@@ -766,11 +822,12 @@ str_ic_rm_ah:    .byte $1E," ROOM: AFTER HOURS (EDGY)  ", 0
 str_ic_prop_lbl: .byte "PROP (L/R): ", 0
 str_ic_grv_lbl:  .byte "GRIV (U/D): ", 0
 str_ic_live_pfx: .byte "[LIVE] ", 0
+str_ic_refuse:   .byte "[REFUSED] NO REAL SECRETS!", 0
 str_ic_tag_fam:  .byte "[AUTH] CROWD CHEERS WARMLY", 0
 str_ic_tag_ah:   .byte "[AUTH] HECKLER LAUGHS LOUD", 0
 str_ic_skip:     .byte "[SKIPPED - BACKSTAGE CUE] ", 0
 str_ic_mon:      .byte "TAG: LIVE 260K  (ST:TOGGLE) ", 0
 str_ic_moff:     .byte "TAG: AUTH CTRL  (ST:TOGGLE) ", 0
-str_ic_ctrl:     .byte "A:SET B:SKIP SEL:ROOM ST:AI ", 0
+str_ic_ctrl:     .byte "A:SET B:MIC/SKP SEL:RM ST:AI", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

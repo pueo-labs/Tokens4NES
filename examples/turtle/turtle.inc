@@ -33,6 +33,7 @@ ZP_TR_PTR       = $BD   ; 2B ($BD-$BE)
 ZP_TR_STEPS     = $BF   ; steps taken (0..99)
 
 TR_RING         = $0280 ; 64-byte ASCII journal ring ($0280-$02BF)
+TR_PAL_AMBER    = $02C0 ; 0=pond phosphor green, 1=sunset amber (B when idle!)
 
 reset_handler:
     sei
@@ -122,7 +123,7 @@ reset_handler:
     sta ZP_TR_LIVE
     sta ZP_TR_TUCKED
     sta ZP_TOP_K
-    lda #$1F                        ; hdr+sky + pal + clr_log + pond+turtle + status
+    lda #$3F                        ; hdr+sky + pal + clr_log + pond+turtle + status + zone($20)
     sta ZP_TR_DIRTY
 
     bit PPUSTATUS
@@ -178,7 +179,7 @@ tr_main:
 :
     jsr tr_sram_save
     lda ZP_TR_DIRTY
-    ora #$18                        ; redraw pond+turtle + status
+    ora #$38                        ; redraw pond+turtle + status + zone
     sta ZP_TR_DIRTY
     jmp tr_main
 
@@ -194,7 +195,7 @@ tr_main:
 :
     jsr tr_sram_save
     lda ZP_TR_DIRTY
-    ora #$18
+    ora #$38
     sta ZP_TR_DIRTY
     jmp tr_main
 
@@ -240,13 +241,26 @@ tr_main:
 @chk_sel:
     txa
     and #$20
-    beq @chk_a
+    beq @chk_b_idle
     lda ZP_TR_MODEL_ON
     eor #1
     sta ZP_TR_MODEL_ON
     jsr tr_sram_save
     lda ZP_TR_DIRTY
     ora #$10
+    sta ZP_TR_DIRTY
+    jmp tr_main
+
+@chk_b_idle:
+    ; B ($40) when idle: toggle Pond Green / Sunset Amber palette!
+    txa
+    and #$40
+    beq @chk_a
+    lda TR_PAL_AMBER
+    eor #1
+    sta TR_PAL_AMBER
+    lda ZP_TR_DIRTY
+    ora #$02
     sta ZP_TR_DIRTY
     jmp tr_main
 
@@ -364,14 +378,14 @@ tr_step_live:
     sta ZP_TR_LIVE
     sta ZP_TR_R_HEAD
     sta ZP_TR_R_TAIL
+    lda ZP_TR_DIRTY
+    ora #$14                        ; schedule clear-row BEFORE pushing cancel string!
+    sta ZP_TR_DIRTY
     lda #<str_tr_skip
     sta ZP_XPTR
     lda #>str_tr_skip
     sta ZP_XPTR+1
     jsr tr_push_str
-    lda ZP_TR_DIRTY
-    ora #$14
-    sta ZP_TR_DIRTY
     jmp tr_main
 
 tr_emit_tok:
@@ -575,12 +589,21 @@ nmi_handler:
     lda #$00
     sta PPUADDR
     ldx #0
+    lda TR_PAL_AMBER
+    bne @pl_a
 @pl:
     lda tr_pal,x
     sta PPUDATA
     inx
     cpx #4
     bne @pl
+    jmp @done
+@pl_a:
+    lda tr_pal_amber,x
+    sta PPUDATA
+    inx
+    cpx #4
+    bne @pl_a
     jmp @done
 
     ; P2: Clear pond journal row ($2262)
@@ -591,6 +614,8 @@ nmi_handler:
     lda ZP_TR_DIRTY
     and #$FB
     sta ZP_TR_DIRTY
+    lda #0
+    sta ZP_TR_COL                   ; reset cursor column atomically with row clear!
     bit PPUSTATUS
     lda #$22
     sta PPUADDR
@@ -634,8 +659,46 @@ nmi_handler:
     jsr tr_puts
     jmp @done
 
-    ; P4: 2bpp Pixel-Art Turtle + Lily-Pad Pond Scene
+    ; P4a: Pond Zone Banner ($20 -> < 800 cyc VBlank!)
 @p4:
+    lda ZP_TR_DIRTY
+    and #$20
+    beq @p4b
+    lda ZP_TR_DIRTY
+    and #$DF
+    sta ZP_TR_DIRTY
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    lda ZP_TR_X
+    cmp #6
+    bcc @zn0
+    cmp #12
+    bcc @zn1
+    lda #<str_tr_z2
+    sta ZP_TR_PTR
+    lda #>str_tr_z2
+    sta ZP_TR_PTR+1
+    jmp @zn_p
+@zn0:
+    lda #<str_tr_z0
+    sta ZP_TR_PTR
+    lda #>str_tr_z0
+    sta ZP_TR_PTR+1
+    jmp @zn_p
+@zn1:
+    lda #<str_tr_z1
+    sta ZP_TR_PTR
+    lda #>str_tr_z1
+    sta ZP_TR_PTR+1
+@zn_p:
+    jsr tr_puts
+    jmp @done
+
+    ; P4b: 2bpp Pixel-Art Turtle + Lily-Pad Pond Scene (~1,774 cyc < 2,273!)
+@p4b:
     lda ZP_TR_DIRTY
     and #$08
     bne :+
@@ -773,6 +836,28 @@ nmi_handler:
     jmp @done
 
 @drain:
+    ; Gentle 60 Hz firefly twinkle in night sky every 32 frames (~75 cyc!)
+    inc ZP_FRAME_LO
+    lda ZP_FRAME_LO
+    and #$1F
+    bne @dr_ring
+    lda ZP_FRAME_LO
+    and #$20
+    beq @ff_on
+    lda #$20
+    jmp @ff_wr
+@ff_on:
+    lda #$12
+@ff_wr:
+    pha
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$A4
+    sta PPUADDR
+    pla
+    sta PPUDATA
+@dr_ring:
     ldx #4
 @dlp:
     lda ZP_TR_R_TAIL
@@ -863,6 +948,11 @@ tr_put_2d:
 ; Static Tables & Pond Art
 ; =============================================================================
 tr_pal:         .byte $0F, $1A, $2A, $3A
+tr_pal_amber:   .byte $0F, $17, $27, $37
+
+str_tr_z0:      .byte "ZONE: WEST MOSS SHORE       ", 0
+str_tr_z1:      .byte "ZONE: LILY COVE SHALLOWS    ", 0
+str_tr_z2:      .byte "ZONE: EAST REEDS SANCTUARY  ", 0
 
 tr_pr_lo:       .byte <tr_p0, <tr_p1, <tr_p2
 tr_pr_hi:       .byte >tr_p0, >tr_p1, >tr_p2

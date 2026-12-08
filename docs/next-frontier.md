@@ -17,15 +17,15 @@ a * b = floor((a + b)^2 / 4) - floor((a - b)^2 / 4)
 
 In `src/kernels/matvec.inc`, `matvec_qsq` pairs quarter-squares with self-modifying `abs,Y` addressing in RAM: the outer loop holds one operand constant and patches the 16-bit base addresses of `LDA pos,Y` and `SBC neg,Y`, streaming the second operand in `Y`. Together with 24-bit accumulation and zero-skipping, `sim65 -c` measures **`64.45 cycles/MAC`** (with zero residual saturations across T3 and 70-token stress tests), already near the theoretical dense int8 floor on a stock 6502.
 
-### Further Refinements for Unmodified Weights
-1. **Offset-Binary Biasing for the MMC5 Multiplier (`$5205/$5206`):**
-   MMC5 ships an 8x8 unsigned hardware multiplier. Today `ricohlm` uses sign-split zero-skipping (`1.45x` faster than SXROM at 70 tokens: `11.49 s` TTFT, `15.08 s/tok`). An algebraic shift eliminates sign-splitting inside the inner loop completely by storing unsigned weights `w' = w + 128` and shifting activations `x' = x + 128`:
+### Shipped Optimizations & Further Refinements for Unmodified Weights
+1. **Column-Major Outer-Product GEMV + Zero-Column Skipping (SHIPPED):**
+   Checking for zero inside a row-major inner loop costs a `BEQ` every MAC. Both `src/kernels/matvec_qsq.inc` and `src/kernels/matvec_mmc5.inc` already store weight matrices in **column-major** layout and skip `x_j == 0` once per column (`0 cycles/MAC` for entire 64-172-element columns, especially effective after SwiGLU gating).
+2. **Sign-Split vs Offset-Binary Biasing for the MMC5 Multiplier (`$5205/$5206`, SHIPPED):**
+   MMC5 ships an 8x8 unsigned hardware multiplier. Rather than sign-splitting inside the inner loop (or paying per-row ROM `row_sums` reads in naive offset-binary), `src/kernels/matvec_mmc5.inc` uses the exact row-sum-free identity:
    ```text
-   sum(w_i * x_i) = sum(w'_i * x'_i) - 128*sum(w'_i) - 128*sum(x'_i) + 16384*N
+   sum_j x_j * (w'_ij - 128) = sum_{x_j > 0} x_j * w'_ij - sum_{x_j < 0} |x_j| * w'_ij - 128 * sum_j x_j
    ```
-   `-128*sum(w'_i) + 16384*N` is a static per-neuron ROM constant preloaded into the accumulator, while `-128*sum(x'_i)` is computed once per input vector outside the matrix loop. The inner loop becomes branchless unsigned hardware multiply-accumulate.
-2. **Column-Major (Outer-Product) GEMV + Activation Zero-Skipping:**
-   Checking for zero inside a row-major inner loop costs a `BEQ` every MAC. Transposing weight matrices in ROM to column-major iterates over each input activation `x_j` in the outer loop: when `x_j == 0` (frequent after int8 quantization and SwiGLU gating), a single `BEQ` skips an entire column of 64-172 MACs at zero inner-loop cost.
+   Sign dispatch happens ONCE per nonzero column in the outer loop, dispatching to RAM-resident 2x-unrolled branchless `add` or `sub` stubs (`11.49 s` TTFT, `15.08 s/tok`, **`1.45x` faster** than SXROM at 70 tokens).
 3. **Why Speculative Decoding Does Not Help on 6502:**
    Speculative decoding speeds up memory-bound parallel accelerators where verifying `k` draft tokens in a batch costs roughly the same wall time as 1 token. On a scalar compute-bound 6502, verifying `k` tokens costs `k` times the compute cycles, yielding net slowdown whenever acceptance is below 100%.
 

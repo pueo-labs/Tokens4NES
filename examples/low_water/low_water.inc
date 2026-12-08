@@ -508,10 +508,11 @@ nmi_handler:
     lda ZP_NMI_TMP0
     sta ZP_LW_PAD_OLD
 
+    ; During live Inn rumor, B ($40) OR walking away (L/R $03) cancels obsolete event cleanly (#28)!
     lda ZP_LW_LIVE
     beq @nl
     lda ZP_NMI_TMP1
-    and #$40
+    and #$43
     beq @np
     lda #1
     sta ZP_RT_CANCEL_REQ
@@ -597,7 +598,7 @@ nmi_handler:
     sta ZP_LW_PTR+1
     jsr lw_puts
 
-    ; Draw player '@' cursor row right under the 4 village spots ($2102)
+    ; Draw dynamic 2bpp water channel + player marker row right under the 4 village spots ($2102)
     bit PPUSTATUS
     lda #$21
     sta PPUADDR
@@ -611,19 +612,37 @@ nmi_handler:
     lda #$1E                        ; glowing 2bpp player marker under active village icon
 :
     sta PPUDATA
+    ; Fill remaining 6 cols of each village zone with dynamic tide water ($0A/$0B) or dry earth
+    ldy #6
+    lda ZP_LW_DECISION
+    cmp #1
+    beq @w_ferry
+    cmp #2
+    beq @w_beds
+    lda #$0A                        ; jammed tide pools everywhere
+    jmp @w_fill
+@w_ferry:
+    cpx #1                          ; Gardens dry when Ferry channel opened!
+    beq @w_dry
+    lda #$0A
+    jmp @w_fill
+@w_beds:
+    cpx #0                          ; Dock mud-dry when Seed Beds saved!
+    beq @w_dry
+    lda #$0B
+    jmp @w_fill
+@w_dry:
     lda #$20
+@w_fill:
     sta PPUDATA
-    sta PPUDATA
-    sta PPUDATA
-    sta PPUDATA
-    sta PPUDATA
-    sta PPUDATA
+    dey
+    bne @w_fill
     inx
     cpx #4
     bne @pm
     jmp @done
 
-    ; P4: Location-specific Authored NPC Reaction (conditioned on ZP_LW_DECISION!)
+    ; P4: Witness-Aware Authored NPC Reaction (conditioned on BOTH ZP_LW_DECISION and ZP_LW_SPOKE!)
 @p4:
     lda ZP_LW_DIRTY
     and #$08
@@ -636,6 +655,35 @@ nmi_handler:
     sta PPUADDR
     lda #$A2
     sta PPUADDR
+    ; Witness-memory special reactions (#28): same NPC remembers if you talked BEFORE throwing the gate!
+    lda ZP_LW_LOC
+    bne @chk_keep_wit
+    lda ZP_LW_DECISION
+    cmp #1
+    bne @std_dlg
+    lda ZP_LW_SPOKE
+    and #$01
+    beq @std_dlg
+    lda #<d_dk1_wit
+    sta ZP_LW_PTR
+    lda #>d_dk1_wit
+    sta ZP_LW_PTR+1
+    jmp @put_dlg
+@chk_keep_wit:
+    cmp #1
+    bne @std_dlg
+    lda ZP_LW_DECISION
+    cmp #2
+    bne @std_dlg
+    lda ZP_LW_SPOKE
+    and #$02
+    beq @std_dlg
+    lda #<d_gd2_wit
+    sta ZP_LW_PTR
+    lda #>d_gd2_wit
+    sta ZP_LW_PTR+1
+    jmp @put_dlg
+@std_dlg:
     ; Index = ZP_LW_LOC * 3 + ZP_LW_DECISION (0..11)
     lda ZP_LW_LOC
     asl a
@@ -648,6 +696,7 @@ nmi_handler:
     sta ZP_LW_PTR
     lda lw_dlg_hi,x
     sta ZP_LW_PTR+1
+@put_dlg:
     jsr lw_puts
     jmp @done
 
@@ -783,13 +832,15 @@ lw_dlg_hi:
     .byte >d_gt0, >d_gt1, >d_gt2
     .byte >d_in0, >d_in1, >d_in2
 
-d_dk0: .byte "FERRYMAN: GATE JAMMED!      ", 0
-d_dk1: .byte "FERRYMAN: YOU SAVED MY RUN! ", 0
-d_dk2: .byte "FERRYMAN: BOAT STUCK IN MUD.", 0
+d_dk0:     .byte "FERRYMAN: GATE JAMMED!      ", 0
+d_dk1:     .byte "FERRYMAN: YOU SAVED MY RUN! ", 0
+d_dk1_wit: .byte "FERRYMAN: YOU KEPT YOUR WORD", 0
+d_dk2:     .byte "FERRYMAN: BOAT STUCK IN MUD.", 0
 
-d_gd0: .byte "KEEPER: SALT WILL RUIN BEDS!", 0
-d_gd1: .byte "KEEPER: SALT BURNT THE BEDS.", 0
-d_gd2: .byte "KEEPER: YOU SAVED THE SEEDS!", 0
+d_gd0:     .byte "KEEPER: SALT WILL RUIN BEDS!", 0
+d_gd1:     .byte "KEEPER: SALT BURNT THE BEDS.", 0
+d_gd2:     .byte "KEEPER: YOU SAVED THE SEEDS!", 0
+d_gd2_wit: .byte "KEEPER: JUST AS YOU PROMISED", 0
 
 d_gt0: .byte "TIDE GATE: A:FERRY  B:SEEDS ", 0
 d_gt1: .byte "GATE OPEN -> FERRY CHANNEL. ", 0

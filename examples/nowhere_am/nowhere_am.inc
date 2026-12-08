@@ -39,6 +39,7 @@ NA_VOICE_BUF    = $02C0 ; 32-byte live spoken ASCII buffer ($02C0-$02DF)
 NA_VOICE_LEN    = $02E0 ; length of spoken buffer
 NA_BOOT_GEN_LO  = $02E1 ; monotonic boot counter lo
 NA_BOOT_GEN_HI  = $02E2 ; monotonic boot counter hi
+NA_MUTED        = $02E3 ; 0=SFX+$4011 DAC ON, 1=CAPTIONS ONLY (muted!)
 
 NA_SLOT_A       = PRG_SAVE_HDR
 NA_SLOT_B       = PRG_SAVE_HDR + 64
@@ -145,9 +146,10 @@ reset_handler:
     lda #0
     sta ZP_NA_LIVE
     sta ZP_TOP_K
+    sta NA_MUTED
     lda #1
     sta ZP_NA_MODEL_ON
-    lda #$1F                        ; hdr/station($01) + pal($02) + clr($04) + status($08) + town/quirk($10)
+    lda #$3F                        ; hdr($01) + pal($02) + clr($04) + status($08) + town($10) + caller/cb($20)
     sta ZP_NA_DIRTY
 
     bit PPUSTATUS
@@ -176,14 +178,27 @@ na_main:
 
     ; RIGHT ($01): tune to next fresh station edition
     and #$01
-    beq @chk_sel
+    beq @chk_ud
     lda ZP_NA_ED_ID
     clc
     adc #17
     and #$3F
     jsr na_set_edition
     lda ZP_NA_DIRTY
-    ora #$1D
+    ora #$3D
+    sta ZP_NA_DIRTY
+    jmp na_main
+
+@chk_ud:
+    ; UP/DOWN ($0C): toggle Audio Mute / Captions-Only mode (#31)
+    txa
+    and #$0C
+    beq @chk_sel
+    lda NA_MUTED
+    eor #1
+    sta NA_MUTED
+    lda ZP_NA_DIRTY
+    ora #$08
     sta ZP_NA_DIRTY
     jmp na_main
 
@@ -195,7 +210,7 @@ na_main:
     lda #0
     jsr na_set_edition
     lda ZP_NA_DIRTY
-    ora #$1D
+    ora #$3D
     sta ZP_NA_DIRTY
     jmp na_main
 
@@ -318,14 +333,18 @@ na_step_live:
     sta ZP_NA_DIRTY
     jmp na_main
 
-; Pure-6502 2A03 $4011 7-Bit DAC Formant Speech Engine (SAM-class, click-free ramp!)
+; Pure-6502 2A03 $4011 7-Bit DAC Formant Speech Engine (respects NA_MUTED!)
 na_speak_buffer:
+    lda NA_MUTED
+    bne @muted_out
     lda #<NA_VOICE_BUF
     sta ZP_XPTR
     lda #>NA_VOICE_BUF
     sta ZP_XPTR+1
     lda NA_VOICE_LEN
     jmp dac_speak_ascii
+@muted_out:
+    rts
 
 na_emit_tok:
     sta ZP_CNT
@@ -719,7 +738,7 @@ nmi_handler:
     lda ZP_NA_DIRTY
     and #$10
     bne :+
-    jmp @p4
+    jmp @p3c
 :
     lda ZP_NA_DIRTY
     and #$EF
@@ -749,6 +768,41 @@ nmi_handler:
     jsr na_puts
     jmp @done
 
+    ; P3c: Beat 2 Caller Twist + Beat 3 Callback Sign-off (< 1,250 cyc/NMI!)
+@p3c:
+    lda ZP_NA_DIRTY
+    and #$20
+    bne :+
+    jmp @p4
+:
+    lda ZP_NA_DIRTY
+    and #$DF
+    sta ZP_NA_DIRTY
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    ldx ZP_NA_QUIRK
+    lda na_cal_lo,x
+    sta ZP_NA_PTR
+    lda na_cal_hi,x
+    sta ZP_NA_PTR+1
+    jsr na_puts
+
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    ldx ZP_NA_TOWN
+    lda na_cb_lo,x
+    sta ZP_NA_PTR
+    lda na_cb_hi,x
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    jmp @done
+
     ; P4: Mode status & controls
 @p4:
     lda ZP_NA_DIRTY
@@ -762,11 +816,19 @@ nmi_handler:
     sta PPUADDR
     lda #$02
     sta PPUADDR
+    lda NA_MUTED
+    bne @m_mut
     lda ZP_NA_MODEL_ON
     bne @mo
     lda #<str_na_moff
     sta ZP_NA_PTR
     lda #>str_na_moff
+    sta ZP_NA_PTR+1
+    jmp @mp
+@m_mut:
+    lda #<str_na_mute
+    sta ZP_NA_PTR
+    lda #>str_na_mute
     sta ZP_NA_PTR+1
     jmp @mp
 @mo:
@@ -892,12 +954,27 @@ au1:            .byte "[AUTH] BELL FIXED BY NOON.", 0
 au2:            .byte "[AUTH] BRIDGE STAYS GREEN.", 0
 au3:            .byte "[AUTH] ROUTE 4 RUNS LATE. ", 0
 
+na_cal_lo:      .byte <nc0, <nc1, <nc2, <nc3
+na_cal_hi:      .byte >nc0, >nc1, >nc2, >nc3
+nc0:            .byte "CALLER: MAIL BOAT IS LATE!  ", 0
+nc1:            .byte "CALLER: MY ROOF GROWS MOSS! ", 0
+nc2:            .byte "CALLER: 4AM BELLS WAKE ME!  ", 0
+nc3:            .byte "CALLER: FOG STOLE MY HAT!   ", 0
+
+na_cb_lo:       .byte <nb0, <nb1, <nb2, <nb3
+na_cb_hi:       .byte >nb0, >nb1, >nb2, >nb3
+nb0:            .byte "SIGN-OFF: MIND THE BRIDGE!  ", 0
+nb1:            .byte "SIGN-OFF: KEEP YOUR BOOTS!  ", 0
+nb2:            .byte "SIGN-OFF: WIND YOUR CLOCKS! ", 0
+nb3:            .byte "SIGN-OFF: BRING A LANTERN!  ", 0
+
 str_na_title:   .byte $0C,$0D," NOWHERE AM  EDITION #", 0
 str_na_live:    .byte $1B,"[4011] ", 0
 str_na_skip:    .byte "[TUNED OFF - AUTH SIGN-OFF]", 0
 str_na_mon:     .byte $1B," AIR: LIVE+$4011 DAC [ST]  ", 0
-str_na_moff:    .byte $1B," AIR: AUTHED CTRL    [ST]  ", 0
-str_na_ctrl:    .byte "A:AIR R:NEXT SEL:ED00 B:OFF ", 0
+str_na_moff:    .byte $1B," AIR: AUTH MIXER     [ST]  ", 0
+str_na_mute:    .byte "  AIR: MUTED (CAPTIONS ONLY)", 0
+str_na_ctrl:    .byte "A:AIR R:NXT U/D:MUTE SEL:00 ", 0
 
 .include "src/kernels/dac_speech.inc"
 .include "src/runtime/ricohlm_rt_bundle.inc"
