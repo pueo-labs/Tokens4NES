@@ -213,13 +213,13 @@ jobs:
           tools/ricohlm-cli/target/release/ricohlm-cli build --target midnight-mmc5 --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
           tools/ricohlm-cli/target/release/ricohlm-cli build --target midnight-ja --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
 
-      - name: Run Strict Mode-Separated MesenCE 2.2.1 Stock Suite (#5: 10/10 Cases)
+      - name: Run Strict Mode-Separated MesenCE 2.2.1 Stock Suite (#5, 10/10 Cases)
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: tools/ricohlm-cli/target/release/ricohlm-cli mesen-verify --mesen ~/.local/mesen/Mesen
 
-      - name: Run Independent MesenCE 2.2.1 Midnight Signal Suite (#19: 8/8 Cases)
+      - name: Run Independent MesenCE 2.2.1 Midnight Signal Suite (#19, 8/8 Cases)
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
