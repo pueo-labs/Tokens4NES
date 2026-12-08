@@ -1,0 +1,61 @@
+# ricohlm
+
+An open-weight transformer (`stories260K`, int8, no training) running on period NES cartridge hardware in 100% 6502 assembly, verified token by token against a host integer reference. See [README.md](README.md) and [ROADMAP.md](ROADMAP.md).
+
+## Layout and seams
+- Product: `src/` (ca65 assembly only) and `cfg/` (ld65 linker configs).
+- Tooling, never linked into the ROM: `tools/convert/` (checkpoint to int8 tables), `tools/reference/` (host integer reference), `tools/audit/` (language-rule auditor, 6502 under sim65), `test/` (sim65 kernel tests, emulator scripts).
+- Sources of truth: `README.md`, `ROADMAP.md`, `docs/math.md`, `docs/research.md`. Source, tests and linker configs outrank prose.
+- Agent scratch directory: `.agents/` (gitignored).
+
+<!-- agent-baseline v1. Shared across repositories. Edit the canonical copy, not this block. -->
+## Working agreements
+
+### Start tidy, stop tidy
+Work here may come from several agent tools, and sessions can end partway through a task.
+- **Check first.** Before new work, run `git fetch --prune`, then check `git worktree list`, local and remote branches, and open PRs. Finish, merge or park leftover work instead of starting a parallel attempt. Squash merges hide merged work from ancestry, so check PR state, not only `git branch --merged`.
+- **Checkpoint and hand off.** Commit and push at meaningful checkpoints. Before stopping, leave a short handoff note in the PR or commit message saying what is done and what is next.
+- **Keep the tree clean.** Fixtures, scratch scripts, logs and generated output go only in the designated test or temp locations or this repository's gitignored agent scratch directory. Remove scratch artifacts before finishing.
+- **Leave no orphans.** Merge promptly, delete merged branches, and close finished PRs and issues. Remove a worktree or branch only once its work is merged or pushed, never with `--force`. Run `git worktree prune` for entries whose directories are gone.
+- **Goal state.** One `main` with CI passing. Never leave `main` red or work stranded on a side branch.
+- **Ask when unclear.** If it is unclear whether leftover work should be finished, kept or removed, stop and ask instead of guessing.
+
+### Evidence over assertion
+- Done means the repository's own checks pass on the exact revision and the evidence matches the claim: a test, a smoke run, a measurement. Say which commands ran and what they showed.
+- The author of a change never certifies its own work. Tests you wrote or changed are judged by CI or an independent reviewer, not by your summary.
+- Never weaken, skip or delete a check, test or lint rule to get green. Fix the root cause, or stop and report.
+
+### Stay current
+- Use the latest stable release of dependencies, toolchains, actions and base images. Pins and lockfiles exist for reproducibility and are bumped by automation; they are never a reason to stay on an old version.
+- Never downgrade or pin back to make CI pass. A hold needs a reason, a linked upstream issue and an expiry date, and is tracked as debt.
+- Fix security advisories by updating.
+
+### Privacy, spend and CI
+- Privacy first: no telemetry, analytics or phone-home code. Network calls only for the product's stated purpose.
+- No paid service calls, cloud resources or new spend without the owner's explicit approval. Add a dependency only with a stated need.
+- Private repositories run CI only on the self-hosted runners, with no hosted fallback. Public repositories never use self-hosted runners.
+- Never cancel CI runs, and never set `cancel-in-progress: true`.
+
+### Writing and attribution
+- No AI or tool attribution anywhere: no `Co-authored-by` trailer naming a tool, model or bot, no "Generated with" lines, and no tool names as credit in commits, PRs, issues, release notes, comments or docs.
+- No em dashes, en dashes or emoji in anything written to the repository or forge.
+- Instruction files name no individuals. Say "the owner" or "the maintainer".
+<!-- end agent-baseline v1 -->
+
+## Verify
+No build exists yet. From Stage 1 the commands are defined in the build docs and, once added, the CI workflow. Do not restate toolchain versions here; the README pins them.
+
+## Repository gates
+- **Language rule:** the ROM is built only from ca65 assembly in `src/` and converter-generated tables. No C, no cc65 runtime library, no third-party 6502 code, no copied routines. Tooling stays in `tools/` and `test/` and is never linked into the ROM.
+- **Period hardware only:** MMC1 (SXROM class) or MMC5 (EWROM class) register maps. No code may assume an MCU, FPGA compute engine, extra multiplier or RAM size that no commercial board of that class had.
+- **No committed weights or images:** never commit `.bin`, `.pt`, `.gguf`, `.nes`, `.fds` or `.rom` files, or any Nintendo or commercial firmware.
+- **Parity before speed:** no speed number in docs, commits or PRs without its parity tier and status beside it. No real-hardware claim without the recorded setup.
+- **Math changes:** any change to number formats, tables or kernels updates `docs/math.md` in the same PR, including bounds.
+- **Look:** phosphor green or amber on black only. No neon, no magenta palettes.
+
+## Deeper docs
+- [README.md](README.md): pitch, language rule, how it runs.
+- [ROADMAP.md](ROADMAP.md): stages and the parity ladder.
+- [PRINCIPLES.md](PRINCIPLES.md): goals and non-goals.
+- [docs/math.md](docs/math.md): formats, bounds, multiply cost, error budget, speed estimate.
+- [docs/research.md](docs/research.md) and [docs/prior-art.md](docs/prior-art.md): sourced platform facts and prior work.

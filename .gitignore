@@ -1,0 +1,35 @@
+# Build output
+/build/
+*.o
+*.lst
+*.map
+*.dbg
+*.lbl
+
+# ROM and disk images are built, never committed
+*.nes
+*.fds
+*.rom
+*.dsk
+*.unf
+
+# Model weights and converter output never go in git
+*.bin
+*.pt
+*.gguf
+*.safetensors
+/models/
+/tables/
+
+# Emulator state and scratch
+*.mss
+*.mst
+/.agents/
+*.log
+*.tmp
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
