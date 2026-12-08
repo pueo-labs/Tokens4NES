@@ -917,6 +917,69 @@ nmi_handler:
     pla
     sta PPUDATA
 @dr_ring:
+    ; Live 60 Hz Pondering Progress Bar on Row 24 ($2302) while ZP_TR_LIVE != 0!
+    lda ZP_TR_LIVE
+    beq @dr_go
+    lda ZP_FRAME_LO
+    and #$0F
+    bne @dr_go
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    lda ZP_FRAME_LO
+    and #$10
+    beq @tl_dim
+    lda #$FE
+    jmp @tl_w
+@tl_dim:
+    lda #$1D
+@tl_w:
+    sta PPUDATA
+    lda #<str_tr_thk
+    sta ZP_TR_PTR
+    lda #>str_tr_thk
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    lda ZP_LAYER
+    cmp #5
+    bcc :+
+    lda #4
+:
+    clc
+    adc #'1'
+    sta PPUDATA
+    lda #<str_tr_thk2
+    sta ZP_TR_PTR
+    lda #>str_tr_thk2
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    lda ZP_LAYER
+    clc
+    adc #1
+    sta ZP_NMI_TMP0
+    ldx #0
+@tb_lp:
+    cpx ZP_NMI_TMP0
+    bcs @tb_dot
+    lda #'#'
+    jmp @tb_w
+@tb_dot:
+    lda #'.'
+@tb_w:
+    sta PPUDATA
+    inx
+    cpx #5
+    bne @tb_lp
+    lda #<str_tr_thk3
+    sta ZP_TR_PTR
+    lda #>str_tr_thk3
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    jmp @done
+
+@dr_go:
     ldx #4
 @dlp:
     lda ZP_TR_R_TAIL
@@ -1127,6 +1190,9 @@ str_tr_au0:     .byte "[AUTH] MOSS LOOKS COZY.   ", 0
 str_tr_au1:     .byte "[AUTH] WARM INSIDE SHELL. ", 0
 str_tr_mon:     .byte "PONDER: LIVE 6502 (SEL:OFF) ", 0
 str_tr_moff:    .byte "PONDER: AUTH CTRL (SEL:ON)  ", 0
-str_tr_ctrl:    .byte "L/R:WALK U:EAT D:TUCK A:LOG ", 0
+str_tr_thk:     .byte " PONDERING  L", 0
+str_tr_thk2:    .byte "/5 [", 0
+str_tr_thk3:    .byte "] B ", 0
+str_tr_ctrl:    .byte "L/R:WALK U:EAT A:LOG ST:NAP ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

@@ -914,7 +914,62 @@ nmi_handler:
     jsr na_puts
     jmp @done
 
+    ; P5: Live 60 Hz On-Air Progress Bar on Row 24 ($2302) while ZP_NA_LIVE != 0!
 @drain:
+    lda ZP_NA_LIVE
+    beq @drain_ring
+    lda ZP_NA_COL
+    bne @drain_ring
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    lda #$FE
+    sta PPUDATA
+    lda #<str_na_thk
+    sta ZP_NA_PTR
+    lda #>str_na_thk
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    lda ZP_LAYER
+    cmp #5
+    bcc :+
+    lda #4
+:
+    clc
+    adc #'1'
+    sta PPUDATA
+    lda #<str_na_thk2
+    sta ZP_NA_PTR
+    lda #>str_na_thk2
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    lda ZP_LAYER
+    clc
+    adc #1
+    sta ZP_NMI_TMP0
+    ldx #0
+@nb_lp:
+    cpx ZP_NMI_TMP0
+    bcs @nb_dot
+    lda #'#'
+    jmp @nb_w
+@nb_dot:
+    lda #'.'
+@nb_w:
+    sta PPUDATA
+    inx
+    cpx #5
+    bne @nb_lp
+    lda #<str_na_thk3
+    sta ZP_NA_PTR
+    lda #>str_na_thk3
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    jmp @done
+
+@drain_ring:
     ldx #4
 @dlp:
     lda ZP_NA_R_TAIL
@@ -1107,7 +1162,10 @@ str_na_skip:    .byte "[TUNED OFF - AUTH SIGN-OFF]", 0
 str_na_mon:     .byte $1B," AIR: LIVE+$4011 DAC [ST]  ", 0
 str_na_moff:    .byte $1B," AIR: AUTH MIXER     [ST]  ", 0
 str_na_mute:    .byte "  AIR: MUTED (CAPTIONS ONLY)", 0
-str_na_ctrl:    .byte "A:AIR R:NXT U/D:MUTE SEL:00 ", 0
+str_na_thk:     .byte " TUNING AIR L", 0
+str_na_thk2:    .byte "/5 [", 0
+str_na_thk3:    .byte "] B ", 0
+str_na_ctrl:    .byte "A:AIR L/R:TUNE U/D:MUTE B:X ", 0
 
 .include "src/kernels/dac_speech.inc"
 .include "src/runtime/ricohlm_rt_bundle.inc"

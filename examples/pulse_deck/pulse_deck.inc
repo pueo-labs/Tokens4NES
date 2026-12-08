@@ -800,7 +800,9 @@ nmi_handler:
 @p5:
     lda ZP_PD_DIRTY
     and #$10
-    beq @drain
+    bne :+
+    jmp @p5_live
+:
     lda ZP_PD_DIRTY
     and #$EF
     sta ZP_PD_DIRTY
@@ -834,6 +836,62 @@ nmi_handler:
     ; Print 2-digit live LLM mutation count (EV:XX)
     lda PD_EVOLVES
     jsr pd_put_2d
+    jmp @done
+
+@p5_live:
+    ; Live 60 Hz LLM Evolution Progress Bar on Row 17 ($2222) while AUTO-JAM is active!
+    lda ZP_PD_LIVE
+    beq @drain
+    lda ZP_PD_STEP
+    and #$03
+    bne @drain
+    lda ZP_PD_TICK
+    cmp ZP_PD_TEMPO
+    bne @drain
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$22
+    sta PPUADDR
+    lda #$FE
+    sta PPUDATA
+    lda #<str_pd_thk
+    sta ZP_PD_PTR
+    lda #>str_pd_thk
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+    lda ZP_LAYER
+    cmp #5
+    bcc :+
+    lda #4
+:
+    clc
+    adc #'1'
+    sta PPUDATA
+    lda #<str_pd_thk2
+    sta ZP_PD_PTR
+    lda #>str_pd_thk2
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+    lda ZP_LAYER
+    clc
+    adc #1
+    sta ZP_NMI_TMP0
+    ldx #0
+@pb_lp:
+    cpx ZP_NMI_TMP0
+    bcs @pb_dot
+    lda #'#'
+    jmp @pb_w
+@pb_dot:
+    lda #'.'
+@pb_w:
+    sta PPUDATA
+    inx
+    cpx #5
+    bne @pb_lp
+    lda #']'
+    sta PPUDATA
     jmp @done
 
     ; Drain up to 4 ASCII chars/frame from PD_RING -> Row 19 ($2262)
@@ -1376,6 +1434,8 @@ pd_dk_r4:
 str_pd_title:   .byte $FC,$FA,$FD," PULSE DECK: 6502 EDM ",$FE,$20,$20, 0
 str_pd_seq:     .byte "SEQ: [                ]     ", 0
 str_pd_ai_pfx:  .byte "[AI JAM] ", 0
+str_pd_thk:     .byte " NEXT MUTATION L", 0
+str_pd_thk2:    .byte "/5 [", 0
 str_pd_paused:  .byte "[AI PAUSED - BEAT LIVE!]  ", 0
 str_pd_jon:     .byte $1B," AUTO-JAM: ON   EVOLVE:", 0
 str_pd_joff:    .byte $1B," AUTO-JAM: OFF  EVOLVE:", 0

@@ -498,13 +498,13 @@ pi_kbd_bksp:
 ; TAB 1: [AGENT] System Prompt & Agent Maker
 ; -----------------------------------------------------------------------------
 pi_pad_agent:
-    ; UP/DOWN ($0C): select setting row 0..4
+    ; UP/DOWN ($0C): select setting row 0..3 (all 4 rows visibly drawn!)
     txa
     and #$08
     beq @ag_dn
     lda ZP_PI_KX
     bne :+
-    lda #5
+    lda #4
 :
     sec
     sbc #1
@@ -519,7 +519,7 @@ pi_pad_agent:
     beq @ag_act
     inc ZP_PI_KX
     lda ZP_PI_KX
-    cmp #5
+    cmp #4
     bcc :+
     lda #0
     sta ZP_PI_KX
@@ -541,11 +541,15 @@ pi_pad_agent:
     beq @ag_tools
     cmp #2
     beq @ag_voice
+    jmp @ag_samp
+@ag_preset:
+    ; If CUSTOM [SRAM] is already selected and user presses A ($80), open keyboard to edit SYS:!
+    lda PI_PRESET
     cmp #3
-    beq @ag_samp
-    ; Row 4: Edit CUSTOM System Prompt on Keyboard!
-    lda #3
-    sta PI_PRESET
+    bne @ag_pr_cyc
+    txa
+    and #$80
+    beq @ag_pr_cyc
     lda #1
     sta PI_EDIT_SYS
     lda #0
@@ -553,10 +557,10 @@ pi_pad_agent:
     sta ZP_PI_KX
     sta ZP_PI_KY
     lda ZP_PI_DIRTY
-    ora #$1D
+    ora #$DD
     sta ZP_PI_DIRTY
     jmp pi_main
-@ag_preset:
+@ag_pr_cyc:
     inc PI_PRESET
     lda PI_PRESET
     and #$03
@@ -696,6 +700,16 @@ pi_send_chat:
     lda #>str_pi_ai
     sta ZP_XPTR+1
     jsr pi_push_str
+    ; Echo the user's prompt right after [AI] so base-model completion reads naturally!
+    ldy #0
+@ec_u:
+    cpy PI_USER_LEN
+    beq @ec_dn
+    lda PI_USER_BUF,y
+    jsr pi_ring_push
+    iny
+    jmp @ec_u
+@ec_dn:
 
     lda #<PI_PROMPT_TOKS
     sta ZP_RT_PROMPT_PTR
@@ -884,7 +898,7 @@ pi_step_live:
     jsr dac_speak_ascii
 @bm_no_v:
     lda ZP_PI_DIRTY
-    ora #$20
+    ora #$30                        ; refresh BENCH telemetry + restore Row 15 status bar!
     sta ZP_PI_DIRTY
     jmp pi_main
 
@@ -895,7 +909,7 @@ pi_step_live:
     sta ZP_PI_R_TAIL
     sta PI_VOICE_LEN
     lda ZP_PI_DIRTY
-    ora #$24
+    ora #$34                        ; clear output + restore Row 15 status bar!
     sta ZP_PI_DIRTY
     lda #<str_pi_can
     sta ZP_XPTR
@@ -1660,11 +1674,15 @@ nmi_handler:
     ldx #0
 @iu_lp:
     cpx PI_USER_LEN
-    bcs @iu_sp
-    lda PI_USER_BUF,x
-    jmp @iu_w
-@iu_sp:
+    bcc @iu_ch
+    beq @iu_cur
     lda #$20
+    jmp @iu_w
+@iu_cur:
+    lda #'_'                        ; visible typing cursor!
+    jmp @iu_w
+@iu_ch:
+    lda PI_USER_BUF,x
 @iu_w:
     sta PPUDATA
     inx
@@ -1680,11 +1698,15 @@ nmi_handler:
     ldx #0
 @is_lp:
     cpx PI_SYS_LEN
-    bcs @is_sp
-    lda PI_SYS_BUF,x
-    jmp @is_w
-@is_sp:
+    bcc @is_ch
+    beq @is_cur
     lda #$20
+    jmp @is_w
+@is_cur:
+    lda #'_'
+    jmp @is_w
+@is_ch:
+    lda PI_SYS_BUF,x
 @is_w:
     sta PPUDATA
     inx
@@ -1716,6 +1738,8 @@ nmi_handler:
     beq @p5_end
     lda PI_TOOL_VAL
     jsr pi_put_2d
+    lda #' '                        ; clear trailing col 27 from THINKING bar!
+    sta PPUDATA
 @p5_end:
     jmp @done
 
@@ -1851,8 +1875,81 @@ nmi_handler:
     jsr pi_puts
     jmp @done
 
-    ; Drain up to 4 ASCII chars/frame from PI_RING -> Rows 9..10 ($2122 / $2142)
+    ; P7: Live 60 Hz Thinking / Processing Progress Bar on Row 15 ($21E2) (~420 cyc!)
+    ; Updates at ~4 Hz whenever ZP_PI_LIVE != 0 so the player ALWAYS sees active 6502 work!
 @drain:
+    lda ZP_PI_LIVE
+    beq @drain_ring
+    lda PI_UPTIME_LO
+    and #$0F
+    bne @drain_ring
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    ; Pulsing 2bpp LED ($FE bright / $1D dim)
+    lda PI_UPTIME_LO
+    and #$10
+    beq @led_dim
+    lda #$FE
+    jmp @led_w
+@led_dim:
+    lda #$1D
+@led_w:
+    sta PPUDATA
+    lda #<str_pi_thk
+    sta ZP_PI_PTR
+    lda #>str_pi_thk
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    ; Live Layer digit ('1'..'5') from runtime ZP_LAYER
+    lda ZP_LAYER
+    cmp #5
+    bcc :+
+    lda #4
+:
+    clc
+    adc #'1'
+    sta PPUDATA
+    lda #<str_pi_thk2
+    sta ZP_PI_PTR
+    lda #>str_pi_thk2
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    ; 8-segment live progress bar (filled '#' for layer/phase progress, '.' remaining)
+    lda ZP_LAYER
+    clc
+    adc #1
+    ldy ZP_PHASE
+    cpy #4
+    bcc :+
+    clc
+    adc #2
+:
+    sta ZP_NMI_TMP0
+    ldx #0
+@bar_lp:
+    cpx ZP_NMI_TMP0
+    bcs @bar_dot
+    lda #'#'
+    jmp @bar_w
+@bar_dot:
+    lda #'.'
+@bar_w:
+    sta PPUDATA
+    inx
+    cpx #8
+    bne @bar_lp
+    lda #<str_pi_thk3
+    sta ZP_PI_PTR
+    lda #>str_pi_thk3
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    jmp @done
+
+    ; Drain up to 4 ASCII chars/frame from PI_RING -> Rows 9..10 ($2122 / $2142)
+@drain_ring:
     ldx #4
 @dlp:
     lda ZP_PI_R_TAIL
@@ -2097,7 +2194,7 @@ pi_ks_lo:       .byte <ks_r0, <ks_r1, <ks_r2
 pi_ks_hi:       .byte >ks_r0, >ks_r1, >ks_r2
 ks_r0:          .byte "ABCDEFGHIJKLM"
 ks_r1:          .byte "NOPQRSTUVWXYZ"
-ks_r2:          .byte " .,?!<SENDCLR"
+ks_r2:          .byte "_.,?!<[GO]CLR"
 
 pi_tab_lo:      .byte <tb0, <tb1, <tb2, <tb3
 pi_tab_hi:      .byte >tb0, >tb1, >tb2, >tb3
@@ -2121,7 +2218,7 @@ pn3:            .byte "CUSTOM [SRAM]", 0
 
 pi_tl_lo:       .byte <tl0, <tl1, <tl2, <tl3, <tl4
 pi_tl_hi:       .byte >tl0, >tl1, >tl2, >tl3, >tl4
-tl0:            .byte "MINI-PI: READY ($4011 + Q9) ", 0
+tl0:            .byte "AGENT: READY ($4011 + Q9)   ", 0
 tl1:            .byte "[TOOL:DICE] 6502 D20 ROLL:", 0
 tl2:            .byte "[TOOL:CLK]  NTSC UPTIME  :", 0
 tl3:            .byte "[TOOL:CHIME] 2A03 PING OK:", 0
@@ -2133,14 +2230,17 @@ pi_box_bot:
     .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
 
 str_def_user:   .byte "Once", 0
-str_pi_hdr:     .byte $FE," PI-6502 AGENT STUDIO ",$1B," ",$1F,"  ", 0
+str_pi_hdr:     .byte $FE," RICOH AGENT STUDIO   ",$1B," ",$1F,"  ", 0
+str_pi_thk:     .byte " THINKING L", 0
+str_pi_thk2:    .byte "/5 [", 0
+str_pi_thk3:    .byte "] B", 0
 str_pi_ai:      .byte "[AI] ", 0
 str_pi_can:     .byte "[CANCELLED - READY]       ", 0
 str_in_you:     .byte "YOU:", 0
 str_in_sys:     .byte "SYS:", 0
 str_ag_pr:      .byte "SYS PROMPT: ", 0
-str_ag_ton:     .byte "MINI-PI TOOLS: ON  [Q9]    ", 0
-str_ag_toff:    .byte "MINI-PI TOOLS: OFF         ", 0
+str_ag_ton:     .byte "AGENT TOOLS: ON  [Q9]      ", 0
+str_ag_toff:    .byte "AGENT TOOLS: OFF           ", 0
 str_ag_von:     .byte "READ ALOUD: $4011 DAC ON   ", 0
 str_ag_voff:    .byte "READ ALOUD: MUTED          ", 0
 str_ag_grd:     .byte "DECODE: GREEDY (A:TOP-4)   ", 0
@@ -2160,8 +2260,8 @@ str_bm_pad1:    .byte "S        ", 0
 str_bm_crc:     .byte "CRC:0x", 0
 str_bm_sat:     .byte "   RES SAT:", 0
 str_bm_pad2:    .byte "      ", 0
-str_sy_l1:      .byte "CPU:2A03 1.79MHZ  RAM:32K   ", 0
-str_sy_l2:      .byte "A:GREEN/AMBER   B:RESET PI01", 0
+str_sy_l1:      .byte "2A03 1.79MHZ BASE STORY LLM ", 0
+str_sy_l2:      .byte "TIP:USE ! , . | A:PAL B:RST ", 0
 str_pi_ctrl:    .byte "SEL:TAB A:KEY/GO ST:RUN B:BS", 0
 
 .include "src/kernels/dac_speech.inc"

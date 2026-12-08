@@ -34,8 +34,8 @@ Captured directly from official headless **MesenCE 2.2.1** via `ricohlm-cli mese
 | :---: | :---: | :---: | :---: |
 | ![Village Notice Board](captures/notice_board_sxrom.png) | ![Museum of Missing Things](captures/museum_sxrom.png) | ![Comet Dispatch](captures/comet_dispatch_sxrom.png) | ![PULSE DECK 2A03 EDM Synth](captures/pulse_deck_sxrom.png) |
 
-## 4. PI-6502 Mini-Pi Agent Studio, Keyboard, `$4011` Voice & Live Benchmark (`pi-harness`)
+## 4. Ricoh Agent Studio: Keyboard, Live Thinking HUD, `$4011` Voice & Benchmark (`pi-harness`)
 
-| PI-6502 `[CHAT]` (On-Cart Keyboard + `tok512` + Mini-Pi Tool) | PI-6502 `[BENCH]` (Live 60 Hz TTFT, 4-TOK, CRC & SAT) |
+| Ricoh Agent Studio `[CHAT]` (On-Cart Keyboard + `tok512` + Tool) | Ricoh Agent Studio `[BENCH]` (Live 60 Hz TTFT, 4-TOK, CRC & SAT) |
 | :---: | :---: |
-| ![PI-6502 Chat & Keyboard](captures/pi_harness_chat.png) | ![PI-6502 Live 6502 Benchmark](captures/pi_harness_bench.png) |
+| ![Ricoh Agent Studio Chat & Keyboard](captures/pi_harness_chat.png) | ![Ricoh Agent Studio Live 6502 Benchmark](captures/pi_harness_bench.png) |
