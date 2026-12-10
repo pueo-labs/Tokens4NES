@@ -24,7 +24,9 @@ local mt_cpu   = emu.memType.nesDebug or emu.memType.nesMemory
 local mt_pal   = emu.memType.nesPaletteRam
 local cb_write = (emu.memCallbackType and emu.memCallbackType.write) or emu.callbackType.write
 
+local finished = false
 local function finish(code)
+    finished = true
     if emu.stop then
         emu.stop(code)
     elseif emu.exit then
@@ -57,7 +59,6 @@ end
 
 local frame_count = 0
 local matched = 0
-local failed = false
 local observed_tokens = {}
 local phase = 0 -- 0=init, 1=terminal_before, 2=inspector, 3=terminal_after
 local frame_term_before = -1
@@ -132,8 +133,7 @@ local function write_receipt(verdict, reason)
 end
 
 local function fail(code, msg)
-    if failed then return end
-    failed = true
+    if finished then return end
     emu.log("MESEN_VERIFY FAIL [mode=" .. mode .. " frame=" .. frame_count .. "]: " .. msg)
     write_receipt("fail", msg)
     finish(code)
@@ -230,7 +230,7 @@ if mode == "controller" or kit then
 end
 
 local function check_ready_to_pass()
-    if failed then return end
+    if finished then return end
     if matched < #expected then return end
     if mode == "token-only" then
         emu.log(string.format("MESEN_VERIFY PASS [token-only]: %d/%d tuples exact in %d frames",
@@ -244,7 +244,7 @@ local function check_ready_to_pass()
 end
 
 local function on_diag_write(_, value)
-    if failed then return end
+    if finished then return end
     if value == 0x80 then
         local tok_lo = read_cpu(0x004E)
         local tok_hi = read_cpu(0x0050)
@@ -301,7 +301,7 @@ local function on_diag_write(_, value)
 end
 
 local function on_input_polled()
-    if failed or (mode ~= "controller" and not kit) then return end
+    if finished or (mode ~= "controller" and not kit) then return end
     emu.setInput({
         a      = (current_mask & 0x80) ~= 0,
         b      = (current_mask & 0x40) ~= 0,
@@ -315,7 +315,7 @@ local function on_input_polled()
 end
 
 local function on_end_frame()
-    if failed then return end
+    if finished then return end
     frame_count = frame_count + 1
 
     if pad_events[frame_count] ~= nil then current_mask = pad_events[frame_count] end
