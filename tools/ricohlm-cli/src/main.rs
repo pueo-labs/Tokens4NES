@@ -10,6 +10,7 @@ mod evals;
 mod foundry;
 mod backprop;
 mod trainer;
+mod teacher_panel;
 mod training_checks;
 mod scene_student;
 mod game_maker;
@@ -61,7 +62,7 @@ DEVELOPER VERBS:
   foundry   prepare | smoke-export | eval | train-check
             train --corpus <jsonl> --out <new-dir> [--warm-start <stock>] [--seed N]
                   [--updates N] [--batch N] [--stop-after N] [--resume <step-dir>]
-            scene-corpus <new-jsonl> | scene-replay <step-dir>
+            scene-corpus <new-jsonl> | scene-replay <step-dir> | teacher-check <panel-jsonl>
             scene-eval <jsonl> <model> <manifest-or-stock> <tokenizer> <train|dev|test>
   run       --prompt <text> [--max-tokens N] [--top-k K] [--temp T] [--rep-pen | --dry]
             [--seed HEX] [--load-prefix <file.rkv>] [--save-prefix <file.rkv>] [--json]
@@ -790,6 +791,7 @@ fn cmd_foundry(args: &[String]) -> Result<(), String> {
     }
     match args[0].as_str() {
         "scene-replay" if args.len()==2 => training_checks::replay_checkpoint(&env::current_dir().map_err(|e|e.to_string())?,Path::new("models/tok512.bin"),Path::new(&args[1])),
+        "teacher-check" if args.len()==2 => teacher_panel::audit(Path::new(&args[1]),Path::new("models/tok512.bin")),
         "scene-corpus" if args.len()==2 => scene_student::corpus(Path::new(&args[1])),
         "scene-eval" if args.len()==6 => scene_student::evaluate(Path::new(&args[1]),Path::new(&args[2]),&args[3],Path::new(&args[4]),&args[5]).map(|_|()),
         "train" => trainer::run(&args[1..]),

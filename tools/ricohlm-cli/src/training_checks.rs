@@ -79,6 +79,7 @@ fn verify_derivatives(stock: &Path) -> Result<(), String> {
 pub fn check(root: &Path, stock: &Path, tok: &Path) -> Result<(), String> {
     verify_derivatives(stock)?;
     let tokenizer = Tokenizer::load(tok)?;
+    crate::teacher_panel::controls(&tokenizer)?;
     let mut split = tokenizer.encode("a", true, false);
     split.extend(tokenizer.continuation("nd"));
     if split == tokenizer.encode("and", true, true) || split.last() != Some(&2) {

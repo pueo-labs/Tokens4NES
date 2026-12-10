@@ -7,18 +7,17 @@ The Rust foundry trains all 260,032 tied transformer parameters on a development
 From the repository root, with the README prerequisites installed and the two local model files available, use a fresh study directory.
 
 ```bash
-cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
-cli=tools/ricohlm-cli/target/release/ricohlm-cli
+cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
 mkdir -p build/student-study
-"$cli" foundry scene-corpus build/student-study/scenes.jsonl
-"$cli" foundry train --corpus build/student-study/scenes.jsonl \
+cli foundry scene-corpus build/student-study/scenes.jsonl
+cli foundry train --corpus build/student-study/scenes.jsonl \
   --out build/student-study/warm --warm-start models/stories260K.bin \
   --seed 1337 --updates 80 --batch 32
 step=build/student-study/warm/step-000080
-"$cli" foundry scene-eval build/student-study/scenes.jsonl \
+cli foundry scene-eval build/student-study/scenes.jsonl \
   "$step/student.bin" "$step/manifest.json" models/tok512.bin test
-"$cli" foundry scene-replay "$step"
-"$cli" build --target low-water-mmc5 --model "$step/student.bin" \
+cli foundry scene-replay "$step"
+cli build --target low-water-mmc5 --model "$step/student.bin" \
   --student-manifest "$step/manifest.json" --tokenizer models/tok512.bin \
   --out-dir build/student-study/cartridge
 ```
