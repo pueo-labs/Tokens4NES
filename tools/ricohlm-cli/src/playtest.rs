@@ -133,11 +133,14 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
     if !failed.is_empty() {
         return Err(failed.join("\n"));
     }
-    if totals.len() != 15 {
-        return Err(format!(
-            "expected fifteen cartridge-build graphs, observed {}",
-            totals.len()
-        ));
+    let mut expected = std::collections::BTreeSet::new();
+    for target in crate::ALL_TARGETS {
+        let (source,_,rom) = crate::target_spec(target)?;
+        if source.starts_with("examples/") {expected.insert(rom.to_string());}
+    }
+    let observed = totals.keys().map(|cart|crate::kit_rom_name(cart)).collect();
+    if expected != observed {
+        return Err(format!("cartridge graph coverage mismatch: expected {expected:?}, observed {observed:?}"));
     }
     if !json {
         for (name, (cases, nmi)) in &totals {

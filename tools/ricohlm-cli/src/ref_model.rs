@@ -85,6 +85,10 @@ impl Tokenizer {
     pub fn load(path: &Path) -> Result<Self, String> {
         let raw = fs::read(path)
             .map_err(|e| format!("failed to read tokenizer {}: {}", path.display(), e))?;
+        Self::from_bytes(&raw)
+    }
+
+    pub fn from_bytes(raw:&[u8]) -> Result<Self,String> {
         if raw.len() < 4 {
             return Err("tokenizer file truncated".to_string());
         }
@@ -151,12 +155,20 @@ impl Tokenizer {
     }
 
     pub fn encode(&self, text: &str, bos: bool, eos: bool) -> Vec<usize> {
+        self.encode_piece(text, bos, eos, true)
+    }
+
+    pub fn continuation(&self, text: &str) -> Vec<usize> {
+        self.encode_piece(text, false, true, false)
+    }
+
+    fn encode_piece(&self, text: &str, bos: bool, eos: bool, at_start: bool) -> Vec<usize> {
         let mut tokens = Vec::new();
         if bos {
             tokens.push(1);
         }
         if !text.is_empty() {
-            if let Some(&sp) = self.str_to_id.get(b" ".as_slice()) {
+            if at_start && let Some(&sp) = self.str_to_id.get(b" ".as_slice()) {
                 tokens.push(sp);
             }
             let raw = text.as_bytes();

@@ -359,6 +359,18 @@ rt_step:
 
     inc ZP_POS
     inc ZP_RT_GEN_DONE
+.ifdef FOUNDRY_STUDENT
+    ; The supervised target includes EOS. Keep it in T2, suppress its glyph.
+    lda ZP_BEST_ID_H
+    bne :+
+    lda ZP_BEST_ID_L
+    cmp #2
+    bne :+
+    lda #0
+    sta ZP_RT_FRAG_LEN
+    beq @all_done
+:
+.endif
     lda ZP_RT_GEN_DONE
     cmp ZP_RT_ACT_MGEN
     bcs @all_done

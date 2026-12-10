@@ -350,6 +350,15 @@ pub fn convert_stock_checkpoint(
     allow_custom_hashes: bool,
     dry_run: bool,
 ) -> Result<ConvertSummary, String> {
+    convert_with_identity(model_path, tok_path, out_dir,
+        (!allow_custom_hashes).then_some(EXPECTED_MODEL_SHA256), dry_run)
+}
+
+/// A qualified student binds the bytes being parsed to its manifest and to tok512.
+pub fn convert_with_identity(
+    model_path: &Path, tok_path: &Path, out_dir: &Path, expected_model: Option<&str>,
+    dry_run: bool,
+) -> Result<ConvertSummary, String> {
     let model_raw = fs::read(model_path)
         .map_err(|e| format!("failed to read model {}: {}", model_path.display(), e))?;
     let tok_raw = fs::read(tok_path)
@@ -357,12 +366,12 @@ pub fn convert_stock_checkpoint(
 
     let model_sha = sha256_hex(&model_raw);
     let tok_sha = sha256_hex(&tok_raw);
-    if !allow_custom_hashes {
-        if model_sha != EXPECTED_MODEL_SHA256 {
+    if let Some(expected_model) = expected_model {
+        if model_sha != expected_model {
             return Err(format!(
                 "model SHA-256 mismatch for {}:\n  expected: {}\n  actual:   {}\n(pass --allow-custom-hashes only for explicitly qualified custom models)",
                 model_path.display(),
-                EXPECTED_MODEL_SHA256,
+                expected_model,
                 model_sha
             ));
         }
@@ -400,6 +409,7 @@ pub fn convert_stock_checkpoint(
         ));
     }
 
+    if seq_len != 512 { return Err(format!("unsupported model context dimension {seq_len}, expected 512")); }
     let rem_bytes = model_raw.len() - 28;
     if rem_bytes % 4 != 0 {
         return Err(format!("model payload byte length {} not multiple of 4", rem_bytes));

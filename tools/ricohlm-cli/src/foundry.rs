@@ -7,47 +7,18 @@
 
 use crate::convert::convert_stock_checkpoint;
 use crate::nes2::sha256_hex;
-use crate::ref_model::{IntTransformer, Tokenizer, MAX_POS};
+use crate::ref_model::{IntTransformer, MAX_POS, Tokenizer};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CorpusRecord {
     pub family: String,
     pub prompt: String,
     pub completion: String,
-}
-
-fn extract_json_str(line: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{}\"", key);
-    let idx = line.find(&needle)?;
-    let rest = &line[idx + needle.len()..];
-    let colon = rest.find(':')?;
-    let after = rest[colon + 1..].trim_start();
-    if !after.starts_with('"') {
-        return None;
-    }
-    let mut out = String::new();
-    let mut chars = after[1..].chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            if let Some(esc) = chars.next() {
-                match esc {
-                    'n' => out.push('\n'),
-                    't' => out.push('\t'),
-                    '"' => out.push('"'),
-                    '\\' => out.push('\\'),
-                    other => out.push(other),
-                }
-            }
-        } else if c == '"' {
-            return Some(out);
-        } else {
-            out.push(c);
-        }
-    }
-    None
+    pub split: Option<String>,
 }
 
 pub fn parse_corpus_jsonl(raw: &str) -> Result<Vec<CorpusRecord>, String> {
@@ -57,20 +28,22 @@ pub fn parse_corpus_jsonl(raw: &str) -> Result<Vec<CorpusRecord>, String> {
         if t.is_empty() {
             continue;
         }
-        let family = extract_json_str(t, "family")
-            .ok_or_else(|| format!("line {}: missing string field 'family'", lineno + 1))?;
-        let prompt = extract_json_str(t, "prompt")
-            .ok_or_else(|| format!("line {}: missing string field 'prompt'", lineno + 1))?;
-        let completion = extract_json_str(t, "completion")
-            .ok_or_else(|| format!("line {}: missing string field 'completion'", lineno + 1))?;
-        if family.is_empty() || completion.is_empty() {
-            return Err(format!("line {}: family and completion must be non-empty", lineno + 1));
+        let record: CorpusRecord =
+            serde_json::from_str(t).map_err(|e| format!("line {}: {e}", lineno + 1))?;
+        if record.family.trim().is_empty() || record.completion.is_empty() {
+            return Err(format!(
+                "line {}: family and completion must be non-empty",
+                lineno + 1
+            ));
         }
-        records.push(CorpusRecord {
-            family,
-            prompt,
-            completion,
-        });
+        if record
+            .split
+            .as_deref()
+            .is_some_and(|s| !["train", "dev", "test"].contains(&s))
+        {
+            return Err(format!("line {}: unrecognized family split", lineno + 1));
+        }
+        records.push(record);
     }
     if records.is_empty() {
         return Err("corpus contains zero records".to_string());
@@ -78,19 +51,41 @@ pub fn parse_corpus_jsonl(raw: &str) -> Result<Vec<CorpusRecord>, String> {
     Ok(records)
 }
 
+pub fn explicit_splits(records: &[CorpusRecord]) -> Result<HashMap<String, String>, String> {
+    let mut by_family = HashMap::new();
+    for r in records {
+        let split = r
+            .split
+            .as_ref()
+            .ok_or("every training record needs an explicit train/dev/test split")?;
+        if by_family
+            .insert(r.family.clone(), split.clone())
+            .is_some_and(|old| old != *split)
+        {
+            return Err(format!("family {} crosses data splits", r.family));
+        }
+    }
+    if !["train", "dev", "test"]
+        .iter()
+        .all(|s| by_family.values().any(|v| v.as_str() == *s))
+    {
+        return Err("expected train, dev and test families".into());
+    }
+    Ok(by_family)
+}
+
 fn trigrams(s: &str) -> HashSet<String> {
-    let norm: String = s
-        .to_ascii_lowercase()
+    let chars: Vec<char> = s
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' })
+        .flat_map(char::to_lowercase)
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .collect();
-    let bytes = norm.as_bytes();
     let mut set = HashSet::new();
-    if bytes.len() < 3 {
-        set.insert(norm);
+    if chars.len() < 3 {
+        set.insert(chars.iter().collect());
     } else {
-        for w in bytes.windows(3) {
-            set.insert(String::from_utf8_lossy(w).into_owned());
+        for triple in chars.windows(3) {
+            set.insert(triple.iter().collect());
         }
     }
     set
@@ -129,8 +124,32 @@ pub fn prepare_corpus(
         .map_err(|e| format!("failed to read corpus {}: {}", corpus_path.display(), e))?;
     let corpus_sha = sha256_hex(raw.as_bytes());
     let records = parse_corpus_jsonl(&raw)?;
-    let tok = Tokenizer::load(tok_path)?;
+    let tokenizer_bytes = fs::read(tok_path).map_err(|e| e.to_string())?;
+    let tok = Tokenizer::from_bytes(&tokenizer_bytes)?;
+    prepare_records(
+        &records,
+        &tok,
+        &corpus_sha,
+        &sha256_hex(&tokenizer_bytes),
+        out_manifest,
+        teacher_id,
+        terms_note,
+        seed,
+        dry_run,
+    )
+}
 
+pub fn prepare_records(
+    records: &[CorpusRecord],
+    tok: &Tokenizer,
+    corpus_sha: &str,
+    tok_sha: &str,
+    out_manifest: &Path,
+    teacher_id: &str,
+    terms_note: &str,
+    seed: u64,
+    dry_run: bool,
+) -> Result<PrepareSummary, String> {
     // Group by family to guarantee family-disjoint train vs held-out splits
     let mut families: Vec<String> = records
         .iter()
@@ -161,13 +180,21 @@ pub fn prepare_corpus(
         }
     }
 
+    if records.iter().any(|r| r.split.is_some()) {
+        let assigned = explicit_splits(records)?;
+        fam_is_held_out = assigned
+            .into_iter()
+            .map(|(f, s)| (f, s != "train"))
+            .collect();
+        held_fams = fam_is_held_out.values().filter(|&&held| held).count();
+    }
     let mut train_recs = Vec::new();
     let mut held_recs = Vec::new();
     let mut max_total_tokens = 0usize;
 
     for (i, rec) in records.iter().enumerate() {
-        let full = format!("{}{}", rec.prompt, rec.completion);
-        let ids = tok.encode(&full, true, true);
+        let mut ids = tok.encode(&rec.prompt, true, false);
+        ids.extend(tok.continuation(&rec.completion));
         if ids.len() > MAX_POS {
             return Err(format!(
                 "record #{} (family '{}') tokenizes to {} tokens (> {} cart limit; no silent truncation)",
@@ -217,23 +244,33 @@ pub fn prepare_corpus(
         }
     }
 
-    let tok_sha = sha256_hex(
-        &fs::read(tok_path).map_err(|e| format!("failed to read {}: {}", tok_path.display(), e))?,
-    );
-    let manifest_json = format!(
-        "{{\n  \"schema_version\": \"1.0\",\n  \"kind\": \"ricohlm_foundry_corpus\",\n  \"teacher_id\": \"{}\",\n  \"terms_review\": \"{}\",\n  \"seed\": {},\n  \"corpus_sha256\": \"{}\",\n  \"tokenizer_sha256\": \"{}\",\n  \"cart_context_cap\": {},\n  \"max_record_tokens\": {},\n  \"train_records\": {},\n  \"held_out_records\": {},\n  \"train_families\": {},\n  \"held_out_families\": {}\n}}\n",
-        teacher_id.replace('"', "\\\""),
-        terms_note.replace('"', "\\\""),
-        seed,
-        corpus_sha,
-        tok_sha,
-        MAX_POS,
-        max_total_tokens,
-        train_recs.len(),
-        held_recs.len(),
-        families.len() - held_fams,
-        held_fams
-    );
+    if records.iter().any(|r| r.split.is_some()) {
+        let development: Vec<_> = records
+            .iter()
+            .filter(|r| r.split.as_deref() == Some("dev"))
+            .map(|r| trigrams(&format!("{}{}", r.prompt, r.completion)))
+            .collect();
+        for r in records
+            .iter()
+            .filter(|r| r.split.as_deref() == Some("test"))
+        {
+            let grams = trigrams(&format!("{}{}", r.prompt, r.completion));
+            if development.iter().any(|d| jaccard(d, &grams) >= 0.80) {
+                return Err(format!(
+                    "development/test near-copy leakage in family {}",
+                    r.family
+                ));
+            }
+        }
+    }
+    let manifest_json = serde_json::to_string_pretty(&serde_json::json!({
+        "schema_version":"1.0","kind":"ricohlm_foundry_corpus","teacher_id":teacher_id,
+        "terms_review":terms_note,"seed":seed,"corpus_sha256":corpus_sha,"tokenizer_sha256":tok_sha,
+        "cart_context_cap":MAX_POS,"max_record_tokens":max_total_tokens,
+        "train_records":train_recs.len(),"held_out_records":held_recs.len(),
+        "train_families":families.len()-held_fams,"held_out_families":held_fams
+    }))
+    .map_err(|e| e.to_string())?;
     if !dry_run {
         if let Some(p) = out_manifest.parent() {
             let _ = fs::create_dir_all(p);
@@ -243,7 +280,7 @@ pub fn prepare_corpus(
     }
 
     Ok(PrepareSummary {
-        corpus_sha256: corpus_sha,
+        corpus_sha256: corpus_sha.to_owned(),
         total_records: records.len(),
         train_count: train_recs.len(),
         held_out_count: held_recs.len(),
@@ -300,6 +337,30 @@ pub fn export_smoke_student(
     Ok(sha)
 }
 
+pub fn student_identity(path: &Path) -> Result<String, String> {
+    #[derive(serde::Deserialize)]
+    struct Manifest {
+        kind: String,
+        schema_version: String,
+        model_sha256: String,
+        tokenizer_sha256: Option<String>,
+    }
+    let raw = fs::read(path).map_err(|e| format!("read student manifest: {e}"))?;
+    let m: Manifest =
+        serde_json::from_slice(&raw).map_err(|e| format!("invalid student manifest: {e}"))?;
+    if m.kind != "ricohlm_custom_student"
+        || m.schema_version != "1.0"
+        || m.tokenizer_sha256
+            .as_deref()
+            .is_some_and(|s| s != crate::convert::EXPECTED_TOK_SHA256)
+        || m.model_sha256.len() != 64
+        || !m.model_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("invalid student identity or tokenizer".into());
+    }
+    Ok(m.model_sha256)
+}
+
 /// Frozen side-by-side comparison: stock stories260K vs verified custom student checkpoint.
 pub fn eval_custom_student(
     stock_model: &Path,
@@ -308,25 +369,17 @@ pub fn eval_custom_student(
     tok_path: &Path,
     work_dir: &Path,
 ) -> Result<(), String> {
-    let manifest_raw = fs::read_to_string(custom_manifest)
-        .map_err(|e| format!("failed to read custom manifest {}: {}", custom_manifest.display(), e))?;
-    let expected_sha = extract_json_str(&manifest_raw, "model_sha256")
-        .ok_or_else(|| "custom manifest missing 'model_sha256'".to_string())?;
-    let got_sha = sha256_hex(
-        &fs::read(custom_model)
-            .map_err(|e| format!("failed to read {}: {}", custom_model.display(), e))?,
-    );
-    if got_sha != expected_sha {
-        return Err(format!(
-            "custom student SHA-256 mismatch: expected {}, got {}",
-            expected_sha, got_sha
-        ));
-    }
-
+    let got_sha = student_identity(custom_manifest)?;
     let stock_dir = work_dir.join("stock_banks");
     let custom_dir = work_dir.join("custom_banks");
     let stock_sum = convert_stock_checkpoint(stock_model, tok_path, &stock_dir, false, false)?;
-    let custom_sum = convert_stock_checkpoint(custom_model, tok_path, &custom_dir, true, false)?;
+    let custom_sum = crate::convert::convert_with_identity(
+        custom_model,
+        tok_path,
+        &custom_dir,
+        Some(&got_sha),
+        false,
+    )?;
 
     let tok = Tokenizer::load(tok_path)?;
     let mut m_stock = IntTransformer::load(&stock_dir)?;
@@ -374,4 +427,22 @@ pub fn eval_custom_student(
     }
     println!("FOUNDRY FROZEN EVAL PASSED.");
     Ok(())
+}
+
+#[cfg(test)]
+mod intake_tests {
+    use super::*;
+    #[test]
+    fn accepts_unicode_escapes_and_rejects_ambiguous_records() {
+        let row = r#"{"family":"bay","prompt":"\u8239","completion":" one"}"#;
+        assert_eq!(parse_corpus_jsonl(row).unwrap()[0].prompt, "船");
+        for invalid in [
+            row.replace("\\u8239", "\\q"),
+            row.replace("\"bay\"", "7"),
+            row.replace("\"prompt\":", "\"prompt\":\"other\",\"prompt\":"),
+            row.replace("\" one\"", "null"),
+        ] {
+            assert!(parse_corpus_jsonl(&invalid).is_err());
+        }
+    }
 }

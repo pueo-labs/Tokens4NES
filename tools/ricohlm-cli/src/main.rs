@@ -8,6 +8,10 @@ mod convert;
 mod corpus_eval;
 mod evals;
 mod foundry;
+mod backprop;
+mod trainer;
+mod training_checks;
+mod scene_student;
 mod game_maker;
 mod mesen;
 mod run_directory;
@@ -48,13 +52,17 @@ DEVELOPER VERBS:
   convert   --model <stories260K.bin> --tokenizer <tok512.bin> --out-dir <dir>
             [--check-repro] [--allow-custom-hashes] [--dry-run] [--json]
   build     --target <TARGET> --model <path> --tokenizer <path> [--out-dir <dir>]
-            [--repo-root <dir>] [--dry-run] [--force] [--json]
+            [--repo-root <dir>] [--student-manifest <file>] [--dry-run] [--force] [--json]
             Targets: stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
                      midnight-ja | notice-board | museum | comet-dispatch |
                      signal-chat | signal-chat-mmc5 | prompt-painter | signal-voice |
-                     intermission-club | intermission-club-mmc5 | low-water | nowhere-am | turtle |
+                     intermission-club | intermission-club-mmc5 | low-water | low-water-mmc5 | nowhere-am | turtle |
                      pulse-deck | second-shift | pi-harness
-  foundry   prepare | smoke-export | eval  (offline custom cart model workflow, Issue #2)
+  foundry   prepare | smoke-export | eval | train-check
+            train --corpus <jsonl> --out <new-dir> [--warm-start <stock>] [--seed N]
+                  [--updates N] [--batch N] [--stop-after N] [--resume <step-dir>]
+            scene-corpus <new-jsonl> | scene-replay <step-dir>
+            scene-eval <jsonl> <model> <manifest-or-stock> <tokenizer> <train|dev|test>
   run       --prompt <text> [--max-tokens N] [--top-k K] [--temp T] [--rep-pen | --dry]
             [--seed HEX] [--load-prefix <file.rkv>] [--save-prefix <file.rkv>] [--json]
             Run arbitrary prompts on the bit-exact 6502 integer transformer with KV prefix cache.
@@ -433,7 +441,7 @@ fn cmd_convert(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-const ALL_TARGETS: [&str; 20] = [
+const ALL_TARGETS: [&str; 21] = [
     "stock-sxrom",
     "stock-mmc5",
     "midnight-sxrom",
@@ -449,6 +457,7 @@ const ALL_TARGETS: [&str; 20] = [
     "intermission-club",
     "intermission-club-mmc5",
     "low-water",
+    "low-water-mmc5",
     "nowhere-am",
     "turtle",
     "pulse-deck",
@@ -476,6 +485,7 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
         "signal-voice" => Ok(("examples/signal_voice/rom_voice_sxrom.s", "cfg/sxrom.cfg", "signal_voice_sxrom.nes")),
         "intermission-club-mmc5" => Ok(("examples/intermission_club/rom_club_mmc5.s", "cfg/mmc5.cfg", "intermission_club_mmc5.nes")),
         "intermission-club" => Ok(("examples/intermission_club/rom_club_sxrom.s", "cfg/sxrom.cfg", "intermission_club_sxrom.nes")),
+        "low-water-mmc5" => Ok(("examples/low_water/rom_lowwater_mmc5.s", "cfg/mmc5.cfg", "low_water_mmc5.nes")),
         "low-water" => Ok(("examples/low_water/rom_lowwater_sxrom.s", "cfg/sxrom.cfg", "low_water_sxrom.nes")),
         "nowhere-am" => Ok(("examples/nowhere_am/rom_nowhere_sxrom.s", "cfg/sxrom.cfg", "nowhere_am_sxrom.nes")),
         "turtle" => Ok(("examples/turtle/rom_turtle_sxrom.s", "cfg/sxrom.cfg", "turtle_sxrom.nes")),
@@ -494,6 +504,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let mut target = "midnight-sxrom".to_string();
     let mut model: Option<PathBuf> = None;
     let mut tok: Option<PathBuf> = None;
+    let mut student_manifest = None;
     let mut out_dir = PathBuf::from("build");
     let mut repo_root = env::current_dir().map_err(|e| format!("cwd error: {}", e))?;
     let mut dry_run = false;
@@ -509,6 +520,10 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             "--model" if i + 1 < args.len() => {
                 model = Some(PathBuf::from(&args[i + 1]));
                 i += 1;
+            }
+            "--student-manifest" if i + 1 < args.len() => {
+                i += 1;
+                student_manifest = Some(PathBuf::from(&args[i]));
             }
             "--tokenizer" if i + 1 < args.len() => {
                 tok = Some(PathBuf::from(&args[i + 1]));
@@ -534,6 +549,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         i += 1;
     }
 
+    let repo_root = repo_root.canonicalize().map_err(|e|format!("repository root: {e}"))?;
     let model = model.ok_or_else(|| "build requires explicit local --model <stories260K.bin>".to_string())?;
     let tok = tok.ok_or_else(|| "build requires explicit local --tokenizer <tok512.bin>".to_string())?;
     let (src_rel, cfg_rel, rom_name) = target_spec(&target)?;
@@ -568,7 +584,9 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let stage_rom = stage_dir.join(rom_name);
     let stage_map = stage_dir.join(format!("{}.map", target));
 
-    let conv = convert::convert_stock_checkpoint(&model, &tok, &stage_tables, false, dry_run)?;
+    let expected = student_manifest.as_deref().map(foundry::student_identity).transpose()?;
+    let conv = convert::convert_with_identity(&model, &tok, &stage_tables,
+        Some(expected.as_deref().unwrap_or(convert::EXPECTED_MODEL_SHA256)), dry_run)?;
     if dry_run {
         if json {
             println!(
@@ -591,8 +609,12 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         fs::create_dir_all(&stage_dir)
             .map_err(|e| format!("failed to create staging dir {}: {}", stage_dir.display(), e))?;
 
-        let ca_out = Command::new("ca65")
-            .current_dir(&repo_root)
+        let mut assembler = Command::new("ca65");
+        if expected.is_some() && matches!(target.as_str(), "low-water" | "low-water-mmc5") {
+            assembler.args(["-D","FOUNDRY_STUDENT=1"]);
+        }
+        let ca_out = assembler
+            .current_dir(&stage_dir)
             .arg("-t")
             .arg("none")
             .arg("-I")
@@ -631,6 +653,14 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
 
         // Validate staged ROM (NES 2.0 + deep preflight) BEFORE touching destination!
         let rep = nes2::verify_nes2_file(&stage_rom)?;
+        let rom_bytes=fs::read(&stage_rom).map_err(|e|e.to_string())?;
+        for bank in (0..15).chain(16..=20) {
+            let packed=fs::read(stage_tables.join(format!("bank_{bank:02}.bin"))).map_err(|e|e.to_string())?;
+            let start=16+bank*16384;
+            if rom_bytes.get(start..start+packed.len())!=Some(packed.as_slice()){
+                return Err(format!("linked bank {bank} differs from the qualified conversion"));
+            }
+        }
         let pf = preflight::run_preflight(&stage_rom, Some(&stage_map), None)?;
         if !pf.passed {
             return Err("staged ROM failed deep preflight; destination untouched".to_string());
@@ -755,10 +785,15 @@ fn build_all_present(repo_root: &Path, model: &Path, tok: &Path) -> Result<(), S
 
 fn cmd_foundry(args: &[String]) -> Result<(), String> {
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
-        println!("ricohlm-cli foundry <prepare | smoke-export | eval> [OPTIONS]");
+        println!("ricohlm-cli foundry <prepare | train | smoke-export | eval> [OPTIONS]");
         return Ok(());
     }
     match args[0].as_str() {
+        "scene-replay" if args.len()==2 => training_checks::replay_checkpoint(&env::current_dir().map_err(|e|e.to_string())?,Path::new("models/tok512.bin"),Path::new(&args[1])),
+        "scene-corpus" if args.len()==2 => scene_student::corpus(Path::new(&args[1])),
+        "scene-eval" if args.len()==6 => scene_student::evaluate(Path::new(&args[1]),Path::new(&args[2]),&args[3],Path::new(&args[4]),&args[5]).map(|_|()),
+        "train" => trainer::run(&args[1..]),
+        "train-check" if args.len()==1 => training_checks::check(&env::current_dir().map_err(|e|e.to_string())?, Path::new("models/stories260K.bin"),Path::new("models/tok512.bin")),
         "prepare" => {
             let mut corpus: Option<PathBuf> = None;
             let mut tok = PathBuf::from("models/tok512.bin");
@@ -1157,6 +1192,7 @@ fn main() -> ExitCode {
                 let sm_man = fdir.join("smoke_manifest.json");
                 foundry::export_smoke_student(&sm_bin, &sm_man, 1337)?;
                 foundry::eval_custom_student(&model, &sm_bin, &sm_man, &tok, &fdir)?;
+                training_checks::check(&root, &model, &tok)?;
                 let _ = fs::remove_dir_all(&fdir);
                 audit::run_hygiene_check(&root)?;
                 println!("\nALL PURE-RUST VERIFICATION STAGES PASSED (ZERO PYTHON)!");

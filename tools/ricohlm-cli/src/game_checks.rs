@@ -1,4 +1,4 @@
-use crate::nes_emu::{run_nes_rom, RunConfig, RunResult, NTSC_VBLANK_BUDGET};
+use crate::nes_emu::{NTSC_VBLANK_BUDGET, RunConfig, RunResult, run_nes_rom};
 use crate::ref_model::IntTransformer;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -159,7 +159,9 @@ pub fn check_village(root: &Path, model: &mut IntTransformer) -> Result<(), Stri
             return Err("Low Water accepted damaged history".into());
         }
     }
-    println!("[T2] Four distinct map histories, four exact conditioned routes, authored rumors and cold reloads passed");
+    println!(
+        "[T2] Four distinct map histories, four exact conditioned routes, authored rumors and cold reloads passed"
+    );
     Ok(())
 }
 
@@ -238,7 +240,129 @@ pub fn check_club(root: &Path, model: &mut IntTransformer) -> Result<(), String>
                     .0;
                 waits.push(tag - start);
             }
-            println!("[T2] {name} prop {p} visible setup to first visible live character in frames: {waits:?}");
+            println!(
+                "[T2] {name} prop {p} visible setup to first visible live character in frames: {waits:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Drive an ordinary new village through the gate and lamp decisions and into the inn.
+pub fn student_village(
+    rom: &Path,
+    tok: &crate::ref_model::Tokenizer,
+    oracle: &mut IntTransformer,
+) -> Result<(), String> {
+    let unknown = play(rom, &[(215, 2), (235, 128)], 400, None)?;
+    if unknown.saw_busy
+        || !unknown.tokens.is_empty()
+        || !String::from_utf8_lossy(&unknown.nametable[..960]).contains("TIDE STILL RISING")
+    {
+        return Err("unknown village history must immediately use its authored fact".into());
+    }
+    for (button, dock_lit, cue) in [
+        (128, true, "Hut+L"),
+        (64, true, "Hut-L"),
+        (128, false, "Hut+D"),
+        (64, false, "Hut-D"),
+    ] {
+        let mut taps = vec![(210, 1), (224, 1), (240, button), (260, 2)];
+        if dock_lit {
+            taps.extend([(278, 2), (295, 64), (312, 2)]);
+        } else {
+            taps.extend([(278, 64), (295, 1), (312, 1)]);
+        }
+        taps.push((330, 128));
+        let mut expected = oracle.expected_tuples(&tok.encode(cue, true, false), 9);
+        if let Some(eos) = expected.iter().position(|row| row.1 == 2) {
+            expected.truncate(eos + 1);
+        }
+        let res = run_nes_rom(
+            rom,
+            RunConfig {
+                max_frames: 16000,
+                pad_events: taps
+                    .iter()
+                    .flat_map(|&(frame, button)| [(frame, button), (frame + 2, 0)])
+                    .collect(),
+                watch_nametable: (0x226d..0x227c).collect(),
+                ..Default::default()
+            },
+        )?;
+        let got: Vec<_> = res.tokens.iter().map(|t| (t.pos, t.id, t.crc)).collect();
+        if got != expected
+            || res.max_nmi_cyc > NTSC_VBLANK_BUDGET
+            || !String::from_utf8_lossy(&res.nametable[..960]).contains("AT THE INN:")
+        {
+            return Err(format!(
+                "student {cue} {} expected {expected:?}, got {got:?}, NMI {}, screen {}",
+                rom.display(),
+                res.max_nmi_cyc,
+                String::from_utf8_lossy(&res.nametable[..960])
+            ));
+        }
+        let visible: Vec<_> = res
+            .tokens
+            .iter()
+            .take_while(|t| t.id != 2)
+            .map(|t| t.id as usize)
+            .collect();
+        let line = tok.decode_ids(&visible);
+        let target = match cue {
+            "Hut+L" => "Go now.",
+            "Hut-L" => "Stay here.",
+            "Hut+D" => "Too dark.",
+            _ => "No boat.",
+        };
+        let accepted = line == target && got.last().unwrap().1 == 2;
+        let displayed = if accepted { target } else { "[NO WORD]" };
+        if !String::from_utf8_lossy(&res.nametable[0x262..0x27c]).contains(displayed) {
+            return Err(format!(
+                "student {cue} expected visible {displayed:?}, saw {:?}",
+                String::from_utf8_lossy(&res.nametable[0x262..0x27c])
+            ));
+        }
+        let first_visible = res
+            .tile_writes
+            .iter()
+            .find(|(f, _, byte)| *f > 330 && *byte > 32)
+            .ok_or("student never published an answer")?
+            .0;
+        if cue == "Hut+L" {
+            let mut cancel = taps.clone();
+            cancel.push((res.tokens.last().unwrap().frame, 64));
+            let after = play(rom, &cancel, first_visible + 20, None)?;
+            let visible = String::from_utf8_lossy(&after.nametable[0x262..0x27c]);
+            if !visible.contains("QUIET NIGHT") || visible.contains(target) {
+                return Err(format!("late cancel leaked a draft: {visible}"));
+            }
+        }
+        println!(
+            "[T2] Mapper {} {cue} {}/{} exact, {:04X}, first result {} frames after talk, peak NMI {}, raw {:?}, visible {displayed:?} after {} frames",
+            res.mapper,
+            got.len(),
+            expected.len(),
+            got.last().unwrap().2,
+            res.tokens[0].frame - 330,
+            res.max_nmi_cyc,
+            line,
+            first_visible - 330
+        );
+    }
+    for (gate, cue) in [(128, "Hut+?"), (64, "Hut-?")] {
+        let taps = [(210, 1), (224, 1), (240, gate), (260, 1), (280, 128)];
+        let r = play(rom, &taps, 16000, None)?;
+        let mut want = oracle.expected_tuples(&tok.encode(cue, true, false), 9);
+        if let Some(pos) = want.iter().position(|t| t.1 == 2) {
+            want.truncate(pos + 1);
+        }
+        if r.tokens
+            .iter()
+            .map(|t| (t.pos, t.id, t.crc))
+            .ne(want.into_iter())
+        {
+            return Err(format!("legacy village without lamp diverged for {cue}"));
         }
     }
     Ok(())

@@ -66,6 +66,7 @@ reset_handler:
     jsr rt_init
     jsr lw_sram_load
 
+.ifndef USE_MMC5
     ; Upload full 4 KiB 2bpp font + extended village skyline atlas ($00-$FF)
     lda #21
     jsr mapper_set_prg_bank
@@ -88,6 +89,7 @@ reset_handler:
     dex
     bne @chr
 
+.endif
     ; Clear NT0 + attributes
     bit PPUSTATUS
     lda #$20
@@ -352,12 +354,36 @@ lw_start_inn_rumor:
 
     ; History-conditioned prompt: Ferry(1)->[1,338] "She", Gardens(2)->[1,346] "He", Jammed(0)->[1,403] "Once"
     jsr lw_history_index
+.ifdef FOUNDRY_STUDENT
+    cpx #0
+    bne :+
+    jmp @auth_rumor                  ; no observation supports a model reaction yet
+:
+    lda #0
+    sta LW_DRAFT_LEN
+    lda #<lw_student_line
+    sta ZP_XPTR
+    lda #>lw_student_line
+.else
     lda lw_px_lo,x
     sta ZP_XPTR
     lda lw_px_hi,x
+.endif
     sta ZP_XPTR+1
     jsr lw_push_str
     jsr lw_history_index
+.ifdef FOUNDRY_STUDENT
+    lda lw_student_offsets,x
+    clc
+    adc #<lw_student_prompts
+    sta ZP_RT_PROMPT_PTR
+    lda #>lw_student_prompts
+    adc #0
+    sta ZP_RT_PROMPT_PTR+1
+    lda #5
+    sta ZP_RT_PROMPT_LEN
+    lda #9                        ; eight visible tokens and EOS
+.else
     lda lw_pr_lo,x
     sta ZP_RT_PROMPT_PTR
     lda lw_pr_hi,x
@@ -365,6 +391,7 @@ lw_start_inn_rumor:
     lda #2
     sta ZP_RT_PROMPT_LEN
     lda #4
+.endif
     sta ZP_RT_MAX_GEN
     jsr rt_begin_job
     bcs @auth_rumor
@@ -410,6 +437,11 @@ lw_step_live:
     beq :+
     jsr lw_emit_tok
 :
+.ifdef FOUNDRY_STUDENT
+    jsr lw_publish_draft
+    lda ZP_RT_CANCEL_REQ
+    bne @cancel
+.endif
     lda #0
     sta ZP_LW_LIVE
     lda ZP_LW_DIRTY
@@ -432,6 +464,70 @@ lw_step_live:
     jsr lw_push_str
     jmp lw_main
 
+.ifdef FOUNDRY_STUDENT
+lw_emit_tok:
+    sta ZP_CNT
+    ldx LW_DRAFT_LEN
+    ldy #0
+@append:
+    cpx #15
+    bcs @overflow
+    lda PRG_TOK_BUF,y
+    sta LW_DRAFT,x
+    inx
+    iny
+    cpy ZP_CNT
+    bne @append
+    stx LW_DRAFT_LEN
+    rts
+@overflow:
+    lda #$FF
+    sta LW_DRAFT_LEN
+    rts
+
+lw_publish_draft:
+    lda ZP_BEST_ID_H
+    bne @reject
+    lda ZP_BEST_ID_L
+    cmp #2
+    bne @reject
+    ldx LW_DRAFT_LEN
+    cpx #16
+    bcs @reject
+    lda #0
+    sta LW_DRAFT,x
+    jsr lw_history_index
+    lda lw_safe_lo,x
+    sta ZP_XPTR
+    lda lw_safe_hi,x
+    sta ZP_XPTR+1
+    ldy #0
+@compare:
+    lda LW_DRAFT,y
+    cmp (ZP_XPTR),y
+    bne @reject
+    cmp #0
+    beq @accept
+    iny
+    bne @compare
+@accept:
+    jmp @arm
+@reject:
+    ldy #0
+@copy:
+    lda lw_abstain,y
+    sta LW_DRAFT,y
+    beq @arm
+    iny
+    bne @copy
+@arm:
+    lda #1
+    sta LW_POST
+@await:
+    lda LW_POST
+    bne @await
+    rts
+.else
 lw_emit_tok:
     sta ZP_CNT
     ldy #0
@@ -442,6 +538,8 @@ lw_emit_tok:
     cpy ZP_CNT
     bne @lp
     rts
+
+.endif
 
 lw_push_str:
     ldy #0
@@ -610,6 +708,31 @@ nmi_handler:
     ora ZP_LW_PAD_NEW
     sta ZP_LW_PAD_NEW
 @np:
+.ifdef FOUNDRY_STUDENT
+    ; Poll this frame's pad before committing a completed draft to the display.
+    lda LW_POST
+    beq @no_post
+    lda ZP_LW_REQ_ID
+    cmp ZP_RT_REQ_ID
+    beq :+
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+:
+    lda ZP_RT_CANCEL_REQ
+    bne @ack
+    ldy #0
+@publish:
+    lda LW_DRAFT,y
+    beq @ack
+    jsr lw_ring_push
+    iny
+    bne @publish
+@ack:
+    lda #0
+    sta ZP_LW_LIVE
+    sta LW_POST
+@no_post:
+.endif
 
     ; P1: Palette
     lda ZP_LW_DIRTY
@@ -1031,6 +1154,33 @@ dock_dark: .byte "BOATMAN: ROW BY MOONLIGHT.  ",0
 beds_lit:  .byte "A LAMP WARMS THE SEEDLINGS. ",0
 lw_bit_tbl:     .byte $01, $02
 
+.ifdef FOUNDRY_STUDENT
+lw_student_line: .byte "AT THE INN:",0
+; A private draft is never read by NMI. Invalid or overlong answers abstain.
+LW_DRAFT = $02C0                 ; 15 characters plus terminator
+LW_POST = $02D1                  ; set by main, acknowledged once by NMI
+LW_DRAFT_LEN = $02D0             ; $FF marks overflow
+lw_safe_lo: .byte <lw_wait,<lw_slow,<lw_hold,<lw_go,<lw_stay,<lw_dark,<lw_boat
+lw_safe_hi: .byte >lw_wait,>lw_slow,>lw_hold,>lw_go,>lw_stay,>lw_dark,>lw_boat
+lw_wait: .byte " Hold on.",0
+lw_slow: .byte " Go slow.",0
+lw_hold: .byte " Wait here.",0
+lw_go:   .byte " Go now.",0
+lw_stay: .byte " Stay here.",0
+lw_dark: .byte " Too dark.",0
+lw_boat: .byte " No boat.",0
+lw_abstain: .byte " [NO WORD]",0
+lw_student_offsets: .byte 0,10,20,30,40,50,60
+; tok512 cue Hut, followed by ferry access (+/-/?) and dock light (L/D/?).
+lw_student_prompts:
+    .word 1,320,323,450,450
+    .word 1,320,323,496,450
+    .word 1,320,323,464,450
+    .word 1,320,323,496,438
+    .word 1,320,323,464,438
+    .word 1,320,323,496,455
+    .word 1,320,323,464,455
+.endif
 lw_pr_lo:       .byte <lw_p0, <lw_p1, <lw_p2, <lw_p3, <lw_p4, <lw_p5, <lw_p6
 lw_pr_hi:       .byte >lw_p0, >lw_p1, >lw_p2, >lw_p3, >lw_p4, >lw_p5, >lw_p6
 lw_p0:          .word 1, 403        ; Jammed -> "Once"

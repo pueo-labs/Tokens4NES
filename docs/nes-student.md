@@ -1,0 +1,65 @@
+# Training a Low Water student
+
+The Rust foundry trains all 260,032 tied transformer parameters on a development machine. The generated cartridge runs the existing 6502 kernels. A student is an explicit build input. The stock release continues to require the published stories260K and tok512 hashes.
+
+## Reproduce the experiment
+
+From the repository root, with the README prerequisites installed and the two local model files available, use a fresh study directory.
+
+```bash
+cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
+cli=tools/ricohlm-cli/target/release/ricohlm-cli
+mkdir -p build/student-study
+"$cli" foundry scene-corpus build/student-study/scenes.jsonl
+"$cli" foundry train --corpus build/student-study/scenes.jsonl \
+  --out build/student-study/warm --warm-start models/stories260K.bin \
+  --seed 1337 --updates 80 --batch 32
+step=build/student-study/warm/step-000080
+"$cli" foundry scene-eval build/student-study/scenes.jsonl \
+  "$step/student.bin" "$step/manifest.json" models/tok512.bin test
+"$cli" foundry scene-replay "$step"
+"$cli" build --target low-water-mmc5 --model "$step/student.bin" \
+  --student-manifest "$step/manifest.json" --tokenizer models/tok512.bin \
+  --out-dir build/student-study/cartridge
+```
+
+Omit `--warm-start` to initialize from the seed. Use `--stop-after 25` on the first invocation and `--resume <out>/step-000025` on the second with the same total, batch, seed, tokenizer, corpus and initialization mode. Each completed directory contains the model, manifest and optimizer checkpoint. CI compares interrupted and uninterrupted payloads and checks float-reference logits, finite-difference derivatives in eleven parameter groups, the shifted completion mask and future-token isolation. It also assembles custom weights on both mappers and exercises the inn by controller.
+
+The implementation uses causal grouped-query attention, RoPE and SwiGLU with the stock tensor layout. AdamW uses 0.9/0.95 moments, a 1e-8 epsilon, global norm clipping at 1.0 and 0.01 decay on matrices. Each update normalizes by the actual number of supervised tokens across the batch. Five percent of updates warm up to 3e-4 from scratch or 1e-4 from stock. Cosine decay ends at one tenth of peak. Prefix and completion are encoded separately. Only completion tokens and EOS contribute loss. The strict host JSON reader uses Serde and serde_json to handle escapes, field types and duplicate keys. Neither dependency enters the ROM. [AdamW](https://arxiv.org/abs/1711.05101)
+
+## Frozen scene panel
+
+The original controlled panel combines 120 place cues with eight ferry/light observations. Each family stays together. The 640 training, 160 development and 160 test records share eight short authored target lines. The task measures transfer of a compact state grammar to held-out place names. It cannot establish conversational ability or player preference. SHA-256 of the generated JSONL is `218c85d486a3002548def65ee1056517a9013ae4912caba4f31b45a8871827ee`. The longest record is 16 tok512 tokens including BOS and EOS. No teacher text was used.
+
+At each seed both training arms consumed the same 2,560 sampled scenes. This is four times the training-set size with sampling with replacement. Fixed seeds were 42, 1337 and 2026. The training-seed development results in that order were 54, 39, 51 exact int8 lines from scratch and 124, 131, 122 from stock initialization, out of 160. Among the fixed final checkpoints, development int8 exact lines selected seed 1337 for the warm arm and 42 for scratch. The seed-1337 arms each saw 33,789 input and 18,878 target tokens.
+
+| Held-out test, eight visible tokens plus EOS | FP32 exact lines / 160 | NES integer exact lines / 160 | Both sides exact / 80 | Wrong known line | EOS missing |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Authored lookup | n/a | 160 | 80 | 0 | 0 |
+| Published stock | 0 | 0 | 0 | 0 | 160 |
+| Scratch, best development seed 42 | 52 | 53 | 16 | 47 | 12 |
+| Scratch, matched seed 1337 | 52 | 52 | 2 | 1 | 9 |
+| Stock-initialized student, seed 1337 | 140 | 138 | 61 | 15 | 3 |
+
+Exact lines include EOS. Wrong known line counts a complete text belonging to another state. Other malformed output is also a miss. The selected float and integer models generated identical token sequences on 148/160 test cases. On 1,180 teacher-forced target positions, top-1 agreed at 1,172, mean float-to-integer KL was 0.005581 nats and residual saturation was zero. The separate eight-row wiring fixture reached 8/8 exact lines from scratch. The authored control is the better fit when the player needs an immediate factual answer. The optional student build leaves the ordinary stock build available.
+
+With the same eight-visible-token budget and the cartridge top-four sampler at inverse temperature 16 (Q4), the selected int8 student reproduced 88, 61 and 0 of 160 lines at LFSR seeds 42, 1337 and 2026. Stock scored zero at all three seeds. The matched scratch arm scored 1, 0 and 0. Greedy decoding is the qualified player route.
+
+The separate 100-update wiring benchmark used 12 place families and batch size eight. Both arms consumed 10,127 input and 5,910 target tokens. Scratch took 6.06 seconds with 13,524 KiB peak RSS (1,672 input tokens/s). Stock initialization took 5.90 seconds with 13,536 KiB (1,717 input tokens/s). These are developer-host training measurements. Each optimizer payload occupies 3,120,548 bytes and each model 1,040,156 bytes before cartridge conversion.
+
+## Cartridge result
+
+The selected student SHA-256 is `76d38491d7383cc14790b5df4720bffbcc9c0c9fd0e12c13bd9fe646abb1bcf7`. Converted master CRC is `02A1`. Both mappers passed T2 on all six observed gate/lamp histories, including legacy villages without a lamp. A seventh unknown state returns immediately to its authored fact. A pad cancellation at the final token suppresses the pending line. The test checks every ID and running CRC and watches PPU writes for the visible result. All gameplay facts remain in the village state. The 6502 buffers at most 15 characters in private RAM and compares the complete reaction against the current state before publication. A contradictory or unfinished reply yields `[NO WORD]`. The experiment uses 18 bytes of draft storage and the existing battery format.
+
+| Controller history | Raw greedy output | Visible result | SXROM talk to visible, frames | MMC5 talk to visible, frames |
+| --- | --- | --- | ---: | ---: |
+| Ferry saved, dock lit | Go now. | Go now. | 10341 | 7248 |
+| Seed beds saved, dock lit | Go now. | [NO WORD] | 10349 | 7252 |
+| Ferry saved, lamp at beds | Too dark. | Too dark. | 10347 | 7247 |
+| Seed beds saved, lamp at beds | No boat. | No boat. | 11360 | 7954 |
+
+First diagnostic token took 4334 to 4340 SXROM frames and 3052 to 3057 MMC5 frames, with T2 passing. Both mappers peaked at 1375 NMI cycles across these four routes. These are measurements in the Rust NES emulator. The authored line is available immediately in quiet mode. MesenCE independently exercises stock-weight Low Water on MMC5 through live, cancellation, authored and deliberately wrong-CRC routes.
+
+Exact ROM SHA-256 for the table is `a00deacb746f6eefa13db58038051a75ab2eddc0439fb13511202d41be600e64` on SXROM and `9997bc32e502850e7c3c3051700f6501c4c8243da62cfef2b80bec9350c96a5c` on MMC5. Build staging checks the linked weight banks against the qualifying conversion before publishing a ROM. This caught a real assembly search-path error when stock tables were already present in the checkout.
+
+The two normal-speed Nestopia recordings start at cold boot and use the same lamp placement and inputs apart from the gate choice. The ferry route displays the accepted line. The beds route shows the native abstention while preserving the correct gate state. [Ferry route](captures/low-water-student-ferry-a00deacb746f6eefa13db58038051a75ab2eddc0439fb13511202d41be600e64.mp4) and [seed beds route](captures/low-water-student-beds-a00deacb746f6eefa13db58038051a75ab2eddc0439fb13511202d41be600e64.mp4).

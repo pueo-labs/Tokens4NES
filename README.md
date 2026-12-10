@@ -20,6 +20,8 @@ The cartridge pairs the int8 `stories260K` checkpoint with a controller-driven s
 - **Reusable 6502 Game-AI Kit & Agentic Game Maker:** A versioned assembly runtime (`src/runtime/ricohlm_rt.inc`) shared across 12 standalone cartridges, paired with `ricohlm-cli game-maker` and [skills/ricohlm-game-maker/SKILL.md](skills/ricohlm-game-maker/SKILL.md) so local coding models (Ollama, LM Studio, llama.cpp) or OpenRouter can scaffold, verify, auto-repair, and screenshot new 6502 LLM NES games. Start with [docs/kit-guide.md](docs/kit-guide.md).
 - **Verified parity & frontier research:** Bit-exact int8 inference (`64.45 cycles/MAC`, `PPL 5.707`, 0 residual saturations) verified in `sim65`, our Rust NES 2.0 emulator, and official **MesenCE 2.2.1**. Physical NTSC NES board proof is tracked in [Issue #3](https://github.com/pueo-labs/Tokens4NES/issues/3).
 
+The optional Rust foundry trains a separate NES-sized student and packs it for SXROM or MMC5. Its Low Water experiment measures the same ferry decisions through host inference and the cartridge controller. [Training commands and measured results](docs/nes-student.md).
+
 ## Quickstart
 
 Requires `ca65`/`ld65`/`sim65` (cc65), `cargo` (Rust), and local copies of `stories260K.bin` + `tok512.bin` (MIT, [karpathy/tinyllamas](https://huggingface.co/karpathy/tinyllamas/tree/main/stories260K)).
@@ -35,7 +37,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
   --model models/stories260K.bin --tokenizer models/tok512.bin \
   --out build/out
 
-# Run the full verification suite across all 20 ROMs
+# Run the full verification suite across all 21 ROMs
 cargo test --manifest-path tools/ricohlm-cli/Cargo.toml
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 ```

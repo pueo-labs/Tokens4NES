@@ -79,6 +79,7 @@ The internal Rust emulator also exercises each kit cartridge. CI compares this t
 | intermission_club | live, cancel, authored |
 | intermission_club_mmc5 | live, cancel, authored |
 | low_water | live, cancel, authored |
+| low_water_mmc5 | live, cancel, authored |
 | nowhere_am | live, cancel, authored |
 | turtle | live, cancel, authored |
 | pulse_deck | live, cancel |

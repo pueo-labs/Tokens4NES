@@ -1,0 +1,96 @@
+{"family":"Dock","prompt":"Dock+L","completion":" Go now.","split":"train"}
+{"family":"Dock","prompt":"Dock-L","completion":" Stay here.","split":"train"}
+{"family":"Dock","prompt":"Dock+D","completion":" Too dark.","split":"train"}
+{"family":"Dock","prompt":"Dock-D","completion":" No boat.","split":"train"}
+{"family":"Dock","prompt":"Dock+?","completion":" Go slow.","split":"train"}
+{"family":"Dock","prompt":"Dock-?","completion":" Wait here.","split":"train"}
+{"family":"Dock","prompt":"Dock?L","completion":" I can see.","split":"train"}
+{"family":"Dock","prompt":"Dock?D","completion":" Hold on.","split":"train"}
+{"family":"Pier","prompt":"Pier+L","completion":" Go now.","split":"train"}
+{"family":"Pier","prompt":"Pier-L","completion":" Stay here.","split":"train"}
+{"family":"Pier","prompt":"Pier+D","completion":" Too dark.","split":"train"}
+{"family":"Pier","prompt":"Pier-D","completion":" No boat.","split":"train"}
+{"family":"Pier","prompt":"Pier+?","completion":" Go slow.","split":"train"}
+{"family":"Pier","prompt":"Pier-?","completion":" Wait here.","split":"train"}
+{"family":"Pier","prompt":"Pier?L","completion":" I can see.","split":"train"}
+{"family":"Pier","prompt":"Pier?D","completion":" Hold on.","split":"train"}
+{"family":"Mill","prompt":"Mill+L","completion":" Go now.","split":"train"}
+{"family":"Mill","prompt":"Mill-L","completion":" Stay here.","split":"train"}
+{"family":"Mill","prompt":"Mill+D","completion":" Too dark.","split":"train"}
+{"family":"Mill","prompt":"Mill-D","completion":" No boat.","split":"train"}
+{"family":"Mill","prompt":"Mill+?","completion":" Go slow.","split":"train"}
+{"family":"Mill","prompt":"Mill-?","completion":" Wait here.","split":"train"}
+{"family":"Mill","prompt":"Mill?L","completion":" I can see.","split":"train"}
+{"family":"Mill","prompt":"Mill?D","completion":" Hold on.","split":"train"}
+{"family":"Well","prompt":"Well+L","completion":" Go now.","split":"train"}
+{"family":"Well","prompt":"Well-L","completion":" Stay here.","split":"train"}
+{"family":"Well","prompt":"Well+D","completion":" Too dark.","split":"train"}
+{"family":"Well","prompt":"Well-D","completion":" No boat.","split":"train"}
+{"family":"Well","prompt":"Well+?","completion":" Go slow.","split":"train"}
+{"family":"Well","prompt":"Well-?","completion":" Wait here.","split":"train"}
+{"family":"Well","prompt":"Well?L","completion":" I can see.","split":"train"}
+{"family":"Well","prompt":"Well?D","completion":" Hold on.","split":"train"}
+{"family":"Inn","prompt":"Inn+L","completion":" Go now.","split":"train"}
+{"family":"Inn","prompt":"Inn-L","completion":" Stay here.","split":"train"}
+{"family":"Inn","prompt":"Inn+D","completion":" Too dark.","split":"train"}
+{"family":"Inn","prompt":"Inn-D","completion":" No boat.","split":"train"}
+{"family":"Inn","prompt":"Inn+?","completion":" Go slow.","split":"train"}
+{"family":"Inn","prompt":"Inn-?","completion":" Wait here.","split":"train"}
+{"family":"Inn","prompt":"Inn?L","completion":" I can see.","split":"train"}
+{"family":"Inn","prompt":"Inn?D","completion":" Hold on.","split":"train"}
+{"family":"Bay","prompt":"Bay+L","completion":" Go now.","split":"train"}
+{"family":"Bay","prompt":"Bay-L","completion":" Stay here.","split":"train"}
+{"family":"Bay","prompt":"Bay+D","completion":" Too dark.","split":"train"}
+{"family":"Bay","prompt":"Bay-D","completion":" No boat.","split":"train"}
+{"family":"Bay","prompt":"Bay+?","completion":" Go slow.","split":"train"}
+{"family":"Bay","prompt":"Bay-?","completion":" Wait here.","split":"train"}
+{"family":"Bay","prompt":"Bay?L","completion":" I can see.","split":"train"}
+{"family":"Bay","prompt":"Bay?D","completion":" Hold on.","split":"train"}
+{"family":"Lake","prompt":"Lake+L","completion":" Go now.","split":"train"}
+{"family":"Lake","prompt":"Lake-L","completion":" Stay here.","split":"train"}
+{"family":"Lake","prompt":"Lake+D","completion":" Too dark.","split":"train"}
+{"family":"Lake","prompt":"Lake-D","completion":" No boat.","split":"train"}
+{"family":"Lake","prompt":"Lake+?","completion":" Go slow.","split":"train"}
+{"family":"Lake","prompt":"Lake-?","completion":" Wait here.","split":"train"}
+{"family":"Lake","prompt":"Lake?L","completion":" I can see.","split":"train"}
+{"family":"Lake","prompt":"Lake?D","completion":" Hold on.","split":"train"}
+{"family":"Hill","prompt":"Hill+L","completion":" Go now.","split":"train"}
+{"family":"Hill","prompt":"Hill-L","completion":" Stay here.","split":"train"}
+{"family":"Hill","prompt":"Hill+D","completion":" Too dark.","split":"train"}
+{"family":"Hill","prompt":"Hill-D","completion":" No boat.","split":"train"}
+{"family":"Hill","prompt":"Hill+?","completion":" Go slow.","split":"train"}
+{"family":"Hill","prompt":"Hill-?","completion":" Wait here.","split":"train"}
+{"family":"Hill","prompt":"Hill?L","completion":" I can see.","split":"train"}
+{"family":"Hill","prompt":"Hill?D","completion":" Hold on.","split":"train"}
+{"family":"Gate","prompt":"Gate+L","completion":" Go now.","split":"dev"}
+{"family":"Gate","prompt":"Gate-L","completion":" Stay here.","split":"dev"}
+{"family":"Gate","prompt":"Gate+D","completion":" Too dark.","split":"dev"}
+{"family":"Gate","prompt":"Gate-D","completion":" No boat.","split":"dev"}
+{"family":"Gate","prompt":"Gate+?","completion":" Go slow.","split":"dev"}
+{"family":"Gate","prompt":"Gate-?","completion":" Wait here.","split":"dev"}
+{"family":"Gate","prompt":"Gate?L","completion":" I can see.","split":"dev"}
+{"family":"Gate","prompt":"Gate?D","completion":" Hold on.","split":"dev"}
+{"family":"Fort","prompt":"Fort+L","completion":" Go now.","split":"dev"}
+{"family":"Fort","prompt":"Fort-L","completion":" Stay here.","split":"dev"}
+{"family":"Fort","prompt":"Fort+D","completion":" Too dark.","split":"dev"}
+{"family":"Fort","prompt":"Fort-D","completion":" No boat.","split":"dev"}
+{"family":"Fort","prompt":"Fort+?","completion":" Go slow.","split":"dev"}
+{"family":"Fort","prompt":"Fort-?","completion":" Wait here.","split":"dev"}
+{"family":"Fort","prompt":"Fort?L","completion":" I can see.","split":"dev"}
+{"family":"Fort","prompt":"Fort?D","completion":" Hold on.","split":"dev"}
+{"family":"Cove","prompt":"Cove+L","completion":" Go now.","split":"test"}
+{"family":"Cove","prompt":"Cove-L","completion":" Stay here.","split":"test"}
+{"family":"Cove","prompt":"Cove+D","completion":" Too dark.","split":"test"}
+{"family":"Cove","prompt":"Cove-D","completion":" No boat.","split":"test"}
+{"family":"Cove","prompt":"Cove+?","completion":" Go slow.","split":"test"}
+{"family":"Cove","prompt":"Cove-?","completion":" Wait here.","split":"test"}
+{"family":"Cove","prompt":"Cove?L","completion":" I can see.","split":"test"}
+{"family":"Cove","prompt":"Cove?D","completion":" Hold on.","split":"test"}
+{"family":"Hut","prompt":"Hut+L","completion":" Go now.","split":"test"}
+{"family":"Hut","prompt":"Hut-L","completion":" Stay here.","split":"test"}
+{"family":"Hut","prompt":"Hut+D","completion":" Too dark.","split":"test"}
+{"family":"Hut","prompt":"Hut-D","completion":" No boat.","split":"test"}
+{"family":"Hut","prompt":"Hut+?","completion":" Go slow.","split":"test"}
+{"family":"Hut","prompt":"Hut-?","completion":" Wait here.","split":"test"}
+{"family":"Hut","prompt":"Hut?L","completion":" I can see.","split":"test"}
+{"family":"Hut","prompt":"Hut?D","completion":" Hold on.","split":"test"}
