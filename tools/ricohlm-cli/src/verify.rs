@@ -1641,6 +1641,7 @@ pub fn verify_research_roms(
     let tr_rom = repo_root.join("build/turtle_sxrom.nes");
     if tr_rom.exists() {
         crate::game_checks::check_pond(repo_root, &mut iref)?;
+        crate::game_checks::check_performance_cues(repo_root)?;
         println!("=== Wave 24d: TURTLE Slow-LLM Multi-Day Journey Cartridge ===");
         let r_day1 = run_nes_rom(
             &tr_rom,

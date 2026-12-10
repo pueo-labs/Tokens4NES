@@ -114,3 +114,13 @@ Each uncut Nestopia recording includes boot, ordinary controller input and the n
 - [Last-column rescue](captures/comet-rescue-b8a7ffb52964f535b5db89dd7fed9499a6a43299348cb900a83fc42196e21f50.mp4). The same three comets arrive home. The cart records the close save and the model completes "Tim and Lily were".
 
 The two Comet recordings preserve the whole wait after the action. All four use the stock SXROM images at normal NTSC tempo in Nestopia.
+
+### Five live performances
+
+- [Intermission Club](captures/club-clock-62ddd3657a93c0b9e69caab1cabccf1abef97d685fe48b8f200138a0147bae0b.mp4). Hold Up and press A to play the short set. The written closer arrives on the clock.
+- [Nowhere AM](captures/radio-slot-f6495bdcf7be71d2de6f06e2cfe4f49598509d0596c3b41bfb39fafb7075150e.mp4). Hold Start and press A for the short slot. The broadcast falls back to a bulletin for the current topic.
+- [TURTLE](captures/turtle-evening-6022a464082082efc0158744f7d2526cff72473a3749586d60c14a6a394e484b.mp4). Move while the narrator works, then stop and hear the pond answer on the second pulse channel.
+- [Second Shift](captures/shift-descending-fc0a3a69d278bd0057cdcc7685651e2a0135b2dc3cbb792e06e436ff3bc81990.mp4). After the first set, choose the falling hook and ask the producer for a new take. The sequencer carries the same hook into the return.
+- [Signal Voice](captures/voice-three-ffb16724ce3df271843636281ba191ff8ed45f6bc5da8e2c9c51eb81dcdaaaeb.mp4). Hear all three generated captions, then compare silent and audible replay.
+
+Each recording includes the original cartridge audio and ordinary controller input at NTSC tempo in Nestopia. The filename identifies the ROM by SHA-256.

@@ -285,3 +285,17 @@ Run `ricohlm-cli edit-check` and `ricohlm-cli starter-check` after `build-all`. 
 **Prompt Painter.** Paint Harbor Bay, then press B and Left together to edit the finished card. Left and Right preview three settings. A keeps the change and B discards it. The lower horizon changes 24 tiles. Hiding the pier changes 18. Neither edit touches the attribute table. B cycles Final, Marks and Before on a completed card, including the model's original boat displacement on a live card. The pad replay cold-loads the edited eight-byte recipe and verifies every cell. The original recipe version remains readable. An unfinished replacement can discard that slot. The replay rejects a malformed replacement. A complete ten-row reveal streams one row per rendering NMI. The authored edit replay peaked at 1,786 NMI cycles.
 
 **Comet Dispatch.** Two perfect shifts differ in when the player caught the final comet. The Rust NES emulator accepted the early catch on frame 332 and the last-column rescue on frame 346. Both scored 30 and both reached four-token T2 parity with a peak of 1,367 NMI cycles. The game records the outcome above the radio line. The distinct generated lines in the recordings are short story fragments. A player can immediately take the written sign-off or skip the radio and fly again. The independent MesenCE cases cover the same rescue with model on and off, all five ordinary gameplay edges and a deliberately dropped edge.
+
+## Wave 49 voice and performance
+
+[Watch and hear all five games](captures.md#five-live-performances). After building the ROMs, run `performance-check`, `voice-check`, `music-check` and the TURTLE replay in `research`. The deterministic tests drive the cartridge through the controller.
+
+| Cartridge | What to try | What the replay measures |
+| --- | --- | --- |
+| Intermission Club | Hold Up and press A for the short set. Try both props. | A at frame 240 puts the authored closer on screen at frame 420 on both mappers, including when B follows the deadline. The callback keeps its prop. Peak NMI was 1,402 cycles on SXROM and 1,401 on MMC5. |
+| Nowhere AM | Hold Start and press A for the short broadcast. Enter editions 1, 17, 33 and 49 in the station editor. | With town and host fixed, four topic changes produce four distinct written bulletins. The timed slot accepts A on frame 240 and prints on frame 420. Peak NMI was 1,580 cycles. |
+| Signal Voice | Select each caption prompt, speak, mute and replay. | Three live captions have full register-write goldens. The comma in the third caption falls silent. See the [caption text, phoneme mapping and audio hashes](voice-coverage.md). |
+| TURTLE | Walk during narration, then put down the controller. | The quiet two-note idle cue uses pulse 2. Footsteps and visible movement still respond while the narrator is busy. |
+| Second Shift | At the end of a set use Down or Up to change the hook, then Left for space or Right for lift. | With two previously untested hooks and two briefs, all eight model decisions match the full integer output head at T2. The lead, bass and percussion match the rules take frame by frame. The four model takes peaked at 1,854 NMI cycles or less. |
+
+On the repeated hook, changing the brief changes the first answer operation and the audible register sequence. On the descending hook, both briefs yield identical audio. All four select the same second operation. Listener recognition and preference remain unmeasured. The [score and trace report](music-replay.md) records each result.

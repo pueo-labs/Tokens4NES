@@ -31,9 +31,10 @@ The cartridge normalizes ASCII letters to uppercase. Each letter selects one sou
 | Y | Voiced | 048 | 78 | | 6 |
 | Z | Noise | | | 04 | 4 |
 
-All speech writes from the frame of the last token through silence are serialized as relative frame (u32 LE), register address (u16 LE) and value. The reference uses the two selectable caption prompts.
+All speech writes from the frame of the last token through silence are serialized as relative frame (u32 LE), register address (u16 LE) and value. The reference uses all three selectable caption prompts.
 
 | Caption | APU writes | SHA-256 |
 | --- | ---: | --- |
 | She was a little g | 109 | `857d472fc77128934a96ec936ee7d3de1f7de317e482302fa63d53977e232981` |
 | He lived in a | 86 | `de4e71540b2d7de3222e5244697c3c1f579bb5df11058c40f76a3df8375aa027` |
+| Once upon a time, | 110 | `fcdb82d1d29621c27c9662710e418654d1df8cb429a75cdd88f0f9c988537b81` |

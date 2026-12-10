@@ -151,6 +151,19 @@ reset_handler:
     inx
     jmp @sv_fb
 @sv_fd:
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$44
+    sta PPUADDR
+    ldx #0
+@third:
+    lda str_l2,x
+    beq :+
+    sta PPUDATA
+    inx
+    bne @third
+:
 
     lda #0
     sta ZP_SV_CUR
@@ -206,9 +219,23 @@ sv_main:
     ; UP/DOWN: toggle line 0 vs 1
     and #$0C
     beq @chk_sel
-    lda ZP_SV_CUR
-    eor #1
-    sta ZP_SV_CUR
+    txa
+    and #$04
+    beq @previous
+    ldx ZP_SV_CUR
+    inx
+    cpx #3
+    bcc @select_line
+    ldx #0
+    beq @select_line
+@previous:
+    ldx ZP_SV_CUR
+    bne :+
+    ldx #3
+:
+    dex
+@select_line:
+    stx ZP_SV_CUR
     lda ZP_SV_DIRTY
     ora #$01
     sta ZP_SV_DIRTY
@@ -679,6 +706,17 @@ nmi_handler:
     inx
     cpx #2
     bne @opt_lp
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    lda #' '
+    cpx ZP_SV_CUR
+    bne :+
+    lda #'>'
+:
+    sta PPUDATA
     jmp @done
 
     ; P4: Status + Controls
@@ -841,13 +879,15 @@ sv_opt_lo:      .byte $C2, $02
 sv_opt_s_lo:    .byte <str_l0, <str_l1
 sv_opt_s_hi:    .byte >str_l0, >str_l1
 
-sv_pr_lo:       .byte <sv_p0, <sv_p1
-sv_pr_hi:       .byte >sv_p0, >sv_p1
+sv_pr_lo:       .byte <sv_p0, <sv_p1, <sv_p2
+sv_pr_hi:       .byte >sv_p0, >sv_p1, >sv_p2
+sv_p2:          .word 1,403
 sv_p0:          .word 1, 338        ; BOS + " She"
 sv_p1:          .word 1, 346        ; BOS + " He"
 
-sv_pfx_lo:      .byte <str_px0, <str_px1
-sv_pfx_hi:      .byte >str_px0, >str_px1
+sv_pfx_lo:      .byte <str_px0, <str_px1, <str_px2
+sv_pfx_hi:      .byte >str_px0, >str_px1, >str_px2
+str_px2:        .byte "Once",0
 str_px0:        .byte "She", 0
 str_px1:        .byte "He", 0
 
@@ -855,6 +895,7 @@ sv_box_top:     .byte $E0,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E
 sv_box_bot:     .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
 
 str_sv_title:   .byte $FC,$FA,$FD," SIGNAL VOICE - PHONEME ", 0
+str_l2:         .byte "VOICE C: TIDE TALE (ONCE)",0
 str_l0:         .byte "VOICE A: HARBOR LOG (SHE)", 0
 str_l1:         .byte "VOICE B: KEEPER LOG (HE) ", 0
 str_sv_rdy:     .byte $1B," VOICE: READY [A:SAY ST]  ", 0

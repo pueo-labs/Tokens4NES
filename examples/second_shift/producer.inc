@@ -1,6 +1,37 @@
 ; The current performance can finish while a new take is being drafted.
 ; Only the NMI owns the transport. Main owns the unpublished two-operation draft.
 ss_request_pad:
+    lda PD_FINISHED
+    beq @brief
+    lda ZP_NMI_TMP1
+    and #$0C
+    beq @brief
+    ldx SS_HOOK
+    and #8
+    beq @forward
+    dex
+    bpl @select
+    ldx #2
+    bne @select
+@forward:
+    inx
+    cpx #3
+    bcc @select
+    ldx #0
+@select:
+    stx SS_HOOK
+    jsr ss_apply_hook
+    jsr pd_revoke
+    lda #0
+    sta SS_REQUEST
+    sta SS_ARMED
+    sta SS_MODEL_TAKE
+    sta ZP_NMI_TMP1
+    lda ZP_PD_DIRTY
+    ora #$10
+    sta ZP_PD_DIRTY
+    rts
+@brief:
     lda SS_ACTIVE
     beq :+
     lda ZP_NMI_TMP1
@@ -256,3 +287,37 @@ ss_undo_return:
 @end:
     rts
 ss_offbeats: .byte 9,11,13,15
+
+
+ss_apply_hook:
+    ldx SS_HOOK
+    lda ss_first,x
+    sta PD_MEL
+    lda ss_answer,x
+    sta PD_MEL+2
+    rts
+ss_first:  .byte 0,10,6
+ss_answer: .byte 6,4,6
+
+; The same accepted answer shapes the final four bars. A rest stays silent.
+; Returning to the written take restores these offbeats at the next boundary.
+ss_coda:
+    lda SS_MODEL_TAKE
+    beq @end
+    lda SS_ACCEPTED
+    beq @end
+    lda PD_PIN
+    bne @end
+    lda SS_TAKE_OPS+1
+    beq @end
+    cmp #3
+    beq @pickup
+    ldx #15
+    bne @land
+@pickup:
+    ldx #13
+@land:
+    lda PD_MEL
+    sta PD_ARP,x
+@end:
+    rts

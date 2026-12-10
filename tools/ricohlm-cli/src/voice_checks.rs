@@ -48,15 +48,15 @@ pub fn verify(root: &Path, generate: bool) -> Result<(), String> {
             writeln!(doc, "| {letter} | Noise | | | {:02X} | 4 |", tables[i]).unwrap();
         }
     }
-    doc.push_str("\nAll speech writes from the frame of the last token through silence are serialized as relative frame (u32 LE), register address (u16 LE) and value. The reference uses the two selectable caption prompts.\n\n| Caption | APU writes | SHA-256 |\n| --- | ---: | --- |\n");
-    for (line, confirm) in [(0, 220), (1, 225)] {
+    doc.push_str("\nAll speech writes from the frame of the last token through silence are serialized as relative frame (u32 LE), register address (u16 LE) and value. The reference uses all three selectable caption prompts.\n\n| Caption | APU writes | SHA-256 |\n| --- | ---: | --- |\n");
+    for (line, confirm) in [(0, 220), (1, 225), (2,225)] {
         let play = |mute: bool, repeat: bool| {
             let mut pads = Vec::new();
             if mute {
                 pads.extend([(205, 32), (207, 0)]);
             }
-            if line == 1 {
-                pads.extend([(215, 4), (217, 0)]);
+            if line != 0 {
+                pads.extend([(215, if line==1 {4} else {8}), (217, 0)]);
             }
             pads.extend([(confirm, 128), (confirm + 2, 0)]);
             if repeat {
@@ -68,6 +68,7 @@ pub fn verify(root: &Path, generate: bool) -> Result<(), String> {
                     max_frames: 6500,
                     pad_events: pads,
                     record_apu: true,
+                    watch_ram: Some((0xb5,0xb5)),
                     ..Default::default()
                 },
             )
@@ -89,6 +90,28 @@ pub fn verify(root: &Path, generate: bool) -> Result<(), String> {
         }
         let caption = std::str::from_utf8(&audible.cpu_ram[0x280..0x280 + used])
             .map_err(|e| e.to_string())?;
+        if audible.apu_writes.iter().any(|e|e.1==0x4011) {
+            return Err("Signal Voice issued an unexpected DAC write".into());
+        }
+        if line==2 {
+            let punctuation=caption.find(',').ok_or("third voice fixture lost its comma")? as u8;
+            let at=audible.ram_writes.iter().find(|&&(f,a,v)|f>=audible.tokens[3].frame && a==0xb5 && v==punctuation+1)
+                .ok_or("missing caption-only comma")?.0;
+            let silence:Vec<_>=audible.apu_writes.iter().filter(|&&(f,a,_)| f==at && (0x4000..=0x400f).contains(&a)).map(|e|(e.1,e.2)).collect();
+            if silence!=[(0x4000,0x30),(0x4008,0),(0x400c,0x30)] {
+                return Err("unsupported punctuation sounded a letter".into());
+            }
+            let interrupted=run_nes_rom(&rom,RunConfig{
+                max_frames:7000,record_apu:true,
+                pad_events: [(215,8),(225,128),(6200,1),(6208,32),(6216,1),(6226,32),(6240,1),(6252,64),(6260,64)]
+                    .into_iter().flat_map(|(f,b)|[(f,b),(f+2,0)]).collect(),..Default::default()
+            })?;
+            if interrupted.cpu_ram[0xb7]!=0 || interrupted.cpu_ram[0x2b0]!=1 ||
+                interrupted.nametable[0x1e3..0x1fd]!=audible.nametable[0x1e3..0x1fd] ||
+                interrupted.apu_writes.iter().any(|&(f,a,v)|f>6263 && (0x4000..=0x4011).contains(&a) && v!=0) {
+                return Err("double cut left active speech or discarded the caption".into());
+            }
+        }
         let bytes = trace(&audible)?;
         if bytes.is_empty() {
             return Err("empty voice trace".into());
@@ -124,7 +147,7 @@ pub fn verify(root: &Path, generate: bool) -> Result<(), String> {
         return Err("Voice coverage or golden APU trace changed; inspect the source and regenerate with voice-check --write".into());
     }
     println!(
-        "Signal Voice: 26 letter classes, both caption traces, silent and repeat controls passed."
+        "Signal Voice: 26 letter classes, three caption traces, silent and repeat controls passed."
     );
     Ok(())
 }

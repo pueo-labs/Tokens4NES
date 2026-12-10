@@ -32,10 +32,14 @@ ZP_IC_PTR       = $BD   ; 2B ($BD-$BE)
 ZP_IC_PERFORMED = $BF   ; 1=set performed
 
 IC_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
+IC_FRAMES       = $02C7 ; frames remaining in a short booking, zero for an open set
+IC_LATE         = $02C8 ; NMI marked a missed cue
 IC_MATCH        = $02C1 ; allowed callback index, or zero
 IC_WORD_LEN     = $02C2 ; saturates at five for non-matching long words
 IC_WORD         = $02C3 ; four ASCII letters
 IC_WARM_IDX     = $02C0 ; Backstage warm-up terrible house joke index (0..2)
+
+IC_UP_HELD = $02C9
 
 reset_handler:
     sei
@@ -159,6 +163,14 @@ ic_main:
     pla
     tax
 
+    cpx #$88
+    bne :+
+    lda #180
+    sta IC_FRAMES
+    jsr ic_perform_set
+    jmp ic_main
+:
+    txa
     ; LEFT/RIGHT ($02/$01): cycle Prop (0..3, where 3=CLASSIFIED MEMO refusal!)
     and #$03
     beq @chk_ud
@@ -263,6 +275,8 @@ ic_main:
     bne :+
     jmp ic_main
 :
+    lda #0
+    sta IC_FRAMES
     jsr ic_perform_set
     jmp ic_main
 
@@ -320,6 +334,13 @@ ic_step_live:
     sta ZP_IC_R_TAIL
     lda #1
     sta ZP_IC_PERFORMED
+    lda IC_LATE
+    beq @manual_cut
+    lda ZP_IC_DIRTY
+    ora #$10
+    sta ZP_IC_DIRTY
+    jmp ic_main
+@manual_cut:
     lda ZP_IC_DIRTY
     ora #$14
     sta ZP_IC_DIRTY
@@ -332,6 +353,7 @@ ic_step_live:
 
 ic_perform_set:
     lda #0
+    sta IC_LATE
     sta ZP_IC_COL
     sta ZP_IC_ROW
     sta ZP_IC_R_HEAD
@@ -540,13 +562,74 @@ nmi_handler:
     ora ZP_IC_PAD_NEW               ; apply the requested room after cancellation
     sta ZP_IC_PAD_NEW
 :
+    lda IC_LATE
+    bne @cancel_now
     lda ZP_NMI_TMP1
     and #$60
+    beq @clock
+    lda #0
+    sta IC_LATE
+    sta IC_FRAMES
+    beq @cancel_now
+@clock:
+    lda IC_FRAMES
     beq @no_pad
+    dec IC_FRAMES
+    bne @no_pad
+    lda #1
+    sta IC_LATE
+    sta ZP_RT_CANCEL_REQ
+    lda ZP_IC_R_HEAD
+    sta ZP_IC_R_TAIL
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$23
+    sta PPUADDR
+    ldx ZP_IC_ROOM
+    lda ic_closer_lo,x
+    sta ZP_IC_PTR
+    lda ic_closer_hi,x
+    sta ZP_IC_PTR+1
+    jsr ic_puts
+    jmp @done
+@cancel_now:
     lda #1
     sta ZP_RT_CANCEL_REQ
     jmp @no_pad
 @not_live:
+    ; Delay this single-button command until release so holding it for a
+    ; short slot cannot change the show or model mode before admission.
+    lda ZP_NMI_TMP0
+    and #$08
+    beq @release_modifier
+    lda ZP_NMI_TMP1
+    and #$80
+    beq @arm_modifier
+    lda #0
+    sta IC_UP_HELD
+    lda #$88
+    sta ZP_NMI_TMP1
+    bne @post_edges
+@arm_modifier:
+    lda ZP_NMI_TMP1
+    and #$08
+    beq @post_edges
+    lda #1
+    sta IC_UP_HELD
+    lda ZP_NMI_TMP1
+    and #$F7
+    sta ZP_NMI_TMP1
+    jmp @post_edges
+@release_modifier:
+    lda IC_UP_HELD
+    beq @post_edges
+    lda #0
+    sta IC_UP_HELD
+    lda ZP_NMI_TMP1
+    ora #$08
+    sta ZP_NMI_TMP1
+@post_edges:
     lda ZP_NMI_TMP1
     ora ZP_IC_PAD_NEW
     sta ZP_IC_PAD_NEW
@@ -952,9 +1035,13 @@ str_ic_live_pfx: .byte "COMIC: ", 0
 str_ic_refuse:   .byte "[REFUSED] NO REAL SECRETS!", 0
 str_ic_tag_fam:  .byte "COMIC: CROWD CHEERS WARMLY", 0
 str_ic_tag_ah:   .byte "COMIC: HECKLER LAUGHS LOUD", 0
+ic_closer_lo: .byte <ic_early,<ic_late_show
+ic_closer_hi: .byte >ic_early,>ic_late_show
+ic_early: .byte "[AUTH] THE TOAST BOWS.    ",0
+ic_late_show: .byte "[AUTH] BILL THE MIC.      ",0
 str_ic_skip:     .byte "COMIC: [BACKSTAGE CUE!]   ", 0
 str_ic_mon:      .byte "MIC: LIVE IMPROV (ST:MODE)  ", 0
 str_ic_moff:     .byte "MIC: SCRIPTED    (ST:MODE)  ", 0
-str_ic_ctrl:     .byte "A:SET B:MIC/SKP SEL:RM ST:AI", 0
+str_ic_ctrl:     .byte "A:SET U+A:SHORT B:CUT SEL:RM", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

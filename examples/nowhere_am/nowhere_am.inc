@@ -47,6 +47,11 @@ NA_SLOT_A       = PRG_SAVE_HDR
 NA_SLOT_B       = PRG_SAVE_HDR + 64
 NA_COMMIT       = $A5
 
+NA_AIR_FRAMES = $02EF ; fixed slot duration, zero for an open microphone
+NA_OVERTIME = $02F0 ; foreground selects the current edition's written closer
+
+NA_START_HELD = $02F1
+
 reset_handler:
     sei
     cld
@@ -242,6 +247,13 @@ na_main:
 @wait:
     jmp na_main
 @idle:
+    cpx #$90
+    bne :+
+    lda #180
+    sta NA_AIR_FRAMES
+    jsr na_start_segment
+    jmp na_main
+:
     txa
     and #$40
     beq :+
@@ -326,6 +338,8 @@ na_main:
     bne :+
     jmp na_main
 :
+    lda #0
+    sta NA_AIR_FRAMES
     jsr na_start_segment
     jmp na_main
 
@@ -351,6 +365,7 @@ na_sfx_tune:
 
 na_start_segment:
     lda #0
+    sta NA_OVERTIME
     sta ZP_NA_COL
     sta ZP_NA_R_HEAD
     sta ZP_NA_R_TAIL
@@ -439,6 +454,13 @@ na_step_live:
     sta NA_VOICE_LEN
     lda ZP_NA_R_HEAD
     sta ZP_NA_R_TAIL
+    lda NA_OVERTIME
+    beq @manual
+    lda ZP_NA_DIRTY
+    ora #$08
+    sta ZP_NA_DIRTY
+    jmp na_main
+@manual:
     lda ZP_NA_DIRTY
     ora #$0C
     sta ZP_NA_DIRTY
@@ -748,13 +770,74 @@ nmi_handler:
 
     lda ZP_NA_LIVE
     beq @nl
+    lda NA_OVERTIME
+    bne @cut
     lda ZP_NMI_TMP1
     and #$40
+    beq @air_clock
+    lda #0
+    sta NA_OVERTIME
+    sta NA_AIR_FRAMES
+    beq @cut
+@air_clock:
+    lda NA_AIR_FRAMES
     beq @np
+    dec NA_AIR_FRAMES
+    bne @np
+    lda #1
+    sta NA_OVERTIME
+    sta ZP_RT_CANCEL_REQ
+    lda ZP_NA_R_HEAD
+    sta ZP_NA_R_TAIL
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    ldx ZP_NA_QUIRK
+    lda na_au_lo,x
+    sta ZP_NA_PTR
+    lda na_au_hi,x
+    sta ZP_NA_PTR+1
+    jsr na_puts
+    jmp @done
+@cut:
     lda #1
     sta ZP_RT_CANCEL_REQ
     jmp @np
 @nl:
+    ; Delay this single-button command until release so holding it for a
+    ; short slot cannot change the show or model mode before admission.
+    lda ZP_NMI_TMP0
+    and #$10
+    beq @release_modifier
+    lda ZP_NMI_TMP1
+    and #$80
+    beq @arm_modifier
+    lda #0
+    sta NA_START_HELD
+    lda #$90
+    sta ZP_NMI_TMP1
+    bne @post_edges
+@arm_modifier:
+    lda ZP_NMI_TMP1
+    and #$10
+    beq @post_edges
+    lda #1
+    sta NA_START_HELD
+    lda ZP_NMI_TMP1
+    and #$EF
+    sta ZP_NMI_TMP1
+    jmp @post_edges
+@release_modifier:
+    lda NA_START_HELD
+    beq @post_edges
+    lda #0
+    sta NA_START_HELD
+    lda ZP_NMI_TMP1
+    ora #$10
+    sta ZP_NMI_TMP1
+@post_edges:
     lda ZP_NMI_TMP1
     ora ZP_NA_PAD_NEW
     sta ZP_NA_PAD_NEW
@@ -1288,7 +1371,7 @@ str_na_thk:     .byte " TUNING AIR L", 0
 str_na_thk2:    .byte "/5 [", 0
 str_na_thk3:    .byte "] B ", 0
 na_code_keys:   .byte "U/D HI L/R LO A:SET B:EXIT  ",0
-str_na_ctrl:    .byte "A:AIR L/R:TUNE U/D:MUTE B:ID", 0
+str_na_ctrl:    .byte "A:AIR ST+A:SHORT B:EDITION  ", 0
 
 .include "src/kernels/dac_speech.inc"
 .include "src/runtime/ricohlm_rt_bundle.inc"

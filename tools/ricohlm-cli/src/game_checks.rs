@@ -386,6 +386,146 @@ pub fn check_comet_rescue(rom: &Path, reference: &mut IntTransformer) -> Result<
     Ok(())
 }
 
+pub fn check_performance_cues(root: &Path) -> Result<(), String> {
+    let radio = root.join("build/nowhere_am_sxrom.nes");
+    for edition in 0..4 {
+        // The octal editor advances by eight per Up. Only the topic bits
+        // differ between editions 01, 17, 33 and 49.
+        let mut buttons = vec![(205, 64)];
+        buttons.extend((0..edition * 2).map(|i| (220 + i * 8, 8)));
+        buttons.extend([(285, 128), (305, 144)]);
+        let slot = play(&radio, &buttons, 1200, None)?;
+        let lines = [
+            "MAIL GOES BY FERRY.",
+            "BELL FIXED BY NOON.",
+            "BRIDGE STAYS GREEN.",
+            "ROUTE 4 RUNS LATE.",
+        ];
+        let topic = edition as usize;
+        let display = String::from_utf8_lossy(&slot.nametable[..960]);
+        if slot.cpu_ram[0xb0] != 1 + 16 * edition as u8
+            || slot.cpu_ram[0xb1..0xb3] != [1, 0]
+            || slot.cpu_ram[0xb3] as usize != topic
+            || !slot.saw_busy
+            || !slot.saw_cancel
+            || !slot.tokens.is_empty()
+            || !display.contains(lines[topic])
+            || display.contains(lines[(topic + 1) % 4])
+            || slot.cpu_ram[0xb4] != 0
+        {
+            return Err(format!(
+                "late radio edition {edition} lost its topic: {display}"
+            ));
+        }
+    }
+    for name in ["intermission_club_sxrom.nes", "intermission_club_mmc5.nes"] {
+        let rom = root.join("build").join(name);
+        for (taps, closer) in [
+            (vec![(240, 136)], "THE TOAST BOWS."),
+            (vec![(210, 32), (240, 136)], "BILL THE MIC."),
+        ] {
+            let show = play(&rom, &taps, 1300, None)?;
+            if !show.saw_busy
+                || !show.saw_cancel
+                || !show.tokens.is_empty()
+                || !String::from_utf8_lossy(&show.nametable[..960]).contains(closer)
+                || show.max_nmi_cyc > NTSC_VBLANK_BUDGET
+            {
+                return Err(format!(
+                    "{name} missed timed closer {closer}: {:?}, {:?}, cancelled {}",
+                    String::from_utf8_lossy(&show.nametable[0x220..0x260]),
+                    &show.cpu_ram[0x2c7..0x2c9],
+                    show.saw_cancel
+                ));
+            }
+        }
+    }
+    for (name, modifier, flag, expected) in [
+        ("nowhere_am_sxrom", 16, 0xbf, 1),
+        ("intermission_club_sxrom", 8, 0xb1, 0),
+    ] {
+        let r = run_nes_rom(
+            &root.join(format!("build/{name}.nes")),
+            RunConfig {
+                max_frames: 1200,
+                pad_events: vec![(220, modifier), (236, 128 | modifier), (240, 0)],
+                ..Default::default()
+            },
+        )?;
+        if !r.saw_busy || !r.saw_cancel || r.cpu_ram[flag] != expected || !r.tokens.is_empty() {
+            return Err(format!(
+                "{name} changed a setting before a held short-slot chord"
+            ));
+        }
+    }
+    for (name, modifier, addr, closer) in [
+        ("nowhere_am_sxrom", 16, 0x2242, "[AUTH] MAIL GOES BY FERRY."),
+        (
+            "intermission_club_sxrom",
+            8,
+            0x2223,
+            "[AUTH] THE TOAST BOWS.",
+        ),
+        (
+            "intermission_club_mmc5",
+            8,
+            0x2223,
+            "[AUTH] THE TOAST BOWS.",
+        ),
+    ] {
+        let rom = root.join(format!("build/{name}.nes"));
+        let late = run_nes_rom(
+            &rom,
+            RunConfig {
+                max_frames: 1200,
+                pad_events: vec![(240, 128 | modifier), (242, 0), (440, 64), (442, 0)],
+                watch_nametable: vec![addr],
+                ..Default::default()
+            },
+        )?;
+        let first = late
+            .tile_writes
+            .iter()
+            .find(|&&(_, a, v)| a == addr && v == b'[')
+            .ok_or("deadline never printed its source")?
+            .0;
+        if !(419..=423).contains(&first)
+            || !String::from_utf8_lossy(&late.nametable[..960]).contains(closer)
+        {
+            return Err(format!(
+                "{name} changed or missed the booked closer on frame {first}"
+            ));
+        }
+        println!(
+            "[T2] {name} confirmed at frame 240, authored closer visible on {first}, peak NMI {}",
+            late.max_nmi_cyc
+        );
+    }
+    let turtle = root.join("build/turtle_sxrom.nes");
+    let r = run_nes_rom(
+        &turtle,
+        RunConfig {
+            max_frames: 1200,
+            record_apu: true,
+            pad_events: vec![(215, 128), (217, 0), (400, 1), (402, 0)],
+            ..Default::default()
+        },
+    )?;
+    let tones: Vec<_> = r
+        .apu_writes
+        .iter()
+        .filter(|e| e.0 > 420 && e.1 == 0x4006)
+        .map(|e| e.2)
+        .collect();
+    if !tones.windows(2).any(|p| p == [0xd5, 0xfd])
+        || !r.saw_busy
+        || r.max_nmi_cyc > NTSC_VBLANK_BUDGET
+    {
+        return Err("pond lost its idle interval during inference".into());
+    }
+    Ok(())
+}
+
 pub fn check_radio(root: &Path) -> Result<(), String> {
     let rom = root.join("build/nowhere_am_sxrom.nes");
     let first = play(&rom, &[], 240, None)?;

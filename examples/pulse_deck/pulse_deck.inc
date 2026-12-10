@@ -87,6 +87,7 @@ PD_RING         = $0280 ; 64B ASCII ticker ring ($0280-$02BF)
 
 .ifdef SECOND_SHIFT
 MODEL_HAS_ACTION_HEAD = 1
+SS_HOOK = $02D0                ; original rise, descending hook, repeated note
 SS_REQUEST = $026E              ; 1 space, 2 lift
 SS_ACTIVE = $026F
 SS_ARMED = $0270
@@ -370,6 +371,7 @@ ss_restart:
     dex
     bpl @clear_vu
     jsr pd_load_genre_preset
+    jsr ss_apply_hook
     lda #1
     sta ZP_PD_TICK
     lda #$0F
@@ -790,6 +792,11 @@ pd_bar_boundary:
     lda #8
     sta PD_ARP+15
     jsr ss_commit_return
+:
+    lda PD_BARS
+    cmp #13
+    bne :+
+    jsr ss_coda
 :
     jsr ss_undo_return
 .endif
@@ -1303,6 +1310,9 @@ nmi_handler:
 :
     lda #' '
 @floor_pin:
+    sta PPUDATA
+    ldx SS_HOOK
+    lda ss_hook_names,x
     sta PPUDATA
 .else
     lda #<pd_answer
@@ -1855,6 +1865,7 @@ pd_answer: .byte "ARP STEP ",0
 .ifdef SECOND_SHIFT
 .include "examples/second_shift/producer.inc"
 .include "examples/second_shift/producer_head.inc"
+ss_hook_names: .byte 'R','D','='
 ss_status_lo: .byte <ss_rules,<ss_auto,<ss_draft
 ss_status_hi: .byte >ss_rules,>ss_auto,>ss_draft
 ss_rules: .byte "  RULES TAKE       EDIT:",0
@@ -2041,7 +2052,7 @@ str_pd_joff:    .byte $1B," AUTO-JAM: OFF  EVOLVE:", 0
 str_pd_mute:    .byte "  AUDIO MUTED    EVOLVE:", 0
 .ifdef SECOND_SHIFT
 str_pd_ctrl1: .byte "L:SPACE R:LIFT SEL+UP:PIN",0
-str_pd_ctrl2: .byte "B:REVERT A:REPLAY ST:MUTE",0
+str_pd_ctrl2: .byte "U/D:HOOK B:UNDO A:REPLAY",0
 .else
 str_pd_ctrl1:   .byte "L/R:VIBE U/D:BPM A:DROP     ", 0
 str_pd_ctrl2:   .byte "SEL+A:UNDO SEL+UP:PIN       ", 0

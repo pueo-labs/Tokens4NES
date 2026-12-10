@@ -237,6 +237,114 @@ fn check_model_songs(
     Ok(())
 }
 
+fn check_new_hooks(
+    rom: &Path,
+    oracle: &mut IntTransformer,
+    doc: &mut String,
+) -> Result<(), String> {
+    // These two playable hooks were absent from the initial rise-only brief.
+    for (name, select, first, answer, token) in
+        [("descending", 4, 10, 4, 376), ("repeated", 8, 6, 6, 399)]
+    {
+        let rules = play(rom, 9000, &[(2400, select), (2450, 128)])?;
+        if [rules.cpu_ram[0x200], rules.cpu_ram[0x202]] != [first, answer] {
+            return Err("hook selection did not survive replay".into());
+        }
+        for (label, button, brief) in [("space", 2, 353), ("lift", 1, 350)] {
+            let model = play(rom, 11000, &[(2400, select), (2450, button)])?;
+            let mut ids = vec![1, token, brief];
+            let mut expected = Vec::new();
+            let mut crc = 0xffff;
+            oracle.reset_cache();
+            for pos in 0..4 {
+                let logits = oracle.forward(ids[pos], pos, None);
+                if pos < 2 {
+                    continue;
+                }
+                let mut best = 426;
+                for id in [350, 353, 269] {
+                    if logits[id] > logits[best] {
+                        best = id;
+                    }
+                }
+                crc = crate::ref_model::crc16_update_token(crc, best as u16);
+                expected.push((
+                    pos,
+                    best as u16,
+                    crc,
+                    [426, 350, 353, 269].map(|i| logits[i]),
+                ));
+                ids.push(best);
+            }
+            let song = |r: &RunResult| -> Result<(u32, Vec<_>), String> {
+                let start = r
+                    .ram_writes
+                    .iter()
+                    .find(|&&(f, a, v)| f > 2400 && a == 0x264 && v == 1)
+                    .ok_or("no second performance")?
+                    .0;
+                let end = r
+                    .ram_writes
+                    .iter()
+                    .find(|&&(f, a, v)| f > start && a == 0x265 && v == 1)
+                    .ok_or("missing downbeat seventeen")?
+                    .0;
+                if end - start != 1792 {
+                    return Err("extended hook changed the song clock".into());
+                }
+                Ok((
+                    start,
+                    r.apu_writes
+                        .iter()
+                        .filter(|e| e.0 >= start && e.0 <= end)
+                        .map(|e| (e.0 - start, e.1, e.2))
+                        .collect::<Vec<_>>(),
+                ))
+            };
+            let (_, rule_track) = song(&rules)?;
+            let (start, model_track) = song(&model)?;
+            let locked = |track: &[(u32, u16, u8)]| {
+                track
+                    .iter()
+                    .copied()
+                    .filter(|e| !(0x4004..=0x4007).contains(&e.1))
+                    .collect::<Vec<_>>()
+            };
+            let got: Vec<_> = model
+                .tokens
+                .iter()
+                .map(|t| (t.pos, t.id, t.crc, t.head_scratch))
+                .collect();
+            let coda_slot = if ids[4] == 269 { 13 } else { 15 };
+            if got != expected
+                || locked(&model_track) != locked(&rule_track)
+                || model.cpu_ram[0x279] != 1
+                || (ids[4] != 426 && model.cpu_ram[0x210 + coda_slot] != first)
+            {
+                return Err(format!(
+                    "{name} {label} lost its motif, timing or model receipt"
+                ));
+            }
+            writeln!(doc,"The {name} hook ({first} to {answer}) with {label} returned {:?} at T2. Its sixteen-bar take began on frame {start}, peaked at {} NMI cycles and has APU hash `{}`. The other three voices matched their rules take.",&ids[3..],model.max_nmi_cyc,digest(&model_track)).unwrap();
+        }
+    }
+    let switched = play(rom, 11000, &[(2400, 4), (2450, 1), (2700, 4), (2780, 2)])?;
+    let switched_ids: Vec<_> = switched.tokens.iter().map(|t| t.id).collect();
+    if !switched.saw_cancel
+        || switched_ids != [353, 353]
+        || switched.cpu_ram[0x279] != 1
+        || switched.cpu_ram[0x200] != 6
+        || switched.cpu_ram[0x21f] != 6
+    {
+        return Err(format!(
+            "replacement hook retained an earlier producer edit: {switched_ids:?}, {:?}, {:?}",
+            &switched.cpu_ram[0x200..0x204],
+            &switched.cpu_ram[0x21d..0x220]
+        ));
+    }
+    Ok(())
+}
+
 pub fn verify(root: &Path, write: bool) -> Result<(), String> {
     let rom = root.join("build/pulse_deck_sxrom.nes");
     let mut reference = IntTransformer::load(&root.join("tables"))?;
@@ -362,6 +470,7 @@ pub fn verify(root: &Path, write: bool) -> Result<(), String> {
         &mut reference,
         &mut doc,
     )?;
+    check_new_hooks(&root.join("build/second_shift_sxrom.nes"), &mut reference, &mut doc)?;
     let path = root.join("docs/music-replay.md");
     if write {
         fs::write(path, &doc).map_err(|e| e.to_string())?;

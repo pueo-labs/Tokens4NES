@@ -33,6 +33,7 @@ ZP_TR_PTR       = $BD   ; 2B ($BD-$BE)
 ZP_TR_STEPS     = $BF   ; steps taken (0..99)
 
 TR_RING         = $0280 ; 64-byte ASCII journal ring ($0280-$02BF)
+TR_IDLE         = $02CE ; consecutive idle video frames, wraps naturally
 TR_PAL_AMBER    = $02C0 ; 0=pond phosphor green, 1=sunset amber (B when idle!)
 
 reset_handler:
@@ -119,7 +120,7 @@ reset_handler:
     ; Draw rich 2bpp willow/moon/hills/cattails/lotus-pond backdrop while PPU is off!
     jsr tr_draw_backdrop
 
-    lda #$09
+    lda #$0B
     sta APU_STATUS
 
     lda #0
@@ -641,6 +642,33 @@ nmi_handler:
     lda ZP_NMI_TMP0
     sta ZP_TR_PAD_OLD
 
+    lda ZP_NMI_TMP0
+    beq @still
+    lda #0
+    sta TR_IDLE
+    jmp @motion
+@still:
+    inc TR_IDLE
+    lda TR_IDLE
+    cmp #128
+    beq @pond_note
+    cmp #202
+    bne @motion
+@pond_note:
+    ldx #$D5
+    cmp #128
+    beq :+
+    ldx #$FD
+:
+    ; Pulse 2 stays independent of the footsteps and shell on pulse 1.
+    lda #$81
+    sta $4004
+    lda #0
+    sta $4005
+    stx $4006
+    lda #$19
+    sta $4007
+@motion:
     lda ZP_TR_LIVE
     beq @nl
     ldx ZP_NMI_TMP1
