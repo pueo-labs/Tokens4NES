@@ -1435,6 +1435,7 @@ impl PadSession {
         while self.frame() < end && !self.0.done {
             self.0.step_cpu();
         }
+        self.0.tokens.clear();
         self.release();
         if let Some(reason) = &self.0.fail_msg {
             return Err(reason.clone());

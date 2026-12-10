@@ -33,17 +33,30 @@ struct Player {
     paced: bool,
 }
 
+enum CommandError {
+    Rejected(&'static str),
+    Stopped(String),
+}
+
+impl From<String> for CommandError {
+    fn from(error: String) -> Self {
+        Self::Stopped(error)
+    }
+}
+
 impl Player {
-    fn command(&mut self, input: Input) -> Result<(Value, bool), String> {
+    fn command(&mut self, input: Input) -> Result<(Value, bool), CommandError> {
         if self.seq != input.seq || self.pad.frame() != input.frame {
-            return Err("stale frame or sequence".into());
+            return Err(CommandError::Rejected("stale frame or sequence"));
         }
         let mut pixels = false;
         let mut leave = false;
         match input.action {
             Action::Advance { mask, frames } => {
                 if !(1..=120).contains(&frames) || mask & 3 == 3 || mask & 12 == 12 {
-                    return Err("use 1..120 frames and compatible pad directions".into());
+                    return Err(CommandError::Rejected(
+                        "use 1..120 frames and compatible pad directions",
+                    ));
                 }
                 if self.paced {
                     let start = Instant::now();
@@ -116,12 +129,17 @@ fn serve(
             player.pad.release();
             return Ok(());
         }
-        if n > 1024 {
-            player.pad.release();
-            return Err("controller input exceeds 1024 bytes".into());
-        }
-        let parsed = serde_json::from_slice::<Input>(&line)
-            .map_err(|_| "invalid controller request".to_string());
+        let parsed = if n > 1024 {
+            if !line.ends_with(b"\n") {
+                input.skip_until(b'\n').map_err(|e| e.to_string())?;
+            }
+            Err(CommandError::Rejected(
+                "controller input exceeds 1024 bytes",
+            ))
+        } else {
+            serde_json::from_slice::<Input>(&line)
+                .map_err(|_| CommandError::Rejected("invalid controller request"))
+        };
         match parsed.and_then(|q| player.command(q)) {
             Ok((reply, leave)) => {
                 send(&mut output, &reply)?;
@@ -129,7 +147,15 @@ fn serve(
                     return Ok(());
                 }
             }
-            Err(error) => {
+            Err(CommandError::Stopped(detail)) => {
+                player.pad.release();
+                send(
+                    &mut output,
+                    &json!({"v":1,"error":"cartridge session stopped","frame":player.pad.frame(),"held":0,"terminal":true}),
+                )?;
+                return Err(detail);
+            }
+            Err(CommandError::Rejected(error)) => {
                 player.pad.release();
                 send(
                     &mut output,
@@ -198,7 +224,33 @@ pub fn verify(root: &Path) -> Result<(), String> {
             }
         }
         delays.sort_unstable();
+        let expected_delays = if cart == "notice_board" {
+            [2, 3, 3, 3, 3, 3, 3, 3]
+        } else {
+            [2, 2, 2, 2, 2, 2, 3, 3]
+        };
+        if delays != expected_delays {
+            return Err(format!("{cart} changed visible response times: {delays:?}"));
+        }
         println!("{cart} one-frame Down, eight matched no-input controls, first changed display after {delays:?} frames");
+        if cart == "notice_board" {
+            let mut held = PadSession::open(&rom)?;
+            let mut tapped = PadSession::open(&rom)?;
+            for session in [&mut held, &mut tapped] {
+                session.advance(0, 205)?;
+                session.advance(4, 4)?;
+                session.release();
+            }
+            held.advance(4, 3)?;
+            tapped.advance(0, 3)?;
+            for session in [&mut held, &mut tapped] {
+                session.advance(4, 4)?;
+                session.advance(0, 10)?;
+            }
+            if held.screen()? == tapped.screen()? {
+                return Err("missing second tap after release".into());
+            }
+        }
         let mut requests = Vec::new();
         let (mut seq, mut frame) = (1, 0);
         let mut push = |action: Value, frame: u32| {
@@ -228,8 +280,14 @@ pub fn verify(root: &Path) -> Result<(), String> {
         ] {
             stream.push_str(&format!("{invalid}\n"));
         }
-        for q in requests {
-            stream.push_str(&format!("{q}\n"));
+        stream.push_str(&format!("{:1024}\n", ""));
+        stream.push_str(&format!("{:8192}\n", ""));
+        for (i, q) in requests.into_iter().enumerate() {
+            if i == 0 {
+                stream.push_str(&format!("{:1023}\n", q.to_string()));
+            } else {
+                stream.push_str(&format!("{q}\n"));
+            }
         }
         let mut output = vec![];
         serve(
@@ -245,7 +303,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
             .map(serde_json::from_slice::<Value>)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
-        for err in &replies[1..6] {
+        for err in replies.get(1..8).ok_or("missing invalid-input receipts")? {
             if err["error"].as_str().is_none()
                 || err["next_seq"] != 1
                 || err["frame"] != 0
@@ -263,7 +321,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
-        if replies[6..]
+        if replies[8..]
             .iter()
             .any(|r| r.get("error").is_some() || r["held"] != 0)
             || last["screen_sha256"] != expected
