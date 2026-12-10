@@ -105,3 +105,12 @@ Recordings use Nestopia at normal NTSC tempo with the original APU audio. The fi
 - [Low Water Village](captures/low-water-return-377deeed6a87b82cae637bf59372d6d3d94d6eed0e3394144662d26aa79cb4ce.mp4). Speak to the ferryman, open his channel, bring the lamp and return to both villagers.
 
 Each uncut Nestopia recording includes boot, ordinary controller input and the native APU at NTSC tempo. Both Midnight Signal routes play the authored game with the model off.
+
+### Edited postcards and dispatch shifts
+
+- [Harbor notices](captures/harbor-board-789f343f2e48780237e8b492fda90eb73ffdda850b4715f2f036533400bddbb6.mp4). Ask the crier, cancel, read the written harbor posting, consult its source and walk back to the mill.
+- [Breakwater postcard](captures/paint-breakwater-9e713a7634a606585007c9a8cec7474dc4d0c566b6609975aa49088aed9e0de7.mp4). Paint a harbor, preview and keep a lower horizon, inspect the marked and original views, then hide the pier. The player saves and recalls the card after changing the draft.
+- [Early final catch](captures/comet-safe-b8a7ffb52964f535b5db89dd7fed9499a6a43299348cb900a83fc42196e21f50.mp4). The three comets arrive home. The model completes the shift with "Once upon a time,".
+- [Last-column rescue](captures/comet-rescue-b8a7ffb52964f535b5db89dd7fed9499a6a43299348cb900a83fc42196e21f50.mp4). The same three comets arrive home. The cart records the close save and the model completes "Tim and Lily were".
+
+The two Comet recordings preserve the whole wait after the action. All four use the stock SXROM images at normal NTSC tempo in Nestopia.

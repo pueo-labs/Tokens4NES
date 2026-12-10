@@ -88,6 +88,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   mesen-verify --mesen <path> [--save-captures | --cards]
             Run strict mode-separated independent MesenCE 2.2.1 stock suite (#5)
   card-check  Replay written postcards and cancellation at stock token sampling
+  edit-check  Verify harbor picture edits and last-column comet rescues
   memory-check  Replay saved transmissions, corrected places and village power cuts
   studio-guide  Check lookup, correction and draft preservation on Agent Studio
   music-check [--write]    Verify score edits and their APU trace.
@@ -1026,6 +1027,11 @@ fn main() -> ExitCode {
             evals::run_full_evals(&root, &model, &tok, &root.join("tables"), out_json.as_deref())
         }
         "card-check" => verify::verify_card_controls(Path::new(".")),
+        "edit-check" => (|| {
+            let mut reference = ref_model::IntTransformer::load(Path::new("tables"))?;
+            game_checks::check_harbor_edit(Path::new("build/prompt_painter_sxrom.nes"))?;
+            game_checks::check_comet_rescue(Path::new("build/comet_dispatch_sxrom.nes"), &mut reference)
+        })(),
         "memory-check" => (|| {
             let root = std::env::current_dir().map_err(|e| e.to_string())?;
             let mut model = ref_model::IntTransformer::load(&root.join("tables"))?;

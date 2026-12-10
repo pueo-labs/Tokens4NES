@@ -40,6 +40,9 @@ PP_CANVAS       = $0200 ; 24 cols x 10 rows = 240 bytes ($0200-$02EF), disjoint 
 PP_ROWS         = 10
 PP_COLS         = 24
 
+PP_EDIT = $9C ; committed harbor change, 0 original, 1 lower water, 2 hide breakwater
+PP_PREVIEW = $9D ; 0 closed, otherwise 1 + pending change
+PP_HARBOR = $9E ; completed scene can be edited independently of the next draft
 PP_VIEW        = $02F0 ; 0 final, 1 marks, 2 before
 PP_SLOT        = $02F1 ; selected postcard 0..2
 PP_DIFF_POS    = $02F2 ; up to six sorted cells followed by $FF
@@ -186,6 +189,23 @@ pp_main:
     pla
     tax
 
+    lda PP_PREVIEW
+    beq @not_editing
+    jmp pp_edit_input
+@not_editing:
+    cpx #$42
+    bne :+
+    lda PP_HARBOR
+    beq @unavailable
+    ldx PP_EDIT
+    inx
+    stx PP_PREVIEW
+    lda #0
+    sta PP_VIEW
+    jmp pp_edit_redraw
+@unavailable:
+    jmp pp_main
+:
     ; Chords operate on the finished postcard even if the draft was edited.
     cpx #$A0                       ; SELECT + A stores the current postcard
     bne :+
@@ -405,6 +425,14 @@ pp_finish_scene:
     jsr mapper_set_ram_bank
     lda #0
     sta PP_VIEW
+    sta PP_EDIT
+    sta PP_PREVIEW
+    sta PP_HARBOR
+    lda ZP_PP_SUBJ
+    cmp #1
+    bne :+
+    inc PP_HARBOR
+:
     lda ZP_PP_SUBJ
     sta PP_RENDERED
     lda ZP_PP_WEATH
@@ -449,6 +477,51 @@ pp_finish_scene:
     sta PP_DIFF_POS,y
     rts
 
+pp_edit_input:
+    txa
+    and #$40
+    bne @close
+    txa
+    and #$80
+    beq @move
+    ldx PP_PREVIEW
+    dex
+    stx PP_EDIT
+@close:
+    lda #0
+    sta PP_PREVIEW
+    jmp pp_edit_redraw
+@move:
+    txa
+    and #3
+    bne :+
+    jmp pp_main
+:
+    cmp #1
+    bne @left
+    lda PP_PREVIEW
+    clc
+    adc #1
+    cmp #4
+    bcc @set
+    lda #1
+    bne @set
+@left:
+    lda PP_PREVIEW
+    sec
+    sbc #1
+    bne @set
+    lda #3
+@set:
+    sta PP_PREVIEW
+pp_edit_redraw:
+    lda #0
+    sta ZP_PP_DRAW_ROW
+    lda ZP_PP_DIRTY
+    ora #$14
+    sta ZP_PP_DIRTY
+    jmp pp_main
+
 pp_card_offset:
     lda #0
     jsr mapper_set_ram_bank
@@ -475,10 +548,16 @@ pp_store_card:
     iny
     cpy #4
     bcc @save
-    lda ZP_PP_TMP
+    lda PP_EDIT
+    sta PP_RECORDS+2,x
+    eor ZP_PP_TMP
     sta PP_RECORDS+1,x
     jsr pp_card_offset
-    lda #$C1                        ; grammar and record version
+    lda #$C1                        ; original recipe remains byte-compatible
+    ldy PP_EDIT
+    beq :+
+    lda #$C2
+:
     sta PP_RECORDS,x
     jmp pp_card_status
 
@@ -486,8 +565,22 @@ pp_load_card:
     jsr pp_card_offset
     lda PP_RECORDS,x
     cmp #$C1
+    bne @check_new
+    lda #0
+    beq @sum
+@check_new:
+    cmp #$C2
     bne pp_card_status
-    lda #$A7
+    lda PP_RECORDS+1,x
+    cmp #1
+    bne pp_card_status
+    lda PP_RECORDS+6,x
+    beq pp_card_status
+    cmp #3
+    bcs pp_card_status
+@sum:
+    sta ZP_PP_TMP
+    eor #$A7
     eor PP_RECORDS+1,x
     eor PP_RECORDS+2,x
     eor PP_RECORDS+3,x
@@ -510,11 +603,15 @@ pp_load_card:
     sta ZP_PP_WEATH
     lda PP_RECORDS+4,x
     sta ZP_PP_MOD_BYTE
+    lda ZP_PP_TMP
+    pha
     jsr pp_finish_scene
+    pla
+    sta PP_EDIT
     lda #0
     sta ZP_PP_DRAW_ROW
     lda ZP_PP_DIRTY
-    ora #$0E
+    ora #$1E
     sta ZP_PP_DIRTY
 pp_card_status:
     lda ZP_PP_DIRTY
@@ -782,6 +879,14 @@ nmi_handler:
     ora ZP_PP_PAD_OLD
     eor #$FF
     stx ZP_PP_PAD_OLD
+    ; Capture held B with the new Left edge on this poll. A long main-loop
+    ; step must not reconstruct a chord from buttons sampled later.
+    cpx #$42
+    bne :+
+    cmp #0
+    beq :+
+    lda #$42
+:
     pha
     and #$40
     beq @nc
@@ -935,6 +1040,16 @@ nmi_handler:
     sta PPUADDR
     lda #$02
     sta PPUADDR
+    ldx PP_PREVIEW
+    beq @normal_status
+    dex
+    lda pp_edit_lo,x
+    sta ZP_PP_PTR
+    lda pp_edit_hi,x
+    sta ZP_PP_PTR+1
+    jsr pp_puts
+    jmp @done
+@normal_status:
     ldx PP_VIEW
     lda pp_view_lo,x
     sta ZP_PP_PTR
@@ -945,13 +1060,20 @@ nmi_handler:
     clc
     adc #'1'
     sta PPUDATA
+    lda #' '
+    sta PPUDATA
+    sta PPUDATA
+    sta PPUDATA
+    sta PPUDATA
     jmp @done
 
     ; P4: Stream 1 row (24 tiles) of PP_CANVAS per NMI (rows 8..17, cols 4..27)
 @canvas:
     lda ZP_PP_DIRTY
     and #$04
-    beq @done
+    bne :+
+    jmp @done
+:
     ldx ZP_PP_DRAW_ROW
     bit PPUSTATUS
     lda pp_row_hi,x
@@ -963,6 +1085,56 @@ nmi_handler:
     clc
     adc #PP_COLS
     sta PP_ROW_END
+    lda PP_PREVIEW
+    beq @kept
+    sec
+    sbc #1
+    jmp @overlay
+@kept:
+    lda PP_EDIT
+@overlay:
+    beq @token_marks
+    ldx PP_VIEW
+    cpx #2
+    beq @token_marks
+    cmp #1
+    beq @waterline
+    lda ZP_PP_DRAW_ROW
+    cmp #6
+    beq @breakwater
+    cmp #7
+    bne @token_marks
+@breakwater:
+    lda PP_CANVAS,y
+    sta PPUDATA
+    iny
+    ldx #9
+    bne @paint_span
+@waterline:
+    lda ZP_PP_DRAW_ROW
+    cmp #8
+    bne @token_marks
+    ldx #24
+@paint_span:
+    lda #T_SKY
+    ldy PP_VIEW
+    beq :+
+    lda #'+'
+:
+    ; The replacement covers a complete water row or columns 1 through 9.
+@span:
+    sta PPUDATA
+    dex
+    bne @span
+    ldx ZP_PP_DRAW_ROW
+    cpx #8
+    beq @row_done
+    lda pp_buf_off,x
+    clc
+    adc #10
+    tay
+    jmp @token_marks
+@token_marks:
     ldx #0
     lda PP_VIEW
     beq @plain
@@ -1061,9 +1233,14 @@ pp_s_hi:      .byte >str_s0, >str_s1, >str_s2
 pp_w_lo:      .byte <str_w0, <str_w1, <str_w2
 pp_w_hi:      .byte >str_w0, >str_w1, >str_w2
 
+pp_edit_lo: .byte <pp_unchanged,<pp_low,<pp_no_pier
+pp_edit_hi: .byte >pp_unchanged,>pp_low,>pp_no_pier
+pp_unchanged: .byte "ORIGINAL    L/R A:SET B:UNDO",0
+pp_low:       .byte "LOW HORIZON L/R A:SET B:UNDO",0
+pp_no_pier:   .byte "HIDE PIER   L/R A:SET B:UNDO",0
 pp_view_lo: .byte <pp_final,<pp_marks,<pp_before
 pp_view_hi: .byte >pp_final,>pp_marks,>pp_before
-pp_final:  .byte "FINAL  B:VIEW B+R:SLOT ",0
+pp_final:  .byte "FINAL  B:VIEW B+L:EDIT ",0
 pp_marks:  .byte "MARKS  B:VIEW B+R:SLOT ",0
 pp_before: .byte "BEFORE B:VIEW B+R:SLOT ",0
 str_pp_title: .byte "NES PROMPT PAINTER  [GRAMMAR]", 0

@@ -176,6 +176,216 @@ pub fn check_transmission(rom: &Path, japanese: bool) -> Result<(), String> {
     Ok(())
 }
 
+pub fn check_harbor_edit(rom: &Path) -> Result<(), String> {
+    let canvas = |r: &RunResult| -> Vec<u8> {
+        (0..10)
+            .flat_map(|y| r.nametable[260 + y * 32..284 + y * 32].iter().copied())
+            .collect()
+    };
+    let clean = [(210, 32), (224, 4), (240, 128)];
+    let original = play(rom, &clean, 280, None)?;
+    let base = canvas(&original);
+    for (steps, edit) in [(1, 1), (2, 2)] {
+        let mut taps = clean.to_vec();
+        taps.push((290, 66));
+        for i in 0..steps {
+            taps.push((310 + 18 * i, 1));
+        }
+        let pending = play(rom, &taps, 360, None)?;
+        let mut expected = base.clone();
+        for i in 0..240 {
+            if (edit == 1 && i / 24 == 8)
+                || (edit == 2 && (6..=7).contains(&(i / 24)) && (1..=9).contains(&(i % 24)))
+            {
+                expected[i] = 0x80;
+            }
+        }
+        if expected == base
+            || canvas(&pending) != expected
+            || pending.max_nmi_cyc > NTSC_VBLANK_BUDGET
+            || original.nametable[960..1024] != pending.nametable[960..1024]
+        {
+            return Err(format!(
+                "harbor preview {edit} spilled outside the requested shape"
+            ));
+        }
+        let mut undo = taps.clone();
+        undo.push((370, 64));
+        if canvas(&play(rom, &undo, 400, None)?) != base {
+            return Err("harbor undo changed its source".into());
+        }
+        taps.extend([(370, 128), (395, 160)]);
+        let saved = play(rom, &taps, 420, None)?.prg_ram;
+        if saved[0xf80] != 0xc2 || saved[0xf86] != edit {
+            return Err("missing revised gallery recipe".into());
+        }
+        for (field, value) in [(1, 2), (6, 3), (5, 0)] {
+            let mut bad = saved.clone();
+            bad[0xf80 + field] = value;
+            if field != 5 {
+                bad[0xf85] = bad[0xf81..0xf85]
+                    .iter()
+                    .fold(0xa7 ^ bad[0xf86], |a, b| a ^ b);
+            }
+            let mut restore = clean.to_vec();
+            restore.push((310, 96));
+            let rejected = play(rom, &restore, 360, Some(bad))?;
+            if canvas(&rejected) != base || rejected.cpu_ram[0xb0] != 1 {
+                return Err(format!(
+                    "bad edited card field {field} replaced current harbor"
+                ));
+            }
+        }
+        for (n, want) in [
+            (0, expected.clone()),
+            (
+                1,
+                base.iter()
+                    .zip(&expected)
+                    .map(|(a, b)| if a == b { *a } else { b'+' })
+                    .collect(),
+            ),
+            (2, base.clone()),
+        ] {
+            let mut recall = vec![(220, 96)];
+            for i in 0..n {
+                recall.push((255 + 25 * i, 64));
+            }
+            let r = play(rom, &recall, 335, Some(saved.clone()))?;
+            if canvas(&r) != want || !r.tokens.is_empty() || r.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+                return Err(format!("harbor edit {edit}, cold view {n} diverged"));
+            }
+        }
+        println!(
+            "[T2] Harbor edit {edit}, {} changed tiles, {} peak NMI cycles",
+            base.iter().zip(&expected).filter(|(a, b)| a != b).count(),
+            pending.max_nmi_cyc
+        );
+    }
+    let mut live = vec![(215, 4), (270, 128)];
+    let raw = canvas(&play(rom, &live, 6700, None)?);
+    let marks: Vec<_> = base
+        .iter()
+        .zip(&raw)
+        .map(|(a, b)| if a == b { *b } else { b'+' })
+        .collect();
+    if !marks.contains(&b'+') {
+        return Err("live harbor fixture has no stock-token changes".into());
+    }
+    live.extend([(6750, 66), (6780, 2), (6810, 128)]);
+    for (view, last) in [(0, 6850), (1, 6900), (2, 6950)] {
+        if view != 0 {
+            live.push((last - 30, 64));
+        }
+        let result = play(rom, &live, last, None)?;
+        let mut want = match view {
+            0 => raw.clone(),
+            1 => marks.clone(),
+            _ => base.clone(),
+        };
+        if view != 2 {
+            for y in [6, 7] {
+                want[y * 24 + 1..y * 24 + 10].fill(if view == 0 { 0x80 } else { b'+' });
+            }
+        }
+        if canvas(&result) != want || result.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err(format!(
+                "editing a live harbor lost token differences in view {view}"
+            ));
+        }
+    }
+    for held in [2, 64] {
+        let mut edges: Vec<_> = clean
+            .iter()
+            .flat_map(|&(f, b)| [(f, b), (f + 2, 0)])
+            .collect();
+        edges.extend([(290, held), (298, 66), (305, 0)]);
+        let r = run_nes_rom(
+            rom,
+            RunConfig {
+                max_frames: 350,
+                pad_events: edges,
+                ..Default::default()
+            },
+        )?;
+        if !String::from_utf8_lossy(&r.nametable[..960]).contains("ORIGINAL    L/R") {
+            return Err("staggered edit chord dropped".into());
+        }
+    }
+    Ok(())
+}
+
+pub fn check_comet_rescue(rom: &Path, reference: &mut IntTransformer) -> Result<(), String> {
+    // The launch frames come from the cartridge's own gate crossing.
+    let fast = [(232, 128), (240, 4), (282, 128), (290, 4), (332, 128)];
+    let mut near = fast[..4].to_vec();
+    let trace = run_nes_rom(
+        rom,
+        RunConfig {
+            max_frames: 410,
+            pad_events: near
+                .iter()
+                .flat_map(|&(f, b)| [(f, b), (f + 2, 0)])
+                .collect(),
+            watch_ram: Some((0xb3, 0xb3)),
+            ..Default::default()
+        },
+    )?;
+    let last = trace
+        .ram_writes
+        .iter()
+        .find(|&&(f, _, v)| f > 290 && v == 21)
+        .ok_or("missing final gate column")?
+        .0
+        + 1;
+    near.push((last, 128));
+    for (route, suffix, close) in [(&fast[..], 403, false), (&near[..], 326, true)] {
+        let r = play(rom, route, 6700, None)?;
+        let receipts: Vec<_> = r.tokens.iter().map(|t| (t.pos, t.id, t.crc)).collect();
+        let screen = String::from_utf8_lossy(&r.nametable[..960]);
+        if receipts != reference.expected_tuples(&[1, suffix], 4)
+            || r.cpu_ram[0xb5] != 30
+            || !screen.contains("ALL HOME.")
+            || screen.contains("LAST GATE!") != close
+            || r.max_nmi_cyc > NTSC_VBLANK_BUDGET
+        {
+            return Err(format!(
+                "Comet final approach on frame {}: close {close}, score {}, screen {screen}",
+                route.last().unwrap().0,
+                r.cpu_ram[0xb5]
+            ));
+        }
+        let root = rom
+            .parent()
+            .and_then(Path::parent)
+            .ok_or("missing cartridge build directory")?;
+        let tok = crate::ref_model::Tokenizer::load(&root.join("models/tok512.bin"))?;
+        let mut ids = vec![suffix];
+        ids.extend(r.tokens.iter().map(|t| t.id as usize));
+        let spoken = tok.decode_ids(&ids);
+        let line = String::from_utf8_lossy(&r.nametable[0x283..0x29d]);
+        if line.trim() != spoken.trim() {
+            return Err(format!(
+                "truncated Comet radio: expected {spoken:?}, saw {line:?}"
+            ));
+        }
+        let mut authored = vec![(195, 32)];
+        authored.extend_from_slice(route);
+        let logged = play(rom, &authored, 440, None)?;
+        if !logged.nametable[0x283..0x29d].starts_with(b"SHIFT LOGGED.")
+            || !logged.tokens.is_empty()
+        {
+            return Err("truncated written Comet log".into());
+        }
+        println!(
+            "[T2] Comet final approach frame {}, close {close}, 4/4 exact, {} peak NMI cycles",
+            route.last().unwrap().0,
+            r.max_nmi_cyc
+        );
+    }
+    Ok(())
+}
+
 pub fn check_radio(root: &Path) -> Result<(), String> {
     let rom = root.join("build/nowhere_am_sxrom.nes");
     let first = play(&rom, &[], 240, None)?;

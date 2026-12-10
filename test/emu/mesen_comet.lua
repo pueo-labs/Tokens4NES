@@ -1,9 +1,11 @@
 local mode=os.getenv("RICOHLM_MODE")
 local drops=mode=="comet-dropped-input"
-local off=mode=="comet-off"
+local rescue=mode=="comet-rescue" or mode=="comet-rescue-off"
+local off=mode=="comet-off" or mode=="comet-rescue-off"
 local missed=mode=="comet-missed"
 local frame,tap,done,emits=0,nil,false,0
 local pads={[232]="a",[240]="down",[282]="a",[290]="down",[332]="a"}
+if rescue then pads[332]=nil end
 if off then pads[195]="select" end
 if drops then pads[240]=nil end
 if missed then pads[332]=nil end
@@ -28,6 +30,10 @@ local observations={[236]={0,10},[244]={1,10},[286]={1,20},[294]={2,20}}
 emu.addEventCallback(function()
     if done then return end
     frame=frame+1
+    if rescue and read(0xb0)==0 and read(0xb2)==2 and read(0xb3)==21 and not pads.rescued then
+        pads[frame]="a"
+        pads.rescued=true
+    end
     tap=pads[frame] or pads[frame-1]
     local obs=observations[frame]
     if obs and (read(0xb1)~=obs[1] or read(0xb5)~=obs[2] or emits~=0 or read(0xb7)~=0) then
@@ -42,7 +48,7 @@ emu.addEventCallback(function()
     for i=0,959 do nt[i+1]=string.char(emu.read(0x2000+i,emu.memType.nesPpuDebug)) end
     local shown=table.concat(nt)
     local fact=missed and "LOST LOW." or "ALL HOME."
-    if shown:find(fact,1,true) and emits==(off and 0 or 4) then
+    if shown:find(fact,1,true) and (shown:find("LAST GATE!",1,true)~=nil)==rescue and emits==(off and 0 or 4) then
         finish(0,"all gameplay edges and shift fact verified");return
     end
     if frame>6500 then finish(5,"sign-off missing") end

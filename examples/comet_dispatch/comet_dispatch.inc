@@ -31,6 +31,7 @@ ZP_CD_PAD_OLD   = $BD
 ZP_CD_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 
 CD_MISSED       = $02C3 ; 0 for a perfect shift, else last missed lane 1..3
+CD_CLOSE        = $02C7 ; a comet was routed in the final gate column
 CD_BAND         = $02C4 ; selected radio prompt for this shift
 CD_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
 CD_BOX_COL      = $02C0 ; intermission cursor col
@@ -218,6 +219,11 @@ cd_main:
     lda ZP_CD_COMET_X
     cmp #14
     bcc @step_comet
+    cmp #21
+    bne :+
+    lda #1
+    sta CD_CLOSE
+:
     ; Capture HIT! +10 points, advance wave immediately
     lda ZP_CD_SCORE
     clc
@@ -297,6 +303,10 @@ cd_enter_intermission:
     bcc @band
     inx
 @band:
+    lda CD_CLOSE
+    beq :+
+    ldx #3
+:
     stx CD_BAND
     ldx CD_MISSED
     lda cd_fact_lo,x
@@ -311,6 +321,18 @@ cd_enter_intermission:
     iny
     bne @fact
 @fact_done:
+    lda CD_CLOSE
+    beq @start_radio
+    ldy #0
+@close_line:
+    lda cd_close_line,y
+    beq @start_radio
+    jsr cd_ring_push
+    iny
+    bne @close_line
+@start_radio:
+    lda #10
+    jsr cd_ring_push
     ; Serial intermission sign-off: live 4-token burst if MODEL=ON, else authored!
     lda ZP_CD_MODEL_ON
     beq @authored_signoff
@@ -450,6 +472,7 @@ cd_start_shift:
     sta ZP_CD_TICK
     sta ZP_CD_SCORE
     sta CD_MISSED
+    sta CD_CLOSE
     sta ZP_CD_LIVE
     sta ZP_CD_R_HEAD
     sta ZP_CD_R_TAIL
@@ -582,7 +605,7 @@ nmi_handler:
     lda #$63
     sta PPUADDR
     lda #$20
-    ldx #26
+    ldx #58
 @cl:
     sta PPUDATA
     dex
@@ -797,18 +820,28 @@ nmi_handler:
     and #$3F
     sta ZP_CD_R_TAIL
     pla
+    cmp #10
+    bne :+
+    lda #26
+    sta CD_BOX_COL
+    bne @dn
+:
     cmp #$20
     bcc @dn
     cmp #$7F
     bcs @dn
     ldy CD_BOX_COL
-    cpy #26
+    cpy #52
     bcs @dn
     pha
     bit PPUSTATUS
     lda #$22
     sta PPUADDR
     tya
+    cpy #26
+    bcc :+
+    adc #5                         ; carry set: skip the 6-column margin
+:
     clc
     adc #$63
     sta PPUADDR
@@ -859,13 +892,16 @@ cd_shapes:
     .byte $00,$80,$48,$3C,$1E,$0E,$04,$00,$00,$00,$00,$08,$0C,$04,$00,$00
     .byte $88,$50,$2C,$1E,$3F,$1E,$0C,$04,$00,$00,$08,$0C,$1E,$0C,$00,$00
 cd_warning_period: .byte $FE,$B8,$90
-cd_prompt_lo: .byte <cd_lost,<cd_mixed,<cd_clean
-cd_prompt_hi: .byte >cd_lost,>cd_mixed,>cd_clean
+cd_prompt_lo: .byte <cd_lost,<cd_mixed,<cd_clean,<cd_rescue
+cd_prompt_hi: .byte >cd_lost,>cd_mixed,>cd_clean,>cd_rescue
+cd_rescue: .word 1,326
+cd_close_line: .byte "LAST GATE! ",0
 cd_lost:  .word 1,291
 cd_mixed: .word 1,385
 cd_clean: .word 1,403
-cd_prefix_lo: .byte <cd_the,<cd_one,<cd_once
-cd_prefix_hi: .byte >cd_the,>cd_one,>cd_once
+cd_prefix_lo: .byte <cd_the,<cd_one,<cd_once,<cd_tim
+cd_prefix_hi: .byte >cd_the,>cd_one,>cd_once,>cd_tim
+cd_tim: .byte "Tim",0
 cd_the:  .byte "The",0
 cd_one:  .byte "One",0
 cd_once: .byte "Once",0

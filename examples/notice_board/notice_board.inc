@@ -174,6 +174,37 @@ reset_handler:
     cpx #96
     bne @shore
 
+    ; Two original harbor sprites share the second pattern table.
+    bit PPUSTATUS
+    lda #$10
+    sta PPUADDR
+    lda #0
+    sta PPUADDR
+    ldx #0
+@silhouette:
+    lda nb_sprites,x
+    sta PPUDATA
+    inx
+    cpx #32
+    bne @silhouette
+    lda #0
+    sta OAMADDR
+    tax
+    lda #$FF
+@hide:
+    sta OAMDATA
+    inx
+    bne @hide
+    ldx #0
+@place:
+    lda nb_harbor_oam,x
+    sta OAMDATA
+    inx
+    cpx #8
+    bne @place
+    lda #0
+    sta OAMADDR
+
     ; Default game state
     lda #0
     sta ZP_NB_BOARD
@@ -193,9 +224,9 @@ reset_handler:
 
     ; Enable NMI and background rendering
     bit PPUSTATUS
-    lda #$80
+    lda #$88
     sta PPUCTRL
-    lda #$0A
+    lda #$1E
     sta PPUMASK
 
 ; =============================================================================
@@ -630,13 +661,22 @@ nmi_handler:
     inx
     cpx #4
     bne @pal_a
-    jmp @nmi_done
+    ldy #$37
+    bne @sprite_pal
 @pal_g:
     lda nb_pal_green,x
     sta PPUDATA
     inx
     cpx #4
     bne @pal_g
+    ldy #$3A
+@sprite_pal:
+    bit PPUSTATUS
+    lda #$3F
+    sta PPUADDR
+    lda #$13
+    sta PPUADDR
+    sty PPUDATA
     jmp @nmi_done
 
     ; Priority 2: Clear 4-row rumor box (rows 15..18, cols 3..28)
@@ -853,12 +893,31 @@ nmi_handler:
     lda #$0A
 @wave:
     sta PPUDATA
+    ; Gull crosses the harbor while the buoy rises and falls with the tide.
+    lda #3
+    sta OAMADDR
+    lda NB_TIDE_CLOCK
+    lsr a
+    lsr a
+    clc
+    adc #112
+    sta OAMDATA
+    lda NB_TIDE_CLOCK
+    and #$20
+    beq :+
+    lda #1
+:
+    clc
+    adc #198
+    sta OAMDATA
+    lda #0
+    sta OAMADDR
 @nmi_done:
     bit PPUSTATUS
     lda #0
     sta PPUSCROLL
     sta PPUSCROLL
-    lda #$80
+    lda #$88
     sta PPUCTRL
     pla
     tay
@@ -926,6 +985,11 @@ str_pfx2:      .byte "Once", 0
 ; =============================================================================
 ; END EDITABLE SCENE DATA
 ; =============================================================================
+
+nb_sprites:
+    .byte $00,$00,$81,$42,$3C,$18,$00,$00,$00,$00,$81,$42,$3C,$18,$00,$00
+    .byte $10,$38,$10,$10,$38,$7C,$38,$00,$10,$38,$10,$10,$38,$7C,$38,$00
+nb_harbor_oam: .byte 188,0,0,112,198,1,0,170
 
 nb_shore:
     .byte $20,$20,$20,$DF,$20,$20,$20,$DD,$20,$20,$20,$20,$D9,$20,$20,$20,$20,$C4,$C5,$20,$20,$20,$20,$20,$D3,$D4,$D5,$20,$20,$20,$20,$20

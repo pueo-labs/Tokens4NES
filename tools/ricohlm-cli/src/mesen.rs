@@ -963,6 +963,8 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         ("museum","mesen_museum.lua","museum-wrong-clue",5,"clue mismatch at step 9"),
         ("comet_dispatch","mesen_comet.lua","comet-on",0,"all gameplay edges and shift fact verified"),
         ("comet_dispatch","mesen_comet.lua","comet-off",0,"all gameplay edges and shift fact verified"),
+        ("comet_dispatch","mesen_comet.lua","comet-rescue",0,"all gameplay edges and shift fact verified"),
+        ("comet_dispatch","mesen_comet.lua","comet-rescue-off",0,"all gameplay edges and shift fact verified"),
         ("comet_dispatch","mesen_comet.lua","comet-missed",0,"all gameplay edges and shift fact verified"),
         ("comet_dispatch","mesen_comet.lua","comet-dropped-input",5,"gameplay edge mismatch at frame 244"),
     ] {

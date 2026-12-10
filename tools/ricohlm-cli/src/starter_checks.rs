@@ -73,6 +73,17 @@ fn board(root: &Path, workspace: &Path, model: &Path, tok: &Path) -> Result<(), 
                 return Err(format!("{name} controller route did not display {text}"));
             }
         }
+        let reopened = run_nes_rom(&rom, RunConfig {
+            max_frames: 900,
+            pad_events: [(220,128),(260,64),(650,32),(680,4),(710,1),(745,8),(780,1)]
+                .into_iter().flat_map(|(f,b)| [(f,b),(f+2,0)]).collect(),
+            ..Default::default()
+        })?;
+        let reopened_text = String::from_utf8_lossy(&reopened.nametable[480..610]);
+        if !reopened_text.contains(&format!("M1: {fact}")) || reopened_text.contains("NETS")
+            || !reopened.saw_busy || !reopened.tokens.is_empty() || reopened.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err(format!("{name} did not reopen the current posting: {reopened_text}"));
+        }
         let mut reference = crate::ref_model::IntTransformer::load(&root.join("tables"))?;
         let run = run_nes_rom(
             &rom,

@@ -827,6 +827,7 @@ pub fn verify_kit_games(
 
     // 3. Comet Dispatch (#14)
     let cd_rom = repo_root.join("build/comet_dispatch_sxrom.nes");
+    crate::game_checks::check_comet_rescue(&cd_rom, &mut iref)?;
     let exp_once = iref.expected_tuples(&[1, 403], 4);
     let wave_pads = vec![
         (232, 0x80), (234, 0x00),
@@ -1210,6 +1211,7 @@ pub fn verify_research_roms(
     let paint_rom = repo_root.join("build/prompt_painter_sxrom.nes");
     if paint_rom.exists() {
         verify_postcard_gallery(&paint_rom)?;
+        crate::game_checks::check_harbor_edit(&paint_rom)?;
         println!("=== Wave 14: Prompt Painter (Issue #6, pure Rust) ===");
         let exp_lh = iref.expected_tuples(&[1, 385], 4);
         let exp_hb = iref.expected_tuples(&[1, 403], 4);

@@ -140,3 +140,5 @@ Left asks for a person. Right asks for a time. Use either twice across different
 To change the opening time, edit `str_fb0` in `examples/notice_board/notice_board.inc`, build the Notice Board target and use Right at Mill Square. Keep the source label M1 for a revision to that passage. Change the expected words in the ordinary pad replay when revising its content. The wrong-source control should still reject a previous board's passage.
 
 The Notice Board guide uses a bounded SXROM action head for its optional live lookup. Edit the source posting to change the fact that appears. The cartridge computes three signed scores and the game checks the current board, request and permitted fact before display. The A-button rumor still exercises full-vocabulary generation. [Measured tradeoffs](verification.md#wave-40-decoding-and-action-scoring)
+
+The harbor sprites and tide animation live in the Notice Board consumer. The first authored reaction needs only its posting and the two-button interaction. The [before and after cartridge receipts](verification.md#wave-48-harbor-editing-and-dispatch) include reopening a posting after cancel.
