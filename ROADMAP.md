@@ -36,7 +36,7 @@ Wave 43 gives Pulse Deck one editable offbeat harmony lane, a four-seed replay c
 
 Wave 42 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48624525521). Wave 44 adds a reproducible Rust trainer and an opt-in Low Water student on SXROM and MMC5. The selected student reproduced 138/160 held-out lines. The authored control achieved 160/160 and has the lower interaction latency. The [student experiment](docs/nes-student.md) records the missed ferry decision, the native abstention and both mapper receipts.
 
-Wave 44 passed [both main CI jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48634163951). Wave 45 delivered the [stock producer, locked-channel comparison and four recordings](docs/verification.md#wave-45-second-shift). The constrained head scores just four legal operations in the fixed bank.
+Wave 44 passed [both main CI jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48634163951). Wave 45 delivered the [stock producer, locked-channel comparison and four recordings](docs/verification.md#wave-45-second-shift). The constrained head scores just four legal operations in the fixed bank. Wave 45 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48637545880).
 
 ### Remaining production work after the first playable takes
 

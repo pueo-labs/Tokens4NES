@@ -183,48 +183,95 @@ pub fn verify_card_controls(root: &Path) -> Result<(), String> {
     for name in ["ricohlm_sxrom.nes", "ricohlm_mmc5.nes"] {
         let rom = root.join("build").join(name);
         let mut taps = vec![(220, 2), (470, 16), (550, 32)];
-        for (scene, phrase) in [("sky", "A wing brushed the moon."), ("sea", "A rock pool caught him.")] {
+        for (scene, phrase) in [
+            ("sky", "A wing brushed the moon."),
+            ("sea", "A rock pool caught him."),
+        ] {
             if scene == "sea" {
                 taps.extend([(610, 1), (670, 4), (730, 0xa0), (800, 32)]);
             }
             let end = taps.last().unwrap().0 + 40;
-            let run = run_nes_rom(&rom, RunConfig {
-                sram_in: Some(vec![0xa5; 32768]), max_frames: end,
-                pad_events: taps.iter().flat_map(|&(f,b)| [(f,b),(f+3,0)]).collect(),
-                ..Default::default()
-            })?;
-            if run.cpu_ram[0x9c] != 0 || run.cpu_ram[0x9e] != 1 || !run.tokens.is_empty()
+            let run = run_nes_rom(
+                &rom,
+                RunConfig {
+                    sram_in: Some(vec![0xa5; 32768]),
+                    max_frames: end,
+                    pad_events: taps
+                        .iter()
+                        .flat_map(|&(f, b)| [(f, b), (f + 3, 0)])
+                        .collect(),
+                    ..Default::default()
+                },
+            )?;
+            if run.cpu_ram[0x9c] != 0
+                || run.cpu_ram[0x9e] != 1
+                || !run.tokens.is_empty()
                 || &run.nametable[0x282..0x29e] != format!("{phrase:<28}").as_bytes()
-                || !String::from_utf8_lossy(&run.nametable[..960]).contains("KEPT THIS BOOT / WRITTEN") {
-                return Err(format!("{name} {scene} authored postcard failed: {:?}", String::from_utf8_lossy(&run.nametable[0x282..0x29e])));
+                || !String::from_utf8_lossy(&run.nametable[..960])
+                    .contains("KEPT THIS BOOT / WRITTEN")
+            {
+                return Err(format!(
+                    "{name} {scene} authored postcard failed: {:?}",
+                    String::from_utf8_lossy(&run.nametable[0x282..0x29e])
+                ));
             }
         }
-        let sample = run_nes_rom(&rom, RunConfig {
-            max_frames: 2000, watch_ram: Some((0x44,0x44)), ..Default::default()
-        })?;
+        let sample = run_nes_rom(
+            &rom,
+            RunConfig {
+                max_frames: 2000,
+                watch_ram: Some((0x44, 0x44)),
+                ..Default::default()
+            },
+        )?;
         let token = sample.tokens.first().ok_or("missing idle control token")?;
-        let start = sample.ram_writes.iter().find(|&&(_,_,v)| v==24).ok_or("missing sampler phase")?.0;
-        if token.frame <= start { return Err(format!("{name} sample did not span a controller poll")); }
+        let start = sample
+            .ram_writes
+            .iter()
+            .find(|&&(_, _, v)| v == 24)
+            .ok_or("missing sampler phase")?
+            .0;
+        if token.frame <= start {
+            return Err(format!("{name} sample did not span a controller poll"));
+        }
         let mut suppressed = false;
         for pressed in start.saturating_sub(1)..=token.frame {
-            let interrupted = run_nes_rom(&rom, RunConfig {
-                max_frames: token.frame + 350, watch_ram: Some((0x4f,0xa2)),
-                pad_events: vec![(pressed,2),(pressed+2,0)], ..Default::default()
-            })?;
+            let interrupted = run_nes_rom(
+                &rom,
+                RunConfig {
+                    max_frames: token.frame + 350,
+                    watch_ram: Some((0x4f, 0xa2)),
+                    pad_events: vec![(pressed, 2), (pressed + 2, 0)],
+                    ..Default::default()
+                },
+            )?;
             // The player can press before or after a token commits within the
             // same numbered frame. Check CPU write order at the pad poll.
-            let observed = interrupted.ram_writes.iter().position(|&(f,a,v)| f>=pressed && a==0xa2 && v==1)
+            let observed = interrupted
+                .ram_writes
+                .iter()
+                .position(|&(f, a, v)| f >= pressed && a == 0xa2 && v == 1)
                 .ok_or("card cancel never reached the job")?;
-            let stale = interrupted.ram_writes[observed..].iter().any(|&(_,a,v)| a==0x4f && v==128);
-            if stale || !String::from_utf8_lossy(&interrupted.nametable[..960]).contains("TINY POSTCARDS") {
-                return Err(format!("{name} sampler-frame cancel leaked output or lost the menu: {pressed}"));
+            let stale = interrupted.ram_writes[observed..]
+                .iter()
+                .any(|&(_, a, v)| a == 0x4f && v == 128);
+            if stale
+                || !String::from_utf8_lossy(&interrupted.nametable[..960])
+                    .contains("TINY POSTCARDS")
+            {
+                return Err(format!(
+                    "{name} sampler-frame cancel leaked output or lost the menu: {pressed}"
+                ));
             }
             suppressed |= interrupted.tokens.is_empty();
         }
-        if !suppressed { return Err(format!("{name} failed to interrupt the pending token")); }
-
+        if !suppressed {
+            return Err(format!("{name} failed to interrupt the pending token"));
+        }
     }
-    println!("Written postcards, cold retained memory and cancellation at the sampler passed on SXROM and MMC5.");
+    println!(
+        "Written postcards, cold retained memory and cancellation at the sampler passed on SXROM and MMC5."
+    );
     Ok(())
 }
 
@@ -951,6 +998,7 @@ fn verify_postcard_gallery(rom: &Path) -> Result<(), String> {
 }
 
 pub fn verify_studio_guide(pi_rom: &Path) -> Result<(), String> {
+    let mut peak = 0;
     let mut guide_events = vec![(209, 0x80), (211, 0)];
     for (frame, button, fact, text) in [
         (230, 0x11, 0, "GUIDE: NO BELL TIME FILED."),
@@ -962,25 +1010,67 @@ pub fn verify_studio_guide(pi_rom: &Path) -> Result<(), String> {
         (530, 0x11, 0, "GUIDE: NO BELL TIME FILED."),
     ] {
         guide_events.extend([(frame - 3, button & 0x0f), (frame, button), (frame + 2, 0)]);
-        let result = run_nes_rom(pi_rom, RunConfig {
-            pad_events: guide_events.clone(), max_frames: frame + 35, ..Default::default()
-        })?;
-        if result.cpu_ram[0x22f] != fact || !result.tokens.is_empty()
-            || result.cpu_ram[0x241] != 5 || result.cpu_ram[0x252] != 0
+        let result = run_nes_rom(
+            pi_rom,
+            RunConfig {
+                pad_events: guide_events.clone(),
+                max_frames: frame + 35,
+                ..Default::default()
+            },
+        )?;
+        peak = peak.max(result.max_nmi_cyc);
+        let reply = &result.nametable[0x122..0x13c];
+        let matches = |expected: &str| reply == format!("{expected:<26}").as_bytes();
+        if frame == 430 && matches("HARBOR LOG: BELL AT SIX.") {
+            return Err("Studio accepted the superseded harbor entry".into());
+        }
+        if result.cpu_ram[0x22f] != fact
+            || !result.tokens.is_empty()
+            || result.cpu_ram[0x241] != 5
+            || result.cpu_ram[0x252] != 0
             || &result.cpu_ram[0x231..0x236] != b"Oncea"
-            || !String::from_utf8_lossy(&result.nametable[..960]).contains(text)
-            || result.max_nmi_cyc > NTSC_VBLANK_BUDGET {
-            return Err(format!("Studio session guide failed at frame {frame}, expected {text}"));
+            || !matches(text)
+            || result.max_nmi_cyc > NTSC_VBLANK_BUDGET
+        {
+            return Err(format!(
+                "Studio session guide failed at frame {frame}, expected {text}"
+            ));
         }
     }
-    guide_events.extend([(590, 0x18), (592, 0), (650, 0x10), (652, 0), (1100, 0x40), (1102, 0)]);
-    let canceled = run_nes_rom(pi_rom, RunConfig {
-        pad_events: guide_events, max_frames: 1600, ..Default::default()
-    })?;
-    if !canceled.saw_cancel || canceled.cpu_ram[0x22f] != 1
-        || canceled.cpu_ram[0x241] != 5 || &canceled.cpu_ram[0x231..0x236] != b"Oncea" || !canceled.tokens.is_empty() {
+    guide_events.extend([
+        (590, 0x18),
+        (592, 0),
+        (650, 0x10),
+        (652, 0),
+        (1100, 0x40),
+        (1102, 0),
+    ]);
+    let canceled = run_nes_rom(
+        pi_rom,
+        RunConfig {
+            pad_events: guide_events,
+            max_frames: 1600,
+            ..Default::default()
+        },
+    )?;
+    if !canceled.saw_cancel
+        || canceled.cpu_ram[0x22f] != 1
+        || canceled.cpu_ram[0x241] != 5
+        || &canceled.cpu_ram[0x231..0x236] != b"Oncea"
+        || !canceled.tokens.is_empty()
+    {
         return Err("Studio cancel lost its draft, logged fact or request boundary".into());
     }
+    let reset = run_nes_rom(pi_rom, RunConfig {
+        max_frames: 290, sram_in: Some(canceled.prg_ram),
+        pad_events: vec![(230, 0x11), (232, 0)], ..Default::default()
+    })?;
+    if reset.cpu_ram[0x22f] != 0 || !String::from_utf8_lossy(&reset.nametable[0x122..0x13c]).starts_with("GUIDE: NO BELL TIME FILED.") {
+        return Err("Studio resurrected a session fact after cold boot".into());
+    }
+    peak = peak.max(canceled.max_nmi_cyc).max(reset.max_nmi_cyc);
+    if peak > NTSC_VBLANK_BUDGET { return Err(format!("Studio guide exceeded vblank: {peak}")); }
+    println!("Studio guide corrected, cleared and cold-reloaded; peak NMI {peak} cycles.");
     Ok(())
 }
 

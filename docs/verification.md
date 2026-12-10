@@ -246,3 +246,16 @@ Left opens the stock postcard drawer during generation. The next vblank acknowle
 The retained prefix is BOS plus the last twelve accepted IDs from the prompt and its continuation. The cartridge stages a new prefix separately before replacing the current one. The displayed and kept selections hold at most 28 characters each. CPU flags expire the selections on reset, including when the battery still contains old bytes. The card records whether the line came from the model or the written scene. A sampler-boundary regression checks the order of the cancellation write and token commit inside a frame. A separate replay forces nonzero battery contents and overwrites a longer kept line with a shorter written one on both mappers.
 
 Studio's prompt tab has a session harbor log. Hold Up and press Start to file or correct the bell time. Hold Right and press Start to look it up. An empty log yields an explicit abstention. The lookup reads the last filed fact immediately and leaves the prompt draft intact. The live model continues to own generated text. The guide's source and result are visible in the reply box. The emulator suite types into the draft, changes the harbor fact twice, clears the log, cancels a live job and checks the text and length after each lookup.
+
+Run `ricohlm-cli card-check`, `ricohlm-cli studio-guide` and `ricohlm-cli mesen-verify --cards --mesen <path>` after `build-all`. The Studio correction, lookup, cancellation and cold-reload routes peaked at 1,406 NMI cycles in the Rust NES emulator. The exact Studio ROM SHA-256 is `82c8260fdda03308640934cadf695c2aafba7a7653bec366f5cebdc3b2df8ec1`. The stock recordings and Studio session use [unmodified emulator playback](captures.md#stock-postcards-and-studio-lookup).
+
+MesenCE 2.2.1 measured the following NTSC frames. T2 passed for each emitted ID and CRC through the first whole visible phrase, then again for the first continuation token from the bounded recalled prefix. A deliberately incorrect first ID failed on SXROM.
+
+| Mapper and card | Left to first visible feedback | Left to drawer | Submit to first token | Submit to first whole phrase | Cancel to drawer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SXROM Sky | 2 | 146 | 7,360 | 16,054 | 206 |
+| SXROM Sea | 2 | 146 | 7,376 | 16,061 | 203 |
+| MMC5 Sky | 2 | 93 | 5,173 | 11,197 | 141 |
+| MMC5 Sea | 2 | 93 | 5,185 | 11,200 | 140 |
+
+The player changes the twist, changes it back, edits and erases an added character, submits, keeps the first phrase, and continues. Sky produced “The bird flew around the sky.” Sea produced “The fish swam around the fish.” The sea wording repeats the subject. Exact ROMs were SXROM `eebf5639fc31d10b1c7c13259449e3675345f24f2ce0377775da6f0956662fae` and MMC5 `cb56c1a79af03658031a7bec019e191c964ae591990e5a0bb2b5bd2c73695bfc`.

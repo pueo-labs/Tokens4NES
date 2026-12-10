@@ -415,13 +415,25 @@ pub fn run_story_cards(root: &Path, mesen: &Path) -> Result<(), String> {
     verify_story_cards(root, mesen, &scratch.0, &sx, &m5)
 }
 
-fn verify_story_cards(root: &Path, mesen: &Path, work: &Path, sxrom: &Path, mmc5: &Path) -> Result<(), String> {
+fn verify_story_cards(
+    root: &Path,
+    mesen: &Path,
+    work: &Path,
+    sxrom: &Path,
+    mmc5: &Path,
+) -> Result<(), String> {
     use std::fmt::Write;
     let tok = crate::ref_model::Tokenizer::load(&root.join("models/tok512.bin"))?;
     let mut model = crate::ref_model::IntTransformer::load(&root.join("tables"))?;
     for (name, rom) in [("sx", sxrom), ("m5", mmc5)] {
-        for (scene, prompt) in [("sky", "The bird flew"), ("sea", "The fish swam"), ("wrong", "The bird flew")] {
-            if name=="m5" && scene=="wrong" { continue; }
+        for (scene, prompt) in [
+            ("sky", "The bird flew"),
+            ("sea", "The fish swam"),
+            ("wrong", "The bird flew"),
+        ] {
+            if name == "m5" && scene == "wrong" {
+                continue;
+            }
             let initial = tok.encode(prompt, true, false);
             let mut context = initial.clone();
             let mut phrase = String::new();
@@ -429,31 +441,61 @@ fn verify_story_cards(root: &Path, mesen: &Path, work: &Path, sxrom: &Path, mmc5
             for (_, id, crc) in model.expected_tuples(&initial, 20) {
                 phrase.push_str(&tok.decode(*context.last().unwrap(), usize::from(id)));
                 context.push(usize::from(id));
-                let expected_id = if scene=="wrong" && context.len()==initial.len()+1 { id ^ 1 } else { id };
+                let expected_id = if scene == "wrong" && context.len() == initial.len() + 1 {
+                    id ^ 1
+                } else {
+                    id
+                };
                 writeln!(fixture, "{expected_id} {crc}").unwrap();
-                if phrase.contains('.') { break; }
+                if phrase.contains('.') {
+                    break;
+                }
             }
             if !phrase.contains('.') || phrase.len() > 28 {
                 return Err(format!("{scene}: missing bounded whole phrase: {phrase}"));
             }
             if context.len() > 13 {
-                context.drain(1..context.len()-12);
+                context.drain(1..context.len() - 12);
             }
             let (_, next, crc) = model.expected_tuples(&context, 1)[0];
             writeln!(fixture, "TEXT{phrase}").unwrap();
-            writeln!(fixture, "RECALL {}",context.iter().map(usize::to_string).collect::<Vec<_>>().join(" ")).unwrap();
+            writeln!(
+                fixture,
+                "RECALL {}",
+                context
+                    .iter()
+                    .map(usize::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            )
+            .unwrap();
             writeln!(fixture, "NEXT {next} {crc}").unwrap();
             let mode = format!("card-{scene}");
             let id = format!("{name}-{mode}");
             let expected = work.join(format!("{id}-expected.txt"));
-            fs::write(&expected, fixture).map_err(|e|e.to_string())?;
-            let run = run_mesen_case(mesen, rom, &root.join("test/emu/mesen_story_cards.lua"), &mode,
-                &expected, None, 42000, 220, None, &id, &work.join(format!("{id}.txt")))?;
-            let (code, reason) = if scene=="wrong" { (3, "wrong generated card token 1") } else { (0, "postcard kept and continued") };
-            if run.exit_code != code || run.receipt.lines().next()!=Some(reason) {
-                return Err(format!("{id}: {}",run.receipt));
+            fs::write(&expected, fixture).map_err(|e| e.to_string())?;
+            let run = run_mesen_case(
+                mesen,
+                rom,
+                &root.join("test/emu/mesen_story_cards.lua"),
+                &mode,
+                &expected,
+                None,
+                42000,
+                220,
+                None,
+                &id,
+                &work.join(format!("{id}.txt")),
+            )?;
+            let (code, reason) = if scene == "wrong" {
+                (3, "wrong generated card token 1")
+            } else {
+                (0, "postcard kept and continued")
+            };
+            if run.exit_code != code || run.receipt.lines().next() != Some(reason) {
+                return Err(format!("{id}: {}", run.receipt));
             }
-            println!("  [PASS] {id} {} {}",run.rom_sha,run.receipt.trim());
+            println!("  [PASS] {id} {} {}", run.rom_sha, run.receipt.trim());
         }
     }
     Ok(())
