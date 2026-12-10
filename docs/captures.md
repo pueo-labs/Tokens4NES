@@ -71,9 +71,9 @@ These controller runs include the complete wait and the audio rendered by Nestop
 
 All four videos contain Nestopia audio and play at the original NTSC pace. The three Pulse Deck performances use the same ROM, cold seed, House preset, gain and 6,250-frame window. Integrated loudness before encoding was -16.9 LUFS live, -16.9 LUFS rules and -17.0 LUFS pinned. The difference is audible in the harmony lane. The live and pinned controls have identical lead, bass and noise register events in the Rust replay.
 
-- [Pulse Deck, four live edits](captures/pulse-live-eb3396e79e70ffaffd0c1952733f1318e7c7bda390efdd6cee076ac294c774e8.mp4)
-- [Pulse Deck, rules arranger](captures/pulse-rules-eb3396e79e70ffaffd0c1952733f1318e7c7bda390efdd6cee076ac294c774e8.mp4)
-- [Pulse Deck, written harmony pinned](captures/pulse-pinned-eb3396e79e70ffaffd0c1952733f1318e7c7bda390efdd6cee076ac294c774e8.mp4)
-- [Second Shift, complete 16-bar rules take](captures/second-shift-rules-80341cc6e4023f526bb295d1a7051498922afd6afa251a9c2107766d6e6c9a2b.mp4)
+- [Pulse Deck, four live edits](captures/pulse-live-256e5c68d762523d2f5976bb313f23fbf2768abaabb0566bc3f25346421e0ea2.mp4)
+- [Pulse Deck, rules arranger](captures/pulse-rules-256e5c68d762523d2f5976bb313f23fbf2768abaabb0566bc3f25346421e0ea2.mp4)
+- [Pulse Deck, written harmony pinned](captures/pulse-pinned-256e5c68d762523d2f5976bb313f23fbf2768abaabb0566bc3f25346421e0ea2.mp4)
+- [Second Shift, complete 16-bar rules take](captures/second-shift-rules-28f7d8b3e113bb2619818d5f8b4ea5fea745a9c6be1405cb4e8930b5e267b110.mp4)
 
 The [score and register receipts](music-replay.md) give the token, editable step and downbeat for every live change. Blind listener preference is unmeasured.

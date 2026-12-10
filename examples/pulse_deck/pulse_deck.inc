@@ -541,6 +541,8 @@ pd_remix_fill:
 ; Autonomous Background stories260K Phrase Launcher
 ; -----------------------------------------------------------------------------
 pd_begin_ai_phrase:
+    lda PD_EPOCH
+    sta PD_JOB_EPOCH
     lda PD_RULES
     bne @skip_ai
     lda ZP_SELFTEST
@@ -575,10 +577,13 @@ pd_begin_ai_phrase:
     jsr rt_begin_job
     bcs @skip_ai
     sta ZP_PD_REQ_ID
-    lda PD_EPOCH
-    sta PD_JOB_EPOCH
     lda #1
     sta ZP_PD_LIVE
+    lda PD_JOB_EPOCH
+    cmp PD_EPOCH
+    beq @skip_ai
+    lda #1
+    sta ZP_RT_CANCEL_REQ
 @skip_ai:
     rts
 
@@ -793,6 +798,12 @@ pd_bar_boundary:
 @user_edit:
     lda PD_PENDING
     beq @done
+    cmp #1
+    bne :+
+    lda PD_PIN
+    ora PD_RULES
+    bne @discard
+:
     lda PD_EDIT_EPOCH
     cmp PD_EPOCH
     bne @discard
@@ -899,23 +910,17 @@ nmi_handler:
 
     ; B ($40) while live cancels inference cleanly & toggles AUTO-JAM off!
     jsr pd_pad_chords
-    lda ZP_PD_LIVE
-    beq @pad_q
     lda ZP_NMI_TMP1
-    and #$43
-    beq @pad_q
-    inc PD_EPOCH
-    lda #0
-    sta PD_PENDING
+    and #$03
+    beq @try_cancel
+    jsr pd_revoke
+@try_cancel:
     lda ZP_NMI_TMP1
     and #$40
-    bne :+
-    lda #1
-    sta ZP_RT_CANCEL_REQ
-    jmp @pad_q
-:
-    lda #1
-    sta ZP_RT_CANCEL_REQ
+    beq @pad_q
+    lda ZP_PD_LIVE
+    beq @pad_q
+    jsr pd_revoke
     lda #0
     sta PD_AUTO_JAM
     lda ZP_NMI_TMP1
