@@ -82,9 +82,9 @@ The [score and register receipts](music-replay.md) give the token, editable step
 
 These four Nestopia captures use the same SXROM build, stock checkpoint, synthetic NES voices, starting motif, tempo and gain. The full wait is included. Each filename ends in the cartridge SHA-256.
 
-- [Written rules arrangement](captures/second-shift-rules-0b0f6721dfd7b55ec7bcd28a9ecf5057b2e2399f33b7e73a7744bd01760b03e2.mp4)
-- [Left requests space](captures/second-shift-space-0b0f6721dfd7b55ec7bcd28a9ecf5057b2e2399f33b7e73a7744bd01760b03e2.mp4)
-- [Right requests lift](captures/second-shift-lift-0b0f6721dfd7b55ec7bcd28a9ecf5057b2e2399f33b7e73a7744bd01760b03e2.mp4)
-- [Right requests lift, then B restores the written answer](captures/second-shift-revert-0b0f6721dfd7b55ec7bcd28a9ecf5057b2e2399f33b7e73a7744bd01760b03e2.mp4)
+- [Written rules arrangement](captures/second-shift-rules-00d3e96dc836b944a9dd502e3c1b21330da229e8088e94af0a8b256cecce254f.mp4)
+- [Left requests space](captures/second-shift-space-00d3e96dc836b944a9dd502e3c1b21330da229e8088e94af0a8b256cecce254f.mp4)
+- [Right requests lift](captures/second-shift-lift-00d3e96dc836b944a9dd502e3c1b21330da229e8088e94af0a8b256cecce254f.mp4)
+- [Right requests lift, then B restores the written answer](captures/second-shift-revert-00d3e96dc836b944a9dd502e3c1b21330da229e8088e94af0a8b256cecce254f.mp4)
 
 The written take starts near 3 seconds. The model-directed takes start near 61 seconds and change the answer at bar nine, near 76 seconds. Across matched 29.7-second performance windows each measured -15.5 LUFS integrated. Compare the second pulse against the returning lead. The event trace and pitch checks are in the [music replay](music-replay.md).

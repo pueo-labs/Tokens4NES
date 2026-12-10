@@ -214,6 +214,16 @@ fn check_model_songs(
             return Err(format!("control {button} at publication admitted an obsolete take"));
         }
     }
+    let concurrent_replay = play(rom, 8500, &[(230, 1), (draft_ready + 1, 128)])?;
+    if concurrent_replay.ram_writes.iter().filter(|&&(_, a, v)| a == 0x265 && v == 1).count() != 2 {
+        return Err("replay at admission queued a third performance".into());
+    }
+    let mut wrap: Vec<_> = (0..255).map(|i| (230 + 4*i, 64)).collect();
+    wrap.push((1250, 1));
+    let wrapped = play(rom, 7800, &wrap)?;
+    if wrapped.tokens.iter().map(|t| t.id).collect::<Vec<_>>() != [269, 353] || wrapped.cpu_ram[0x279] != 1 {
+        return Err("idle cancellation wrap suppressed a new lift request".into());
+    }
     let late_bar = commit + 5 * 112;
     let reference = play(rom, rules_start + 14 * 112 + 4, &[])?;
     let restored = play(rom, late_bar + 116, &[(230, 1), (late_bar + 5, 64)])?;

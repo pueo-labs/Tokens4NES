@@ -53,6 +53,7 @@ ss_service:
     rts
 :
     sta SS_REV
+    sta SS_CONSUMED                  ; acknowledge idle cancel and pin revisions too
     lda SS_REQUEST
     beq @skip
     cmp #3
@@ -64,7 +65,6 @@ ss_service:
 @skip:
     rts
 :
-    sta SS_CONSUMED
     lda PD_PIN
     bne @clear
     lda ZP_SELFTEST
@@ -131,15 +131,15 @@ ss_service:
 ss_transport:
     lda PD_FINISHED
     beq @done
+    lda SS_ARMED
+    bne @check_draft
     lda ZP_NMI_TMP1
     and #$80
-    beq @check_draft
+    beq @done
     lda #0
     sta PD_PIN
     jmp @start
 @check_draft:
-    lda SS_ARMED
-    beq @done
     lda SS_ARMED_REV
     cmp PD_EPOCH
     bne @discard
