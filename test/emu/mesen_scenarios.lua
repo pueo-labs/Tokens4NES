@@ -27,12 +27,16 @@ local function matches_reference()
     return table.concat(ids,",")==expected
 end
 local turtle=mode=="turtle-walk" or mode=="turtle-dropped" or mode=="turtle-untucked"
+local hopping=mode=="turtle-hop" or mode=="turtle-no-hop"
 local club=mode=="club-isolation" or mode=="club-stale"
 local boot=tonumber(mode:match("radio%-boot%-(%d+)"))
 if turtle then
     pads={[220]="a",[400]="right",[450]="right",[500]="up",[550]="left",[600]="up",[650]="down"}
     if mode=="turtle-dropped" then pads[500]=nil end
     if mode=="turtle-untucked" then pads[650]=nil end
+elseif hopping then
+    pads={[220]="a",[300]="start"}
+    if mode=="turtle-hop" then pads[385]="a" end
 elseif mode=="club-live-switch" then
     pads={[215]="select",[245]="a",[360]="select"}
 elseif club then
@@ -61,6 +65,15 @@ emu.addEventCallback(function()
         if frame==6400 then
             if emits~=4 or not matches_reference() or ram(0xb3)~=1 or ram(0x6f85)~=4 or ram(0x6f87)~=2 then finish(5,"journal or saved walk mismatch")
             else finish(0,"all six live inputs and four journal tokens observed") end
+        end
+    elseif hopping then
+        if frame==413 then
+            local lane=text(0x22c2,27)
+            if lane:sub(1,8)~="REED HOP" or lane:sub(26,27)~="01" then finish(5,"missed visible crossing");return end
+        end
+        if frame==6400 then
+            if emits~=4 or not matches_reference() or text(0x22c2,27)~=string.rep(" ",27) then finish(5,"journal or landing cleanup mismatch")
+            else finish(0,"visible crossing and four exact journal tokens") end
         end
     elseif mode=="club-live-switch" then
         if frame==340 and (ram(0xb4)~=1 or ram(0xb2)~=1) then finish(5,"missing active after-hours request");return end

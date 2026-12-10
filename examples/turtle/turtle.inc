@@ -36,6 +36,14 @@ TR_RING         = $0280 ; 64-byte ASCII journal ring ($0280-$02BF)
 TR_IDLE         = $02CE ; consecutive idle video frames, wraps naturally
 TR_PAL_AMBER    = $02C0 ; 0=pond phosphor green, 1=sunset amber (B when idle!)
 
+TR_HOP_ON       = $02C1 ; transient pond pastime, never written to the save
+TR_HOP_CLOCK    = $02C2
+TR_HOP_LOG      = $02C3 ; reed moves from column 15 toward the turtle at 3
+TR_HOP_AIR      = $02C4 ; remaining airborne frames
+TR_HOP_STREAK   = $02C5
+TR_HOP_DRAW     = $02C6 ; redraw or clear the two playfield rows
+TR_HOP_SPLASH   = $02C7
+
 reset_handler:
     sei
     cld
@@ -376,6 +384,9 @@ tr_ponder_pond:
     sta ZP_TR_REQ_ID
     lda #1
     sta ZP_TR_LIVE
+    lda ZP_TR_DIRTY
+    ora #$10
+    sta ZP_TR_DIRTY
     rts
 
 @auth_thought:
@@ -392,6 +403,154 @@ tr_ponder_pond:
     lda #>str_tr_au1
     sta ZP_XPTR+1
     jmp tr_push_str
+
+tr_end_hop:
+    lda TR_HOP_ON
+    beq @end
+    lda #0
+    sta TR_HOP_ON
+    inc TR_HOP_DRAW
+@end:
+    rts
+
+; Optional firefly crossing. Start enters or leaves. A fresh A edge hops.
+; The narrator owns the foreground. The pastime uses only volatile game RAM.
+tr_hop_tick:
+    lda ZP_NMI_TMP1
+    and #$10
+    beq @advance
+    lda TR_HOP_ON
+    bne tr_end_hop
+    lda #1
+    sta TR_HOP_ON
+    sta TR_HOP_DRAW
+    lda #15
+    sta TR_HOP_LOG
+    lda #0
+    sta TR_HOP_CLOCK
+    sta TR_HOP_SPLASH
+    sta TR_HOP_AIR
+    sta TR_HOP_STREAK
+    rts
+@advance:
+    lda TR_HOP_ON
+    beq @end
+    lda TR_HOP_AIR
+    beq @launch
+    dec TR_HOP_AIR
+    bne @clock
+    inc TR_HOP_DRAW
+    jmp @clock
+@launch:
+    lda ZP_NMI_TMP1
+    and #$80
+    beq @clock
+    lda #24
+    sta TR_HOP_AIR
+    inc TR_HOP_DRAW
+@clock:
+    inc TR_HOP_CLOCK
+    lda TR_HOP_CLOCK
+    and #7
+    bne @end
+    lda #1
+    sta TR_HOP_DRAW
+    lda TR_HOP_LOG
+    bne @move
+    lda #16
+    sta TR_HOP_LOG
+    lda #0
+    sta TR_HOP_SPLASH
+@move:
+    dec TR_HOP_LOG
+    lda TR_HOP_LOG
+    cmp #3
+    bne @end
+    lda TR_HOP_AIR
+    beq @miss
+    lda TR_HOP_STREAK
+    cmp #99
+    bcs @end
+    inc TR_HOP_STREAK
+    rts
+@miss:
+    lda #1
+    sta TR_HOP_SPLASH
+    lda #0
+    sta TR_HOP_STREAK
+@end:
+    rts
+
+tr_draw_hop:
+    lda #0
+    sta TR_HOP_DRAW
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$AD                        ; row 21 above the turtle at column 13
+    sta PPUADDR
+    lda TR_HOP_ON
+    beq @sky
+    lda TR_HOP_AIR
+    beq @sky
+    lda #$A7
+    bne @upper
+@sky:
+    lda #$20
+@upper:
+    sta PPUDATA
+    lda #$22
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+    lda TR_HOP_ON
+    bne @lane
+    ldx #28
+    lda #$20
+@blank:
+    sta PPUDATA
+    dex
+    bne @blank
+    rts
+@lane:
+    ldx #0
+@name:
+    lda tr_hop_name,x
+    sta PPUDATA
+    inx
+    cpx #8
+    bne @name
+    ldx #0
+@cell:
+    cpx #3
+    bne @reed
+    lda TR_HOP_AIR
+    bne @reed
+    lda TR_HOP_SPLASH
+    beq @turtle
+    lda #$B7                        ; ripple after a missed crossing
+    bne @put
+@turtle:
+    lda #$A7
+    bne @put
+@reed:
+    cpx TR_HOP_LOG
+    bne @water
+    lda #$B2                        ; approaching reed
+    bne @put
+@water:
+    lda #'.'
+@put:
+    sta PPUDATA
+    inx
+    cpx #16
+    bne @cell
+    lda #$20
+    sta PPUDATA
+    lda TR_HOP_STREAK
+    jmp tr_put_2d
+tr_hop_name: .byte "REED HOP"
+tr_hop_ctrl: .byte "ST:HOP/POND A:JUMP B:CANCEL ",0
 
 tr_sfx_step:
     lda ZP_TR_X
@@ -437,6 +596,7 @@ tr_step_live:
 :
     lda #0
     sta ZP_TR_LIVE
+    jsr tr_end_hop
     jsr tr_sram_save
     lda ZP_TR_DIRTY
     ora #$10
@@ -448,6 +608,7 @@ tr_step_live:
     sta ZP_TR_LIVE
     sta ZP_TR_R_HEAD
     sta ZP_TR_R_TAIL
+    jsr tr_end_hop
     jsr tr_sram_save
     lda ZP_TR_DIRTY
     ora #$14                        ; schedule clear-row BEFORE pushing cancel string!
@@ -671,6 +832,7 @@ nmi_handler:
 @motion:
     lda ZP_TR_LIVE
     beq @nl
+    jsr tr_hop_tick
     ldx ZP_NMI_TMP1
     jsr tr_apply_motion
     lda ZP_NMI_TMP1
@@ -945,14 +1107,27 @@ nmi_handler:
     sta PPUADDR
     lda #$42
     sta PPUADDR
+    lda ZP_TR_LIVE
+    beq @idle_ctrl
+    lda #<tr_hop_ctrl
+    sta ZP_TR_PTR
+    lda #>tr_hop_ctrl
+    jmp @ctrl_hi
+@idle_ctrl:
     lda #<str_tr_ctrl
     sta ZP_TR_PTR
     lda #>str_tr_ctrl
+@ctrl_hi:
     sta ZP_TR_PTR+1
     jsr tr_puts
     jmp @done
 
 @drain:
+    lda TR_HOP_DRAW
+    beq :+
+    jsr tr_draw_hop
+    jmp @done
+:
     ; Gentle 60 Hz firefly twinkle in night sky every 32 frames (~75 cyc!)
     inc ZP_FRAME_LO
     lda ZP_FRAME_LO

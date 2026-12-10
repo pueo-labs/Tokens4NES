@@ -53,6 +53,7 @@ The open issues also describe player journeys beyond their original checkboxes. 
 | 52. Controller observation and sprite pressure | Use the stable ROMs and route evidence from waves 48 to 51 to exercise the visible player interface (#50, #57). | [Two player routes, input response and sprite precedence](docs/verification.md#wave-52-controller-observations-and-sprite-pressure). |
 | 53. Station witness and continuous music | Use the verified save, controller and audio paths to connect Midnight Signal clues and keep Second Shift playing through a late model return (#1, #62). | [Both clue orders, four timed handoffs and the blinded listening panel](docs/verification.md#wave-53-station-witness-and-continuous-music). |
 | 54. Compare beam treatments and assisted waiting | Use wave 52 visible pixels and wave 53 cartridge revisions to test cosmetic changes, overload and controller waiting (#50, #57). | [Frame comparison and publication budgets](docs/verification.md#wave-54-title-beam-and-visible-waiting). |
+| 55. Make the long wait playable | Use the existing TURTLE pond, narrator and rendering budget for an optional controller pastime. | [Native recording, controls and scoring](docs/captures.md#a-game-while-the-narrator-thinks) and [replay conditions](docs/verification.md#wave-55-reed-hop). |
 
 ### Native inference and agent work across the waves
 

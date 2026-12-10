@@ -646,6 +646,68 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
             "TURTLE live movement changed the journal, lost an input or exceeded vblank".into(),
         );
     }
+    let begin = [(220, 128), (300, 16)];
+    let jumping = [(220, 128), (300, 16), (385, 128)];
+    let hit = play(&rom, &jumping, 410, None)?;
+    let missed = play(&rom, &begin, 410, None)?;
+    let label = 22 * 32 + 2;
+    if hit.nametable[label..label + 8] != *b"REED HOP"
+        || &hit.nametable[label + 25..label + 27] != b"01"
+        || &missed.nametable[label + 25..label + 27] != b"00"
+        || missed.cpu_ram[0x2c7] != 1
+        || hit.cpu_ram[0x2c7] != 0
+    {
+        return Err(format!(
+            "hop timing failed: {:?}/{:?}",
+            &hit.cpu_ram[0x2c1..0x2c8],
+            &missed.cpu_ram[0x2c1..0x2c8]
+        ));
+    }
+    for (name, actions, end, expected_emits) in [
+        ("finish", jumping.to_vec(), 6500, 4),
+        (
+            "leave",
+            vec![(220, 128), (300, 16), (385, 128), (430, 16)],
+            460,
+            0,
+        ),
+        (
+            "cancel",
+            vec![(220, 128), (300, 16), (385, 128), (430, 64)],
+            1400,
+            0,
+        ),
+    ] {
+        let run = play(&rom, &actions, end, None)?;
+        if run.cpu_ram[0x2c1] != 0
+            || run.nametable[label..label + 28].iter().any(|&b| b != 32)
+            || run.saw_cancel != (name == "cancel")
+            || run.tokens.len() != expected_emits
+            || run.max_nmi_cyc > NTSC_VBLANK_BUDGET
+        {
+            return Err(format!(
+                "reed hop failed to {name}: busy {}, tokens {}, cancel {}, peak {}",
+                run.cpu_ram[0xb5],
+                run.tokens.len(),
+                run.saw_cancel,
+                run.max_nmi_cyc
+            ));
+        }
+        if name == "finish"
+            && !run
+                .tokens
+                .iter()
+                .map(|t| (t.pos, t.id, t.crc))
+                .eq(model.expected_tuples(&[1, 403], 4))
+        {
+            return Err("reed hop changed the narrator's tokens".into());
+        }
+        println!(
+            "[T2] TURTLE reed hop {name}: {} tokens, peak NMI {} cycles",
+            run.tokens.len(),
+            run.max_nmi_cyc
+        );
+    }
     for (offset, value) in [
         (4, 0),
         (4, 255),
