@@ -106,9 +106,19 @@ pub(crate) fn publish(
             Err(e) => return Err(e.to_string()),
         }
     }
+    commit_staged(staged, replace)
+}
+
+fn commit_staged(mut staged: Vec<(RunDirectory, PathBuf)>, replace: bool) -> Result<(), String> {
     for index in 0..staged.len() {
         let (temp, dest) = &staged[index];
-        if let Err(err) = fs::rename(temp.0.join("new"), dest) {
+        let next = temp.0.join("new");
+        let result = if replace {
+            fs::rename(next, dest)
+        } else {
+            fs::hard_link(next, dest)
+        };
+        if let Err(err) = result {
             let mut message = format!("publish {}: {err}", dest.display());
             for (previous, published) in staged.drain(..index).rev() {
                 let backup = previous.0.join("previous");
@@ -135,6 +145,33 @@ pub(crate) fn publish(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rollback_restores_committed_files_and_respects_a_late_creator() {
+        for replace in [false, true] {
+            let scratch = RunDirectory::create(&std::env::temp_dir()).unwrap();
+            let first = scratch.0.join("first");
+            let second = scratch.0.join("second");
+            let a = RunDirectory::create(&scratch.0).unwrap();
+            let b = RunDirectory::create(&scratch.0).unwrap();
+            fs::write(a.0.join("new"), "updated").unwrap();
+            if replace {
+                fs::write(&first, "original").unwrap();
+                fs::hard_link(&first, a.0.join("previous")).unwrap();
+                // The second staged file is missing after preflight.
+            } else {
+                fs::write(b.0.join("new"), "ours").unwrap();
+                fs::write(&second, "another writer").unwrap();
+            }
+            assert!(commit_staged(vec![(a, first.clone()), (b, second.clone())], replace).is_err());
+            if replace {
+                assert_eq!(fs::read(&first).unwrap(), b"original");
+            } else {
+                assert!(!first.exists());
+                assert_eq!(fs::read(second).unwrap(), b"another writer");
+            }
+        }
+    }
 
     #[test]
     fn failed_publication_preserves_the_previous_set() {

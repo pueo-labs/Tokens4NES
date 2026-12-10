@@ -2528,10 +2528,19 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
             last_rep = Some(rep);
             break;
         }
-        let feedback = format!(
-            "Verification FAILED at stage '{}'. Fix the error and reply again.\nDiagnostics:\n{}",
-            rep.stage, rep.diagnostics
-        );
+        // Tool diagnostics can contain local filenames and source fragments.
+        // Keep the full report on the user's machine, including for local HTTP
+        // providers that may proxy requests elsewhere.
+        let hint = match rep.stage.as_str() {
+            "ca65" => "Check syntax, labels, operand widths and branch ranges.",
+            "ld65" => "Check segments, vectors and cartridge bank capacity.",
+            "source_binding" | "static_audit" => "Use the supplied cartridge entry and sibling assembly source.",
+            "controller_routes" => "Preserve the selected scene and authored progression after cancellation.",
+            "live_llm" => "Check the selected prompt, request admission and fragment loop.",
+            "nmi_budget" => "Split PPU updates over successive frames.",
+            _ => "Check the cartridge against the required starter contract.",
+        };
+        let feedback=format!("Verification failed during {}. {hint}", rep.stage);
         messages.push(("user".to_string(), feedback));
         last_rep = Some(rep);
     }
