@@ -169,22 +169,20 @@ During multi-token prompt prefill (`pos + 1 < prompt_len`), downstream callers d
 
 All tables are generated deterministically by `ricohlm-cli convert` (`tools/ricohlm-cli/src/convert.rs`) from closed-form functions and checksummed with CRC-16/CCITT.
 
-- **RMSNorm:**
-  1. Compute `ss = sum_i (x_i_q8)^2` via a 256-entry 16-bit square table into a 24-bit unsigned sum (or shift-scaled Q4.11 to int8 first so `ss <= 64 * 127^2 = 1,032,256 < 2^24`).
-  2. Add integer epsilon equivalent to `1e-5` in the scaled domain, normalize `ss / dim` to a 10-bit mantissa `M in [256, 1023]` with even shift `2k`.
-  3. Look up `r(M) = round(2^15 / sqrt(M))` in a 768-entry 16-bit table (`M - 256 in [0, 767]`), relative error `<= (1/2)(1/256) = 0.20%` **[derived]**.
-  4. Multiply each `x_i * r(M) * gain_i`, rescale, and quantize directly into int8 activation `xb_q[0..63]` with activation scale `(m_x, e_x)`.
+- **RMSNorm.** For all-zero Q11 input, return zero bytes and scale. Otherwise choose a common binary shift from the largest absolute component. Round signed values to nearest (ties away from zero), and clamp to signed bytes in `[-127,127]`. Accumulate their squared magnitudes in 24 bits, with `ss <= 64 * 127^2 = 1,032,256`.
+  - Shift the sum by powers of four to obtain a mantissa M in [256,1023] and exponent k. Right shifts discard low bits, so M approximates ss / 4^k. Look up r = round(32768 / sqrt(M)). LUT rounding contributes at most half an integer unit.
+  - The Q11 normalized component is round(u * r / 2^(k+1)). The dimension factor sqrt(64) = 8 is folded into the shift because 32768 / 2 = 8 * 2048. Multiply by signed Q11 gain, round after division by 2048, clamp to int16, then requantize the vector to a common block scale. The float oracle separately computes the mean square and adds 1e-5. Integer arithmetic uses the zero guard.
+  - For one Q11 ulp among 64 components with unit gain, exact epsilon-free normalization gives magnitude 8. Float with epsilon gives approximately 0.1544. Across 2,640 checkpoint normalization calls (five stock presets, 48 positions each) mean square ranged from 0.03360 to 5.36204. Maximum component differences in real activation units were 0.000622 from epsilon, 0.14934 from signed-byte input rounding, 0.01814 from the sum mantissa, 0.005982 from reciprocal LUT rounding, 0.001081 from normalized Q11 rounding, 1.38786 from gain rounding and clipping, and 0.11866 from output block quantization. These are observed maxima at individual stages. [Measurement recipe and observations](https://github.com/pueo-labs/Tokens4NES/issues/60#issuecomment-7595127323)
 - **RoPE:**
   - `cos` and `sin` for 4 frequency pairs per head (`p = 0..3`, `theta_p = 10000^(-2p/8)`) and positions `pos = 0..83` (allocated up to `0..127`), stored as signed Q1.14 (int16, `1.0 = 16384`), 2 KiB total.
   - Applied to all 8 query heads and 4 KV heads: `(q0', q1') = (q0*c - q1*s, q0*s + q1*c) >> 14` with round-to-nearest.
 - **Attention & Softmax:**
   - Head size `d = 8`, so `1 / sqrt(8) = 0.35355339...` is folded directly into the Q-K score scale factor.
   - For each query head `h` (mapped to KV head `h >> 1`), compute score `att[t] = (q_h . k_{kv,t}) / sqrt(8)` in fixed-point **Q6** (units of `1/64` nat, signed 16-bit).
-  - Subtract `max_t att[t]`, clamp `delta = max - att[t]` to `[0, 767]` (`12.0` nats; `exp(-12) = 6.1e-6 < 2^-16`).
-  - Look up `w[t] = exp_lut[delta] = round(65535 * exp(-delta / 64))` in the 768-entry uint16 table.
-  - Sum `Z = sum_{t=0..pos} w[t]` (24-bit unsigned; `<= 84 * 65535 = 5,504,940 < 2^24`).
-  - Normalize probabilities `p[t] = round(255 * w[t] / Z)` (uint8, `[0, 255]`), then accumulate weighted values `out[d] = sum_t p[t] * v_{kv,t}[d]`.
-  - KL bound from `1/64` nat score quantization: `delta_logit <= 1/128` -> `KL <= 2 * delta_logit = 1/64` nat worst case **[derived]**.
+  - Compute delta = max(score) - score using the full difference of signed Q6 scores. For delta >= 768, weight is zero. For smaller delta, weight is round(65535 * exp(-delta/64)). Table rounding can itself yield zero.
+  - Sum weights in 24 bits (Z <= 84 * 65535 = 5,504,940). Each probability byte is floor((255*w + floor(Z/2))/Z). Independent rounding gives [128,128] for two tied scores and 84 copies of 3 for 84 tied scores. These masses sum to 256 and 252 respectively.
+  - Align each value block to the minimum nonzero value exponent. For exponent difference d < 16 the multiplier is round(p * value_mantissa / 2^(d+8)). Larger differences contribute zero. Accumulate signed value bytes against these multipliers, then rescale to Q11.
+  - Half a Q6 step bounds final rounding of an in-range score. Attention support can shrink at both LUT and byte-probability stages. Unsmoothed KL(float attention || normalized byte attention) is infinite when a positive float probability maps to zero. The finite T3 KL elsewhere compares vocabulary logits after softmax.
 - **SiLU & SwiGLU:**
   - FFN gate `hb[0..171]` (`w1 * x`) has one dynamic block-float scale; `silu(z) = z / (1 + exp(-z))` is looked up in an 8-exponent x 256-entry signed int8/int16 table (2 KiB) covering the dynamic range of `hb` (`[-16, +16]`).
   - Elementwise multiply `silu(hb[i]) * hb2[i]` (`w3 * x`), then quantize to int8 for `w2`.

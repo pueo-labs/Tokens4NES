@@ -145,3 +145,22 @@ The Japanese SXROM build reserves pattern slots $00 through $7F for the common f
 | TURTLE | 7 | 1791 |
 
 Agent Studio and PULSE DECK cover live and cancelled inference. The remaining ten carts also expose authored routes in this matrix. A held B at PULSE DECK boot formerly toggled Auto-Jam. The first sampled pad level now establishes the edge detector's baseline.
+
+## Wave 39 scene and arithmetic baselines
+
+Run `ricohlm-cli scene-check` after `build-all`. Each Rust-emulator route reads a title at frame 210, an inference screen at 700 and the four-token result by frame 6000. The tool expands every packed 2x2 tile dictionary and checks all 960 original tile indices plus the 64 attribute bytes. It also counts distinct referenced 2bpp patterns, evaluates active OAM scanline occupancy at each snapshot and records the peak completed NMI interval from boot through each observation.
+
+| T2 four-token controller route | Unique title metatiles | Packed title including attributes | Peak NMI through frame 6000 | Peak frame |
+| --- | ---: | ---: | ---: | ---: |
+| Midnight Signal SXROM | 119 | 780 B | 1247 cycles | 2027 |
+| Midnight Signal MMC5 | 119 | 780 B | 1250 cycles | 1509 |
+| Notice Board SXROM | 80 | 624 B | 1407 cycles | 221 |
+| PULSE DECK SXROM | 95 | 684 B | 1411 cycles | 1065 |
+
+The baseline nametable is 1024 bytes. A 64-entry dictionary fails on all four titles. The three sampled states have no visible sprites on these routes. Scanline occupancy at a snapshot measures enabled OAM entries including transparent pattern pixels.
+
+The T0 sim65 span benchmark measured 25 setup cycles and 16 cycles per additional cell for the page-local text writer including call and return. A separate 28-cell measurement checks the cost model. For the Midnight Signal SXROM frame 210 to 700 tile differences, individual writes cost 15,334 modeled cycles, greedy and optimal row spans each cost 7,188, and full dirty rows cost 9,666. These cover the whole difference between two snapshots, across multiple frames. They exclude queue and source-pointer setup, DMA and attribute writes. Greedy matched dynamic programming on the measured rows. The cartridge keeps its current renderer.
+
+The expanded T0 fixtures check single positive and negative Q11 ulps, extreme signed gains, tied probability mass, cutoff and sparse scores. The Wave 38 and 39 stock builds have identical SHA-256 values on SXROM (`dac3abe0af394dc9cf65dd331d3109f165cea82aa067adb0ed986f154df5c552`) and MMC5 (`e9c09a9fb56f7c5143368764576faed57bdb1577f3b8f4d89fad8e2b3c13d021`). [Arithmetic specification](math.md)
+
+At 12 seconds into the exact-ROM SXROM recording the act heading, authored clue, live text area, progress bar and B-to-skip label stay inside a centered 240x224 crop. The large empty middle makes a pre-token wait visually quiet. The safe-area check covers this specific frame. [Controller capture](captures.md)

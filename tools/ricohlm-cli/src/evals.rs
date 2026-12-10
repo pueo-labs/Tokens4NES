@@ -90,9 +90,22 @@ pub fn run_full_evals(
     tables_dir: &Path,
     out_json: Option<&Path>,
 ) -> Result<(), String> {
+    let file_bytes = |p: &Path| fs::read(p).map_err(|e| format!("read {}: {e}", p.display()));
+    let model_sha = sha256_hex(&file_bytes(model_path)?);
+    let tokenizer_sha = sha256_hex(&file_bytes(tok_path)?);
+    let mut packed = file_bytes(&tables_dir.join("table_defs.inc"))?;
+    for bank in (0..=14).chain(16..=20) {
+        let bytes = file_bytes(&tables_dir.join(format!("bank_{bank:02}.bin")))?;
+        if bytes.len() != 16384 { return Err(format!("invalid packed bank {bank} length")); }
+        packed.extend(bytes);
+    }
+    let packed_sha = sha256_hex(&packed);
     let tok = Tokenizer::load(tok_path)?;
+    let validation_300 = crate::corpus_eval::evaluate(&tok, model_path, tables_dir)?;
     let mut f_model = FloatTransformer::load(model_path)?;
     let mut i_model = IntTransformer::load(tables_dir)?;
+
+    i_model.profile_receipt_norms(&tok)?;
 
     // =========================================================================
     // EVAL 1: Held-Out TinyStories Perplexity, BPB, Top-1/Top-5, KL (Float vs Int8)
@@ -543,7 +556,7 @@ pub fn run_full_evals(
             })
             .collect();
         let json_doc = format!(
-            "{{\n  \"schema_version\": \"1.1\",\n  \"model_sha256\": \"b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696\",\n  \"tokenizer_sha256\": \"037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312\",\n  \"sxrom_rom_sha256\": \"{}\",\n  \"mmc5_rom_sha256\": \"{}\",\n  \"held_out_eval\": {{\n    \"passages\": {},\n    \"positions\": {},\n    \"bytes\": {},\n    \"float32_ce_nats\": {:.6},\n    \"float32_ppl\": {:.4},\n    \"float32_bpb\": {:.4},\n    \"int8_6502_ce_nats\": {:.6},\n    \"int8_6502_ppl\": {:.4},\n    \"int8_6502_bpb\": {:.4},\n    \"delta_ppl\": {:.4},\n    \"top1_agreement_pct\": {:.2},\n    \"top5_agreement_pct\": {:.2},\n    \"kl_mean_nats\": {:.6},\n    \"kl_max_nats\": {:.6},\n    \"residual_saturations\": {}\n  }},\n  \"kv_70tok_stress\": [\n{}\n  ],\n  \"decoding_bakeoff\": [\n{}\n  ],\n  \"interactive_midnight_signal\": {{\n    \"sxrom_confirm_to_ttft_sec\": {:.3},\n    \"sxrom_4tok_burst_sec\": {:.3},\n    \"mmc5_confirm_to_ttft_sec\": {:.3},\n    \"mmc5_4tok_burst_sec\": {:.3}\n  }},\n  \"cycle_profile_70tok_pct\": {{\n    \"sxrom\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}},\n    \"mmc5\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}}\n  }},\n  \"agent_and_prefix_eval\": {{\n    \"prefix_len\": {},\n    \"turn_len\": {},\n    \"cold_prefill_tokens\": {},\n    \"warm_prefill_tokens\": {},\n    \"prefill_ttft_speedup\": {:.2},\n    \"prefix_bit_exact\": {},\n    \"prefix_crc16\": \"0x{:04X}\",\n    \"act_zero_skip_pct\": {:.2},\n    \"constrained_valid_turns\": {},\n    \"constrained_total_turns\": {},\n    \"unconstrained_json_valid\": {},\n    \"max_ctx_used\": {}\n  }},\n  \"creative_bench_eval\": [\n{}\n  ]\n}}\n",
+            "{{\n  \"schema_version\": \"1.2\",\n  \"validation_300\": {validation_300},\n  \"model_sha256\": \"{model_sha}\",\n  \"tokenizer_sha256\": \"{tokenizer_sha}\",\n  \"packed_tables_sha256\": \"{packed_sha}\",\n  \"sxrom_rom_sha256\": \"{}\",\n  \"mmc5_rom_sha256\": \"{}\",\n  \"held_out_eval\": {{\n    \"passages\": {},\n    \"positions\": {},\n    \"bytes\": {},\n    \"float32_ce_nats\": {:.6},\n    \"float32_ppl\": {:.4},\n    \"float32_bpb\": {:.4},\n    \"int8_6502_ce_nats\": {:.6},\n    \"int8_6502_ppl\": {:.4},\n    \"int8_6502_bpb\": {:.4},\n    \"delta_ppl\": {:.4},\n    \"top1_agreement_pct\": {:.2},\n    \"top5_agreement_pct\": {:.2},\n    \"kl_mean_nats\": {:.6},\n    \"kl_max_nats\": {:.6},\n    \"residual_saturations\": {}\n  }},\n  \"kv_70tok_stress\": [\n{}\n  ],\n  \"decoding_bakeoff\": [\n{}\n  ],\n  \"interactive_midnight_signal\": {{\n    \"sxrom_confirm_to_ttft_sec\": {:.3},\n    \"sxrom_4tok_burst_sec\": {:.3},\n    \"mmc5_confirm_to_ttft_sec\": {:.3},\n    \"mmc5_4tok_burst_sec\": {:.3}\n  }},\n  \"cycle_profile_70tok_pct\": {{\n    \"sxrom\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}},\n    \"mmc5\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}}\n  }},\n  \"agent_and_prefix_eval\": {{\n    \"prefix_len\": {},\n    \"turn_len\": {},\n    \"cold_prefill_tokens\": {},\n    \"warm_prefill_tokens\": {},\n    \"prefill_ttft_speedup\": {:.2},\n    \"prefix_bit_exact\": {},\n    \"prefix_crc16\": \"0x{:04X}\",\n    \"act_zero_skip_pct\": {:.2},\n    \"constrained_valid_turns\": {},\n    \"constrained_total_turns\": {},\n    \"unconstrained_json_valid\": {},\n    \"max_ctx_used\": {}\n  }},\n  \"creative_bench_eval\": [\n{}\n  ]\n}}\n",
             sx_sha,
             m5_sha,
             HELD_OUT_STORIES.len(),

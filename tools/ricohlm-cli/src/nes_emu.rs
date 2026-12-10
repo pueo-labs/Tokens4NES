@@ -92,6 +92,9 @@ pub struct RunResult {
     pub frames: u32,
     pub total_cycles: u64,
     pub max_nmi_cyc: u64,
+    pub max_nmi_frame: u32,
+    pub bg_patterns: [u8; 4096],
+    pub visible_sprite_peak: usize,
     pub selftest: u8,
     pub nt_index: u8,
     pub pal1: u8,
@@ -318,6 +321,7 @@ struct NesState {
     in_nmi: bool,
     nmi_start_cyc: u64,
     max_nmi_cyc: u64,
+    max_nmi_frame: u32,
     // Pad
     pad_state: u8,
     pad_shift: u8,
@@ -428,6 +432,7 @@ impl NesState {
             in_nmi: false,
             nmi_start_cyc: 0,
             max_nmi_cyc: 0,
+            max_nmi_frame: 0,
             pad_state: 0,
             pad_shift: 0,
             pad_strobe: 0,
@@ -1236,6 +1241,7 @@ impl NesState {
                     let dur = (self.cycles + cyc).saturating_sub(self.nmi_start_cyc);
                     if dur > self.max_nmi_cyc {
                         self.max_nmi_cyc = dur;
+                        self.max_nmi_frame = self.frame_count;
                     }
                     self.in_nmi = false;
                 }
@@ -1309,12 +1315,25 @@ pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String>
             s.cfg.expect.len()
         ));
     }
+    let pattern_base = usize::from(s.ppuctrl & 0x10 != 0) * 4096;
+    let mut scanlines = [0usize; 240];
+    if s.ppumask & 0x10 != 0 {
+        let height = if s.ppuctrl & 0x20 != 0 { 16 } else { 8 };
+        for sprite in s.oam.chunks_exact(4) {
+            for line in scanlines.iter_mut().skip(usize::from(sprite[0]) + 1).take(height) {
+                *line += 1;
+            }
+        }
+    }
     Ok(RunResult {
         mapper: s.mapper,
         tokens: s.tokens,
         frames: s.frame_count,
         total_cycles: s.cycles,
         max_nmi_cyc: s.max_nmi_cyc,
+        max_nmi_frame: s.max_nmi_frame,
+        bg_patterns: s.chr_mem[pattern_base..pattern_base + 4096].try_into().unwrap(),
+        visible_sprite_peak: scanlines.into_iter().max().unwrap_or(0),
         selftest: s.ram[0x51],
         nt_index: if (s.ppuctrl & 0x02) != 0 { 2 } else { 0 },
         pal1: s.palette[1],

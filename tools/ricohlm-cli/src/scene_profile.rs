@@ -1,0 +1,137 @@
+//! Diagnose the storage cost of real background maps and the interrupt budget of their routes.
+use crate::nes_emu::{NTSC_VBLANK_BUDGET, RunConfig, run_nes_rom};
+use crate::nes2::sha256_hex;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
+
+fn pack(map: &[u8]) -> Result<(usize, usize), String> {
+    let mut ids = Vec::new();
+    let mut dictionary = Vec::new();
+    let mut index = BTreeMap::new();
+    for y in (0..30).step_by(2) {
+        for x in (0..32).step_by(2) {
+            let i = y * 32 + x;
+            let quad = [map[i], map[i + 1], map[i + 32], map[i + 33]];
+            ids.push(*index.entry(quad).or_insert_with(|| {
+                dictionary.push(quad);
+                (dictionary.len() - 1) as u8
+            }));
+        }
+    }
+    let mut decoded = [0u8; 1024];
+    for (slot, &id) in ids.iter().enumerate() {
+        let i = (slot / 16) * 64 + (slot % 16) * 2;
+        let tile = dictionary[usize::from(id)];
+        decoded[i..i + 2].copy_from_slice(&tile[..2]);
+        decoded[i + 32..i + 34].copy_from_slice(&tile[2..]);
+    }
+    decoded[960..].copy_from_slice(&map[960..1024]);
+    if decoded != map[..1024] {
+        return Err("metatile round trip changed tile or attribute bytes".into());
+    }
+    Ok((dictionary.len(), ids.len() + dictionary.len() * 4 + 64))
+}
+
+/// Compare legal page-local writes. Each invocation owns one row and one published state.
+fn row_cost(dirty: &[usize], setup: u64, cell: u64) -> [u64; 4] {
+    if dirty.is_empty() {
+        return [0; 4];
+    }
+    let mut best = vec![0; dirty.len() + 1];
+    for i in (0..dirty.len()).rev() {
+        best[i] = (i..dirty.len())
+            .map(|j| setup + (dirty[j] - dirty[i] + 1) as u64 * cell + best[j + 1])
+            .min()
+            .unwrap();
+    }
+    let singles = dirty.len() as u64 * (setup + cell);
+    let greedy = dirty.windows(2).fold(setup + cell, |cost, pair| {
+        cost + cell + setup.min((pair[1] - pair[0] - 1) as u64 * cell)
+    });
+    [singles, greedy, best[0], setup + 32 * cell]
+}
+
+pub fn run(root: &Path) -> Result<(), String> {
+    let (setup, cell) = crate::t0::span_costs(root)?;
+    println!("sim65 page-local span setup {setup} cycles, {cell} cycles per cell");
+    for (name, pad, title_patterns) in [
+        (
+            "midnight_signal_sxrom",
+            vec![(220, 128), (222, 0), (240, 128), (242, 0)],
+            119,
+        ),
+        (
+            "midnight_signal_mmc5",
+            vec![(220, 128), (222, 0), (240, 128), (242, 0)],
+            119,
+        ),
+        ("notice_board_sxrom", vec![(220, 128), (222, 0)], 80),
+        ("pulse_deck_sxrom", vec![(220, 1), (222, 0)], 95),
+    ] {
+        let rom = root.join("build").join(format!("{name}.nes"));
+        let sha = sha256_hex(&fs::read(&rom).map_err(|e| e.to_string())?);
+        let mut previous: Option<Vec<u8>> = None;
+        for end in [210, 700, 6000] {
+            let r = run_nes_rom(
+                &rom,
+                RunConfig {
+                    max_frames: end,
+                    pad_events: pad.clone(),
+                    ..Default::default()
+                },
+            )?;
+            let offset = usize::from(r.nt_index / 2) * 1024;
+            let map = &r.nametable[offset..offset + 1024];
+            if let Some(old) = &previous {
+                let mut sum = [0u64; 4];
+                for (a, b) in old.chunks_exact(32).zip(map[..960].chunks_exact(32)) {
+                    let dirty: Vec<_> = (0..32).filter(|&i| a[i] != b[i]).collect();
+                    let costs = row_cost(&dirty, setup, cell);
+                    if costs[1] != costs[2] || costs[2] > costs[3] {
+                        return Err("row planner disagrees with optimal legal spans".into());
+                    }
+                    for (total, cost) in sum.iter_mut().zip(costs) {
+                        *total += cost;
+                    }
+                }
+                println!(
+                    "snapshot differences to frame {end}, simulated page-local write costs (single/greedy/optimal/full dirty row): {sum:?}"
+                );
+            }
+            previous = Some(map[..960].to_vec());
+            if end == 700
+                && (r.phase_cycles[2..22].iter().sum::<u64>() == 0 || !r.tokens.is_empty())
+            {
+                return Err(format!("{name} missed the pre-token inference interval"));
+            }
+            if end == 6000 && r.tokens.len() != 4 {
+                return Err(format!("{name} failed to complete the four-token route"));
+            }
+            let (patterns, bytes) = pack(map)?;
+            let tiles: BTreeSet<_> = map[..960].iter().copied().collect();
+            let distinct: BTreeSet<_> = tiles
+                .iter()
+                .map(|&id| &r.bg_patterns[usize::from(id) * 16..usize::from(id) * 16 + 16])
+                .collect();
+            if (end == 210 && patterns != title_patterns) || r.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+                return Err(format!(
+                    "scene or NMI budget mismatch on {name} at frame {end} ({patterns} patterns, {} cycles)",
+                    r.max_nmi_cyc
+                ));
+            }
+            println!(
+                "{name} {sha} frame {end}: {patterns} metatiles, {bytes} bytes with attributes; {} referenced CHR tiles, {} distinct 2bpp patterns, {} sprites on busiest current scanline; peak NMI {} cycles at frame {}, {} emitted tokens",
+                tiles.len(),
+                distinct.len(),
+                r.visible_sprite_peak,
+                r.max_nmi_cyc,
+                r.max_nmi_frame,
+                r.tokens.len()
+            );
+        }
+    }
+    Ok(())
+}

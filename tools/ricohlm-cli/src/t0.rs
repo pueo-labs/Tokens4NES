@@ -182,6 +182,46 @@ fn assemble_and_run(
     Ok((out, cyc))
 }
 
+/// Measure a page-local variation of the Midnight Signal fixed-width text writer.
+pub(crate) fn span_costs(root: &Path) -> Result<(u64, u64), String> {
+    let mut costs = Vec::new();
+    for len in [0, 1, 2, 28] {
+        let call = if len == 0 { "" } else { "jsr write_span" };
+        let src = format!(r#"{SIM65_PV_PREAMBLE}
+.segment "CODE"
+test_start:
+    lda #0
+    sta ZP_PLO
+    lda #$60
+    sta ZP_PLO+1
+    lda #$20
+    ldx #0
+    {call}
+    lda #0
+    jmp PV_EXIT
+write_span:
+    bit PPUSTATUS
+    sta PPUADDR
+    stx PPUADDR
+    ldy #0
+@cell:
+    lda (ZP_PLO),y
+    sta PPUDATA
+    iny
+    cpy #{len}
+    bne @cell
+    rts
+"#);
+        costs.push(assemble_and_run(root, &format!("span_{len}"), &src, &[], false)?.1);
+    }
+    let cell = costs[2].checked_sub(costs[1]).ok_or("invalid sim65 span timing")?;
+    let setup = costs[1].checked_sub(costs[0] + cell).ok_or("invalid span overhead")?;
+    if cell == 0 || setup == 0 || costs[3] != costs[0] + setup + cell * 28 {
+        return Err("span timing failed the measured 28-cell control".into());
+    }
+    Ok((setup, cell))
+}
+
 fn pack_i16_le(vals: &[i16]) -> Vec<u8> {
     let mut b = Vec::with_capacity(vals.len() * 2);
     for &v in vals {
@@ -414,12 +454,21 @@ fn test_rmsnorm(repo_root: &Path, iref: &mut IntTransformer) -> Result<(), Strin
     single_v[17] = 5120;
     let max_v: Vec<i16> = (0..64).map(|i| if i % 2 == 0 { 16384 } else { -16384 }).collect();
 
-    for (cname, xv) in [
-        ("random", rand_v),
-        ("small", small_v),
-        ("all_zero", vec![0i16; 64]),
-        ("single_nz", single_v),
-        ("max_edge", max_v),
+    let impulse = |value| {
+        let mut x = vec![0; 64];
+        x[17] = value;
+        x
+    };
+    for (cname, xv, gain) in [
+        ("random", rand_v, gain),
+        ("small", small_v, gain),
+        ("all_zero", vec![0i16; 64], gain),
+        ("single_nz", single_v, gain),
+        ("max_edge", max_v, gain),
+        ("positive_ulp", impulse(1), [2048; 64]),
+        ("negative_ulp", impulse(-1), [2048; 64]),
+        ("min_gain", impulse(i16::MIN), [i16::MIN; 64]),
+        ("max_gain", impulse(i16::MAX), [i16::MAX; 64]),
     ] {
         let (exp_q, exp_m, exp_e) = iref.rmsnorm_quant(&xv, &gain);
         let mut blob = pack_i16_le(&xv);
@@ -548,11 +597,23 @@ fn test_softmax(repo_root: &Path, iref: &IntTransformer) -> Result<(), String> {
     let rand84: Vec<i16> = (0..84).map(|_| rng.range_i32(-400, 400) as i16).collect();
     for (cname, scores) in [
         ("len1", vec![123i16]),
+        ("half_tie", vec![0, 0]),
+        ("uniform84", vec![0; 84]),
+        ("sparse_cutoff", vec![0, -767, -768, i16::MIN]),
         ("uniform", vec![-50i16; 16]),
         ("extreme_spread", vec![1000, -2000, 990, 500, 0, -500, 1000, 950]),
         ("len84_random", rand84),
     ] {
         let exp = iref.softmax_u8(&scores);
+        let golden = match cname {
+            "half_tie" => Some(vec![128; 2]),
+            "uniform84" => Some(vec![3; 84]),
+            "sparse_cutoff" => Some(vec![255, 0, 0, 0]),
+            _ => None,
+        };
+        if golden.is_some_and(|bytes| bytes != exp) {
+            return Err(format!("host softmax disagrees with analytical control {cname}"));
+        }
         let n = scores.len();
         let blob = pack_i16_le(&scores);
         let asm = format!(

@@ -5,6 +5,7 @@
 mod agent;
 mod audit;
 mod convert;
+mod corpus_eval;
 mod evals;
 mod foundry;
 mod game_maker;
@@ -16,6 +17,7 @@ mod playtest;
 mod preflight;
 mod ref_model;
 mod starter_checks;
+mod scene_profile;
 mod t0;
 mod verify;
 
@@ -60,6 +62,7 @@ DEVELOPER VERBS:
 
 VERIFICATION VERBS (100% Rust, zero Python):
   audit     Run pure-6502 language-rule auditor under sim65 (+ 5 planted self-tests)
+  scene-check  Profile real title and live nametables, span costs and interrupt deadlines
   t0        Run T0 6502 kernel parity & cycle benchmark suite under sim65 -c
   t3        Run T3 integer vs float model fidelity gate (240 positions, 5 prompts)
   build-all Convert + assemble + link + NES 2.0 verify all present ROM targets
@@ -1086,6 +1089,10 @@ fn main() -> ExitCode {
             }
             agent::run_constrained_agent(&tok, &root.join("tables"), &goal, max_turns, json)
         }
+        "scene-check" => {
+            let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
+            scene_profile::run(&root)
+        }
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)
@@ -1108,6 +1115,7 @@ fn main() -> ExitCode {
                 verify::verify_midnight_signal(&root, &tables, caps)?;
                 verify::verify_kit_games(&root, &tables, caps)?;
                 starter_checks::run(&root, &model, &tok)?;
+                scene_profile::run(&root)?;
                 verify::verify_research_roms(&root, &tables, caps)?;
                 // Deep ROM preflight (#29) across all built ROMs + zero-cost playtest & speedrun (#25)
                 let mut pf_count = 0usize;

@@ -126,6 +126,7 @@ jobs:
           tools/ricohlm-cli/target/release/ricohlm-cli agent --max-turns 4 --json
           tools/ricohlm-cli/target/release/ricohlm-cli eval
           tools/ricohlm-cli/target/release/ricohlm-cli game-maker create --idea "Starlight Harbor" --name ci_gm_smoke --genre cozy --voice --sram --provider mock --out build/ci_gm_smoke --force
+          tools/ricohlm-cli/target/release/ricohlm-cli scene-check
           tools/ricohlm-cli/target/release/ricohlm-cli starter-check
           rm -rf build/ci_gm_smoke
 

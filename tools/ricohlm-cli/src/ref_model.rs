@@ -406,7 +406,16 @@ pub struct IntLayer {
     pub rms_ffn: [i16; 64],
 }
 
+#[derive(Default)]
+struct NormProfile {
+    count: usize,
+    min_energy: Option<f64>,
+    max_energy: f64,
+    worst: [f64; 7],
+}
+
 pub struct IntTransformer {
+    norm_profile: Option<NormProfile>,
     pub qsq_b: Vec<u16>,
     pub qsq_p: Vec<u16>,
     pub sq256: Vec<u16>,
@@ -550,6 +559,45 @@ fn unpack_i16_64(bank: &[u8], off: usize) -> [i16; 64] {
     out
 }
 
+/// This host scorer exposes no snapshot API. RKV1 stays cartridge-sized.
+pub(crate) struct CorpusOracle(IntTransformer);
+
+impl CorpusOracle {
+    /// Full-story host comparison only. Cartridge runs use the 84-position loader.
+    pub(crate) fn load(tables: &Path, full_story: bool) -> Result<Self, String> {
+        let mut model = IntTransformer::load(tables)?;
+        if !full_story { return Ok(Self(model)); }
+        for pos in 0..512 {
+            for pair in 0..4 {
+                let (c, s) = crate::convert::rope_pair(pos, pair);
+                if pos < 128 {
+                    let i = pos * 4 + pair;
+                    if (model.rope_cos[i], model.rope_sin[i]) != (c, s) {
+                        return Err(format!("packed RoPE mismatch at {pos}/{pair}"));
+                    }
+                } else {
+                    model.rope_cos.push(c);
+                    model.rope_sin.push(s);
+                }
+            }
+        }
+        model.k_cache_q.resize(5 * 512 * 32, 0);
+        model.v_cache_q.resize(5 * 512 * 32, 0);
+        for cache in [&mut model.k_cache_m, &mut model.k_cache_e,
+                      &mut model.v_cache_m, &mut model.v_cache_e] {
+            cache.resize(5 * 512, 0);
+        }
+        Ok(Self(model))
+    }
+
+    pub(crate) fn step(&mut self, token: usize, pos: usize) -> (Vec<i16>, usize) {
+        if pos == 0 { self.0.reset_cache(); }
+        let before = self.0.residual_sat;
+        let logits = self.0.forward(token, pos, None);
+        (logits, self.0.residual_sat - before)
+    }
+}
+
 impl IntTransformer {
     pub fn load(tables_dir: &Path) -> Result<Self, String> {
         let defs_text = fs::read_to_string(tables_dir.join("table_defs.inc"))
@@ -673,6 +721,7 @@ impl IntTransformer {
             emb,
             layers,
             rms_final,
+            norm_profile: None,
             k_cache_q: vec![0; 5 * MAX_POS * 32],
             k_cache_m: vec![0; 5 * MAX_POS],
             k_cache_e: vec![0; 5 * MAX_POS],
@@ -916,7 +965,45 @@ impl IntTransformer {
             let yv = rshift_round_signed(norm_q11 * (gain_q11[i] as i64), 11);
             y_q11.push(clamp_i16(yv, &mut self.other_sat));
         }
-        self.quantize_vec_i16(&y_q11, Q_RES)
+        let output = self.quantize_vec_i16(&y_q11, Q_RES);
+        if let Some(profile) = &mut self.norm_profile {
+            let energy = x_q11.iter().map(|&x| (f64::from(x) / 2048.0).powi(2)).sum::<f64>() / n as f64;
+            profile.count += 1;
+            profile.min_energy = Some(profile.min_energy.map_or(energy, |v| v.min(energy)));
+            profile.max_energy = profile.max_energy.max(energy);
+            for i in 0..n {
+                let gain = f64::from(gain_q11[i]) / 2048.0;
+                let x = f64::from(x_q11[i]) / 2048.0;
+                let byte = f64::from(u[i]);
+                let factor = 2f64.powi(k);
+                let stages = [
+                    x * gain / (energy + 1e-5).sqrt(),
+                    x * gain / energy.sqrt(),
+                    8.0 * byte * gain / f64::from(ss).sqrt(),
+                    8.0 * byte * gain / (f64::from(m).sqrt() * factor),
+                    byte * (r as f64) * gain / (2.0 * factor * 2048.0),
+                    rshift_round_signed(i64::from(u[i]) * r, k + 1) as f64 * gain / 2048.0,
+                    f64::from(y_q11[i]) / 2048.0,
+                    f64::from(output.0[i]) * f64::from(output.1) * 2f64.powi(-i32::from(output.2)),
+                ];
+                for (worst, adjacent) in profile.worst.iter_mut().zip(stages.windows(2)) {
+                    *worst = worst.max((adjacent[0] - adjacent[1]).abs());
+                }
+            }
+        }
+        output
+    }
+
+    pub fn profile_receipt_norms(&mut self, tok: &Tokenizer) -> Result<(), String> {
+        self.norm_profile = Some(NormProfile::default());
+        for (_, text) in RECEIPT_PROMPTS {
+            let ids = tok.encode(text, true, false);
+            self.expected_tuples(&ids, 49 - ids.len());
+        }
+        let p = self.norm_profile.take().unwrap();
+        if p.count != 2640 { return Err(format!("unexpected nonzero norm count {}", p.count)); }
+        println!("Norm profile ({} nonzero calls), energy {:?}..{}, maximum component differences [epsilon, input bytes, sum mantissa, reciprocal LUT, normalized Q11, gain/clamp, block quantization]: {:?}", p.count, p.min_energy, p.max_energy, p.worst);
+        Ok(())
     }
 
     pub fn rope_inplace(&mut self, vec: &mut [i16], n_heads: usize, pos: usize) {
@@ -987,7 +1074,8 @@ impl IntTransformer {
     }
 
     pub fn forward(&mut self, token: usize, pos: usize, mut dump_layers: Option<&mut Vec<Vec<i16>>>) -> Vec<i16> {
-        assert!(pos < MAX_POS);
+        let capacity = self.k_cache_m.len() / 5;
+        assert!(pos < capacity);
         let mw = self.emb.sm[token] as i64;
         let ew = self.emb.se[token] as i32;
         let shift = ew - Q_RES;
@@ -1018,7 +1106,7 @@ impl IntTransformer {
 
             let (k_q, mk, ek) = self.quantize_vec_i16(&k, Q_QK);
             let (v_q, mv, ev) = self.quantize_vec_i16(&v, Q_RES);
-            let kv_slot = l * MAX_POS + pos;
+            let kv_slot = l * capacity + pos;
             self.k_cache_q[kv_slot * 32..(kv_slot + 1) * 32].copy_from_slice(&k_q);
             self.k_cache_m[kv_slot] = mk;
             self.k_cache_e[kv_slot] = ek;
@@ -1031,7 +1119,7 @@ impl IntTransformer {
             let mut att_out_q11 = [0i16; 64];
             let mut min_ev = 255u8;
             for t in 0..=pos {
-                let ts = l * MAX_POS + t;
+                let ts = l * capacity + t;
                 if self.v_cache_m[ts] != 0 && self.v_cache_e[ts] < min_ev {
                     min_ev = self.v_cache_e[ts];
                 }
@@ -1042,7 +1130,7 @@ impl IntTransformer {
                 let qh_off = h * 8;
                 let mut scores_q6 = Vec::with_capacity(pos + 1);
                 for t in 0..=pos {
-                    let ts = l * MAX_POS + t;
+                    let ts = l * capacity + t;
                     let mkt = self.k_cache_m[ts] as i64;
                     if mq == 0 || mkt == 0 {
                         scores_q6.push(0);
@@ -1065,7 +1153,7 @@ impl IntTransformer {
                     let mut acc_v = [0i64; 8];
                     for t in 0..=pos {
                         let pt = probs[t] as i64;
-                        let ts = l * MAX_POS + t;
+                        let ts = l * capacity + t;
                         let mvt = self.v_cache_m[ts] as i64;
                         if pt == 0 || mvt == 0 {
                             continue;

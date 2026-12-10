@@ -1,9 +1,12 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
+  "validation_300": [{"context":"full_story_host","stories":300,"bytes":141668,"positions":66296,"fixture_sha256":"8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab","float_bpb":0.817696,"int_bpb":0.823991,"top1_pct":95.4537,"top5_pct":99.9925,"kl_float_to_int_nats":0.008589,"residual_saturations":4},
+{"context":"cart_context_blocks","stories":300,"bytes":141668,"positions":66296,"fixture_sha256":"8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab","float_bpb":0.913047,"int_bpb":0.918953,"top1_pct":95.0766,"top5_pct":99.9909,"kl_float_to_int_nats":0.008247,"residual_saturations":12}],
   "model_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
   "tokenizer_sha256": "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312",
-  "sxrom_rom_sha256": "de4b7402f67e92a233f0c24a3509c0e495602ccce67c4e8b3d40fe83e9e048ce",
-  "mmc5_rom_sha256": "3938737ebcc47aaf9c546a6a443bc1338aaf78440e4fbdcafa6145fb166f8df1",
+  "packed_tables_sha256": "8bcd96069e84be54419ed0f0bdd15e98c1159ecd8d21160d0881a0d0b2eb8af5",
+  "sxrom_rom_sha256": "dac3abe0af394dc9cf65dd331d3109f165cea82aa067adb0ed986f154df5c552",
+  "mmc5_rom_sha256": "e9c09a9fb56f7c5143368764576faed57bdb1577f3b8f4d89fad8e2b3c13d021",
   "held_out_eval": {
     "passages": 8,
     "positions": 394,
@@ -22,8 +25,8 @@
     "residual_saturations": 0
   },
   "kv_70tok_stress": [
-    {"mapper":"SXROM","tokens":70,"final_crc":"0x7CA3","ttft_sec":16.187,"bank0_s_tok":17.683,"bank1_s_tok":20.520,"bank2_s_tok":23.653,"bank3_s_tok":26.017,"mean_s_tok":21.872,"tps":0.04572,"max_nmi_cyc":2182},
-    {"mapper":"MMC5","tokens":70,"final_crc":"0x7CA3","ttft_sec":11.489,"bank0_s_tok":12.476,"bank1_s_tok":14.261,"bank2_s_tok":16.180,"bank3_s_tok":17.646,"mean_s_tok":15.082,"tps":0.06630,"max_nmi_cyc":2202}
+    {"mapper":"SXROM","tokens":70,"final_crc":"0x7CA3","ttft_sec":16.194,"bank0_s_tok":17.691,"bank1_s_tok":20.531,"bank2_s_tok":23.667,"bank3_s_tok":26.035,"mean_s_tok":21.884,"tps":0.04569,"max_nmi_cyc":2196},
+    {"mapper":"MMC5","tokens":70,"final_crc":"0x7CA3","ttft_sec":11.485,"bank0_s_tok":12.472,"bank1_s_tok":14.254,"bank2_s_tok":16.168,"bank3_s_tok":17.631,"mean_s_tok":15.073,"tps":0.06634,"max_nmi_cyc":2194}
   ],
   "decoding_bakeoff": [
     {"strategy":"greedy","distinct_2":0.8929,"distinct_3":0.9238,"repeat_3gram_pct":7.62,"float_oracle_nll":0.5214,"float_oracle_ppl":1.684},
@@ -42,8 +45,8 @@
     "mmc5_4tok_burst_sec": 55.658
   },
   "cycle_profile_70tok_pct": {
-    "sxrom": {"att": 46.73, "ffn": 43.55, "lm_head": 7.59, "emb": 0.08, "sample": 0.10, "nmi": 4.18, "boot_idle": 0.20},
-    "mmc5": {"att": 45.65, "ffn": 44.59, "lm_head": 7.52, "emb": 0.07, "sample": 0.15, "nmi": 4.26, "boot_idle": 0.29}
+    "sxrom": {"att": 46.74, "ffn": 43.54, "lm_head": 7.59, "emb": 0.08, "sample": 0.10, "nmi": 4.23, "boot_idle": 0.22},
+    "mmc5": {"att": 45.62, "ffn": 44.59, "lm_head": 7.52, "emb": 0.07, "sample": 0.15, "nmi": 4.22, "boot_idle": 0.31}
   },
   "agent_and_prefix_eval": {
     "prefix_len": 13,

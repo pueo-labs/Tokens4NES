@@ -24,6 +24,8 @@ Waves 26 to 28 expanded the playable scenes and capture gallery. Waves 29 to 31 
 
 Waves 35, 36 and 37 landed in dependency order. The separate main runs passed for [the baseline](https://github.com/pueo-labs/Tokens4NES/actions/runs/48586699757), [isolated verification](https://github.com/pueo-labs/Tokens4NES/actions/runs/48594027240) and [controller workflows](https://github.com/pueo-labs/Tokens4NES/actions/runs/48602693288). Visual review of the Japanese route then exposed incorrect pattern data behind correct tile IDs. Wave 38 includes that repair alongside the starter and cartridge replay work. The additional story, audio and player-facing criteria in #32, #33, #45 and #46 remain tracked.
 
+Wave 38 reached [green main](https://github.com/pueo-labs/Tokens4NES/actions/runs/48608850134). Wave 39 establishes the [two validation contexts](docs/harness-and-evals.md), [integer arithmetic contract](docs/math.md) and [measured scene budgets](docs/verification.md#wave-39-scene-and-arithmetic-baselines) used to judge Wave 40. Track the remaining cross-console metric discrepancy in #54 and busy-frame art and queue experiments in #57.
+
 ### Native inference and agent work across the waves
 
 Each Tokens4 project should own its device implementation. Share scenario descriptions, action semantics and expected observations across projects. For NES, keep inference, action scoring, validation, cancellation and game effects in ca65. Reserve the Rust host for the oracle, packing, training and replay. Preserve separate results for SXROM and EWROM.

@@ -12,7 +12,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- eval --out d
 
 ## 1. Held-Out Language Modeling Fidelity (Eval 1)
 
-Evaluated teacher-forced across 8 held-out TinyStories passages (394 token positions, 814 UTF-8 bytes) disjoint from the 5 receipt prompts:
+Evaluated teacher-forced across the 8 fixed project regression passages (394 token positions, 814 UTF-8 bytes) disjoint from the 5 receipt prompts:
 
 | Metric | Float32 Reference (`stories260K.bin`) | Int8 6502 Model (`ricohlm`) | Delta / Gate |
 | --- | ---: | ---: | --- |
@@ -23,6 +23,15 @@ Evaluated teacher-forced across 8 held-out TinyStories passages (394 token posit
 | Top-5 Token Agreement | 100.00% | **100.00%** (`394/394`) | exact top-5 preservation |
 | KL Divergence (mean / max) | 0 | `0.008199` / `0.067396` nats | well below `0.050` / `0.500` gates |
 | Residual Saturations | 0 | **0** | zero Q4.11 clipping |
+
+The second table uses the first 300 clipped validation excerpts. It scores 66,296 next-token positions over 141,668 UTF-8 content bytes. Counts exclude delimiters and BOS. Both modes use the same frozen token stream. The 84-position run clears both caches at each block boundary and scores the boundary target once. The full-story host oracle extends the cache and derives additional RoPE coefficients with the converter. [Fixture, source revision and extraction rule](../test/corpus/README.md)
+
+| Host context | Float BPB | Integer BPB | Top 1 | Float winner in integer top 5 | Mean KL(float to integer), nats | Residual saturations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full excerpt | 0.817696 | 0.823991 | 95.4537% | 99.9925% | 0.008589 | 4 |
+| Blocks of 84 | 0.913047 | 0.918953 | 95.0766% | 99.9909% | 0.008247 | 12 |
+
+Ties prefer the lowest token ID. KL uses both vocabulary softmax distributions without smoothing. The full-excerpt float BPB rounds to the comparison value 0.8177. Integer BPB is 0.36% above 0.8210. The independent comparison's 96.85% top-1 and 0.0044 KL remain unreproduced. [Cross-console comparison](https://github.com/pueo-labs/Tokens4NES/issues/54)
 
 ---
 

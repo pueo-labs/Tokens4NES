@@ -52,6 +52,14 @@ fn py_round(x: f64) -> i64 {
     x.round_ties_even() as i64
 }
 
+pub(crate) fn rope_pair(pos: usize, p: usize) -> (i16, i16) {
+    let freq = 1.0_f64 / (10000.0_f64.powf((2.0 * (p as f64)) / 8.0));
+    let angle = (pos as f64) * freq;
+    let c = py_round(angle.cos() * 16384.0).clamp(-32768, 32767) as i16;
+    let s = py_round(angle.sin() * 16384.0).clamp(-32768, 32767) as i16;
+    (c, s)
+}
+
 fn encode_block_float_scale(scale: f64) -> Result<(u8, u8), String> {
     if scale <= 0.0 {
         return Ok((0, 0));
@@ -245,10 +253,7 @@ fn build_luts() -> Vec<(&'static str, Vec<u8>)> {
     let mut rope_sin = Vec::with_capacity(128 * 4 * 2);
     for pos in 0..128usize {
         for p in 0..4usize {
-            let freq = 1.0_f64 / (10000.0_f64.powf((2.0 * (p as f64)) / 8.0));
-            let angle = (pos as f64) * freq;
-            let c = py_round(angle.cos() * 16384.0).clamp(-32768, 32767) as i16;
-            let s = py_round(angle.sin() * 16384.0).clamp(-32768, 32767) as i16;
+            let (c, s) = rope_pair(pos, p);
             rope_cos.extend_from_slice(&c.to_le_bytes());
             rope_sin.extend_from_slice(&s.to_le_bytes());
         }
