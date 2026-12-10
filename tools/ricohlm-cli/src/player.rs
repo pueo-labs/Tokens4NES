@@ -226,6 +226,53 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     )
 }
 
+/// Decode the native Screen wire format from the response, with a fixed maximum
+/// scanline buffer. The protocol encoder uses one RGB24 IDAT and filter zero.
+fn screen_pixels(reply: &Value) -> Result<Vec<u8>, String> {
+    let hex = reply["png_hex"].as_str().ok_or("missing screen image")?;
+    if hex.len() % 2 != 0 || hex.len() > 400_000 {
+        return Err("invalid screen length".into());
+    }
+    let bytes = hex
+        .as_bytes()
+        .chunks_exact(2)
+        .map(|pair| {
+            std::str::from_utf8(pair)
+                .ok()
+                .and_then(|v| u8::from_str_radix(v, 16).ok())
+                .ok_or("invalid screen hexadecimal")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if bytes.len() < 57
+        || sha256_hex(&bytes) != reply["screen_sha256"]
+        || bytes.get(..8) != Some(b"\x89PNG\r\n\x1a\n")
+        || bytes.get(8..16) != Some(b"\0\0\0\rIHDR")
+        || bytes[16..29] != [0, 0, 1, 0, 0, 0, 0, 240, 8, 2, 0, 0, 0]
+        || &bytes[37..41] != b"IDAT"
+        || &bytes[bytes.len() - 12..bytes.len() - 4] != b"\0\0\0\0IEND"
+    {
+        return Err("invalid native screen or digest".into());
+    }
+    let size = u32::from_be_bytes(bytes[33..37].try_into().unwrap()) as usize;
+    if size != bytes.len() - 57 {
+        return Err("invalid image payload".into());
+    }
+    let mut decoder = flate2::read::ZlibDecoder::new(&bytes[41..41 + size]);
+    let mut pixels = Vec::with_capacity(256 * 240 * 3);
+    let mut line = [0u8; 769];
+    for _ in 0..240 {
+        decoder.read_exact(&mut line).map_err(|e| e.to_string())?;
+        if line[0] != 0 {
+            return Err("unexpected native screen filter".into());
+        }
+        pixels.extend_from_slice(&line[1..]);
+    }
+    if decoder.read(&mut line).map_err(|e| e.to_string())? != 0 {
+        return Err("excess image scanlines".into());
+    }
+    Ok(pixels)
+}
+
 fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u32, u8)>), String> {
     let mut player = Player {
         pad: PadSession::open(rom)?,
@@ -250,7 +297,7 @@ fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u3
                     action: Action::LaneView {},
                 })
                 .map_err(|_| "lane view rejected")?;
-            bytes += reply.to_string().len();
+            bytes += reply.to_string().len() + 1;
             let v = &reply["lanes"];
             if v["score_matches_target"] == true {
                 break;
@@ -262,12 +309,11 @@ fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u3
                 v["gate_column"].as_u64(),
             ) {
                 (Some(p), Some(l), Some(x), Some(g)) if p == l && x >= g => 128,
-                (Some(p), Some(l), _, _) if p < l => 4,
-                (Some(p), Some(l), _, _) if p > l => 8,
+                (Some(p), Some(l), Some(_), Some(_)) if p < l => 4,
+                (Some(p), Some(l), Some(_), Some(_)) if p > l => 8,
                 _ => 0,
             }
         } else {
-            let state = Lanes::read(&player.pad.pixels());
             let (reply, _) = player
                 .command(Input {
                     seq: player.seq,
@@ -275,7 +321,8 @@ fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u3
                     action: Action::Screen {},
                 })
                 .map_err(|_| "ordinary screen rejected")?;
-            bytes += reply.to_string().len();
+            bytes += reply.to_string().len() + 1;
+            let state = Lanes::read(&screen_pixels(&reply)?);
             if state.complete {
                 break;
             }
@@ -304,6 +351,15 @@ fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u3
     if finish >= 540 || actions.iter().filter(|(_, mask)| *mask == 128).count() != 3 {
         return Err(format!(
             "visible pilot missed its target, assisted {assisted}, actions {actions:?}"
+        ));
+    }
+    if start == 0
+        && (finish != 323
+            || actions != [(224, 128), (231, 4), (270, 128), (277, 4), (316, 128)]
+            || bytes != if assisted { 18_222 } else { 138_200 })
+    {
+        return Err(format!(
+            "cold observation receipt changed: {finish} {actions:?} {bytes}"
         ));
     }
     println!(
