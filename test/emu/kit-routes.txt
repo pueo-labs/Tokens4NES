@@ -1,16 +1,19 @@
-# cartridge|route|final frame|prompt token after BOS|button taps (frame:hex)|required NT0 text
+# cartridge|route|final frame|comma-separated prompt tokens after BOS|button taps (frame:hex)|required NT0 text
 notice_board|live|6500|385|220:80|MILL SQUARE
 notice_board|cancel|900|-|220:80 450:40|POSTS: LIVE TOWN CRIER
 notice_board|authored|350|-|220:20 240:80|MILL OPENS AT DAWN
 museum|live|6500|385|220:04 235:80 250:01 265:10|SOLVED! CASE CLOSED
-museum|cancel|900|-|220:10 450:40|CURATOR: ON
+museum|cancel|900|-|210:80 220:10 450:40|CURATOR: ON
 museum|authored|350|-|215:20 225:04 240:80 255:01 270:10|SOLVED! CASE CLOSED
 comet_dispatch|live|6600|403|232:80 240:04 282:80 290:04 332:80|SHIFT LOGGED
 comet_dispatch|cancel|950|-|232:80 240:04 282:80 290:04 332:80 510:40|SHIFT LOGGED
 comet_dispatch|authored|400|-|195:20 232:80 240:04 282:80 290:04 332:80|RADIO OFF
-signal_chat|live|6500|403|220:80|MARA:
+signal_chat|live|8500|338,336,403|220:80|MARA:
 signal_chat|cancel|900|-|220:80 450:40|MARA: LIVE ON AIR
 signal_chat|authored|350|-|220:20 240:80|[AUTH] BELL AT MIDNIGHT
+signal_chat_mmc5|live|8500|338,336,403|220:80|MARA:
+signal_chat_mmc5|cancel|900|-|220:80 450:40|MARA: LIVE ON AIR
+signal_chat_mmc5|authored|350|-|220:20 240:80|[AUTH] BELL AT MIDNIGHT
 prompt_painter|live|6500|385|220:80|LIGHTHOUSE
 prompt_painter|cancel|900|-|220:80 450:40|LIGHTHOUSE
 prompt_painter|authored|350|-|220:20 240:80|STYLE: CLASSIC GRAMMAR

@@ -57,8 +57,12 @@
 .segment "BANK20"
     .incbin "tables/bank_20.bin"
 .segment "BANK21"
+CUSTOM_TILE_ATLAS = 1
+pp_font_base:
     .include "src/font_chr.inc"
     .include "examples/prompt_painter/painter_tiles.inc"
+    .assert painter_chr_tiles-pp_font_base = $0800, error, "Painter atlas must start at tile $80"
+    .assert painter_chr_tiles_end-painter_chr_tiles = $0140, error, "Painter needs twenty 2bpp tiles"
 
 .segment "FIXED_B"
 .scope fixed_b

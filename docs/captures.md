@@ -1,4 +1,4 @@
-# Visual Capture Gallery (All 17 NES 2.0 Cartridges)
+# NES cartridge capture gallery
 
 Every image in this gallery is a native 256x240 RGB24 PPU frame rendered directly from a compiled NES 2.0 ROM and integer-upscaled 3x nearest-neighbor to 768x720 (zero blur; NTSC phosphor green `$0F/$1A/$2A/$3A` or warm amber `$0F/$17/$27/$37` on true black). Captures are strictly separated by verification source: **Independent MesenCE 2.2.1** vs **Internal Pure-Rust NES 2.0 Emulator**. None of these images are physical CRT photographs (physical hardware verification is tracked in Issue `#3`).
 
@@ -49,3 +49,7 @@ These silent 256 by 240 recordings sample every fourth MesenCE 2.2.1 frame at 15
 | [Midnight Signal, English](captures/midnight_signal_sxrom-890fd862bc64e816a7d3e057cc976e9686bd7c4227f6292df8c2dd197b402601.mp4) | Answer the carrier, receive four matching tokens, file the correction. |
 | [Midnight Signal, Japanese](captures/midnight_signal_ja_sxrom-7ce674cb64ff9f750ebc87edf2f0ce79d60a135d9a036deb7deb1e0dea3bda1f.mp4) | The same four matching English model tokens accompany the localized story. The ending uses the kana pattern table. |
 | [Village Notice Board](captures/notice_board_sxrom-0de3778668b6a49784ee0ef8ce246f68841882867ec8a09fc2781bd8b4ed63df.mp4) | Ask the mill opening time and the pier contact, leave during a pending lookup, then read the archive. |
+| [Museum of Missing Things](captures/museum-8e90d59b1dfb72a4684be910dfe3c6cd554509ef5a4b10939ab14a3baba84cb8.mp4) | Inspect three stands, compare marks, make a wrong accusation and solve six cases. |
+| [Comet Dispatch](captures/comet_dispatch-e56d409976dc8f59a849edfb0e744a2d37f4f596eaa579b0288a01b9f3f418fd.mp4) | Catch three comets and read the sign-off for a clean shift. |
+| [Midnight Desk](captures/signal_chat-af85a5b7d57081717f96b36bafba8dc137683e819d91bab7f0074c9997892eb7.mp4) | Choose WREN and the boat motif, receive four tokens and request another reply with the persona prefix resident. |
+| [Prompt Painter](captures/prompt_painter-bb3098f464c0e1e9f73cd560511cc4b35617bd37b79c08758370e50eded064d6.mp4) | Paint a lighthouse, switch between final, changed and before views, then save and recall the postcard. |

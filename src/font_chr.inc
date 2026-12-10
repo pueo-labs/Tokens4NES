@@ -136,6 +136,7 @@
 
 ; =============================================================================
 .ifndef LANG_JA
+.ifndef CUSTOM_TILE_ATLAS
 ; Extended 128-Tile 2bpp NES Pixel-Art Diorama Atlas ($80..$FF, 2,048 bytes)
 ;   $80..$A3 : Midnight Signal - Cape Orion Lighthouse, Cliff, Beam, Ocean
 ;   $A4..$C3 : TURTLE - 4x3 Shaded Turtle, Cattails, Willows, Lotus Pond
@@ -270,4 +271,5 @@
     .byte $10, $14, $2C, $26, $26, $2C, $14, $10, $20, $18, $46, $33, $33, $46, $18, $20 ; tile $FD - wave_arc_r
     .byte $24, $5A, $BD, $7E, $7E, $BD, $5A, $24, $18, $3C, $7E, $FF, $FF, $7E, $3C, $18 ; tile $FE - on_air_lamp
     .byte $AA, $55, $AA, $55, $AA, $55, $AA, $55, $00, $00, $00, $00, $00, $00, $00, $00 ; tile $FF - chassis_fill
+.endif
 .endif

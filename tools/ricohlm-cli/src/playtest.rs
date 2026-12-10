@@ -72,7 +72,7 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
         if *route == "live" {
             continue;
         } // Exact live paths have independent Mesen receipts.
-        let rom = root.join(format!("build/{cart}_sxrom.nes"));
+        let rom = root.join("build").join(crate::kit_rom_name(cart));
         let frames: u32 = frames
             .parse()
             .map_err(|_| format!("invalid frame limit {frames}"))?;
@@ -109,7 +109,7 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
             let screen = match (*cart, phase) {
                 ("notice_board", 3) => "POSTS: ARCHIVE BOARD",
                 ("museum", 3) => "CURATOR: OFF (AUTHORED NOTE)",
-                ("signal_chat", 3) => "MARA: SCRIPTED MODE",
+                ("signal_chat" | "signal_chat_mmc5", 3) => "MARA: SCRIPTED MODE",
                 _ => screen,
             };
             let lifecycle = if *route == "cancel" {
@@ -132,9 +132,9 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
     if !failed.is_empty() {
         return Err(failed.join("\n"));
     }
-    if totals.len() != 12 {
+    if totals.len() != 13 {
         return Err(format!(
-            "expected twelve cartridge graphs, observed {}",
+            "expected thirteen cartridge-build graphs, observed {}",
             totals.len()
         ));
     }

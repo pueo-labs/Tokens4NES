@@ -48,7 +48,7 @@ DEVELOPER VERBS:
             [--repo-root <dir>] [--dry-run] [--force] [--json]
             Targets: stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
                      midnight-ja | notice-board | museum | comet-dispatch |
-                     signal-chat | prompt-painter | signal-voice |
+                     signal-chat | signal-chat-mmc5 | prompt-painter | signal-voice |
                      intermission-club | low-water | nowhere-am | turtle |
                      pulse-deck | pi-harness
   foundry   prepare | smoke-export | eval  (offline custom cart model workflow, Issue #2)
@@ -428,7 +428,7 @@ fn cmd_convert(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-const ALL_TARGETS: [&str; 17] = [
+const ALL_TARGETS: [&str; 18] = [
     "stock-sxrom",
     "stock-mmc5",
     "midnight-sxrom",
@@ -438,6 +438,7 @@ const ALL_TARGETS: [&str; 17] = [
     "museum",
     "comet-dispatch",
     "signal-chat",
+    "signal-chat-mmc5",
     "prompt-painter",
     "signal-voice",
     "intermission-club",
@@ -447,6 +448,10 @@ const ALL_TARGETS: [&str; 17] = [
     "pulse-deck",
     "pi-harness",
 ];
+
+fn kit_rom_name(cart: &str) -> String {
+    if cart.ends_with("_mmc5") { format!("{cart}.nes") } else { format!("{cart}_sxrom.nes") }
+}
 
 fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str), String> {
     match target {
@@ -458,6 +463,7 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
         "notice-board" => Ok(("examples/notice_board/rom_notice_sxrom.s", "cfg/sxrom.cfg", "notice_board_sxrom.nes")),
         "museum" => Ok(("examples/museum/rom_museum_sxrom.s", "cfg/sxrom.cfg", "museum_sxrom.nes")),
         "comet-dispatch" => Ok(("examples/comet_dispatch/rom_comet_sxrom.s", "cfg/sxrom.cfg", "comet_dispatch_sxrom.nes")),
+        "signal-chat-mmc5" => Ok(("examples/signal_chat/rom_chat_mmc5.s", "cfg/mmc5.cfg", "signal_chat_mmc5.nes")),
         "signal-chat" => Ok(("examples/signal_chat/rom_chat_sxrom.s", "cfg/sxrom.cfg", "signal_chat_sxrom.nes")),
         "prompt-painter" => Ok(("examples/prompt_painter/rom_painter_sxrom.s", "cfg/sxrom.cfg", "prompt_painter_sxrom.nes")),
         "signal-voice" => Ok(("examples/signal_voice/rom_voice_sxrom.s", "cfg/sxrom.cfg", "signal_voice_sxrom.nes")),

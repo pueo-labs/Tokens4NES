@@ -28,6 +28,8 @@ Wave 38 reached [green main](https://github.com/pueo-labs/Tokens4NES/actions/run
 
 Wave 39 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48611776097). Wave 40 adds exact division and RoPE kernels, the optional stock DRY sampler and a specialized native classifier for Notice Board's bounded guide. The [mapper measurements and policy comparison](docs/verification.md#wave-40-decoding-and-action-scoring) establish the reference-game baseline.
 
+Wave 40 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48616133300). Wave 41 extends four reference games. Museum owns its six solutions, Comet owns the shift score, Desk reuses three resident persona positions on both mappers, and Painter stores the recipe for the finished postcard. The [verification notes](docs/verification.md#wave-41-reference-games) describe what each model call contributes and how to reproduce it.
+
 ### Native inference and agent work across the waves
 
 Each Tokens4 project should own its device implementation. Share scenario descriptions, action semantics and expected observations across projects. For NES, keep inference, action scoring, validation, cancellation and game effects in ca65. Reserve the Rust host for the oracle, packing, training and replay. Preserve separate results for SXROM and EWROM.

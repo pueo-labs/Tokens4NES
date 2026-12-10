@@ -773,6 +773,132 @@ pub fn verify_kit_games(
     Ok(())
 }
 
+fn verify_desk_rewind(root: &Path, reference: &mut IntTransformer) -> Result<(), String> {
+    let prompt = [1, 338, 336, 403];
+    let expected = reference.expected_tuples(&prompt, 4);
+    for rom in ["signal_chat_sxrom.nes", "signal_chat_mmc5.nes"] {
+        let path = root.join("build").join(rom);
+        let play = run_nes_rom(&path, RunConfig {
+            max_frames: 17_000,
+            pad_events: vec![(220, 0x80), (222, 0), (10_000, 0x80), (10_002, 0)],
+            ..Default::default()
+        })?;
+        if play.tokens.len() != 8 || play.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err(format!("{rom}: incomplete two-turn desk session"));
+        }
+        for turn in play.tokens.chunks_exact(4) {
+            for (token, &(pos, id, crc)) in turn.iter().zip(&expected) {
+                if (token.pos, token.id, token.crc) != (pos, id, crc) {
+                    return Err(format!("{rom}: resident prefix changed a receipt at position {pos}"));
+                }
+            }
+        }
+        let first = play.tokens[0].frame - 220;
+        let second = play.tokens[4].frame - 10_000;
+        if second >= first || play.cpu_ram[0x2c5] != 1 {
+            return Err(format!("{rom}: missing prefix reuse"));
+        }
+        for (cancel, ready) in [(400, 0), (first + 300, 1)] {
+            let resume = cancel + 700;
+            let interrupted = run_nes_rom(&path, RunConfig {
+                max_frames: resume - 50,
+                pad_events: vec![(220, 128), (222, 0), (cancel, 64), (cancel+2, 0)],
+                ..Default::default()
+            })?;
+            if interrupted.cpu_ram[0x2c5] != ready || interrupted.cpu_ram[0xb2] != 0 {
+                return Err(format!("{rom}: cancellation published the wrong prefix state"));
+            }
+            let recovered = run_nes_rom(&path, RunConfig {
+                max_frames: resume + 8500,
+                pad_events: vec![(220,128),(222,0),(cancel,64),(cancel+2,0),
+                                 (resume-20,4),(resume-18,0),(resume,128),(resume+2,0)],
+                ..Default::default()
+            })?;
+            let fresh = reference.expected_tuples(&[1,338,336,385],4);
+            let suffix: Vec<_> = recovered.tokens.iter().filter(|t| t.frame >= resume)
+                .map(|t| (t.pos,t.id,t.crc)).collect();
+            if suffix != fresh { return Err(format!("{rom}: alternate intent after cancellation lost parity")); }
+        }
+        println!("[T2] {rom}: fresh {first} frames, resident {second} frames, 8/8 IDs and CRCs exact");
+    }
+    Ok(())
+}
+
+fn verify_postcard_gallery(rom: &Path) -> Result<(), String> {
+    let play = |taps: &[(u32, u8)], frames, save| {
+        run_nes_rom(rom, RunConfig {
+            max_frames: frames,
+            pad_events: taps.iter().flat_map(|&(f, p)| [(f, p), (f + 2, 0)]).collect(),
+            sram_in: save, ..Default::default()
+        })
+    };
+    let visible = |r: &crate::nes_emu::RunResult| -> Vec<u8> {
+        (0..10).flat_map(|y| r.nametable[260 + y*32..284 + y*32].iter().copied()).collect()
+    };
+    let authored = play(&[(215, 32), (280, 128)], 500, None)?;
+    let live = play(&[(280, 128)], 6500, None)?;
+    let marks = play(&[(280, 128), (6510, 64)], 6540, None)?;
+    let before = play(&[(280, 128), (6510, 64), (6550, 64)], 6580, None)?;
+    if crate::nes2::sha256_hex(&live.bg_patterns[0x800..0x940]) != "2e816cd842c8d427d7fa47a326d22af2288f0837cbcf88d2d4ee5daff3da9cb5" {
+        return Err("Painter did not upload its twenty original CHR tiles".into());
+    }
+    let canonical = visible(&live);
+    let original = visible(&authored);
+    let annotated: Vec<_> = original.iter().zip(&canonical)
+        .map(|(a,b)| if a == b { *b } else { b'+' }).collect();
+    if canonical == original || visible(&marks) != annotated || visible(&before) != original
+        || canonical != marks.cpu_ram[512..752] || canonical != before.cpu_ram[512..752]
+        || marks.max_nmi_cyc.max(before.max_nmi_cyc) > NTSC_VBLANK_BUDGET {
+        return Err("Painter preview corrupted the canvas or marked the wrong tiles".into());
+    }
+    // Edit the draft after rendering. The saved seed must describe the finished canvas.
+    let saved = play(&[(280, 128), (6510, 4), (6530, 160)], 6570, None)?;
+    let reload = play(&[(220, 96)], 340, Some(saved.prg_ram.clone()))?;
+    if visible(&reload) != canonical || !reload.tokens.is_empty() {
+        return Err("Painter failed to restore the completed postcard recipe".into());
+    }
+    for offset in [0, 1, 5] {
+        let mut bad = saved.prg_ram.clone();
+        bad[0xf80 + offset] ^= 1;
+        let rejected = play(&[(220, 96)], 340, Some(bad))?;
+        if visible(&rejected) != original {
+            return Err(format!("Painter accepted a damaged or obsolete postcard at {offset}"));
+        }
+    }
+    for (field, invalid) in [(1,3), (2,3), (3,8)] {
+        let mut invalid_save = saved.prg_ram.clone();
+        let record = &mut invalid_save[0xf80..0xf86];
+        record[field] = invalid;
+        record[5] = record[1..5].iter().fold(0xa7, |a,b| a ^ b);
+        if visible(&play(&[(220,96)],340,Some(invalid_save))?) != original {
+            return Err(format!("Painter accepted checksum-valid invalid card field {field}"));
+        }
+    }
+    let cancelled = play(&[(280,128),(400,96)],900,None)?;
+    if cancelled.cpu_ram[0x2f0..0x2f2] != [0,0] || visible(&cancelled) != original {
+        return Err("Painter reused its cancellation chord as a gallery command".into());
+    }
+    let mut slots = Vec::new();
+    let mut taps = vec![(220,32)];
+    for slot in 0..3 {
+        let f = 260 + slot*120;
+        if slot != 0 { taps.extend([(f-30,65),(f-20,4)]); }
+        taps.push((f,128));
+        slots.push(visible(&play(&taps,f+40,None)?));
+        taps.push((f+50,160));
+    }
+    let stored = play(&taps,600,None)?;
+    for (i,card) in slots.iter().enumerate() {
+        let mut recall: Vec<_> = (0..i as u32).map(|j|(220+j*10,65)).collect();
+        recall.push((260,96));
+        if visible(&play(&recall,350,Some(stored.prg_ram.clone()))?) != *card {
+            return Err(format!("Painter recalled the wrong gallery slot {i}"));
+        }
+    }
+    println!("  [PASS] Before, changed cells, immutable canvas, save after draft edit and cold gallery load");
+    Ok(())
+}
+
 /// Helper for Wave 13-15 research ROMs when built & present
 pub fn verify_research_roms(
     repo_root: &Path,
@@ -786,7 +912,8 @@ pub fn verify_research_roms(
     let chat_rom = repo_root.join("build/signal_chat_sxrom.nes");
     if chat_rom.exists() {
         println!("=== Wave 13: Signal Chat (Issue #10, pure Rust) ===");
-        let exp_starter = iref.expected_tuples(&[1, 403], 4);
+        verify_desk_rewind(repo_root, &mut iref)?;
+        let exp_starter = iref.expected_tuples(&[1,338,336,403], 4);
         let mut caps = Vec::new();
         if save_captures {
             caps.push((6100, cap_dir.join("signal_chat_sxrom.png")));
@@ -794,7 +921,7 @@ pub fn verify_research_roms(
         let r_on = run_nes_rom(
             &chat_rom,
             RunConfig {
-                max_frames: 6500,
+                max_frames: 8500,
                 pad_events: vec![(220, 0x80), (222, 0x00)],
                 expect: exp_starter,
                 capture_pngs: caps,
@@ -838,11 +965,11 @@ pub fn verify_research_roms(
             return Err("Signal Chat B-cancel emitted stale token".to_string());
         }
         // #26: Verify Motif switch (RIGHT -> BOAT) genuinely changes prompt conditioning on same intent & seed!
-        let exp_boat = iref.expected_tuples(&[1, 385], 4);
+        let exp_boat = iref.expected_tuples(&[1,338,336,385], 4);
         let r_motif = run_nes_rom(
             &chat_rom,
             RunConfig {
-                max_frames: 6500,
+                max_frames: 8500,
                 pad_events: vec![
                     (215, 0x01), (217, 0x00), // RIGHT -> Motif=BOAT
                     (230, 0x80), (232, 0x00), // A -> Same intent 0, now conditioned on BOAT ([1,385])!
@@ -852,7 +979,7 @@ pub fn verify_research_roms(
             },
         )?;
         let nt_m = String::from_utf8_lossy(&r_motif.nametable[0..960]);
-        if !nt_m.contains("BOAT") || !nt_m.contains("REQ:06") {
+        if !nt_m.contains("BOAT") || !nt_m.contains("REQ:08") {
             return Err("Signal Chat #26 Motif/REQ honest display missing".to_string());
         }
         // #26: Verify START opens safe Desk Menu (doesn't wipe turn!), Remember writes MD01 SRAM, cold reload preserves BOAT+Amber, Forget wipes MD01!
@@ -894,7 +1021,7 @@ pub fn verify_research_roms(
             return Err("Signal Chat #26 MD01 reload or explicit FORGET wipe failed".to_string());
         }
         println!(
-            "  [PASS] Signal Chat (#10/#26): 4/4 live + Motif conditioning + Desk Menu + MD01 Remember/Forget + honest REQ:06/84 (worst_nmi={} cyc)",
+            "  [PASS] Signal Chat (#10/#26): 4/4 live + Motif conditioning + Desk Menu + MD01 Remember/Forget + honest REQ:08/84 (worst_nmi={} cyc)",
             r_on.max_nmi_cyc.max(r_unsup.max_nmi_cyc).max(r_motif.max_nmi_cyc).max(r_menu_save.max_nmi_cyc)
         );
     }
@@ -902,6 +1029,7 @@ pub fn verify_research_roms(
     // Wave 14: Prompt Painter (#6)
     let paint_rom = repo_root.join("build/prompt_painter_sxrom.nes");
     if paint_rom.exists() {
+        verify_postcard_gallery(&paint_rom)?;
         println!("=== Wave 14: Prompt Painter (Issue #6, pure Rust) ===");
         let exp_lh = iref.expected_tuples(&[1, 385], 4);
         let exp_hb = iref.expected_tuples(&[1, 403], 4);

@@ -2,7 +2,7 @@
 ; Museum of Missing Things - Kit Reference Game (Issue #13, 100% 6502 Assembly)
 ; =============================================================================
 ; Demonstrates an authored logic-mystery puzzle built on src/runtime/ricohlm_rt_bundle.inc:
-;   - 3 exhibits (SUNDIAL, GLASS OWL, BRASS KEY); 1 missing object per Case Seed (0..2).
+;   - 3 exhibits (SUNDIAL, GLASS OWL, BRASS KEY); 1 missing object per case (0..5).
 ;   - Deterministic authored clue table guarantees the puzzle solves identically
 ;     with MODEL: ON or MODEL: OFF. The transformer has ZERO game-state authority.
 ;   - Controls:
@@ -19,7 +19,7 @@
 .include "src/nes_hw.inc"
 
 ; Consumer-owned ZP ($B0-$BF)
-ZP_MM_CASE      = $B0   ; 0..2 (which exhibit is missing: Case 0->1, 1->2, 2->0)
+ZP_MM_CASE      = $B0   ; 0..5, six authored investigations
 ZP_MM_CUR       = $B1   ; cursor 0..2
 ZP_MM_MODEL_ON  = $B2   ; 1=ON, 0=OFF
 ZP_MM_STATE     = $B3   ; 0=explore, 1=solved
@@ -35,6 +35,9 @@ ZP_MM_PAD_NEW   = $BC
 ZP_MM_PAD_OLD   = $BD
 ZP_MM_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 
+MM_INSPECTED    = $0200 ; current case evidence mask
+MM_LAST_EXHIBIT = $0201 ; last inspected exhibit, separate from the cursor
+MM_HINT_FACTS   = $0202 ; snapshot of inspected exhibits when START was pressed
 MM_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
 
 ; =============================================================================
@@ -134,6 +137,19 @@ reset_handler:
     dex
     bne @mm_div
 
+    ; Install three exhibit silhouettes in unused upper CHR-RAM while blanked.
+    bit PPUSTATUS
+    lda #$0D
+    sta PPUADDR
+    lda #0
+    sta PPUADDR
+    ldx #0
+@ex_chr:
+    lda mm_silhouettes,x
+    sta PPUDATA
+    inx
+    cpx #48
+    bne @ex_chr
     lda #0
     sta ZP_MM_CASE
     sta ZP_MM_CUR
@@ -212,12 +228,29 @@ mm_main:
     txa
     and #$80
     beq @chk_right
-    lda ZP_MM_CUR
+    ldx ZP_MM_CUR
+    stx MM_LAST_EXHIBIT
+    lda mm_case_bit,x
+    ora MM_INSPECTED
+    sta MM_INSPECTED
+    lda #$40
+    sta $4017
+    lda #1
+    sta $4015
+    lda #$83
+    sta $4000
+    lda #0
+    sta $4001
+    lda #$80
+    sta $4002
+    lda #$08
+    sta $4003
+    txa
     clc
     adc #1                          ; status_id = 1..3 (clue for exhibit 0..2)
     sta ZP_MM_STATUS_ID
     lda ZP_MM_DIRTY
-    ora #$08
+    ora #$19
     sta ZP_MM_DIRTY
     jmp mm_main
 
@@ -256,7 +289,7 @@ mm_main:
     jmp mm_main
 
 @chk_b:
-    ; B ($40) when solved: advance to next case seed (0..2)
+    ; B ($40) when solved: advance to the next of six cases
     txa
     and #$40
     bne :+
@@ -266,31 +299,22 @@ mm_main:
     bne :+
     jmp mm_main
 :
-    inc ZP_MM_CASE
     lda ZP_MM_CASE
-    cmp #3
+    clc
+    adc #1
+    cmp #6
     bcc :+
-    ; Draw crisp 2bpp warm amber gallery divider below exhibit list while PPU is off!
-    bit PPUSTATUS
-    lda #$21
-    sta PPUADDR
-    lda #$82
-    sta PPUADDR
-    ldx #28
-    lda #$C1
-@mm_div:
-    sta PPUDATA
-    dex
-    bne @mm_div
-
     lda #0
-    sta ZP_MM_CASE
 :
+    sta ZP_MM_CASE
     lda #0
+    sta MM_INSPECTED
+    sta MM_HINT_FACTS
+    sta MM_LAST_EXHIBIT
     sta ZP_MM_STATE
     sta ZP_MM_STATUS_ID
     lda ZP_MM_DIRTY
-    ora #$1D
+    ora #$3D
     sta ZP_MM_DIRTY
     jmp mm_main
 
@@ -358,6 +382,15 @@ mm_start_caption:
     ora #$0C
     sta ZP_MM_DIRTY
 
+    lda MM_INSPECTED
+    sta MM_HINT_FACTS
+    lda ZP_MM_DIRTY
+    ora #$20
+    sta ZP_MM_DIRTY
+    lda MM_HINT_FACTS
+    bne :+
+    rts
+:
     lda ZP_MM_MODEL_ON
     beq @authored
     lda ZP_SELFTEST
@@ -365,7 +398,7 @@ mm_start_caption:
     bne @authored
 
     ; Push prompt prefix into ring
-    ldx ZP_MM_CUR
+    ldx MM_LAST_EXHIBIT
     lda mm_pfx_lo,x
     sta ZP_XPTR
     lda mm_pfx_hi,x
@@ -378,7 +411,7 @@ mm_start_caption:
     iny
     bne @p_lp
 @p_dn:
-    ldx ZP_MM_CUR
+    ldx MM_LAST_EXHIBIT
     lda mm_prompt_lo,x
     sta ZP_RT_PROMPT_PTR
     lda mm_prompt_hi,x
@@ -395,7 +428,7 @@ mm_start_caption:
     rts
 
 @authored:
-    ldx ZP_MM_CUR
+    ldx MM_LAST_EXHIBIT
     lda mm_cap_fb_lo,x
     sta ZP_XPTR
     lda mm_cap_fb_hi,x
@@ -495,6 +528,9 @@ nmi_handler:
     beq @no_c
     lda #1
     sta ZP_RT_CANCEL_REQ
+    pla
+    lda #0
+    pha
 @no_c:
     pla
     ora ZP_MM_PAD_NEW
@@ -570,6 +606,10 @@ nmi_handler:
     lda #>str_mm_title
     sta ZP_MM_PTR+1
     jsr mm_nmi_puts
+    lda ZP_MM_CASE
+    clc
+    adc #'1'
+    sta PPUDATA
     ldx #0
     jsr mm_draw_ex_row
     jmp @nmi_done
@@ -595,7 +635,7 @@ nmi_handler:
     lda ZP_MM_DIRTY
     and #$08
     bne :+
-    jmp @drain
+    jmp @chk_hint
 :
     lda ZP_MM_DIRTY
     and #$F7
@@ -649,6 +689,49 @@ nmi_handler:
     lda #>str_mm_ctrl
     sta ZP_MM_PTR+1
     jsr mm_nmi_puts
+    jmp @nmi_done
+
+    ; The curator relates only the exhibit marks held when START was pressed.
+@chk_hint:
+    lda ZP_MM_DIRTY
+    and #$20
+    beq @drain
+    lda ZP_MM_DIRTY
+    and #$DF
+    sta ZP_MM_DIRTY
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    lda #<mm_compare
+    sta ZP_MM_PTR
+    lda #>mm_compare
+    sta ZP_MM_PTR+1
+    jsr mm_nmi_puts
+    ldx #0
+@fact:
+    lda mm_case_bit,x
+    and MM_HINT_FACTS
+    beq @blank
+    txa
+    clc
+    ldy ZP_MM_CASE
+    adc mm_case_offset,y
+    tay
+    lda mm_fact_tbl,y
+    tay
+    lda mm_mark,y
+    jmp @put
+@blank:
+    lda #'-'
+@put:
+    sta PPUDATA
+    lda #' '
+    sta PPUDATA
+    inx
+    cpx #3
+    bcc @fact
     jmp @nmi_done
 
     ; Priority 4: Drain up to 4 chars/frame from MM_RING
@@ -728,6 +811,28 @@ mm_draw_ex_row:
     sta PPUDATA
     lda #$20
     sta PPUDATA
+    txa
+    clc
+    adc #$D0
+    sta PPUDATA
+    lda mm_case_bit,x
+    and MM_INSPECTED
+    beq @unknown
+    txa
+    ldy ZP_MM_CASE
+    clc
+    adc mm_case_offset,y
+    tay
+    lda mm_fact_tbl,y
+    tay
+    lda mm_mark,y
+    jmp @mark
+@unknown:
+    lda #'?'
+@mark:
+    sta PPUDATA
+    lda #' '
+    sta PPUDATA
     lda mm_ex_name_lo,x
     sta ZP_MM_PTR
     lda mm_ex_name_hi,x
@@ -745,17 +850,14 @@ mm_put_status_line:
     sec
     sbc #1
     ldx ZP_MM_CASE
-    cmp mm_solution_tbl,x
-    beq @clue_missing
-    lda #<str_clue_present
+    clc
+    adc mm_case_offset,x
+    tax
+    lda mm_fact_tbl,x
+    tax
+    lda mm_fact_lo,x
     sta ZP_MM_PTR
-    lda #>str_clue_present
-    sta ZP_MM_PTR+1
-    jmp mm_nmi_puts
-@clue_missing:
-    lda #<str_clue_missing
-    sta ZP_MM_PTR
-    lda #>str_clue_missing
+    lda mm_fact_hi,x
     sta ZP_MM_PTR+1
     jmp mm_nmi_puts
 @st_intro:
@@ -792,8 +894,25 @@ mm_nmi_puts:
 ; Authored Puzzle Tables (Deterministic, Zero Model Authority)
 ; =============================================================================
 mm_pal:           .byte $0F, $17, $27, $37  ; Warm Amber on True Black
-mm_solution_tbl:  .byte 1, 2, 0             ; Case 0->OWL, Case 1->KEY, Case 2->SUNDIAL
-mm_case_bit:      .byte $01, $02, $04
+mm_solution_tbl: .byte 1, 2, 0, 2, 0, 1
+mm_case_bit:     .byte 1, 2, 4, 8, 16, 32
+mm_case_offset:  .byte 0, 3, 6, 9, 12, 15
+; Each case has one disturbed stand and two independent signs of continuity.
+mm_fact_tbl: .byte 0,1,2, 2,0,3, 1,4,0, 4,2,5, 3,0,4, 2,5,4
+mm_compare:  .byte "COMPARE MARKS: ",0
+mm_mark:     .byte "LDWTSP"
+mm_fact_lo:  .byte <mm_latch,<mm_dust,<mm_wax,<mm_track,<mm_silk,<mm_print
+mm_fact_hi:  .byte >mm_latch,>mm_dust,>mm_wax,>mm_track,>mm_silk,>mm_print
+mm_latch: .byte "L: LATCH STILL WIRED SHUT.  ",0
+mm_dust:  .byte "D: OUTLINE IN VELVET DUST.  ",0
+mm_wax:   .byte "W: WAX SEAL STILL UNBROKEN. ",0
+mm_track: .byte "T: FRESH DRAG TRACK IN FELT.",0
+mm_silk:  .byte "S: SILK TIE STILL KNOTTED.  ",0
+mm_print: .byte "P: PRINT INSIDE EMPTY STAND.",0
+mm_silhouettes:
+    .byte $00,$04,$0C,$1C,$38,$70,$FE,$00, $00,$00,$04,$08,$10,$20,$00,$00
+    .byte $42,$7E,$DB,$FF,$7E,$3C,$24,$00, $00,$00,$24,$18,$00,$00,$00,$00
+    .byte $1C,$22,$22,$1C,$10,$18,$10,$1C, $00,$00,$00,$00,$00,$00,$00,$00
 
 mm_ex_hi:         .byte $20, $21, $21
 mm_ex_lo:         .byte $C2, $02, $42
@@ -823,8 +942,6 @@ str_ex0:          .byte "CASE A: BRASS SUNDIAL   ", 0
 str_ex1:          .byte "CASE B: GLASS OWL       ", 0
 str_ex2:          .byte "CASE C: IRON VAULT KEY  ", 0
 str_st_intro:     .byte "A:INSPECT  RIGHT:REPORT MISS", 0
-str_clue_present: .byte "CLUE: SEAL INTACT, PRESENT. ", 0
-str_clue_missing: .byte "CLUE: VELVET DUST, MISSING! ", 0
 str_st_wrong:     .byte "WRONG CASE - CHECK CLUES!   ", 0
 str_st_solved:    .byte "SOLVED! CASE CLOSED (B:NEXT)", 0
 str_mm_mon:       .byte "CURATOR: ON  (START=CAPTION)", 0

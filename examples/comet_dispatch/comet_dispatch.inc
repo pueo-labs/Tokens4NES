@@ -30,6 +30,8 @@ ZP_CD_PAD_NEW   = $BC
 ZP_CD_PAD_OLD   = $BD
 ZP_CD_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 
+CD_MISSED       = $02C3 ; 0 for a perfect shift, else last missed lane 1..3
+CD_BAND         = $02C4 ; selected radio prompt for this shift
 CD_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
 CD_BOX_COL      = $02C0 ; intermission cursor col
 CD_LAST_FRAME   = $02C1 ; main-loop 60 Hz sync latch
@@ -91,6 +93,20 @@ reset_handler:
     inc ZP_XPTR+1
     dex
     bne @chr_lp
+
+    ; Two original comet silhouettes, with a flared tail inside the gate.
+    bit PPUSTATUS
+    lda #$0d
+    sta PPUADDR
+    lda #0
+    sta PPUADDR
+    ldx #0
+@comet_chr:
+    lda cd_shapes,x
+    sta PPUDATA
+    inx
+    cpx #32
+    bcc @comet_chr
 
     ; Clear NT0
     bit PPUSTATUS
@@ -218,8 +234,29 @@ cd_main:
     sta ZP_CD_TICK
     inc ZP_CD_COMET_X
     lda ZP_CD_COMET_X
+    cmp #14
+    bne :+
+    lda #1
+    sta $4015
+    lda #$82
+    sta $4000
+    lda #0
+    sta $4001
+    ldy ZP_CD_WAVE
+    lda cd_warning_period,y
+    sta $4002
+    lda #$08
+    sta $4003
+    jmp @draw_play
+:
     cmp #22
-    bcs cd_next_wave
+    bcc @draw_play
+    ldy ZP_CD_WAVE
+    lda cd_wave_lane,y
+    clc
+    adc #1
+    sta CD_MISSED
+    jmp cd_next_wave
 @draw_play:
     lda ZP_CD_DIRTY
     ora #$04                        ; update active comet lanes in VBlank
@@ -251,6 +288,29 @@ cd_enter_intermission:
     ora #$1D                        ; hdr + lanes + clr box + status
     sta ZP_CD_DIRTY
 
+    ; Pick a proved shift fact before either narrator runs.
+    ldx #0
+    lda ZP_CD_SCORE
+    beq @band
+    inx
+    cmp #30
+    bcc @band
+    inx
+@band:
+    stx CD_BAND
+    ldx CD_MISSED
+    lda cd_fact_lo,x
+    sta ZP_XPTR
+    lda cd_fact_hi,x
+    sta ZP_XPTR+1
+    ldy #0
+@fact:
+    lda (ZP_XPTR),y
+    beq @fact_done
+    jsr cd_ring_push
+    iny
+    bne @fact
+@fact_done:
     ; Serial intermission sign-off: live 4-token burst if MODEL=ON, else authored!
     lda ZP_CD_MODEL_ON
     beq @authored_signoff
@@ -259,9 +319,10 @@ cd_enter_intermission:
     bne @authored_signoff
 
     ; Push prefix "Once"
-    lda #<str_cd_pfx
+    ldx CD_BAND
+    lda cd_prefix_lo,x
     sta ZP_XPTR
-    lda #>str_cd_pfx
+    lda cd_prefix_hi,x
     sta ZP_XPTR+1
     ldy #0
 @px:
@@ -271,9 +332,10 @@ cd_enter_intermission:
     iny
     bne @px
 @px_dn:
-    lda #<cd_prompt
+    ldx CD_BAND
+    lda cd_prompt_lo,x
     sta ZP_RT_PROMPT_PTR
-    lda #>cd_prompt
+    lda cd_prompt_hi,x
     sta ZP_RT_PROMPT_PTR+1
     lda #2
     sta ZP_RT_PROMPT_LEN
@@ -387,6 +449,7 @@ cd_start_shift:
     sta ZP_CD_COMET_X
     sta ZP_CD_TICK
     sta ZP_CD_SCORE
+    sta CD_MISSED
     sta ZP_CD_LIVE
     sta ZP_CD_R_HEAD
     sta ZP_CD_R_TAIL
@@ -471,7 +534,7 @@ nmi_handler:
     eor #$FF
     stx ZP_CD_PAD_OLD
     pha
-    and #$40                        ; B cancels intermission radio burst cleanly
+    and #$50                        ; B or START cancels intermission radio burst cleanly
     beq @no_c
     lda ZP_CD_LIVE
     beq @no_c
@@ -699,7 +762,10 @@ nmi_handler:
     lda #'|'
     jmp @put_c
 @put_comet:
-    lda #'*'
+    lda #$D0
+    cpy #14
+    bcc @put_c
+    lda #$D1
 @put_c:
     sta PPUDATA
     iny
@@ -789,15 +855,33 @@ cd_wave_lane:    .byte 0, 1, 2              ; Deterministic 3-wave orbital seque
 cd_lane_hi:      .byte $21, $21, $21
 cd_lane_lo:      .byte $02, $62, $C2
 
-cd_prompt:       .word 1, 403               ; BOS + " Once" -> " upon a time,"
-str_cd_pfx:      .byte "Once", 0
-str_cd_fb:       .byte "ORBIT CLEAR. SHIFT LOGGED.", 0
+cd_shapes:
+    .byte $00,$80,$48,$3C,$1E,$0E,$04,$00,$00,$00,$00,$08,$0C,$04,$00,$00
+    .byte $88,$50,$2C,$1E,$3F,$1E,$0C,$04,$00,$00,$08,$0C,$1E,$0C,$00,$00
+cd_warning_period: .byte $FE,$B8,$90
+cd_prompt_lo: .byte <cd_lost,<cd_mixed,<cd_clean
+cd_prompt_hi: .byte >cd_lost,>cd_mixed,>cd_clean
+cd_lost:  .word 1,291
+cd_mixed: .word 1,385
+cd_clean: .word 1,403
+cd_prefix_lo: .byte <cd_the,<cd_one,<cd_once
+cd_prefix_hi: .byte >cd_the,>cd_one,>cd_once
+cd_the:  .byte "The",0
+cd_one:  .byte "One",0
+cd_once: .byte "Once",0
+cd_fact_lo: .byte <cd_all,<cd_miss1,<cd_miss2,<cd_miss3
+cd_fact_hi: .byte >cd_all,>cd_miss1,>cd_miss2,>cd_miss3
+cd_all:   .byte "ALL HOME. ",0
+cd_miss1: .byte "LOST HIGH. ",0
+cd_miss2: .byte "LOST MID. ",0
+cd_miss3: .byte "LOST LOW. ",0
+str_cd_fb: .byte "SHIFT LOGGED.",0
 
 str_cd_title:    .byte "COMET DISPATCH - ORBITAL    ", 0
 str_cd_score:    .byte "SCORE: ", 0
 str_cd_play_on:  .byte "ORBITAL DISPATCH  RADIO: ON ", 0
 str_cd_play_off: .byte "ORBITAL DISPATCH  RADIO: OFF", 0
-str_cd_int_live: .byte "COMMS SIGN-OFF... (B:SKIP)  ", 0
+str_cd_int_live: .byte "ON AIR... B:SKIP START:FLY  ", 0
 str_cd_int_done: .byte "SHIFT LOGGED (START=NEXT)   ", 0
 str_cd_int_off:  .byte "SHIFT LOGGED (RADIO OFF)    ", 0
 str_cd_ctrl:     .byte "U/D:LANE A:GATE SEL:LOG ST  ", 0

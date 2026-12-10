@@ -701,6 +701,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
     let mut reference = IntTransformer::load(&root.join("tables"))?;
     let script = root.join("test/emu/mesen_verify.lua");
     let mut report = format!("# Independent kit controller receipts\n\nMesen executable SHA-256: `{executable_sha}`.\n\n| Cartridge | Route | ROM SHA-256 | Frames | Tokens | Final CRC | Negative controls |\n| --- | --- | --- | ---: | ---: | --- | --- |\n");
+    let mut special = String::new();
     let mut passed = 0;
     let mut roms = std::collections::BTreeMap::new();
     for row in include_str!("../../../test/emu/kit-routes.txt").lines().filter(|r| !r.starts_with('#') && !r.is_empty()) {
@@ -713,7 +714,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         let rom = match roms.entry(*name) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::btree_map::Entry::Vacant(entry) => {
-                let path = root.join(format!("build/{name}_sxrom.nes"));
+                let path = root.join("build").join(crate::kit_rom_name(name));
                 entry.insert(stage_rom(&scratch.0, &path)?.0)
             }
         };
@@ -727,8 +728,11 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         let pad_file = scratch.0.join("pad.txt");
         fs::write(&pad_file, pads).map_err(|e| e.to_string())?;
         let tokens = if *route == "live" {
-            let token = prompt.parse().map_err(|_| format!("invalid prompt {prompt}"))?;
-            reference.expected_tuples(&[1, token], 4)
+            let mut ids = vec![1];
+            for id in prompt.split(',') {
+                ids.push(id.parse().map_err(|_| format!("invalid prompt {prompt}"))?);
+            }
+            reference.expected_tuples(&ids, 4)
         } else {
             Vec::new()
         };
@@ -792,6 +796,68 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         writeln!(report, "| {name} | {route} | `{sha}` | {frames} | {count} | {crc} | {controls} |").unwrap();
         passed += 1;
     }
+    if cart.is_none_or(|name| name == "prompt_painter") {
+        let rom = &roms["prompt_painter"];
+        let script = root.join("test/emu/mesen_painter.lua");
+        let mut scenes = Vec::new();
+        for subject in 0..3 {
+            for weather in 0..3 {
+                let mut pads = Vec::new();
+                for i in 0..subject { pads.extend([(210+i*8,4),(212+i*8,0)]); }
+                for i in 0..weather { pads.extend([(240+i*8,1),(242+i*8,0)]); }
+                pads.extend([(280,128),(282,0)]);
+                let play = crate::nes_emu::run_nes_rom(rom, crate::nes_emu::RunConfig {
+                    max_frames: 6500, pad_events: pads, ..Default::default()
+                })?;
+                if play.tokens.len() != 4 || play.max_nmi_cyc > crate::nes_emu::NTSC_VBLANK_BUDGET {
+                    return Err(format!("Painter {subject}/{weather} incomplete"));
+                }
+                let mut crc = 0xffffu16;
+                for row in 0..10 {
+                    crc = crate::convert::crc16_ccitt(&play.nametable[260+row*32..284+row*32], crc);
+                }
+                scenes.push((subject,weather,crc));
+            }
+        }
+        for (mode, code, reason) in [
+            ("painter-gallery",0,"nine completed scene CRCs match"),
+            ("painter-wrong-crc",5,"postcard CRC mismatch at scene 1"),
+        ] {
+            let expected = scratch.0.join(format!("{mode}-canvas.txt"));
+            let mut data = String::new();
+            for &(s,w,crc) in &scenes {
+                let value = if code != 0 && s == 0 && w == 0 { crc ^ 1 } else { crc };
+                writeln!(data,"{s} {w} {value:04X}").unwrap();
+            }
+            fs::write(&expected,data).map_err(|e| e.to_string())?;
+            let receipt = scratch.0.join(format!("{mode}.txt"));
+            let run = run_mesen_case(binary,rom,&script,mode,&expected,None,60000,240,None,mode,&receipt)?;
+            if run.exit_code != code || run.receipt.trim() != reason {
+                return Err(format!("{mode}: unexpected receipt ({}): {}",run.exit_code,run.receipt));
+            }
+            writeln!(special,"- {mode} on `{}`: {}", run.rom_sha,run.receipt.trim()).unwrap();
+            println!("  [PASS] {mode} {}",run.rom_sha);
+        }
+    }
+    for (name, script, mode, code, reason) in [
+        ("museum","mesen_museum.lua","museum-on",0,"six cases, eighteen clues and six wrong accusations passed"),
+        ("museum","mesen_museum.lua","museum-off",0,"six cases, eighteen clues and six wrong accusations passed"),
+        ("museum","mesen_museum.lua","museum-wrong-clue",5,"clue mismatch at step 9"),
+        ("comet_dispatch","mesen_comet.lua","comet-on",0,"all gameplay edges and shift fact verified"),
+        ("comet_dispatch","mesen_comet.lua","comet-off",0,"all gameplay edges and shift fact verified"),
+        ("comet_dispatch","mesen_comet.lua","comet-missed",0,"all gameplay edges and shift fact verified"),
+        ("comet_dispatch","mesen_comet.lua","comet-dropped-input",5,"gameplay edge mismatch at frame 244"),
+    ] {
+        if cart.is_some_and(|selected| selected != name) { continue; }
+        let receipt = scratch.0.join(format!("{mode}.txt"));
+        let run = run_mesen_case(binary, &roms[name], &root.join("test/emu").join(script),
+            mode, &receipt, None, 7000, 120, None, mode, &receipt)?;
+        if run.exit_code != code || run.receipt.trim() != reason {
+            return Err(format!("{mode}: unexpected receipt ({}): {}", run.exit_code, run.receipt));
+        }
+        writeln!(special,"- {mode} on `{}`: {}", run.rom_sha,run.receipt.trim()).unwrap();
+        println!("  [PASS] {mode} {}", run.rom_sha);
+    }
     if cart.is_none_or(|name| name == "notice_board") {
         let rom = &roms["notice_board"];
         let script = root.join("test/emu/mesen_guide.lua");
@@ -805,7 +871,8 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             if run.exit_code != code || run.receipt.trim() != reason {
                 return Err(format!("{mode} failed ({}): {}", run.exit_code, run.receipt));
             }
-            println!("  [PASS] {mode} {}", run.rom_sha);
+            writeln!(special,"- {mode} on `{}`: {}", run.rom_sha,run.receipt.trim()).unwrap();
+        println!("  [PASS] {mode} {}", run.rom_sha);
         }
     }
     if cart.is_none_or(|name| name == "pi_harness") {
@@ -833,11 +900,13 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             if run.exit_code != code || run.receipt.trim() != reason {
                 return Err(format!("{mode}: unexpected receipt ({}): {}", run.exit_code, run.receipt));
             }
-            println!("  [PASS] {mode} {}", run.rom_sha);
+            writeln!(special,"- {mode} on `{}`: {}", run.rom_sha,run.receipt.trim()).unwrap();
+        println!("  [PASS] {mode} {}", run.rom_sha);
         }
     }
     if passed == 0 { return Err("no matching kit replay".into()); }
     let name = cart.map(|c| format!("mesen-kit-{c}.md")).unwrap_or_else(|| "mesen-kit.md".into());
+    if !special.is_empty() { write!(report,"\n## Scenario checks\n\n{special}").unwrap(); }
     let staged = scratch.0.join(&name);
     fs::write(&staged, report).map_err(|e| e.to_string())?;
     fs::rename(staged, root.join("build").join(&name)).map_err(|e| e.to_string())?;
@@ -857,7 +926,7 @@ mod isolation_tests {
         for target in crate::ALL_TARGETS {
             let (source, _, rom) = crate::target_spec(target).unwrap();
             if !source.starts_with("examples/") { continue; }
-            let name = rom.strip_suffix("_sxrom.nes").unwrap();
+            let name = rom.strip_suffix("_sxrom.nes").unwrap_or_else(|| rom.strip_suffix(".nes").unwrap());
             expected.insert((name, "live"));
             expected.insert((name, "cancel"));
             if name != "pi_harness" && name != "pulse_deck" {

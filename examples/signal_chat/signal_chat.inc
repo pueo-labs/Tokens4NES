@@ -35,6 +35,9 @@ ZP_SC_PAD_NEW   = $BC
 ZP_SC_PAD_OLD   = $BD
 ZP_SC_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 
+SC_CALLSIGN     = $02C6 ; listener identity, independent of the story motif
+SC_PREFIX_READY = $02C5 ; volatile: only a complete persona prefix may be reused
+SC_PREFIX_LEN   = 3     ; BOS + "She said", shared by every live desk intent
 SC_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
 SC_MOTIF        = $02C0 ; player-pinned motif (0=BELL, 1=BOAT, 2=STAR, #26)
 SC_MENU_OPEN    = $02C1 ; 0=Chat Desk, 1=START Desk Menu (never wipes on START!)
@@ -75,6 +78,7 @@ reset_handler:
     jsr rt_init
     jsr sc_sram_load
 
+.ifndef USE_MMC5
     ; Upload 8x8 ASCII font from Bank 21 -> CHR-RAM
     lda #21
     jsr mapper_set_prg_bank
@@ -97,6 +101,7 @@ reset_handler:
     dex
     bne @chr_lp
 
+.endif
     ; Clear NT0
     bit PPUSTATUS
     lda #$20
@@ -167,6 +172,19 @@ sc_main:
     jmp sc_handle_menu
 
 @in_chat:
+    cpx #$40                        ; idle B changes listener callsign
+    bne :+
+    lda SC_CALLSIGN
+    clc
+    adc #1
+    cmp #3
+    bcc @call
+    lda #0
+@call:
+    sta SC_CALLSIGN
+    jsr sc_sram_sync
+    jmp @bio
+:
     ; UP ($08)
     txa
     and #$08
@@ -199,14 +217,16 @@ sc_main:
     txa
     and #$03
     beq @chk_sel
-    inc SC_MOTIF
     lda SC_MOTIF
+    clc
+    adc #1
     cmp #3
     bcc :+
     lda #0
-    sta SC_MOTIF
 :
+    sta SC_MOTIF
     jsr sc_sram_sync
+@bio:
     lda ZP_SC_DIRTY
     ora #$01                        ; redraw header/motif bio bar
     sta ZP_SC_DIRTY
@@ -332,6 +352,14 @@ sc_ref_menu:
 
 sc_step_live:
     jsr rt_step
+    pha
+    lda ZP_POS
+    cmp #SC_PREFIX_LEN
+    bcc :+
+    lda #1
+    sta SC_PREFIX_READY
+:
+    pla
     cmp #RT_FRAG
     beq @frag
     cmp #RT_DONE
@@ -360,8 +388,8 @@ sc_step_live:
 :
     lda #0
     sta ZP_SC_LIVE
-    ; Honest single-request token budget (#26): 2 prompt + 4 gen = 6/84 (not fake cumulative memory!)
-    lda #6
+    ; Honest single-request token budget (#26): persona + suffix + 4 generated positions (not fake cumulative memory!)
+    lda #(SC_PREFIX_LEN+1+4)
     sta ZP_SC_CTX_USED
     lda ZP_SC_DIRTY
     ora #$10
@@ -441,13 +469,20 @@ sc_submit_intent:
     sta ZP_RT_PROMPT_PTR
     lda sc_pr_hi,x
     sta ZP_RT_PROMPT_PTR+1
-    lda #2
+    lda #(SC_PREFIX_LEN+1)
     sta ZP_RT_PROMPT_LEN
     lda #4
     sta ZP_RT_MAX_GEN
     jsr rt_begin_job
     bcs @authored_reply
     sta ZP_SC_REQ_ID
+    ; rt_begin_job has validated the full descriptor and reset per-turn state.
+    ; Earlier KV positions are immutable during forward passes at later positions.
+    lda SC_PREFIX_READY
+    beq :+
+    lda #SC_PREFIX_LEN
+    sta ZP_POS
+:
     lda #1
     sta ZP_SC_LIVE
     rts
@@ -547,6 +582,21 @@ sc_sram_load:
     lda ZP_CRC_HI
     cmp PRG_SAVE_HDR+9
     bne @def
+    lda PRG_SAVE_HDR+7
+    cmp #RICOHLM_ABI_VER
+    bne @def
+    lda PRG_SAVE_HDR+6
+    and #$3F
+    cmp #1
+    bne @def
+    lda PRG_SAVE_HDR+6
+    asl a
+    rol a
+    rol a
+    and #3
+    cmp #3
+    bcs @def
+    sta SC_CALLSIGN
     lda PRG_SAVE_HDR+4
     cmp #3
     bcc :+
@@ -561,6 +611,7 @@ sc_sram_load:
     rts
 @def:
     lda #0
+    sta SC_CALLSIGN
     sta SC_MOTIF
     sta SC_PAL_AMBER
     sta SC_SAVE_ON
@@ -595,7 +646,8 @@ sc_sram_sync:
     sta PRG_SAVE_HDR+4
     lda SC_PAL_AMBER
     sta PRG_SAVE_HDR+5
-    lda #1
+    ldx SC_CALLSIGN
+    lda sc_call_ver,x
     sta PRG_SAVE_HDR+6
     lda #RICOHLM_ABI_VER
     sta PRG_SAVE_HDR+7
@@ -660,6 +712,9 @@ nmi_handler:
     beq @nc
     lda #1
     sta ZP_RT_CANCEL_REQ
+    pla
+    lda #0
+    pha
 @nc:
     pla
     ora ZP_SC_PAD_NEW
@@ -754,6 +809,12 @@ nmi_handler:
     lda #>str_sc_bio
     sta ZP_SC_PTR+1
     jsr sc_puts
+    ldx SC_CALLSIGN
+    lda sc_call_lo,x
+    sta ZP_SC_PTR
+    lda sc_call_hi,x
+    sta ZP_SC_PTR+1
+    jsr sc_puts
     ldx SC_MOTIF
     lda sc_mot_lo,x
     sta ZP_SC_PTR
@@ -821,6 +882,17 @@ nmi_handler:
     lda #<str_sc_ctx
     sta ZP_SC_PTR
     lda #>str_sc_ctx
+    sta ZP_SC_PTR+1
+    jsr sc_puts
+    lda #'0'
+    ldx SC_PREFIX_READY
+    beq :+
+    lda #'3'
+:
+    sta PPUDATA
+    lda #<str_sc_req
+    sta ZP_SC_PTR
+    lda #>str_sc_req
     sta ZP_SC_PTR+1
     jsr sc_puts
     ; Print 2-digit ZP_SC_CTX_USED
@@ -1041,9 +1113,9 @@ str_dm3:        .byte "CLEAR THREAD (EXPLICIT) ", 0
 
 sc_pr_lo:       .byte <sc_p0, <sc_p1, <sc_p2
 sc_pr_hi:       .byte >sc_p0, >sc_p1, >sc_p2
-sc_p0:          .word 1, 403        ; BOS + " Once"
-sc_p1:          .word 1, 385        ; BOS + " One"
-sc_p2:          .word 1, 338        ; BOS + " She"
+sc_p0:          .word 1,338,336,403 ; She said Once
+sc_p1:          .word 1,338,336,385 ; She said One
+sc_p2:          .word 1,338,336,338 ; She said She
 
 sc_pfx_lo:      .byte <str_px0, <str_px1, <str_px2
 sc_pfx_hi:      .byte >str_px0, >str_px1, >str_px2
@@ -1061,17 +1133,24 @@ str_m1:         .byte "BOAT    ", 0
 str_m2:         .byte "STAR    ", 0
 
 str_sc_title:   .byte $FE," MIDNIGHT DESK   [ON AIR] ", 0
-str_sc_bio:     .byte "HOST: MARA  MOTIF: ", 0
+str_sc_bio:     .byte "MARA TO ", 0
+sc_call_lo: .byte <sc_lark,<sc_wren,<sc_tern
+sc_call_hi: .byte >sc_lark,>sc_wren,>sc_tern
+sc_call_ver: .byte $01,$41,$81
+sc_lark: .byte "LARK / ",0
+sc_wren: .byte "WREN / ",0
+sc_tern: .byte "TERN / ",0
 str_o0:         .byte "1. STORY STARTER [LIVE] ", 0
 str_o1:         .byte "2. FOLLOW-UP     [LIVE] ", 0
 str_o2:         .byte "3. HOST TAKE     [LIVE] ", 0
 str_o3:         .byte "4. WEATHER?      [AUTH] ", 0
 str_sc_turn:    .byte "TURN #", 0
-str_sc_ctx:     .byte "  HOST   REQ:", 0
+str_sc_req:     .byte " REQ:",0
+str_sc_ctx:     .byte " P", 0
 str_sc_mon:     .byte "MARA: LIVE ON AIR           ", 0
 str_sc_mbusy:   .byte "MARA: THINKING...  (B=STOP) ", 0
 str_sc_moff:    .byte "MARA: SCRIPTED MODE         ", 0
-str_sc_ctrl:    .byte "U/D L/R:MTF A:ASK ST:MENU   ", 0
+str_sc_ctrl:    .byte "A:ASK B:CALL L/R:FACT ST:MENU", 0
 str_tag_live:   .byte "MARA: ", 0
 str_f0:         .byte "[AUTH] BELL AT MIDNIGHT.  ", 0
 str_f1:         .byte "[AUTH] BOAT IN HARBOR FOG.", 0

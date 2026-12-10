@@ -83,7 +83,7 @@ jobs:
           tools/ricohlm-cli/target/release/ricohlm-cli doctor --model models/stories260K.bin --tokenizer models/tok512.bin
           tools/ricohlm-cli/target/release/ricohlm-cli audit
 
-      - name: Stage 1 & 4/5 - Rust Converter Reproducibility & Build All 17 NES 2.0 ROMs
+      - name: Stage 1 & 4/5 - Rust Converter Reproducibility & Build All 18 NES 2.0 ROMs
         run: tools/ricohlm-cli/target/release/ricohlm-cli build-all
 
       - name: Stage 2 - T0 6502 Kernel Parity & Cycle Benchmark (sim65 -c)
@@ -231,11 +231,11 @@ jobs:
         run: |
           tools/ricohlm-cli/target/release/ricohlm-cli mesen-kit --mesen ~/.local/mesen/Mesen
           cat build/mesen-kit.md >> "$GITHUB_STEP_SUMMARY"
-          awk '/^\| [a-z_]+ \|/ {
+          awk '/^\| [a-z0-9_]+ \|/ {
             name=$2; if (!seen[name]++) order[++n]=name
             routes[name]=routes[name] (routes[name] ? ", " : "") $4
           } END {
-            print "| SXROM cartridge | Routes verified by MesenCE |"
+            print "| Cartridge build | Routes verified by MesenCE |"
             print "| --- | --- |"
             for (i=1;i<=n;i++) print "| " order[i] " | " routes[order[i]] " |"
           }' build/mesen-kit.md > build/kit-coverage.md

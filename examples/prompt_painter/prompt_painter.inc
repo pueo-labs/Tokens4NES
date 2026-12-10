@@ -40,6 +40,14 @@ PP_CANVAS       = $0200 ; 24 cols x 10 rows = 240 bytes ($0200-$02EF), disjoint 
 PP_ROWS         = 10
 PP_COLS         = 24
 
+PP_VIEW        = $02F0 ; 0 final, 1 marks, 2 before
+PP_SLOT        = $02F1 ; selected postcard 0..2
+PP_DIFF_POS    = $02F2 ; up to six sorted cells followed by $FF
+PP_DIFF_OLD    = $02F9 ; six old tile values for BEFORE
+PP_ROW_END     = $02FF ; NMI-owned exclusive cell index
+PP_RENDERED    = PRG_SAVE_HDR+64 ; last completed descriptor, rebuilt on boot
+PP_RECORDS     = PRG_SAVE_HDR ; three versioned eight-byte seed records
+
 ; Custom tile IDs ($80-$93)
 T_SKY   = $80
 T_STAR  = $81
@@ -153,8 +161,10 @@ reset_handler:
     sta ZP_TOP_K
     lda #1
     sta ZP_PP_MODE
-    jsr pp_build_scene              ; render initial grammar preview immediately
-    lda #$0F                        ; pal + hdr + prompt + canvas
+    lda #$5A
+    sta ZP_PP_MOD_BYTE
+    jsr pp_finish_scene
+    lda #$1F                        ; pal + hdr + prompt + canvas
     sta ZP_PP_DIRTY
 
     bit PPUSTATUS
@@ -176,6 +186,49 @@ pp_main:
     pla
     tax
 
+    ; Chords operate on the finished postcard even if the draft was edited.
+    cpx #$A0                       ; SELECT + A stores the current postcard
+    bne :+
+    jsr pp_store_card
+    jmp pp_main
+:
+    cpx #$60                       ; SELECT + B recalls the selected slot
+    bne :+
+    jsr pp_load_card
+    jmp pp_main
+:
+    cpx #$41                       ; B + RIGHT selects the next slot
+    bne :+
+    lda PP_SLOT
+    clc
+    adc #1
+    cmp #3
+    bcc @card_ui
+    lda #0
+@card_ui:
+    sta PP_SLOT
+    lda ZP_PP_DIRTY
+    ora #$10
+    sta ZP_PP_DIRTY
+    jmp pp_main
+:
+    cpx #$40
+    bne :+
+    lda PP_VIEW
+    clc
+    adc #1
+    cmp #3
+    bcc @view
+    lda #0
+@view:
+    sta PP_VIEW
+    lda #0
+    sta ZP_PP_DRAW_ROW
+    lda ZP_PP_DIRTY
+    ora #$14
+    sta ZP_PP_DIRTY
+    jmp pp_main
+:
     ; UP/DOWN: Subject (0..2)
     and #$08
     beq @chk_dn
@@ -192,11 +245,13 @@ pp_main:
     txa
     and #$04
     beq @chk_l
-    inc ZP_PP_SUBJ
     lda ZP_PP_SUBJ
+    clc
+    adc #1
     cmp #3
-    bcc @upd_hdr
+    bcc :+
     lda #0
+:
     sta ZP_PP_SUBJ
     jmp @upd_hdr
 
@@ -217,11 +272,13 @@ pp_main:
     txa
     and #$01
     beq @chk_sel
-    inc ZP_PP_WEATH
     lda ZP_PP_WEATH
+    clc
+    adc #1
     cmp #3
-    bcc @upd_hdr
+    bcc :+
     lda #0
+:
     sta ZP_PP_WEATH
     jmp @upd_hdr
 
@@ -281,11 +338,11 @@ pp_step_live:
     eor ZP_CRC_HI
     eor ZP_PP_SEED
     sta ZP_PP_MOD_BYTE
-    jsr pp_build_scene
+    jsr pp_finish_scene
     lda #0
     sta ZP_PP_DRAW_ROW
     lda ZP_PP_DIRTY
-    ora #$0E                        ; palette + prompt + full 10-row canvas
+    ora #$1E                        ; palette + prompt + full 10-row canvas
     sta ZP_PP_DIRTY
     jmp pp_main
 
@@ -329,15 +386,142 @@ pp_trigger_paint:
     asl a
     eor #$5A
     sta ZP_PP_MOD_BYTE
+    jsr pp_finish_scene
+    lda #0
+    sta ZP_PP_DRAW_ROW
+    lda ZP_PP_DIRTY
+    ora #$1E
+    sta ZP_PP_DIRTY
+    rts
+
+; =============================================================================
+ ; Snapshot the completed recipe and compare its canvas with the same
+; subject, weather and seed rendered by the authored grammar.
+pp_finish_scene:
+    lda ZP_PP_DIRTY
+    and #$FB                        ; suspend canvas reads until the new diff is complete
+    sta ZP_PP_DIRTY
+    lda #0
+    jsr mapper_set_ram_bank
+    lda #0
+    sta PP_VIEW
+    lda ZP_PP_SUBJ
+    sta PP_RENDERED
+    lda ZP_PP_WEATH
+    sta PP_RENDERED+1
+    lda ZP_PP_SEED
+    sta PP_RENDERED+2
+    lda ZP_PP_MOD_BYTE
+    sta PP_RENDERED+3
+    lda ZP_PP_SEED
+    asl a
+    asl a
+    eor #$5A
+    sta ZP_PP_MOD_BYTE
     jsr pp_build_scene
+    ldx #0
+@copy:
+    lda PP_CANVAS,x
+    sta PRG_HB2,x
+    inx
+    cpx #240
+    bcc @copy
+    lda PP_RENDERED+3
+    sta ZP_PP_MOD_BYTE
+    jsr pp_build_scene
+    ldx #0
+    ldy #0
+@diff:
+    lda PRG_HB2,x
+    cmp PP_CANVAS,x
+    beq @next
+    cpy #6
+    bcs @next                       ; six is the grammar's maximum changed cells
+    sta PP_DIFF_OLD,y
+    txa
+    sta PP_DIFF_POS,y
+    iny
+@next:
+    inx
+    cpx #240
+    bcc @diff
+    lda #$FF
+    sta PP_DIFF_POS,y
+    rts
+
+pp_card_offset:
+    lda #0
+    jsr mapper_set_ram_bank
+    lda PP_SLOT
+    asl a
+    asl a
+    asl a
+    tax
+    rts
+
+pp_store_card:
+    jsr pp_card_offset
+    lda #0
+    sta PP_RECORDS,x                 ; invalidate before writing the body
+    lda #$A7
+    sta ZP_PP_TMP
+    ldy #0
+@save:
+    lda PP_RENDERED,y
+    sta PP_RECORDS+1,x
+    eor ZP_PP_TMP
+    sta ZP_PP_TMP
+    inx
+    iny
+    cpy #4
+    bcc @save
+    lda ZP_PP_TMP
+    sta PP_RECORDS+1,x
+    jsr pp_card_offset
+    lda #$C1                        ; grammar and record version
+    sta PP_RECORDS,x
+    jmp pp_card_status
+
+pp_load_card:
+    jsr pp_card_offset
+    lda PP_RECORDS,x
+    cmp #$C1
+    bne pp_card_status
+    lda #$A7
+    eor PP_RECORDS+1,x
+    eor PP_RECORDS+2,x
+    eor PP_RECORDS+3,x
+    eor PP_RECORDS+4,x
+    cmp PP_RECORDS+5,x
+    bne pp_card_status
+    lda PP_RECORDS+1,x
+    cmp #3
+    bcs pp_card_status
+    lda PP_RECORDS+2,x
+    cmp #3
+    bcs pp_card_status
+    lda PP_RECORDS+3,x
+    cmp #8
+    bcs pp_card_status
+    sta ZP_PP_SEED
+    lda PP_RECORDS+1,x
+    sta ZP_PP_SUBJ
+    lda PP_RECORDS+2,x
+    sta ZP_PP_WEATH
+    lda PP_RECORDS+4,x
+    sta ZP_PP_MOD_BYTE
+    jsr pp_finish_scene
     lda #0
     sta ZP_PP_DRAW_ROW
     lda ZP_PP_DIRTY
     ora #$0E
     sta ZP_PP_DIRTY
+pp_card_status:
+    lda ZP_PP_DIRTY
+    ora #$10
+    sta ZP_PP_DIRTY
     rts
 
-; =============================================================================
 ; Deterministic Scene Grammar Compiler -> 24x10 Tile Buffer (PP_CANVAS)
 ; =============================================================================
 ; Uses ZP_PP_SUBJ (0..2), ZP_PP_WEATH (0..2), and ZP_PP_MOD_BYTE (from live
@@ -605,6 +789,9 @@ nmi_handler:
     beq @nc
     lda #1
     sta ZP_RT_CANCEL_REQ
+    pla                            ; the cancelling chord belongs only to the active job
+    lda #0
+    pha
 @nc:
     pla
     ora ZP_PP_PAD_NEW
@@ -665,7 +852,7 @@ nmi_handler:
     lda ZP_PP_DIRTY
     and #$08
     bne :+
-    jmp @p4
+    jmp @card_info
 :
     lda ZP_PP_DIRTY
     and #$F7
@@ -736,8 +923,32 @@ nmi_handler:
     jsr pp_puts
     jmp @done
 
+@card_info:
+    lda ZP_PP_DIRTY
+    and #$10
+    beq @canvas
+    lda ZP_PP_DIRTY
+    and #$EF
+    sta ZP_PP_DIRTY
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    ldx PP_VIEW
+    lda pp_view_lo,x
+    sta ZP_PP_PTR
+    lda pp_view_hi,x
+    sta ZP_PP_PTR+1
+    jsr pp_puts
+    lda PP_SLOT
+    clc
+    adc #'1'
+    sta PPUDATA
+    jmp @done
+
     ; P4: Stream 1 row (24 tiles) of PP_CANVAS per NMI (rows 8..17, cols 4..27)
-@p4:
+@canvas:
     lda ZP_PP_DIRTY
     and #$04
     beq @done
@@ -749,13 +960,48 @@ nmi_handler:
     sta PPUADDR
     lda pp_buf_off,x
     tay
-    ldx #PP_COLS
-@r_lp:
+    clc
+    adc #PP_COLS
+    sta PP_ROW_END
+    ldx #0
+    lda PP_VIEW
+    beq @plain
+@seek:
+    tya
+    cmp PP_DIFF_POS,x
+    beq @changed
+    bcc @cell
+    inx
+    bne @seek
+@plain:
     lda PP_CANVAS,y
     sta PPUDATA
     iny
-    dex
-    bne @r_lp
+    cpy PP_ROW_END
+    bcc @plain
+    jmp @row_done
+@cell:
+    tya
+    cmp PP_DIFF_POS,x
+    beq @changed
+    lda PP_CANVAS,y
+    jmp @put
+@changed:
+    lda PP_VIEW
+    cmp #2
+    beq @before
+    lda #'+'
+    bne @advance
+@before:
+    lda PP_DIFF_OLD,x
+@advance:
+    inx
+@put:
+    sta PPUDATA
+    iny
+    cpy PP_ROW_END
+    bcc @cell
+@row_done:
     inc ZP_PP_DRAW_ROW
     lda ZP_PP_DRAW_ROW
     cmp #PP_ROWS
@@ -815,6 +1061,11 @@ pp_s_hi:      .byte >str_s0, >str_s1, >str_s2
 pp_w_lo:      .byte <str_w0, <str_w1, <str_w2
 pp_w_hi:      .byte >str_w0, >str_w1, >str_w2
 
+pp_view_lo: .byte <pp_final,<pp_marks,<pp_before
+pp_view_hi: .byte >pp_final,>pp_marks,>pp_before
+pp_final:  .byte "FINAL  B:VIEW B+R:SLOT ",0
+pp_marks:  .byte "MARKS  B:VIEW B+R:SLOT ",0
+pp_before: .byte "BEFORE B:VIEW B+R:SLOT ",0
 str_pp_title: .byte "NES PROMPT PAINTER  [GRAMMAR]", 0
 str_s0:       .byte "LIGHTHOUSE / ", 0
 str_s1:       .byte "HARBOR BAY / ", 0
@@ -825,6 +1076,6 @@ str_w2:       .byte "MIST   ", 0
 str_pp_mod:   .byte "STYLE: LIVE + GRAMMAR       ", 0
 str_pp_busy:  .byte "PAINTING SCENE...  (B:STOP) ", 0
 str_pp_gram:  .byte "STYLE: CLASSIC GRAMMAR      ", 0
-str_pp_ctrl:  .byte "DPAD:SCENE A:PAINT ST:SEED  ", 0
+str_pp_ctrl:  .byte "A:PAINT SEL+A:SAVE +B:LOAD  ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"
