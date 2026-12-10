@@ -259,3 +259,19 @@ MesenCE 2.2.1 measured the following NTSC frames. T2 passed for each emitted ID 
 | MMC5 Sea | 2 | 93 | 5,185 | 11,200 | 140 |
 
 The player changes the twist, changes it back, edits and erases an added character, submits, keeps the first phrase, and continues. Sky produced “The bird flew around the sky.” Sea produced “The fish swam around the fish.” The sea wording repeats the subject. Exact ROMs were SXROM `eebf5639fc31d10b1c7c13259449e3675345f24f2ce0377775da6f0956662fae` and MMC5 `cb56c1a79af03658031a7bec019e191c964ae591990e5a0bb2b5bd2c73695bfc`.
+
+## Wave 47 save and recall
+
+Run `ricohlm-cli memory-check` after `build-all`. It drives the cartridges with pad input, cold boots their battery images and compares the visible text, world state and stock inference receipts. [Ordinary controller recordings](captures.md#three-games-that-remember).
+
+| Cartridge | What the player can do | What the replay checks |
+| --- | --- | --- |
+| Midnight Signal | Complete a shift, listen on another bearing and read the previous call beside the current clue. In Act 1, Left or Right toggles receiver sound. | On English SXROM, English MMC5 and Japanese SXROM, two completed histories produce different prior-call lines. The rest of the screen matches a fresh game with the same current bearing. With the model asleep the two current bearings sound different. Both endings are reachable. |
+| Midnight Desk | Press Start, then Right to set the listener's place. Up/Down chooses, A files and B discards. The star marks the current choice. Ask Follow-up to hear Mara use it. | Quay, hill and inn each use a different suffix after the same three-token persona prefix. Both mappers match four generated IDs and rolling CRCs per place. Model-off reads the authored place. Changing listener or clearing the thread evicts it. Forget erases the complete ten-byte battery record. |
+| Low Water Village | Watch the gate hand leave the gate for the ferry or the rows. Return to the dock and garden after placing the lamp. A neighbor can recall that you spoke before diverting the water. | Four gate/lamp histories, two visits to each witness after reload, four exact live routes and four immediate authored rumors. Starting from a saved ferry, the test cuts power after each of 24 observed SRAM writes while switching to the seed beds. Every cold boot restores the last committed record and live flags. |
+
+The model owns the optional radio burst, desk continuation and inn rumor. Game code owns the earlier transmission, listener and location, gate and lamp. A model error cannot change a bearing, move the worker or replace a player's correction.
+
+The saves share bank 0's reserved 128-byte window in their respective ROMs. Midnight Signal uses two 17-byte records at `$6F80` and `$6FC0`. Its existing endings byte also stores the last completed call. Desk puts the place in bits 1 and 2 of its existing palette byte. Earlier profiles have no place. Low Water uses ten bytes at `$6F80`, two commit bytes at `$6F8A`, and a ten-byte redo record at `$6F90`. The other three banks hold no game records. KV uses 4,080 bytes starting at `$7000` in bank 0 and 8,160 bytes starting at `$6000` in each other bank. The Low Water fixed code and tables end at `$F3FF` on SXROM and `$EBAD` on MMC5. Rebuild `low-water` and `low-water-mmc5` to inspect their ld65 maps under `build/`.
+
+On the Desk two-turn T2 replay the first reply token arrived after 3,469 frames from cold and 969 with the persona resident on SXROM. MMC5 took 2,441 and 679 frames. All eight token IDs and CRCs matched on each mapper. These are emulator frame counts from requesting the turn. The authored tape read needs no model prefill.

@@ -105,7 +105,7 @@ insp_row_lo: .byte $C2, $02, $42, $82
 ;   +4..+5  : uint16 LE monotonic generation (modular wrap diff < $8000)
 ;   +6      : pal_mode (0/1)
 ;   +7      : world_seed (0..3)
-;   +8      : endings_mask (0..3)
+;   +8      : endings_mask in bits 0..1, last completed transmission in bits 2..3
 ;   +9      : model_en (0/1)
 ;   +10     : audio_en (0/1)
 ;   +11..+12: lfsr_lo, lfsr_hi
@@ -114,6 +114,11 @@ insp_row_lo: .byte $C2, $02, $42, $82
 ;   +16     : write-last commit byte ($A5 = committed; cleared to $00 before write)
 ; Migrates legacy "MS01" at $6F80 into Slot B first without overwriting $6F80.
 ; -----------------------------------------------------------------------------
+MS_LAST_CALL = $9C ; Completed transmission: 0 unknown, 1 timestamp, 2 cadence
+ms_sound_on:  .byte "RECEIVER: SOUND ON          "
+ms_sound_off: .byte "RECEIVER: MUTED             "
+ms_prior_lo: .byte <ms_prior_voice,<ms_prior_pulse
+ms_prior_hi: .byte >ms_prior_voice,>ms_prior_pulse
 MS_SLOT_A = PRG_SAVE_HDR
 MS_SLOT_B = PRG_SAVE_HDR + 64
 MS_COMMIT_BYTE = $A5
@@ -182,6 +187,16 @@ ms_apply_ms02_slot:
     lda (ZP_PLO),y
     and #3
     sta ZP_ENDINGS_MASK
+    beq @set_prior
+    lda (ZP_PLO),y
+    lsr a
+    lsr a
+    cmp #3
+    bcc :+
+    lda #0
+:
+@set_prior:
+    sta MS_LAST_CALL
     iny
     lda (ZP_PLO),y
     and #1
@@ -313,6 +328,7 @@ ms_sram_load:
     lda #16
     sta ZP_INV_TEMP
     lda #0
+    sta MS_LAST_CALL
     sta ZP_SAVE_GEN_LO
     sta ZP_SAVE_GEN_HI
     sta ZP_SAVE_SLOT                ; active=0 -> ms_sram_save writes Slot B ($6FC0) first!
@@ -320,15 +336,16 @@ ms_sram_load:
 
 @defaults:
     lda #0
+    sta MS_LAST_CALL
     sta ZP_PAL_MODE
     sta ZP_WORLD_SEED
     sta ZP_ENDINGS_MASK
-    sta ZP_AUDIO_EN
     sta ZP_REP_PEN
     sta ZP_SAVE_GEN_LO
     sta ZP_SAVE_GEN_HI
     lda #1
     sta ZP_RT_MODEL_EN
+    sta ZP_AUDIO_EN
     sta ZP_TOP_K
     sta ZP_SAVE_SLOT                ; active=1 -> first save writes Slot A ($6F80)
     lda #16
@@ -399,7 +416,10 @@ ms_sram_save:
     lda ZP_WORLD_SEED
     sta (ZP_PLO),y
     iny
-    lda ZP_ENDINGS_MASK
+    lda MS_LAST_CALL
+    asl a
+    asl a
+    ora ZP_ENDINGS_MASK
     sta (ZP_PLO),y
     iny
     lda ZP_RT_MODEL_EN
@@ -585,6 +605,15 @@ ppu_init_inspector_nt2:
     lda #$2A
     ldx #$82
     jsr ppu_write_str28
+
+    bit PPUSTATUS
+    lda #$2A
+    sta PPUADDR
+    lda #$95
+    sta PPUADDR
+    lda ZP_AUDIO_EN
+    ora #'0'
+    sta PPUDATA
 
     lda #<str_insp_seed
     sta ZP_PLO
@@ -972,6 +1001,18 @@ render_current_screen:
     lda #$1E                        ; crisp 2bpp phosphor arrow pointer
     sta PPUDATA
 
+    ldx #<ms_sound_on
+    ldy #>ms_sound_on
+    lda ZP_AUDIO_EN
+    bne :+
+    ldx #<ms_sound_off
+    ldy #>ms_sound_off
+:
+    stx ZP_PLO
+    sty ZP_PLO+1
+    lda #$22
+    ldx #$A2
+    jsr ppu_write_str28
     lda #<ms_a1_hint
     sta ZP_PLO
     lda #>ms_a1_hint
@@ -982,6 +1023,16 @@ render_current_screen:
     jmp @enable_ppu
 
 @r_ls:
+    ldx MS_LAST_CALL
+    beq @no_history
+    lda ms_prior_lo-1,x
+    sta ZP_PLO
+    lda ms_prior_hi-1,x
+    sta ZP_PLO+1
+    lda #$21
+    ldx #$22
+    jsr ppu_write_str28
+@no_history:
     lda #<ms_ls_hdr
     sta ZP_PLO
     lda #>ms_ls_hdr
@@ -1833,6 +1884,18 @@ main_loop:
     jmp main_loop
 @a1_no_ud:
     lda ZP_T2
+    and #(BTN_LEFT | BTN_RIGHT)
+    beq @keep_sound
+    lda ZP_AUDIO_EN
+    eor #1
+    sta ZP_AUDIO_EN
+    lda #1
+    sta ZP_GAME_REDRAW
+    sta ZP_SFX_REQ
+    jsr ms_sram_save
+    jmp main_loop
+@keep_sound:
+    lda ZP_T2
     and #BTN_B
     beq @a1_no_b
     ; Pre-seed live controller state BEFORE enabling NMI so holding START across
@@ -1856,6 +1919,9 @@ main_loop:
     beq @a1_done
     lda ZP_GAME_CURSOR
     sta ZP_GAME_TWIST
+    asl a
+    ora #1
+    sta ZP_SFX_REQ
     lda #GS_ACT1_LISTEN
     sta ZP_GAME_STATE
     lda #0
@@ -2031,6 +2097,9 @@ ms_on_a2:
     ora #$01
 @st_em:
     sta ZP_ENDINGS_MASK
+    ldx ZP_GAME_TWIST
+    inx
+    stx MS_LAST_CALL
     jsr ms_sram_save
     lda #GS_ENDING
     sta ZP_GAME_STATE

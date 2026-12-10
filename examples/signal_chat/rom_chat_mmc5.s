@@ -2,6 +2,7 @@
 ; Midnight Desk - EWROM (Mapper 5, MMC5) English Edition NES 2.0 ROM
 ; =============================================================================
 .setcpu "6502"
+MIDNIGHT_DESK_ATLAS = 1
 USE_MMC5 = 1
 
 .segment "NES2HDR"

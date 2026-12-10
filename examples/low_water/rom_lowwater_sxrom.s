@@ -2,6 +2,7 @@
 ; Low Water - SXROM (Mapper 1, MMC1) RPG Village Prototype (Issue #28)
 ; =============================================================================
 .setcpu "6502"
+LOW_WATER_ATLAS = 1
 
 .segment "NES2HDR"
     .byte "NES", $1A, 32, 0, $12, $08, $00, $00, $90, $07, $00, $00, $00, $00

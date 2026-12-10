@@ -35,6 +35,7 @@ ZP_SC_PAD_NEW   = $BC
 ZP_SC_PAD_OLD   = $BD
 ZP_SC_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 
+SC_PLACE        = $02C7 ; current listener only: unknown, quay, hill, inn
 SC_CALLSIGN     = $02C6 ; listener identity, independent of the story motif
 SC_PREFIX_READY = $02C5 ; volatile: only a complete persona prefix may be reused
 SC_PREFIX_LEN   = 3     ; BOS + "She said", shared by every live desk intent
@@ -90,7 +91,7 @@ reset_handler:
     lda #$00
     sta PPUADDR
     sta PPUADDR
-    ldx #8
+    ldx #16
     ldy #0
 @chr_lp:
     lda (ZP_XPTR),y
@@ -129,6 +130,23 @@ reset_handler:
     dex
     bne @clr_at
 
+    ; Place the operator beside the bio while rendering is disabled.
+    ldx #0
+    ldy #$E0
+@portrait:
+    lda #$20
+    sta PPUADDR
+    lda sc_portrait_row,x
+    sta PPUADDR
+    sty PPUDATA
+    iny
+    sty PPUDATA
+    iny
+    sty PPUDATA
+    iny
+    inx
+    cpx #3
+    bne @portrait
     lda #0
     sta ZP_SC_CUR
     sta ZP_SC_LIVE
@@ -182,6 +200,13 @@ sc_main:
     lda #0
 @call:
     sta SC_CALLSIGN
+    lda #0
+    sta SC_PLACE
+    sta ZP_SC_R_HEAD
+    sta ZP_SC_R_TAIL
+    lda ZP_SC_DIRTY
+    ora #$04
+    sta ZP_SC_DIRTY
     jsr sc_sram_sync
     jmp @bio
 :
@@ -280,6 +305,18 @@ sc_handle_menu:
     sta ZP_SC_DIRTY
     jmp sc_main
 @m_up:
+    lda SC_MENU_OPEN
+    cmp #2
+    beq @vertical
+    txa
+    and #$01
+    beq @vertical
+    lda #2
+    sta SC_MENU_OPEN
+    lda SC_PLACE
+    sta SC_MENU_CUR
+    jmp sc_ref_menu
+@vertical:
     txa
     and #$08
     beq @m_dn
@@ -298,7 +335,9 @@ sc_handle_menu:
     inc SC_MENU_CUR
     lda SC_MENU_CUR
     cmp #4
-    bcc sc_ref_menu
+    bcs :+
+    jmp sc_ref_menu
+:
     lda #0
     sta SC_MENU_CUR
     jmp sc_ref_menu
@@ -308,8 +347,25 @@ sc_handle_menu:
     bne :+
     jmp sc_main
 :
+    lda SC_MENU_OPEN
+    cmp #2
+    bne @desk_item
     lda SC_MENU_CUR
-    beq @m_close
+    sta SC_PLACE
+    jsr sc_sram_sync
+    lda #0
+    sta ZP_SC_R_HEAD
+    sta ZP_SC_R_TAIL
+    sta SC_MENU_OPEN
+    lda ZP_SC_DIRTY
+    ora #$3D
+    sta ZP_SC_DIRTY
+    jmp sc_main
+@desk_item:
+    lda SC_MENU_CUR
+    bne :+
+    jmp @m_close
+:
     cmp #1
     beq @m_save
     cmp #2
@@ -321,8 +377,10 @@ sc_handle_menu:
     sta ZP_SC_R_HEAD
     sta ZP_SC_R_TAIL
     sta SC_MENU_OPEN
+    sta SC_PLACE
+    jsr sc_sram_sync
     lda ZP_SC_DIRTY
-    ora #$3C                        ; clear reply + redraw chat + status
+    ora #$3D                        ; clear reply + redraw chat + status
     sta ZP_SC_DIRTY
     jmp sc_main
 @m_save:
@@ -406,6 +464,26 @@ sc_step_live:
     sta ZP_SC_DIRTY
     jmp sc_main
 
+; Follow-up on a named place keeps the common persona and changes its last word.
+sc_reply_index:
+    lda ZP_SC_CUR
+    cmp #1
+    bne @motif
+    ldx SC_PLACE
+    beq @motif
+    inx
+    inx
+    rts
+@motif:
+    clc
+    adc SC_MOTIF
+    cmp #3
+    bcc :+
+    sbc #3
+:
+    tax
+    rts
+
 sc_submit_intent:
     lda #0
     sta ZP_SC_COL
@@ -441,30 +519,14 @@ sc_submit_intent:
     lda #>str_tag_live
     sta ZP_XPTR+1
     jsr sc_push_str
-    lda ZP_SC_CUR
-    clc
-    adc SC_MOTIF
-    cmp #3
-    bcc :+
-    sec
-    sbc #3
-:
-    tax
+    jsr sc_reply_index
     lda sc_pfx_lo,x
     sta ZP_XPTR
     lda sc_pfx_hi,x
     sta ZP_XPTR+1
     jsr sc_push_str
 
-    lda ZP_SC_CUR
-    clc
-    adc SC_MOTIF
-    cmp #3
-    bcc :+
-    sec
-    sbc #3
-:
-    tax
+    jsr sc_reply_index
     lda sc_pr_lo,x
     sta ZP_RT_PROMPT_PTR
     lda sc_pr_hi,x
@@ -496,6 +558,17 @@ sc_submit_intent:
     lda ZP_SC_CUR
     cmp #3
     beq @auth_unsp
+    cmp #1
+    bne @ordinary
+    ldx SC_PLACE
+    beq @ordinary
+    dex
+    lda sc_place_reply_lo,x
+    sta ZP_XPTR
+    lda sc_place_reply_hi,x
+    sta ZP_XPTR+1
+    jmp sc_push_str
+@ordinary:
     ; Motif-aware authored response (#26): index = (cur + motif) % 3
     clc
     adc SC_MOTIF
@@ -551,7 +624,7 @@ sc_ring_push:
 
 ; -----------------------------------------------------------------------------
 ; Player-Approved Profile SRAM ("MD01", $6F80, volatile by default!)
-; Persists ONLY player-approved motif + palette; NEVER raw transcript or KV.
+; Stores the selected motif, palette, listener and corrected place when enabled.
 ; -----------------------------------------------------------------------------
 sc_sram_load:
     lda #0
@@ -604,6 +677,11 @@ sc_sram_load:
 :
     sta SC_MOTIF
     lda PRG_SAVE_HDR+5
+    cmp #8
+    bcs @def
+    lsr a
+    sta SC_PLACE
+    lda PRG_SAVE_HDR+5
     and #1
     sta SC_PAL_AMBER
     lda #1
@@ -611,6 +689,7 @@ sc_sram_load:
     rts
 @def:
     lda #0
+    sta SC_PLACE
     sta SC_CALLSIGN
     sta SC_MOTIF
     sta SC_PAL_AMBER
@@ -625,9 +704,11 @@ sc_sram_sync:
     ; Explicit FORGET: wipe magic bytes so battery SRAM stores nothing
     lda #0
     sta PRG_SAVE_HDR+0
-    sta PRG_SAVE_HDR+1
-    sta PRG_SAVE_HDR+2
-    sta PRG_SAVE_HDR+3
+    ldx #9
+@forget:
+    sta PRG_SAVE_HDR,x
+    dex
+    bne @forget
     rts
 @write:
     lda ZP_CRC_LO
@@ -644,7 +725,9 @@ sc_sram_sync:
     sta PRG_SAVE_HDR+3
     lda SC_MOTIF
     sta PRG_SAVE_HDR+4
-    lda SC_PAL_AMBER
+    lda SC_PLACE
+    asl a
+    ora SC_PAL_AMBER
     sta PRG_SAVE_HDR+5
     ldx SC_CALLSIGN
     lda sc_call_ver,x
@@ -1056,7 +1139,23 @@ sc_draw_opt:
 :
     sta PPUDATA
     lda #' '
+    ldy SC_MENU_OPEN
+    cpy #2
+    bne :+
+    cpx SC_PLACE
+    bne :+
+    lda #'*'
+:
     sta PPUDATA
+    lda SC_MENU_OPEN
+    cmp #2
+    bne :+
+    lda sc_places_lo,x
+    sta ZP_SC_PTR
+    lda sc_places_hi,x
+    sta ZP_SC_PTR+1
+    jmp sc_puts
+:
     cpx #1
     bne @mr_std
     lda SC_SAVE_ON
@@ -1093,6 +1192,7 @@ sc_puts:
 ; =============================================================================
 ; Static Tables
 ; =============================================================================
+sc_portrait_row: .byte $9B,$BB,$DB
 sc_pal:         .byte $0F, $1A, $2A, $3A
 sc_pal_amber:   .byte $0F, $17, $27, $37
 sc_opt_hi:      .byte $20, $21, $21, $21
@@ -1105,20 +1205,38 @@ sc_opt_str_hi:  .byte >str_o0, >str_o1, >str_o2, >str_o3
 
 sc_dm_lo:       .byte <str_dm0, <str_dm1_off, <str_dm2, <str_dm3
 sc_dm_hi:       .byte >str_dm0, >str_dm1_off, >str_dm2, >str_dm3
-str_dm0:        .byte "MENU: RESUME DESK       ", 0
+str_dm0:        .byte "RESUME DESK  >:SET PLACE", 0
 str_dm1_off:    .byte "PREFS: VOLATILE (A:SAVE)", 0
 str_dm1_on:     .byte "PREFS: SAVED [MD01](A:X)", 0
 str_dm2:        .byte "PALETTE: GREEN / AMBER  ", 0
 str_dm3:        .byte "CLEAR THREAD (EXPLICIT) ", 0
 
-sc_pr_lo:       .byte <sc_p0, <sc_p1, <sc_p2
-sc_pr_hi:       .byte >sc_p0, >sc_p1, >sc_p2
+sc_pr_lo:       .byte <sc_p0, <sc_p1, <sc_p2, <sc_p3, <sc_p4, <sc_p5
+sc_pr_hi:       .byte >sc_p0, >sc_p1, >sc_p2, >sc_p3, >sc_p4, >sc_p5
 sc_p0:          .word 1,338,336,403 ; She said Once
 sc_p1:          .word 1,338,336,385 ; She said One
 sc_p2:          .word 1,338,336,338 ; She said She
 
-sc_pfx_lo:      .byte <str_px0, <str_px1, <str_px2
-sc_pfx_hi:      .byte >str_px0, >str_px1, >str_px2
+sc_p3: .word 1,338,336,317
+sc_p4: .word 1,338,336,326
+sc_p5: .word 1,338,336,405
+str_px3: .byte "Lily",0
+str_px4: .byte "Tim",0
+str_px5: .byte "Timmy",0
+
+sc_places_lo: .byte <sc_none,<sc_quay,<sc_hill,<sc_inn
+sc_places_hi: .byte >sc_none,>sc_quay,>sc_hill,>sc_inn
+sc_none: .byte "NO PLACE   A:SET B:BACK ",0
+sc_quay: .byte "LILY'S QUAY             ",0
+sc_hill: .byte "TIM'S HILL              ",0
+sc_inn:  .byte "TIMMY'S INN             ",0
+sc_place_reply_lo: .byte <sc_q_reply,<sc_h_reply,<sc_i_reply
+sc_place_reply_hi: .byte >sc_q_reply,>sc_h_reply,>sc_i_reply
+sc_q_reply: .byte "[TAPE] LILY'S QUAY.",0
+sc_h_reply: .byte "[TAPE] TIM'S HILL.",0
+sc_i_reply: .byte "[TAPE] TIMMY'S INN.",0
+sc_pfx_lo:      .byte <str_px0, <str_px1, <str_px2, <str_px3, <str_px4, <str_px5
+sc_pfx_hi:      .byte >str_px0, >str_px1, >str_px2, >str_px3, >str_px4, >str_px5
 str_px0:        .byte "Once", 0
 str_px1:        .byte "One", 0
 str_px2:        .byte "She", 0

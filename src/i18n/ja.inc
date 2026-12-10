@@ -128,12 +128,18 @@ ms_a1_opt1:
     .byte "  ", KA_HO, KA_U, KA_I, " ", KA_WO, " ", KA_SO, KA_KU, KA_TE, KA_I
     PAD28 ms_a1_opt1
 ms_a1_hint:
-    .byte "U/D:PICK  A:OK      B:BACK"
+    .byte "U/D:PICK A:OK B:BACK L/R:SFX"
     PAD28 ms_a1_hint
 
 ms_ls_hdr:
     .byte "ACT 1: ", KA_SI, KA_YU, KA_SI, KA_N, " [STN 09]"
     PAD28 ms_ls_hdr
+ms_prior_voice:
+    .byte KA_MA,KA_E," 1984 ",KA_NO," ",KA_KO,KA_E
+    PAD28 ms_prior_voice
+ms_prior_pulse:
+    .byte KA_MA,KA_E," 3 ",KA_KA,KA_I," ",KA_NO," ",KA_SI,KA_N,KA_KO,KA_DAK,KA_U
+    PAD28 ms_prior_pulse
 ms_ls_auth0:
     .byte "LOG: ", KA_O, KA_U, KA_TO, KA_U, " ", KA_KA, KA_I, KA_SI, KA_MAR
     PAD28 ms_ls_auth0

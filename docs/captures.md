@@ -96,3 +96,12 @@ The written take starts near 3 seconds. The model-directed takes start near 61 s
 - [Harbor lookup on Agent Studio](captures/studio-guide-82c8260fdda03308640934cadf695c2aafba7a7653bec366f5cebdc3b2df8ec1.mp4). The player edits the draft, checks an empty log, files a bell time, corrects it and reads the new time. B cancels the subsequent model turn.
 
 Recordings use Nestopia at normal NTSC tempo with the original APU audio. The filename records the exact ROM SHA-256.
+
+### Three games that remember
+
+- [Midnight Signal in English](captures/signal-log-en-b3de927d0d67d4a1eb28b999ef13fe654e81eb3f3e0cdaba3e377f7904c75915.mp4). File a timestamp, listen again, follow the other bearing and reach the other ending.
+- [Midnight Signal in Japanese](captures/signal-log-ja-3afdaa097bd99ef5c9da67cf837ebe2c97cda8051ca00eff5bc178582ce9004f.mp4). File the cadence first. The prior call appears in kana while the current clue stays readable.
+- [Midnight Desk](captures/desk-place-ac6e63f7a9d194a30a58594b32bf7e069324b04dd175113526c6f69e25c0c89d.mp4). Set a quay, ask Mara, correct it to a hill, ask again and change the listener. The star marks the current listener’s saved choice.
+- [Low Water Village](captures/low-water-return-377deeed6a87b82cae637bf59372d6d3d94d6eed0e3394144662d26aa79cb4ce.mp4). Speak to the ferryman, open his channel, bring the lamp and return to both villagers.
+
+Each uncut Nestopia recording includes boot, ordinary controller input and the native APU at NTSC tempo. Both Midnight Signal routes play the authored game with the model off.

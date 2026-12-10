@@ -2,6 +2,7 @@
 ; Midnight Desk (Signal Chat) - SXROM Reference ROM (Issue #10)
 ; =============================================================================
 .setcpu "6502"
+MIDNIGHT_DESK_ATLAS = 1
 
 .segment "NES2HDR"
     .byte "NES", $1A, 32, 0, $12, $08, $00, $00, $90, $07, $00, $00, $00, $00

@@ -906,6 +906,9 @@ impl NesState {
                 (self.mmc5_ram_bank & 0x07) as usize
             };
             if rbank < 4 {
+                if rbank == 0 && self.cfg.watch_ram.is_some_and(|(lo, hi)| lo <= addr && addr <= hi) {
+                    self.ram_writes.push((self.frame_count, addr, val));
+                }
                 self.prg_ram[rbank * 8192 + ((addr - 0x6000) as usize)] = val;
             }
             return;

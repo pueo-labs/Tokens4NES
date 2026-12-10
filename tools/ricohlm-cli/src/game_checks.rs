@@ -38,6 +38,144 @@ fn invalid_field(
     save
 }
 
+pub fn check_desk_places(rom: &Path, model: &mut IntTransformer) -> Result<(), String> {
+    // Save preferences, set Lily's Quay, then replace it with Tim's Hill.
+    let mut taps = vec![
+        (210, 16),
+        (223, 4),
+        (236, 128),
+        (249, 64),
+        (262, 16),
+        (275, 1),
+        (288, 4),
+        (301, 128),
+    ];
+    let quay = play(rom, &taps, 330, None)?.prg_ram;
+    taps.extend([(320, 16), (333, 1), (346, 4), (359, 128)]);
+    let hill = play(rom, &taps, 390, None)?.prg_ram;
+    taps.extend([(382, 16), (395, 1), (408, 4), (421, 128)]);
+    let inn = play(rom, &taps, 450, None)?.prg_ram;
+    for (saved, place, suffix, line) in [
+        (&quay, 1, 317, "LILY'S QUAY"),
+        (&hill, 2, 326, "TIM'S HILL"),
+        (&inn, 3, 405, "TIMMY'S INN"),
+    ] {
+        let live = play(rom, &[(215, 4), (230, 128)], 9100, Some(saved.clone()))?;
+        let got: Vec<_> = live.tokens.iter().map(|t| (t.pos, t.id, t.crc)).collect();
+        let authored = play(
+            rom,
+            &[(210, 32), (225, 4), (240, 128)],
+            390,
+            Some(saved.clone()),
+        )?;
+        let screen = &authored.nametable[0x220..0x260];
+        if live.cpu_ram[0x2c7] != place
+            || got != model.expected_tuples(&[1, 338, 336, suffix], 4)
+            || !String::from_utf8_lossy(screen).contains(line)
+            || !authored.tokens.is_empty()
+            || live.max_nmi_cyc.max(authored.max_nmi_cyc) > NTSC_VBLANK_BUDGET
+        {
+            return Err(format!(
+                "Desk lost corrected place {place}: {:?}",
+                String::from_utf8_lossy(screen)
+            ));
+        }
+        for (route, expected) in [
+            (vec![(210, 16), (223, 1), (236, 4), (249, 64)], place), // Cancel a draft.
+            (vec![(210, 64)], 0),                                    // New listener.
+            (vec![(210, 16), (223, 8), (236, 128)], 0),              // Clear thread.
+        ] {
+            let r = play(rom, &route, 280, Some(saved.clone()))?;
+            if r.cpu_ram[0x2c7] != expected || r.prg_ram[0xf85] >> 1 != expected {
+                return Err(format!("Desk kept the wrong place after {route:?}"));
+            }
+        }
+    }
+    let forgotten = play(rom, &[(210, 16), (223, 4), (236, 128)], 280, Some(inn))?;
+    if forgotten.prg_ram[0xf80..0xf8a] != [0; 10]
+        || play(rom, &[], 240, Some(forgotten.prg_ram))?.cpu_ram[0x2c7] != 0
+    {
+        return Err("Desk Forget retained a saved listener or place".into());
+    }
+    let invalid = invalid_field(&hill, 0xf80, 8, 5, 8);
+    if play(rom, &[], 230, Some(invalid))?.cpu_ram[0x2c7] != 0 {
+        return Err("Desk accepted an unknown location encoding".into());
+    }
+    Ok(())
+}
+
+pub fn check_transmission(rom: &Path, japanese: bool) -> Result<(), String> {
+    let mut scenes = Vec::new();
+    for trace in [false, true] {
+        let mut taps = vec![(210, 4), (230, 128)];
+        if trace {
+            taps.push((250, 4));
+        }
+        taps.extend([(270, 128), (315, 128), (345, 128)]);
+        let finished = run_nes_rom(
+            rom,
+            RunConfig {
+                record_apu: true,
+                max_frames: 398,
+                pad_events: taps
+                    .iter()
+                    .flat_map(|&(f, k)| [(f, k), (f + 2, 0)])
+                    .collect(),
+                ..Default::default()
+            },
+        )?;
+        let note = if trace { 0xd5 } else { 0x45 };
+        if !finished
+            .apu_writes
+            .iter()
+            .any(|&(f, a, v)| (270..310).contains(&f) && a == 0x4002 && v == note)
+        {
+            return Err(format!("{}: missing authored receiver cue", rom.display()));
+        }
+
+        let read = play(rom, &[(230, 128), (270, 128)], 325, Some(finished.prg_ram))?;
+        let expected: &[u8] = match (japanese, trace) {
+            (false, false) => b"LAST CALL: A VOICE FROM 1984",
+            (false, true) => b"LAST CALL: THREE OLD PULSES",
+            (true, false) => &[0x9e, 0x83, 32, 49, 57, 56, 52, 32, 0x98, 32, 0x89, 0x83],
+            (true, true) => &[
+                0x9e, 0x83, 32, 51, 32, 0x85, 0x81, 32, 0x98, 32, 0x8b, 0xad, 0x89, 0xaf, 0x82,
+            ],
+        };
+        let clue: &[u8] = if japanese {
+            &[
+                76, 79, 71, 58, 32, 0x84, 0x82, 0x93, 0x82, 32, 0x85, 0x81, 0x8b,
+            ]
+        } else {
+            b"AUTH: VOICE STAMP SAYS 1984."
+        };
+        if !read.nametable[0xe2..0xfe].starts_with(clue) {
+            return Err(format!("{}: missing current timestamp", rom.display()));
+        }
+        let mut scene = read.nametable[..960].to_vec();
+        let optional = &mut scene[0x122..0x13e];
+        if !optional.starts_with(expected) || !read.tokens.is_empty() {
+            return Err(format!(
+                "{}: wrong previous transmission {optional:?}",
+                rom.display()
+            ));
+        }
+        optional.fill(32);
+        scenes.push(scene);
+    }
+    let fresh = play(rom, &[(210, 4), (230, 128), (270, 128)], 325, None)?;
+    if fresh.nametable[0x122..0x13e].iter().any(|&c| c != 32)
+        || fresh.nametable[..960] != scenes[0]
+        || scenes[0] != scenes[1]
+    {
+        return Err(format!(
+            "{}: a previous transmission changed the current clue",
+            rom.display()
+        ));
+    }
+    Ok(())
+}
+
 pub fn check_radio(root: &Path) -> Result<(), String> {
     let rom = root.join("build/nowhere_am_sxrom.nes");
     let first = play(&rom, &[], 240, None)?;
@@ -106,6 +244,50 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
     Ok(())
 }
 
+fn check_village_power_cut(rom: &Path, saved: &[u8]) -> Result<(), String> {
+    let change = run_nes_rom(
+        rom,
+        RunConfig {
+            max_frames: 250,
+            pad_events: vec![(204, 1), (206, 0), (211, 1), (213, 0), (220, 64), (222, 0)],
+            sram_in: Some(saved.to_vec()),
+            watch_ram: Some((0x6f80, 0x6f99)),
+            ..Default::default()
+        },
+    )?;
+    let writes: Vec<_> = change
+        .ram_writes
+        .into_iter()
+        .filter(|w| w.0 >= 220)
+        .collect();
+    let old = &saved[0xf80..0xf8a];
+    let new = &change.prg_ram[0xf80..0xf8a];
+    if old[4] == new[4] || writes.len() != 24 {
+        return Err(format!(
+            "missing Low Water transaction ({} writes)",
+            writes.len()
+        ));
+    }
+    let mut cut = saved.to_vec();
+    let mut committed = false;
+    for (i, (_, addr, byte)) in writes.into_iter().enumerate() {
+        cut[usize::from(addr - 0x6000)] = byte;
+        committed |= addr == 0x6f8a && byte == 0xa6;
+        let recovered = play(rom, &[], 210, Some(cut.clone()))?;
+        let expected = if committed { new } else { old };
+        if &recovered.prg_ram[0xf80..0xf8a] != expected
+            || recovered.cpu_ram[0xb1] != expected[4]
+            || recovered.cpu_ram[0xbd] != expected[6]
+        {
+            return Err(format!(
+                "Low Water lost its world after SRAM write {}",
+                i + 1
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn check_village(root: &Path, model: &mut IntTransformer) -> Result<(), String> {
     let rom = root.join("build/low_water_sxrom.nes");
     let mut maps = BTreeSet::new();
@@ -127,6 +309,51 @@ pub fn check_village(root: &Path, model: &mut IntTransformer) -> Result<(), Stri
         map.extend(&world.nametable[192..224]);
         if !maps.insert(map) {
             return Err("Low Water histories alias on the village map".into());
+        }
+        if gate == 128 && site == 0 {
+            check_village_power_cut(&rom, &saved)?;
+        }
+        let worker = if gate == 128 { 0 } else { 1 };
+        for location in 0..4 {
+            let head = 0xe2 + location * 7 + 3;
+            if (world.nametable[head] == 0xfc) != (location == worker)
+                || (world.nametable[head + 32] == 0xfd) != (location == worker)
+            {
+                return Err(format!(
+                    "gate worker posted to the wrong site in history {gate}/{site}"
+                ));
+            }
+        }
+        let witness = match (gate, site) {
+            (128, 0) => ["A LAMP GUIDES THE FERRY.", "KEEPER: BY MOONLIGHT THEN."],
+            (128, 1) => ["BOATMAN: ROW BY MOONLIGHT.", "A LAMP WARMS THE SEEDLINGS."],
+            (64, 0) => ["I LIGHT AN EMPTY LANDING.", "WE SOW UNDER THE MOON."],
+            _ => ["EMPTY QUAY. I WALK HOME.", "WE SOW ANOTHER LIT ROW."],
+        };
+        let walk = [(220, 1), (233, 2), (246, 1)];
+        for visit in 0..4 {
+            let seen = play(&rom, &walk[..visit], 270, Some(saved.clone()))?;
+            if !seen.nametable[0x1a2..0x1be].starts_with(witness[visit % 2].as_bytes())
+                || saved[0xf80..0xf8a] != seen.prg_ram[0xf80..0xf8a]
+                || seen.max_nmi_cyc > NTSC_VBLANK_BUDGET
+            {
+                return Err(format!(
+                    "Low Water {gate}/{site} wrong witness on visit {visit}"
+                ));
+            }
+        }
+        if gate == 128 && site == 0 {
+            let mut witnessed = vec![(195, 128)];
+            witnessed.extend_from_slice(&setup);
+            let early = play(&rom, &witnessed, 345, None)?;
+            let remembered = play(&rom, &[], 250, Some(early.prg_ram))?;
+            let late = play(&rom, &[(220, 128)], 250, Some(saved.clone()))?;
+            if !remembered.nametable[0x1a2..0x1be].starts_with(b"BACK! OUR FERRY HAS A LIGHT.")
+                || late.prg_ram[0xf86] & 1 != 0
+                || !late.nametable[0x1a2..0x1be].starts_with(witness[0].as_bytes())
+            {
+                return Err("village confused a pre-gate conversation with a later visit".into());
+            }
         }
         let live = play(&rom, &[(220, 2), (240, 128)], 6800, Some(saved.clone()))?;
         let authored = play(

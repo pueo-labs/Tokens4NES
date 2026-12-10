@@ -88,6 +88,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   mesen-verify --mesen <path> [--save-captures | --cards]
             Run strict mode-separated independent MesenCE 2.2.1 stock suite (#5)
   card-check  Replay written postcards and cancellation at stock token sampling
+  memory-check  Replay saved transmissions, corrected places and village power cuts
   studio-guide  Check lookup, correction and draft preservation on Agent Studio
   music-check [--write]    Verify score edits and their APU trace.
   voice-check [--write]    Check or regenerate the shipped speech coverage and trace hashes.
@@ -1025,6 +1026,17 @@ fn main() -> ExitCode {
             evals::run_full_evals(&root, &model, &tok, &root.join("tables"), out_json.as_deref())
         }
         "card-check" => verify::verify_card_controls(Path::new(".")),
+        "memory-check" => (|| {
+            let root = std::env::current_dir().map_err(|e| e.to_string())?;
+            let mut model = ref_model::IntTransformer::load(&root.join("tables"))?;
+            for (cart, ja) in [("midnight_signal_sxrom",false),("midnight_signal_mmc5",false),("midnight_signal_ja_sxrom",true)] {
+                game_checks::check_transmission(&root.join(format!("build/{cart}.nes")),ja)?;
+            }
+            for suffix in ["sxrom","mmc5"] {
+                game_checks::check_desk_places(&root.join(format!("build/signal_chat_{suffix}.nes")), &mut model)?;
+            }
+            game_checks::check_village(&root, &mut model)
+        })(),
         "studio-guide" => verify::verify_studio_guide(Path::new("build/pi_harness_sxrom.nes")),
         "mesen-verify" => {
             let (root, _, _, caps) = parse_model_tok_caps(&args[1..]);

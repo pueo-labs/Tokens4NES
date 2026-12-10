@@ -243,6 +243,18 @@
     .byte $00, $18, $3C, $18, $00, $10, $10, $10, $18, $3C, $3C, $3C, $18, $08, $08, $08 ; tile $DD - lamp_top
     .byte $10, $10, $10, $10, $24, $42, $FF, $00, $08, $08, $08, $08, $18, $3C, $00, $00 ; tile $DE - lamp_base
     .byte $08, $12, $0C, $20, $48, $30, $00, $00, $04, $0C, $00, $10, $30, $00, $00, $00 ; tile $DF - smoke_puff
+.ifdef MIDNIGHT_DESK_ATLAS
+    ; Mara at the receiver, three rows of three tiles from $E0.
+    .byte $00,$00,$00,$03,$06,$01,$0B,$0E,$00,$03,$07,$0C,$09,$1F,$17,$17
+    .byte $00,$00,$FE,$FF,$07,$F1,$FC,$72,$FE,$FF,$01,$00,$F8,$FE,$FF,$FF
+    .byte $00,$00,$00,$00,$80,$C0,$E0,$E0,$00,$80,$C0,$E0,$70,$30,$10,$10
+    .byte $07,$3B,$2B,$2B,$3B,$03,$01,$00,$1F,$3F,$3F,$3F,$3F,$0F,$07,$03
+    .byte $FF,$7B,$FF,$F7,$DF,$FE,$C6,$FC,$FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+    .byte $60,$70,$50,$50,$70,$00,$00,$00,$90,$F0,$F0,$F0,$F0,$C0,$98,$F0
+    .byte $00,$01,$07,$1E,$3E,$7F,$FF,$00,$01,$00,$00,$01,$01,$00,$00,$FF
+    .byte $78,$32,$7B,$31,$85,$4B,$87,$00,$FE,$FC,$FC,$FE,$7A,$B4,$78,$FF
+    .byte $00,$00,$80,$E0,$F0,$F8,$FC,$00,$00,$00,$00,$00,$00,$00,$00,$FE
+.else
     .byte $00, $17, $18, $2F, $50, $57, $54, $54, $00, $0F, $3F, $70, $6F, $68, $68, $68 ; tile $E0 - radio_tl
     .byte $00, $FF, $00, $FF, $00, $FF, $00, $00, $00, $FF, $FF, $00, $FF, $00, $00, $00 ; tile $E1 - radio_top
     .byte $00, $E8, $18, $F4, $0A, $EA, $2A, $2A, $00, $F0, $FC, $0E, $F6, $16, $16, $16 ; tile $E2 - radio_tr
@@ -252,6 +264,7 @@
     .byte $00, $00, $FF, $00, $FF, $00, $FF, $00, $00, $00, $00, $FF, $00, $FF, $FF, $00 ; tile $E6 - radio_bot
     .byte $2A, $2A, $EA, $0A, $F4, $18, $E8, $00, $16, $16, $16, $F6, $0E, $FC, $F0, $00 ; tile $E7 - radio_br
     .byte $0B, $2A, $6A, $15, $EA, $15, $55, $AA, $07, $1D, $35, $6A, $55, $EA, $AA, $D5 ; tile $E8 - spk_tl
+.endif
     .byte $FF, $55, $AA, $55, $AA, $55, $AA, $55, $FF, $AA, $55, $AA, $55, $AA, $55, $AA ; tile $E9 - spk_t
     .byte $D0, $54, $56, $A8, $57, $A8, $AA, $55, $E0, $B8, $AC, $56, $AA, $57, $55, $AB ; tile $EA - spk_tr
     .byte $AA, $D5, $AA, $D5, $AA, $D5, $AA, $D5, $D5, $AA, $D5, $AA, $D5, $AA, $D5, $AA ; tile $EB - spk_l
@@ -271,8 +284,14 @@
     .byte $2A, $45, $8D, $18, $00, $81, $42, $3C, $1C, $3E, $7E, $FF, $FF, $7E, $3C, $00 ; tile $F9 - knob_r
     .byte $18, $18, $00, $00, $24, $18, $42, $24, $18, $3C, $18, $18, $18, $24, $3C, $5A ; tile $FA - ant_top
     .byte $18, $24, $99, $42, $3C, $42, $24, $00, $66, $5A, $66, $BD, $C3, $BD, $C3, $C3 ; tile $FB - ant_base
+.ifdef LOW_WATER_ATLAS
+    ; Gate hand with a broad brim and a long sounding pole.
+    .byte $00,$1C,$3E,$7F,$1C,$14,$1C,$08, $00,$00,$1C,$3E,$08,$08,$08,$00
+    .byte $1A,$3A,$5E,$1A,$1A,$2A,$2A,$6A, $08,$18,$18,$18,$18,$28,$28,$00
+.else
     .byte $08, $28, $34, $64, $64, $34, $28, $08, $04, $18, $62, $CC, $CC, $62, $18, $04 ; tile $FC - wave_arc_l
     .byte $10, $14, $2C, $26, $26, $2C, $14, $10, $20, $18, $46, $33, $33, $46, $18, $20 ; tile $FD - wave_arc_r
+.endif
     .byte $24, $5A, $BD, $7E, $7E, $BD, $5A, $24, $18, $3C, $7E, $FF, $FF, $7E, $3C, $18 ; tile $FE - on_air_lamp
     .byte $AA, $55, $AA, $55, $AA, $55, $AA, $55, $00, $00, $00, $00, $00, $00, $00, $00 ; tile $FF - chassis_fill
 .endif

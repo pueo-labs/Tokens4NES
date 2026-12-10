@@ -262,11 +262,14 @@ lw_main:
     beq @inn_rumor
     ; Dock (0) or Gardens (1): record villager conversation bit & refresh reaction
     tax
+    lda ZP_LW_DECISION
+    bne @greet
     lda lw_bit_tbl,x
     ora ZP_LW_SPOKE
     sta ZP_LW_SPOKE
-    jsr lw_sfx_talk
     jsr lw_sram_save
+@greet:
+    jsr lw_sfx_talk
     lda ZP_LW_DIRTY
     ora #$0C
     sta ZP_LW_DIRTY
@@ -567,55 +570,28 @@ lw_ring_push:
 ; -----------------------------------------------------------------------------
 ; Battery SRAM World-Memory Save ("LW01", $6F80, strictly disjoint from KV)
 ; -----------------------------------------------------------------------------
+LW_PENDING = PRG_SAVE_HDR+10
+LW_NEXT = PRG_SAVE_HDR+16
+
+; A complete checksum-protected record is staged before the two-byte commit.
+; Replaying that copy is idempotent even if power fails during recovery.
 lw_sram_load:
     lda #0
     jsr mapper_set_ram_bank
-    lda PRG_SAVE_HDR+0
-    cmp #'L'
-    bne @def
-    lda PRG_SAVE_HDR+1
-    cmp #'W'
-    bne @def
-    lda PRG_SAVE_HDR+2
-    cmp #'0'
-    bne @def
-    lda PRG_SAVE_HDR+3
-    cmp #'1'
-    bne @def
-    jsr crc16_init
-    ldy #0
-@vl:
-    lda PRG_SAVE_HDR,y
-    jsr crc16_update_byte
-    iny
-    cpy #8
-    bne @vl
-    lda ZP_CRC_LO
-    cmp PRG_SAVE_HDR+8
-    bne @def
-    lda ZP_CRC_HI
-    cmp PRG_SAVE_HDR+9
-    bne @def
-    lda PRG_SAVE_HDR+7
-    cmp #RICOHLM_ABI_VER
-    bne @def
-    lda PRG_SAVE_HDR+6
-    and #$3C
-    bne @def
-    lda PRG_SAVE_HDR+6
-    and #$C0
-    cmp #$80
-    beq @def                        ; valid lamp encodings: 00, 40, C0
-    lda PRG_SAVE_HDR+4
-    cmp #3
+    lda LW_PENDING
+    cmp #$A6
+    bne @primary
+    lda LW_PENDING+1
+    cmp #$59
+    bne @primary
+    ldx #16
+    jsr lw_read_record
+    bcs @primary
+    jmp lw_install_record
+@primary:
+    ldx #0
+    jsr lw_read_record
     bcs @def
-    sta ZP_LW_DECISION
-    lda PRG_SAVE_HDR+5
-    cmp #2
-    bcs @def
-    sta ZP_LW_MODEL_ON
-    lda PRG_SAVE_HDR+6
-    sta ZP_LW_SPOKE
     rts
 @def:
     lda #0
@@ -630,38 +606,116 @@ lw_sram_save:
     pha
     lda ZP_CRC_HI
     pha
+    lda #0
+    sta LW_PENDING
     lda #'L'
-    sta PRG_SAVE_HDR+0
+    sta LW_NEXT+0
     lda #'W'
-    sta PRG_SAVE_HDR+1
+    sta LW_NEXT+1
     lda #'0'
-    sta PRG_SAVE_HDR+2
+    sta LW_NEXT+2
     lda #'1'
-    sta PRG_SAVE_HDR+3
+    sta LW_NEXT+3
     lda ZP_LW_DECISION
-    sta PRG_SAVE_HDR+4
+    sta LW_NEXT+4
     lda ZP_LW_MODEL_ON
-    sta PRG_SAVE_HDR+5
+    sta LW_NEXT+5
     lda ZP_LW_SPOKE
-    sta PRG_SAVE_HDR+6
+    sta LW_NEXT+6
     lda #RICOHLM_ABI_VER
-    sta PRG_SAVE_HDR+7
+    sta LW_NEXT+7
     jsr crc16_init
     ldy #0
 @sl:
-    lda PRG_SAVE_HDR,y
+    lda LW_NEXT,y
     jsr crc16_update_byte
     iny
     cpy #8
     bne @sl
     lda ZP_CRC_LO
-    sta PRG_SAVE_HDR+8
+    sta LW_NEXT+8
     lda ZP_CRC_HI
-    sta PRG_SAVE_HDR+9
+    sta LW_NEXT+9
+    lda #$59
+    sta LW_PENDING+1
+    lda #$A6
+    sta LW_PENDING
+    jsr lw_install_record
     pla
     sta ZP_CRC_HI
     pla
     sta ZP_CRC_LO
+    rts
+
+lw_install_record:
+    ldx #9
+@copy:
+    lda LW_NEXT,x
+    sta PRG_SAVE_HDR,x
+    dex
+    bpl @copy
+    lda #0
+    sta LW_PENDING
+    rts
+
+; X selects the primary or staged record. Validate before accepting the flags.
+lw_read_record:
+    lda PRG_SAVE_HDR+0,x
+    cmp #'L'
+    bne @bad
+    lda PRG_SAVE_HDR+1,x
+    cmp #'W'
+    bne @bad
+    lda PRG_SAVE_HDR+2,x
+    cmp #'0'
+    bne @bad
+    lda PRG_SAVE_HDR+3,x
+    cmp #'1'
+    bne @bad
+    jsr crc16_init
+    txa
+    tay
+@vl:
+    lda PRG_SAVE_HDR,y
+    jsr crc16_update_byte
+    iny
+    tya
+    and #7
+    bne @vl
+    tya
+    sec
+    sbc #8
+    tax
+    lda ZP_CRC_LO
+    cmp PRG_SAVE_HDR+8,x
+    bne @bad
+    lda ZP_CRC_HI
+    cmp PRG_SAVE_HDR+9,x
+    bne @bad
+    lda PRG_SAVE_HDR+7,x
+    cmp #RICOHLM_ABI_VER
+    bne @bad
+    lda PRG_SAVE_HDR+6,x
+    and #$3C
+    bne @bad
+    lda PRG_SAVE_HDR+6,x
+    and #$C0
+    cmp #$80
+    beq @bad                        ; valid lamp encodings: 00, 40, C0
+    lda PRG_SAVE_HDR+4,x
+    cmp #3
+    bcs @bad
+    sta ZP_LW_DECISION
+    lda PRG_SAVE_HDR+5,x
+    cmp #2
+    bcs @bad
+    sta ZP_LW_MODEL_ON
+    lda PRG_SAVE_HDR+6,x
+    sta ZP_LW_SPOKE
+    clc
+    rts
+@bad:
+    sec
     rts
 
 ; =============================================================================
@@ -860,7 +914,17 @@ nmi_handler:
     sta PPUDATA
     lda #$DB
     sta PPUDATA
+    ldy ZP_LW_DECISION
+    txa
+    cmp lw_worker_site,y
+    beq :+
+    lda #$DB
+    bne @worker_head
+:
+    lda #$FC
+@worker_head:
     sta PPUDATA
+    lda #$DB
     sta PPUDATA
     sta PPUDATA
     sta PPUDATA
@@ -905,6 +969,22 @@ nmi_handler:
 @w_dry:
     lda #$20
 @w_fill:
+    cpy #4
+    bne @terrain
+    pha
+    txa
+    ldy ZP_LW_DECISION
+    cmp lw_worker_site,y
+    bne @no_worker
+    lda #$FD
+    sta PPUDATA
+    pla
+    ldy #3
+    bne @w_fill
+@no_worker:
+    pla
+    ldy #4
+@terrain:
     sta PPUDATA
     dey
     bne @w_fill
@@ -939,6 +1019,31 @@ nmi_handler:
     inx
     inx
 @lamp_line:
+    lda ZP_LW_DECISION
+    bne @known_gate
+    txa
+    ora #8
+    tax
+    bne :+
+@known_gate:
+    cmp #2
+    bne :+
+    txa
+    ora #4
+    tax
+:
+    ldy ZP_LW_LOC
+    lda lw_bit_tbl,y
+    and ZP_LW_SPOKE
+    beq @new_neighbor
+    lda ZP_LW_DECISION
+    beq @new_neighbor
+    lda lw_return_lo,x
+    sta ZP_LW_PTR
+    lda lw_return_hi,x
+    sta ZP_LW_PTR+1
+    jmp @put_dlg
+@new_neighbor:
     lda lw_lamp_lo,x
     sta ZP_LW_PTR
     lda lw_lamp_hi,x
@@ -1143,15 +1248,34 @@ lw_puts:
 ; Village Map & Memory-Reactive Dialogue Tables (Issue #28)
 ; =============================================================================
 lw_pal:         .byte $0F, $1A, $2A, $3A
+lw_worker_site: .byte 2,0,1 ; gate hand waits at the gate, then works at the chosen site
 lw_lamp_col: .byte $A7,$AD
 lw_lamp_offset: .byte 5,11
 lw_lamp_flags: .byte $40,$C0
-lw_lamp_lo: .byte <dock_lit,<beds_dark,<dock_dark,<beds_lit
-lw_lamp_hi: .byte >dock_lit,>beds_dark,>dock_dark,>beds_lit
+lw_lamp_lo: .byte <dock_lit,<beds_dark,<dock_dark,<beds_lit,<mud_lit,<seeds_dark,<mud_dark,<seeds_lit,<jam_lamp,<jam_moon,<jam_quay,<jam_rows
+lw_lamp_hi: .byte >dock_lit,>beds_dark,>dock_dark,>beds_lit,>mud_lit,>seeds_dark,>mud_dark,>seeds_lit,>jam_lamp,>jam_moon,>jam_quay,>jam_rows
 dock_lit:  .byte "A LAMP GUIDES THE FERRY.    ",0
 beds_dark: .byte "KEEPER: BY MOONLIGHT THEN.  ",0
 dock_dark: .byte "BOATMAN: ROW BY MOONLIGHT.  ",0
 beds_lit:  .byte "A LAMP WARMS THE SEEDLINGS. ",0
+mud_lit: .byte "I LIGHT AN EMPTY LANDING.   ",0
+seeds_dark: .byte "WE SOW UNDER THE MOON.      ",0
+mud_dark: .byte "EMPTY QUAY. I WALK HOME.    ",0
+seeds_lit: .byte "WE SOW ANOTHER LIT ROW.     ",0
+jam_lamp: .byte "I LIGHT THE JAMMED CHANNEL. ",0
+jam_moon: .byte "MOONLIGHT ON THIRSTY ROWS.  ",0
+jam_quay: .byte "I WAIT ON THE DARK QUAY.    ",0
+jam_rows: .byte "MY LAMP WATCHES DRY ROWS.   ",0
+lw_return_0: .byte "BACK! OUR FERRY HAS A LIGHT.",0
+lw_return_1: .byte "BACK? THESE ROWS WAIT, DARK.",0
+lw_return_2: .byte "BACK! WE SAIL BY MOONLIGHT. ",0
+lw_return_3: .byte "BACK? LIT ROWS STILL WAIT.  ",0
+lw_return_4: .byte "BACK? MY LAMP SHOWS MUD.    ",0
+lw_return_5: .byte "BACK! WE SOW BY MOONLIGHT.  ",0
+lw_return_6: .byte "BACK? MY QUAY IS DARK.      ",0
+lw_return_7: .byte "BACK! OUR LIT ROWS DRINK.   ",0
+lw_return_lo: .byte <lw_return_0,<lw_return_1,<lw_return_2,<lw_return_3,<lw_return_4,<lw_return_5,<lw_return_6,<lw_return_7
+lw_return_hi: .byte >lw_return_0,>lw_return_1,>lw_return_2,>lw_return_3,>lw_return_4,>lw_return_5,>lw_return_6,>lw_return_7
 lw_bit_tbl:     .byte $01, $02
 
 .ifdef FOUNDRY_STUDENT

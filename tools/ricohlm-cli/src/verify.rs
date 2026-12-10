@@ -458,6 +458,10 @@ pub fn verify_midnight_signal(
     let sx_ja = repo_root.join("build/midnight_signal_ja_sxrom.nes");
     let cap_dir = repo_root.join("docs/captures");
 
+    for (rom, japanese) in [(&sx_en,false),(&m5_en,false),(&sx_ja,true)] {
+        crate::game_checks::check_transmission(rom, japanese)?;
+    }
+
     // 1. SXROM EN Path A -> Ending 1 (also checks held START across boot doesn't double-start!)
     let mut caps_a = Vec::new();
     if save_captures {
@@ -876,6 +880,7 @@ fn verify_desk_rewind(root: &Path, reference: &mut IntTransformer) -> Result<(),
     let expected = reference.expected_tuples(&prompt, 4);
     for rom in ["signal_chat_sxrom.nes", "signal_chat_mmc5.nes"] {
         let path = root.join("build").join(rom);
+        crate::game_checks::check_desk_places(&path, reference)?;
         let play = run_nes_rom(&path, RunConfig {
             max_frames: 17_000,
             pad_events: vec![(220, 0x80), (222, 0), (10_000, 0x80), (10_002, 0)],
