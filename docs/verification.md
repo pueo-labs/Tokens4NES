@@ -53,3 +53,8 @@ Individual verbs: `doctor`, `inspect`, `rom-check`, `pack`, `convert`, `build`, 
 - **cc65 (`ca65`, `ld65`, `sim65`):** Pinned in [.github/workflows/ci.yml](../.github/workflows/ci.yml) to commit [`02647328e9d19ca765c3b209f619b0320335f2f0`](https://github.com/cc65/cc65/commit/02647328e9d19ca765c3b209f619b0320335f2f0).
 - **Independent desktop emulator:** Official **MesenCE 2.2.1** (`nesdev-org/MesenCE` tag `2.2.1`), run in a dedicated CI job (`mesen-verify`) executing both `mesen-verify` (`#5`) and `mesen-midnight` (`#19`).
 - **Upstream checkpoint (not committed):** `stories260K.bin` (`SHA-256: b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696`) and `tok512.bin` (`SHA-256: 037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312`) from [karpathy/tinyllamas](https://huggingface.co/karpathy/tinyllamas/tree/main/stories260K) (MIT).
+
+
+### Independent emulator isolation
+
+Pass the official standalone Linux x64 MesenCE 2.2.1 executable to `mesen-verify --mesen <path>` or `mesen-midnight --mesen <path>`. The driver copies the executable into a private directory under `build/` and enables Lua file access in that copy. Build the cartridge images first. Each invocation owns its settings, save files, working directory, captures and receipts. Only the paired preference reload shares its Midnight Signal profile. A separate cold launch checks the default model setting. Successful and failed runs clean up their scratch. With `--save-captures`, verified gallery images are published after the suite passes.

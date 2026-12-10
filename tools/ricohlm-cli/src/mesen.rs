@@ -10,13 +10,82 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// A directory claimed atomically for this invocation. Drop only removes the
+/// directory we successfully created, including after a child fails to start.
+struct RunDirectory(PathBuf);
+
+impl RunDirectory {
+    fn create(parent: &Path) -> Result<Self, String> {
+        let parent = parent.canonicalize().map_err(|e| format!(
+            "Cannot establish Mesen scratch in {}: {e}. Build the ROMs first and use a writable build directory.",
+            parent.display()
+        ))?;
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        for sequence in 0..1024 {
+            let path = parent.join(format!("mesen-run-{}-{sequence}", std::process::id()));
+            match builder.create(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(format!("Cannot create private Mesen scratch in {}: {err}", parent.display())),
+            }
+        }
+        Err(format!("No private Mesen scratch slot available in {}", parent.display()))
+    }
+}
+
+impl Drop for RunDirectory {
+    fn drop(&mut self) {
+        if let Err(err) = fs::remove_dir_all(&self.0) {
+            eprintln!("Could not clean private Mesen scratch {}: {err}", self.0.display());
+        }
+    }
+}
+
+fn prepare_disposable_cfg(cfg: &Path, source: &Path) -> Result<(), String> {
+    fs::create_dir(cfg).map_err(|e| format!("create {}: {e}", cfg.display()))?;
+    let binary = cfg.join("Mesen");
+    fs::copy(source, &binary).map_err(|e| format!(
+        "Cannot stage the MesenCE standalone executable from {}: {e}", source.display()
+    ))?;
+    let settings = r#"{"Debug":{"ScriptWindow":{"AllowIoOsAccess":true}},"Nes":{"Port1":{"Type":"NesController"}}}"#;
+    fs::write(cfg.join("settings.json"), settings).map_err(|e| e.to_string())
+}
+
+fn portable_command(cfg: &Path) -> Command {
+    let mut command = Command::new(cfg.join("Mesen"));
+    command.current_dir(cfg);
+    for key in ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "APPDATA", "LOCALAPPDATA", "TMPDIR", "DOTNET_BUNDLE_EXTRACT_BASE_DIR"] {
+        command.env(key, cfg);
+    }
+    command
+}
+
+fn publish_captures(root: &Path, captures: &Path, names: &[&str]) -> Result<(), String> {
+    let gallery = root.join("docs/captures");
+    fs::create_dir_all(&gallery).map_err(|e| e.to_string())?;
+    let staged = RunDirectory::create(&gallery)?;
+    for name in names {
+        let output = staged.0.join(name);
+        fs::copy(captures.join(name), &output).map_err(|e| format!("stage {name}: {e}"))?;
+        crate::nes_emu::upscale_png_3x_in_place(&output)?;
+    }
+    for name in names {
+        fs::rename(staged.0.join(name), gallery.join(name)).map_err(|e| format!("publish {name}: {e}"))?;
+    }
+    Ok(())
+}
+
 struct MesenRun {
     exit_code: i32,
-    receipt: Option<String>,
+    receipt: String,
 }
 
 fn run_mesen_case(
-    mesen_bin: &Path,
     cfg_dir: &Path,
     rom_path: &Path,
     lua_path: &Path,
@@ -30,22 +99,18 @@ fn run_mesen_case(
     receipt_file: &Path,
 ) -> Result<MesenRun, String> {
     if receipt_file.exists() {
-        let _ = fs::remove_file(receipt_file);
+        return Err(format!("Case receipt path already occupied: {}", receipt_file.display()));
     }
     let abs_rom = fs::canonicalize(rom_path)
         .map_err(|e| format!("canonicalize {}: {}", rom_path.display(), e))?;
     let abs_lua = fs::canonicalize(lua_path)
         .map_err(|e| format!("canonicalize {}: {}", lua_path.display(), e))?;
 
-    let mut cmd = Command::new(mesen_bin);
+    let mut cmd = portable_command(cfg_dir);
     cmd.arg("--testrunner")
         .arg(format!("--timeout={}", timeout_sec))
         .arg(&abs_rom)
         .arg(&abs_lua)
-        .env("HOME", cfg_dir)
-        .env("XDG_CONFIG_HOME", cfg_dir)
-        .env("APPDATA", cfg_dir)
-        .env("LOCALAPPDATA", cfg_dir)
         .env("SDL_AUDIODRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
         .env("RICOHLM_MODE", mode)
@@ -67,9 +132,9 @@ fn run_mesen_case(
 
     let status = cmd
         .status()
-        .map_err(|e| format!("failed to launch MesenCE at {}: {}", mesen_bin.display(), e))?;
+        .map_err(|e| format!("failed to launch MesenCE at {}: {}", cfg_dir.display(), e))?;
     let code = status.code().unwrap_or(-1);
-    let receipt = fs::read_to_string(receipt_file).ok();
+    let receipt = fs::read_to_string(receipt_file).map_err(|e| format!("Missing Mesen case receipt {} (exit {code}): {e}", receipt_file.display()))?;
     Ok(MesenRun {
         exit_code: code,
         receipt,
@@ -91,25 +156,10 @@ pub fn run_mesen_suite(
         return Err("Build ricohlm_sxrom.nes and ricohlm_mmc5.nes first (`ricohlm-cli build-all`)".to_string());
     }
 
-    let work = repo_root.join("build/mesen_verify_work");
-    if work.exists() {
-        let _ = fs::remove_dir_all(&work);
-    }
-    let cfg_dir = work.join("cfg");
-    let mesen_ce_dir = cfg_dir.join("MesenCE");
-    let mesen2_dir = cfg_dir.join("Mesen2");
-    fs::create_dir_all(&mesen_ce_dir).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&mesen2_dir).map_err(|e| e.to_string())?;
-
-    // Disposable MesenCE 2.2.1 settings: unlock Lua io/os for testrunner + plug in Port 1 NES controller
-    let settings_json =
-        "{\"Debug\":{\"ScriptWindow\":{\"AllowIoOsAccess\":true}},\"Nes\":{\"Port1\":{\"Type\":\"NesController\"}}}\n";
-    fs::write(cfg_dir.join("settings.json"), settings_json).map_err(|e| e.to_string())?;
-    fs::write(mesen_ce_dir.join("settings.json"), settings_json).map_err(|e| e.to_string())?;
-    fs::write(mesen2_dir.join("settings.json"), settings_json).map_err(|e| e.to_string())?;
-    if let Some(bin_dir) = mesen_bin.parent() {
-        let _ = fs::write(bin_dir.join("settings.json"), settings_json);
-    }
+    let scratch = RunDirectory::create(&repo_root.join("build"))?;
+    let work = &scratch.0;
+    let cfg_dir = work.join("stock");
+    prepare_disposable_cfg(&cfg_dir, mesen_bin)?;
 
     let expect4 = work.join("expect4.txt");
     fs::write(
@@ -140,20 +190,12 @@ pub fn run_mesen_suite(
     println!("  SXROM SHA-256 : {}", sx_sha);
     println!("  MMC5  SHA-256 : {}", m5_sha);
 
-    let cap_dir_opt: Option<PathBuf> = if save_captures {
-        let d = repo_root.join("docs/captures");
-        fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-        Some(d)
-    } else {
-        Some(work.join("caps"))
-    };
-    if let Some(ref d) = cap_dir_opt {
-        fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
+    let cap_dir = work.join("caps");
+    fs::create_dir(&cap_dir).map_err(|e| e.to_string())?;
 
     // 1. SXROM token-only
     let r1 = run_mesen_case(
-        mesen_bin, &cfg_dir, &sxrom, &lua, "token-only", &expect4, None, 6000, 45, None, "sx_t",
+        &cfg_dir, &sxrom, &lua, "token-only", &expect4, None, 6000, 45, None, "sx_t",
         &work.join("r_sx_tok.json"),
     )?;
     if r1.exit_code != 0 {
@@ -163,7 +205,7 @@ pub fn run_mesen_suite(
 
     // 2. FIXED MMC5 token-only
     let r2 = run_mesen_case(
-        mesen_bin, &cfg_dir, &mmc5, &lua, "token-only", &expect4, None, 6000, 45, None, "m5_t",
+        &cfg_dir, &mmc5, &lua, "token-only", &expect4, None, 6000, 45, None, "m5_t",
         &work.join("r_m5_tok.json"),
     )?;
     if r2.exit_code != 0 {
@@ -173,8 +215,8 @@ pub fn run_mesen_suite(
 
     // 3. SXROM controller mode (Terminal -> Inspector w/ live Top-4 -> Amber -> Terminal w/ live text)
     let r3 = run_mesen_case(
-        mesen_bin, &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&pad_sx), 6000, 45,
-        cap_dir_opt.as_deref(), "mesen_sxrom", &work.join("r_sx_ctrl.json"),
+        &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&pad_sx), 6000, 45,
+        Some(&cap_dir), "mesen_sxrom", &work.join("r_sx_ctrl.json"),
     )?;
     if r3.exit_code != 0 {
         return Err(format!("MesenCE SXROM controller FAILED (rc={}): {:?}", r3.exit_code, r3.receipt));
@@ -183,8 +225,8 @@ pub fn run_mesen_suite(
 
     // 4. FIXED MMC5 controller mode
     let r4 = run_mesen_case(
-        mesen_bin, &cfg_dir, &mmc5, &lua, "controller", &expect4, Some(&pad_m5), 6000, 45,
-        cap_dir_opt.as_deref(), "mesen_mmc5", &work.join("r_m5_ctrl.json"),
+        &cfg_dir, &mmc5, &lua, "controller", &expect4, Some(&pad_m5), 6000, 45,
+        Some(&cap_dir), "mesen_mmc5", &work.join("r_m5_ctrl.json"),
     )?;
     if r4.exit_code != 0 {
         return Err(format!("MesenCE MMC5 controller FAILED (rc={}): {:?}", r4.exit_code, r4.receipt));
@@ -196,11 +238,11 @@ pub fn run_mesen_suite(
     let bad_crc = work.join("bad_crc.txt");
     fs::write(&bad_crc, "0 403 0x4097\n1 407 0x7FEE\n2 261 0xEB53\n3 378 0x516D\n").map_err(|e| e.to_string())?;
     let n1 = run_mesen_case(
-        mesen_bin, &cfg_dir, &sxrom, &lua, "token-only", &bad_crc, None, 6000, 30, None, "n1",
+        &cfg_dir, &sxrom, &lua, "token-only", &bad_crc, None, 6000, 30, None, "n1",
         &work.join("r_n1.json"),
     )?;
-    if n1.exit_code == 0 {
-        return Err("MesenCE Neg 1 (wrong CRC) unexpectedly passed!".to_string());
+    if n1.exit_code != 3 {
+        return Err(format!("Mesen case n1 expected exit 3, observed {}: {}", n1.exit_code, n1.receipt));
     }
     println!("  [PASS] MesenCE Neg 1 (wrong CRC) failed closed (rc={})", n1.exit_code);
 
@@ -208,32 +250,32 @@ pub fn run_mesen_suite(
     let swapped = work.join("swapped.txt");
     fs::write(&swapped, "1 407 0x7FEE\n0 403 0x4096\n2 261 0xEB53\n3 378 0x516D\n").map_err(|e| e.to_string())?;
     let n2 = run_mesen_case(
-        mesen_bin, &cfg_dir, &sxrom, &lua, "token-only", &swapped, None, 6000, 30, None, "n2",
+        &cfg_dir, &sxrom, &lua, "token-only", &swapped, None, 6000, 30, None, "n2",
         &work.join("r_n2.json"),
     )?;
-    if n2.exit_code == 0 {
-        return Err("MesenCE Neg 2 (swapped rows) unexpectedly passed!".to_string());
+    if n2.exit_code != 3 {
+        return Err(format!("Mesen case n2 expected exit 3, observed {}: {}", n2.exit_code, n2.receipt));
     }
     println!("  [PASS] MesenCE Neg 2 (swapped rows) failed closed (rc={})", n2.exit_code);
 
     // Neg 3: Frame timeout (500 frames < 4352 frames)
     let n3 = run_mesen_case(
-        mesen_bin, &cfg_dir, &sxrom, &lua, "token-only", &expect4, None, 500, 30, None, "n3",
+        &cfg_dir, &sxrom, &lua, "token-only", &expect4, None, 500, 30, None, "n3",
         &work.join("r_n3.json"),
     )?;
-    if n3.exit_code == 0 {
-        return Err("MesenCE Neg 3 (frame timeout) unexpectedly passed!".to_string());
+    if n3.exit_code != 6 {
+        return Err(format!("Mesen case n3 expected exit 6, observed {}: {}", n3.exit_code, n3.receipt));
     }
     println!("  [PASS] MesenCE Neg 3 (frame timeout) failed closed (rc={})", n3.exit_code);
 
     // Neg 4: Missing/unreadable pad file in controller mode
     let missing_pad = work.join("does_not_exist.txt");
     let n4 = run_mesen_case(
-        mesen_bin, &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&missing_pad), 6000, 20, None, "n4",
+        &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&missing_pad), 6000, 20, None, "n4",
         &work.join("r_n4.json"),
     )?;
-    if n4.exit_code == 0 {
-        return Err("MesenCE Neg 4 (missing pad file) unexpectedly passed!".to_string());
+    if n4.exit_code != 2 {
+        return Err(format!("Mesen case n4 expected exit 2, observed {}: {}", n4.exit_code, n4.receipt));
     }
     println!("  [PASS] MesenCE Neg 4 (missing pad file in controller mode) failed closed (rc={})", n4.exit_code);
 
@@ -241,11 +283,11 @@ pub fn run_mesen_suite(
     let bad_pad = work.join("malformed_pad.txt");
     fs::write(&bad_pad, "not_a_frame garbage\n").map_err(|e| e.to_string())?;
     let n5 = run_mesen_case(
-        mesen_bin, &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&bad_pad), 6000, 20, None, "n5",
+        &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&bad_pad), 6000, 20, None, "n5",
         &work.join("r_n5.json"),
     )?;
-    if n5.exit_code == 0 {
-        return Err("MesenCE Neg 5 (malformed pad file) unexpectedly passed!".to_string());
+    if n5.exit_code != 2 {
+        return Err(format!("Mesen case n5 expected exit 2, observed {}: {}", n5.exit_code, n5.receipt));
     }
     println!("  [PASS] MesenCE Neg 5 (malformed pad file in controller mode) failed closed (rc={})", n5.exit_code);
 
@@ -253,11 +295,11 @@ pub fn run_mesen_suite(
     let no_sel_pad = work.join("no_select_pad.txt");
     fs::write(&no_sel_pad, "250 0x08\n254 0x00\n").map_err(|e| e.to_string())?;
     let n6 = run_mesen_case(
-        mesen_bin, &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&no_sel_pad), 4600, 45, None, "n6",
+        &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&no_sel_pad), 4600, 45, None, "n6",
         &work.join("r_n6.json"),
     )?;
-    if n6.exit_code == 0 {
-        return Err("MesenCE Neg 6 (valid no-Select plan) unexpectedly passed controller mode!".to_string());
+    if n6.exit_code != 5 {
+        return Err(format!("Mesen case n6 expected exit 5, observed {}: {}", n6.exit_code, n6.receipt));
     }
     println!(
         "  [PASS] MesenCE Neg 6 (valid no-Select plan despite 4/4 matching tokens) failed controller verdict (rc={})",
@@ -265,22 +307,10 @@ pub fn run_mesen_suite(
     );
 
     if save_captures {
-        // Remove the intermediate terminal_before captures and upscale kept captures 3x nearest-neighbor (768x720)
-        if let Some(ref d) = cap_dir_opt {
-            let _ = fs::remove_file(d.join("mesen_sxrom_terminal_before.png"));
-            let _ = fs::remove_file(d.join("mesen_mmc5_terminal_before.png"));
-            for name in [
-                "mesen_sxrom_terminal.png",
-                "mesen_sxrom_inspector.png",
-                "mesen_mmc5_terminal.png",
-                "mesen_mmc5_inspector.png",
-            ] {
-                let p = d.join(name);
-                if p.exists() {
-                    crate::nes_emu::upscale_png_3x_in_place(&p)?;
-                }
-            }
-        }
+        publish_captures(repo_root, &cap_dir, &[
+            "mesen_sxrom_terminal.png", "mesen_sxrom_inspector.png",
+            "mesen_mmc5_terminal.png", "mesen_mmc5_inspector.png",
+        ])?;
     }
     println!("INDEPENDENT MESENCE 2.2.1 SUITE PASSED (SXROM + FIXED MMC5 + 6/6 NEGATIVE CONTROLS)!");
     Ok(())
@@ -288,7 +318,6 @@ pub fn run_mesen_suite(
 
 #[allow(clippy::too_many_arguments)]
 fn run_midnight_mesen_case(
-    mesen_bin: &Path,
     cfg_dir: &Path,
     rom_path: &Path,
     lua_path: &Path,
@@ -306,22 +335,18 @@ fn run_midnight_mesen_case(
     receipt_file: &Path,
 ) -> Result<MesenRun, String> {
     if receipt_file.exists() {
-        let _ = fs::remove_file(receipt_file);
+        return Err(format!("Case receipt path already occupied: {}", receipt_file.display()));
     }
     let abs_rom = fs::canonicalize(rom_path)
         .map_err(|e| format!("canonicalize {}: {}", rom_path.display(), e))?;
     let abs_lua = fs::canonicalize(lua_path)
         .map_err(|e| format!("canonicalize {}: {}", lua_path.display(), e))?;
 
-    let mut cmd = Command::new(mesen_bin);
+    let mut cmd = portable_command(cfg_dir);
     cmd.arg("--testrunner")
         .arg(format!("--timeout={}", timeout_sec))
         .arg(&abs_rom)
         .arg(&abs_lua)
-        .env("HOME", cfg_dir)
-        .env("XDG_CONFIG_HOME", cfg_dir)
-        .env("APPDATA", cfg_dir)
-        .env("LOCALAPPDATA", cfg_dir)
         .env("SDL_AUDIODRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
         .env("RICOHLM_INPUT_FILE", input_file)
@@ -343,34 +368,11 @@ fn run_midnight_mesen_case(
         .status()
         .map_err(|e| format!("failed to launch MesenCE: {}", e))?;
     let code = status.code().unwrap_or(-1);
-    let receipt = fs::read_to_string(receipt_file).ok();
+    let receipt = fs::read_to_string(receipt_file).map_err(|e| format!("Missing Mesen case receipt {} (exit {code}): {e}", receipt_file.display()))?;
     Ok(MesenRun {
         exit_code: code,
         receipt,
     })
-}
-
-fn prepare_disposable_cfg(cfg_dir: &Path, mesen_bin: &Path) -> Result<(), String> {
-    if cfg_dir.exists() {
-        let _ = fs::remove_dir_all(cfg_dir);
-    }
-    let mesen_ce_dir = cfg_dir.join("MesenCE");
-    let mesen2_dir = cfg_dir.join("Mesen2");
-    fs::create_dir_all(&mesen_ce_dir).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&mesen2_dir).map_err(|e| e.to_string())?;
-    let settings_json =
-        "{\"Debug\":{\"ScriptWindow\":{\"AllowIoOsAccess\":true}},\"Nes\":{\"Port1\":{\"Type\":\"NesController\"}}}\n";
-    fs::write(cfg_dir.join("settings.json"), settings_json).map_err(|e| e.to_string())?;
-    fs::write(mesen_ce_dir.join("settings.json"), settings_json).map_err(|e| e.to_string())?;
-    fs::write(mesen2_dir.join("settings.json"), settings_json).map_err(|e| e.to_string())?;
-    if let Some(bin_dir) = mesen_bin.parent() {
-        let _ = fs::write(bin_dir.join("settings.json"), settings_json);
-        let saves_dir = bin_dir.join("Saves");
-        if saves_dir.exists() {
-            let _ = fs::remove_dir_all(&saves_dir);
-        }
-    }
-    Ok(())
 }
 
 /// Independent MesenCE 2.2.1 Midnight Signal Full-Game Verification Suite (#19).
@@ -390,20 +392,10 @@ pub fn run_mesen_midnight_suite(
         return Err("Build Midnight Signal ROMs first (`ricohlm-cli build-all`)".to_string());
     }
 
-    let work = repo_root.join("build/mesen_midnight_work");
-    if work.exists() {
-        let _ = fs::remove_dir_all(&work);
-    }
-    fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-    let cap_dir = if save_captures {
-        let d = repo_root.join("docs/captures");
-        fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-        d
-    } else {
-        let d = work.join("caps");
-        fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-        d
-    };
+    let scratch = RunDirectory::create(&repo_root.join("build"))?;
+    let work = &scratch.0;
+    let cap_dir = work.join("caps");
+    fs::create_dir(&cap_dir).map_err(|e| e.to_string())?;
 
     println!("=== Independent MesenCE 2.2.1 Midnight Signal Suite (#19) ===");
     println!("  SXROM EN SHA-256 : {}", sha256_hex(&fs::read(&sx_en).map_err(|e| e.to_string())?));
@@ -420,7 +412,7 @@ pub fn run_mesen_midnight_suite(
     )
     .map_err(|e| e.to_string())?;
     let r1 = run_midnight_mesen_case(
-        mesen_bin, &cfg1, &sx_en, &lua, &pad_off_e1, 0, 0, 0, "CORRECTION FILED", false, false,
+        &cfg1, &sx_en, &lua, &pad_off_e1, 0, 0, 0, "CORRECTION FILED", false, false,
         345, 30, Some(&cap_dir), "mesen_ms_e1", &work.join("r1.json"),
     )?;
     if r1.exit_code != 0 {
@@ -438,7 +430,7 @@ pub fn run_mesen_midnight_suite(
     )
     .map_err(|e| e.to_string())?;
     let r2 = run_midnight_mesen_case(
-        mesen_bin, &cfg2, &sx_en, &lua, &pad_off_e2, 1, 0, 0, "RAW ENTRY KEPT", false, false,
+        &cfg2, &sx_en, &lua, &pad_off_e2, 1, 0, 0, "RAW ENTRY KEPT", false, false,
         370, 30, Some(&cap_dir), "mesen_ms_e2", &work.join("r2.json"),
     )?;
     if r2.exit_code != 0 {
@@ -461,7 +453,7 @@ pub fn run_mesen_midnight_suite(
     )
     .map_err(|e| e.to_string())?;
     let r3 = run_midnight_mesen_case(
-        mesen_bin, &cfg3, &sx_en, &lua, &pad_on_live, 0, 4, 0xCA20, "CORRECTION FILED", false, false,
+        &cfg3, &sx_en, &lua, &pad_on_live, 0, 4, 0xCA20, "CORRECTION FILED", false, false,
         6120, 60, Some(&cap_dir), "mesen_ms_live", &work.join("r3.json"),
     )?;
     if r3.exit_code != 0 {
@@ -479,7 +471,7 @@ pub fn run_mesen_midnight_suite(
     )
     .map_err(|e| e.to_string())?;
     let r4 = run_midnight_mesen_case(
-        mesen_bin, &cfg4, &sx_en, &lua, &pad_cancel, 1, 0, 0, "RAW ENTRY KEPT", false, true,
+        &cfg4, &sx_en, &lua, &pad_cancel, 1, 0, 0, "RAW ENTRY KEPT", false, true,
         800, 30, None, "ms_cancel", &work.join("r4.json"),
     )?;
     if r4.exit_code != 0 {
@@ -493,7 +485,7 @@ pub fn run_mesen_midnight_suite(
     let pad_pref = work.join("pad_pref.txt");
     fs::write(&pad_pref, "220 0x40\n224 0x00\n240 0x08\n244 0x00\n").map_err(|e| e.to_string())?;
     let r5a = run_midnight_mesen_case(
-        mesen_bin, &cfg5, &sx_en, &lua, &pad_pref, -1, 0, 0, "RADIO AI: OFF", true, false,
+        &cfg5, &sx_en, &lua, &pad_pref, -1, 0, 0, "RADIO AI: OFF", true, false,
         270, 30, None, "ms_pref_a", &work.join("r5a.json"),
     )?;
     if r5a.exit_code != 0 {
@@ -502,7 +494,7 @@ pub fn run_mesen_midnight_suite(
     let pad_idle = work.join("pad_idle.txt");
     fs::write(&pad_idle, "220 0x00\n").map_err(|e| e.to_string())?;
     let r5b = run_midnight_mesen_case(
-        mesen_bin, &cfg5, &sx_en, &lua, &pad_idle, -1, 0, 0, "RADIO AI: OFF", true, false,
+        &cfg5, &sx_en, &lua, &pad_idle, -1, 0, 0, "RADIO AI: OFF", true, false,
         240, 30, None, "ms_pref_b", &work.join("r5b.json"),
     )?;
     if r5b.exit_code != 0 {
@@ -510,15 +502,25 @@ pub fn run_mesen_midnight_suite(
     }
     println!("  [PASS] MesenCE 2.2.1 EN SXROM [MS02 Save Reload]: Amber + MODEL OFF persisted across cold launches");
 
+    let cold_cfg = work.join("cfg_pref_control");
+    prepare_disposable_cfg(&cold_cfg, mesen_bin)?;
+    let cold = run_midnight_mesen_case(
+        &cold_cfg, &sx_en, &lua, &pad_idle, -1, 0, 0, "RADIO AI: ON", false, false,
+        240, 30, None, "ms_pref_cold", &work.join("cold.json"),
+    )?;
+    if cold.exit_code != 0 {
+        return Err(format!("Fresh Mesen case inherited preferences: {}", cold.receipt));
+    }
+
     // 6. Negative Control: Wrong Ending MUST FAIL CLOSED (rc=4)
     let cfg6 = work.join("cfg_neg_wrong_end");
     prepare_disposable_cfg(&cfg6, mesen_bin)?;
     let r6 = run_midnight_mesen_case(
-        mesen_bin, &cfg6, &sx_en, &lua, &pad_off_e1, 1, 0, 0, "RAW ENTRY KEPT", false, false,
+        &cfg6, &sx_en, &lua, &pad_off_e1, 1, 0, 0, "RAW ENTRY KEPT", false, false,
         345, 30, None, "ms_neg", &work.join("r6.json"),
     )?;
-    if r6.exit_code == 0 {
-        return Err("MesenCE Midnight wrong-ending negative control falsely PASSED!".to_string());
+    if r6.exit_code != 4 {
+        return Err(format!("Mesen case r6 expected exit 4, observed {}: {}", r6.exit_code, r6.receipt));
     }
     println!("  [PASS] MesenCE 2.2.1 Negative Control (wrong ending): failed closed (rc={})", r6.exit_code);
 
@@ -526,7 +528,7 @@ pub fn run_mesen_midnight_suite(
     let cfg7 = work.join("cfg_m5");
     prepare_disposable_cfg(&cfg7, mesen_bin)?;
     let r7 = run_midnight_mesen_case(
-        mesen_bin, &cfg7, &m5_en, &lua, &pad_off_e1, 0, 0, 0, "CORRECTION FILED", false, false,
+        &cfg7, &m5_en, &lua, &pad_off_e1, 0, 0, 0, "CORRECTION FILED", false, false,
         345, 30, None, "ms_m5", &work.join("r7.json"),
     )?;
     if r7.exit_code != 0 {
@@ -540,7 +542,7 @@ pub fn run_mesen_midnight_suite(
     let pad_ja = work.join("pad_ja.txt");
     fs::write(&pad_ja, "220 0x80\n224 0x00\n").map_err(|e| e.to_string())?;
     let r8 = run_midnight_mesen_case(
-        mesen_bin, &cfg8, &sx_ja, &lua, &pad_ja, -1, 0, 0, "ACT 1", false, false,
+        &cfg8, &sx_ja, &lua, &pad_ja, -1, 0, 0, "ACT 1", false, false,
         250, 30, None, "ms_ja", &work.join("r8.json"),
     )?;
     if r8.exit_code != 0 {
@@ -549,31 +551,51 @@ pub fn run_mesen_midnight_suite(
     println!("  [PASS] MesenCE 2.2.1 JA SXROM [Kana-First Smoke]: cold boot + Title -> Act 1 verified");
 
     if save_captures {
-        let d = &cap_dir;
-        for rm in [
-            "mesen_ms_e1_act1.png",
-            "mesen_ms_e1_listen.png",
-            "mesen_ms_e2_act1.png",
-            "mesen_ms_e2_listen.png",
-            "mesen_ms_e2_title.png",
-            "mesen_ms_live_act1.png",
-            "mesen_ms_live_ending.png",
-            "mesen_ms_live_listen.png",
-            "mesen_ms_live_title.png",
-        ] {
-            let _ = fs::remove_file(d.join(rm));
-        }
-        for keep in [
-            "mesen_ms_e1_title.png",
-            "mesen_ms_e1_ending.png",
-            "mesen_ms_e2_ending.png",
-        ] {
-            let p = d.join(keep);
-            if p.exists() {
-                crate::nes_emu::upscale_png_3x_in_place(&p)?;
-            }
-        }
+        publish_captures(repo_root, &cap_dir, &[
+            "mesen_ms_e1_title.png", "mesen_ms_e1_ending.png", "mesen_ms_e2_ending.png",
+        ])?;
     }
     println!("INDEPENDENT MESENCE 2.2.1 MIDNIGHT SIGNAL SUITE PASSED (8/8 CASES, #19)!");
     Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod isolation_tests {
+    use super::*;
+
+    #[test]
+    fn staged_runner_never_writes_beside_source() {
+        let fixture = RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let source = fixture.0.join("installation");
+        fs::create_dir_all(source.join("Saves/campaign")).unwrap();
+        fs::write(source.join("settings.json"), "player settings").unwrap();
+        fs::write(source.join("Saves/campaign/slot"), "player save").unwrap();
+        let binary = source.join("Mesen");
+        fs::copy("/bin/true", &binary).unwrap();
+        let original = fs::read(&binary).unwrap();
+        let sibling = RunDirectory::create(&fixture.0).unwrap();
+        let sandbox_path;
+        {
+            let sandbox = RunDirectory::create(&fixture.0).unwrap();
+            sandbox_path = sandbox.0.clone();
+            assert_ne!(sandbox_path, sibling.0);
+            let cfg = sandbox.0.join("portable");
+            prepare_disposable_cfg(&cfg, &binary).unwrap();
+            assert!(portable_command(&cfg).status().unwrap().success());
+            let result = run_mesen_case(&cfg, &binary, &binary, "token-only", &binary,
+                None, 2, 5, None, "fake", &sandbox.0.join("receipt"));
+            assert!(result.err().unwrap().contains("Missing Mesen case receipt"));
+            fs::copy("/bin/false", cfg.join("Mesen")).unwrap();
+            assert!(!portable_command(&cfg).status().unwrap().success());
+            fs::remove_file(cfg.join("Mesen")).unwrap();
+            assert!(portable_command(&cfg).status().is_err());
+        }
+        assert!(!sandbox_path.exists());
+        assert!(sibling.0.is_dir());
+        assert!(RunDirectory::create(&binary).is_err());
+        assert_eq!(fs::read_to_string(source.join("settings.json")).unwrap(), "player settings");
+        assert_eq!(fs::read_to_string(source.join("Saves/campaign/slot")).unwrap(), "player save");
+        assert_eq!(fs::read(binary).unwrap(), original);
+        assert_eq!(fs::read_dir(source).unwrap().count(), 3);
+    }
 }

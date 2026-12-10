@@ -843,6 +843,35 @@ out_path: .asciiz "build/t0/reppen_out.bin"
     Ok(())
 }
 
+fn check_lifecycle_trace(fixture: &str, trace: &[u8]) -> Result<(), String> {
+    let mut rows = fixture.lines().map(str::trim).filter(|s| !s.is_empty() && !s.starts_with('#'));
+    if rows.next() != Some("lifecycle 1 8") {
+        return Err("unsupported kit lifecycle version or case count".into());
+    }
+    let cases = [
+        ("not-ready", 3), ("bad-argument", 3), ("context-full", 3), ("admit", 2),
+        ("busy-preserved", 5), ("read-once", 3), ("cancel", 1), ("epoch-wrap", 2),
+    ];
+    let mut offset = 0;
+    for (name, width) in cases {
+        let mut fields = rows.next().ok_or_else(|| format!("missing lifecycle case {name}"))?.split_whitespace();
+        if fields.next() != Some(name) {
+            return Err(format!("expected lifecycle case {name}"));
+        }
+        let expected = fields.map(|hex| u8::from_str_radix(hex, 16))
+            .collect::<Result<Vec<_>, _>>().map_err(|e| format!("{name}: {e}"))?;
+        let actual = trace.get(offset..offset + width);
+        if expected.len() != width || actual != Some(expected.as_slice()) {
+            return Err(format!("lifecycle {name}: expected {expected:02X?}, got {actual:02X?}"));
+        }
+        offset += width;
+    }
+    if rows.next().is_some() || trace.len() != offset {
+        return Err("extra lifecycle case or observation".into());
+    }
+    Ok(())
+}
+
 fn test_rt_abi_lifecycle(repo_root: &Path) -> Result<(), String> {
     println!("[T0] Testing 6502 Kit Runtime ABI lifecycle (#22: busy/badarg/read-once/260-wrap)...");
     let asm = format!(
@@ -1022,23 +1051,9 @@ out_path: .asciiz "build/t0/abi_out.bin"
 "#
     );
     let (raw, _) = assemble_and_run(repo_root, "abi", &asm, &[], true)?;
-    let exp: [u8; 22] = [
-        1, 1, 0,       // Case 0: not ready
-        1, 3, 1,       // Case 1: badarg, state preserved
-        1, 4, 1,       // Case 2: ctx_full, state preserved
-        0, 1,          // Case 3: admitted req_id=1
-        1, 2, 0x34, 2, 2, // Case 4: busy refused, active ptr/plen/state intact
-        0, 5, 0,       // Case 5: wrong id=0, first read=5, second read=0 (read-once)
-        0,             // Case 6: cancel blocks fragment
-        1, 2,          // Case 7: 256+ wrap never hits 0, ends at 2
-    ];
-    if raw.len() < exp.len() || raw[..exp.len()] != exp {
-        return Err(format!(
-            "Kit ABI lifecycle mismatch: got {:02X?}, exp {:02X?}",
-            &raw[..raw.len().min(22)],
-            exp
-        ));
-    }
+    let fixture = std::fs::read_to_string(repo_root.join("test/abi/lifecycle-v1.txt"))
+        .map_err(|e| format!("read lifecycle fixture: {e}"))?;
+    check_lifecycle_trace(&fixture, &raw)?;
     println!("  [PASS] 6502 Kit ABI lifecycle: not-ready, badarg, ctx-full, busy-preserve, read-once, cancel, 256-wrap exact");
     Ok(())
 }
@@ -1057,4 +1072,18 @@ pub fn run_t0_suite(repo_root: &Path, tables_dir: &Path) -> Result<(), String> {
         cyc
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::check_lifecycle_trace;
+
+    #[test]
+    fn rejects_missing_cases_and_wrong_observations() {
+        let cases = include_str!("../../../test/abi/lifecycle-v1.txt");
+        let trace = [1, 1, 0, 1, 3, 1, 1, 4, 1, 0, 1, 1, 2, 0x34, 2, 2, 0, 5, 0, 0, 1, 2];
+        assert!(check_lifecycle_trace(cases, &trace).is_ok());
+        assert!(check_lifecycle_trace(&cases.replace("01 04 01", "01 04 00"), &trace).is_err());
+        assert!(check_lifecycle_trace(&cases.replace("cancel            00", ""), &trace).is_err());
+    }
 }

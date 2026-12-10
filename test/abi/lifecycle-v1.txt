@@ -1,0 +1,11 @@
+# ABI version and ordered case count, decimal.
+lifecycle 1 8
+# Case name followed by captured result bytes in hexadecimal.
+not-ready         01 01 00
+bad-argument      01 03 01
+context-full      01 04 01
+admit             00 01
+busy-preserved    01 02 34 02 02
+read-once         00 05 00
+cancel            00
+epoch-wrap        01 02

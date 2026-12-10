@@ -51,6 +51,8 @@ Entry points (hardened lifecycle, Issue #22):
 
 All lifecycle invariants (not-ready, badarg, ctx-full, busy-preserve, read-once, cancel, and 256-request epoch wrap) are verified in a standalone 6502 `sim65` ABI suite (`ricohlm-cli t0`).
 
+The portable [ABI v1 lifecycle fixture](../test/abi/lifecycle-v1.txt) defines eight ordered cases for the T0 runner. A header gives the decimal ABI version and case count. Each remaining row names a case and its hexadecimal observations. Admission rows record carry, return value and state where sampled. Busy refusal also records the active pointer low byte and prompt length. Read-once records the wrong-handle, matching-handle and repeated read lengths. Cancel records the subsequent read length. Wrap records the minimum and final handles across 256 admissions. A missing row, changed expectation or extra output fails `ricohlm-cli t0`.
+
 ## 3. Minimal Consumer Example: Village Notice Board
 
 [examples/notice_board/notice_board.inc](../examples/notice_board/notice_board.inc) is a complete, standalone SXROM ROM with zero Midnight Signal code copied. It demonstrates:
