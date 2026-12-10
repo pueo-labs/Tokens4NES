@@ -83,6 +83,37 @@ fn publish_captures(root: &Path, captures: &Path, names: &[&str]) -> Result<(), 
 struct MesenRun {
     exit_code: i32,
     receipt: String,
+    observed: Option<KitObservation>,
+    rom_sha: String,
+}
+
+struct KitObservation {
+    reason: String,
+    frames: u32,
+    count: usize,
+    tokens: Vec<(usize, usize, u16)>,
+}
+
+impl KitObservation {
+    fn parse(detail: &str, mode: &str, verdict: &str) -> Result<Self, String> {
+        let mut lines = detail.lines();
+        if [lines.next(), lines.next(), lines.next()] != [Some("kit-observation-v1"), Some(mode), Some(verdict)] {
+            return Err(format!("Invalid kit observation for {mode}"));
+        }
+        let reason = lines.next().ok_or("missing kit reason")?.to_string();
+        let frames = lines.next().and_then(|n| n.parse().ok()).ok_or("missing kit frame")?;
+        let count = lines.next().and_then(|n| n.parse().ok()).ok_or("missing kit count")?;
+        let mut tokens = Vec::new();
+        for line in lines {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            let [pos, id, crc, "1", "0"] = fields.as_slice() else {
+                return Err(format!("unhealthy or malformed kit token: {line}"));
+            };
+            tokens.push((pos.parse().map_err(|_| "bad position")?, id.parse().map_err(|_| "bad token")?,
+                u16::from_str_radix(crc, 16).map_err(|_| "bad CRC")?));
+        }
+        Ok(Self { reason, frames, count, tokens })
+    }
 }
 
 fn read_case_result(
@@ -101,7 +132,20 @@ fn read_case_result(
     {
         return Err(format!("Mesen case identity mismatch for {case}: {fields:?}"));
     }
-    Ok(MesenRun { exit_code: code, receipt: detail })
+    let observed = if mode.starts_with("kit-") {
+        Some(KitObservation::parse(&detail, mode, verdict)?)
+    } else {
+        None
+    };
+    Ok(MesenRun { exit_code: code, receipt: detail, observed, rom_sha: sha.to_string() })
+}
+
+fn stage_rom(cfg: &Path, rom: &Path) -> Result<(PathBuf, String), String> {
+    let bytes = fs::read(rom).map_err(|e| format!("read {}: {e}", rom.display()))?;
+    let hash = sha256_hex(&bytes);
+    let path = cfg.join(format!("{hash}.nes"));
+    fs::write(&path, bytes).map_err(|e| format!("stage {}: {e}", path.display()))?;
+    Ok((path, hash))
 }
 
 fn run_mesen_case(
@@ -122,12 +166,10 @@ fn run_mesen_case(
     if receipt_file.exists() {
         return Err(format!("Case receipt path already occupied: {}", receipt_file.display()));
     }
-    let abs_rom = fs::canonicalize(rom_path)
-        .map_err(|e| format!("canonicalize {}: {}", rom_path.display(), e))?;
+    let (abs_rom, sha) = stage_rom(&cfg_dir, rom_path)?;
     let abs_lua = fs::canonicalize(lua_path)
         .map_err(|e| format!("canonicalize {}: {}", lua_path.display(), e))?;
 
-    let sha = sha256_hex(&fs::read(&abs_rom).map_err(|e| e.to_string())?);
     let mut cmd = portable_command(&cfg_dir);
     cmd.arg("--testrunner")
         .arg(format!("--timeout={}", timeout_sec))
@@ -355,12 +397,10 @@ fn run_midnight_mesen_case(
     if receipt_file.exists() {
         return Err(format!("Case receipt path already occupied: {}", receipt_file.display()));
     }
-    let abs_rom = fs::canonicalize(rom_path)
-        .map_err(|e| format!("canonicalize {}: {}", rom_path.display(), e))?;
+    let (abs_rom, sha) = stage_rom(cfg_dir, rom_path)?;
     let abs_lua = fs::canonicalize(lua_path)
         .map_err(|e| format!("canonicalize {}: {}", lua_path.display(), e))?;
 
-    let sha = sha256_hex(&fs::read(&abs_rom).map_err(|e| e.to_string())?);
     let mut cmd = portable_command(cfg_dir);
     cmd.arg("--testrunner")
         .arg(format!("--timeout={}", timeout_sec))
@@ -613,7 +653,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         if cart.is_some_and(|selected| selected != *name) { continue; }
         let frames: u32 = frames.parse().map_err(|_| format!("invalid frame bound: {row}"))?;
         let rom = root.join(format!("build/{name}_sxrom.nes"));
-        let sha = sha256_hex(&fs::read(&rom).map_err(|e| format!("read {}: {e}", rom.display()))?);
+        let mut accepted = None;
         let mut pads = String::new();
         for tap in taps.split_whitespace() {
             let (frame, mask) = tap.split_once(':').ok_or_else(|| format!("invalid tap {tap}"))?;
@@ -649,15 +689,43 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             if run.exit_code != code {
                 return Err(format!("{case}: expected {code}, got {}: {}", run.exit_code, run.receipt));
             }
+            let observed = run.observed.ok_or("missing kit observations")?;
+            let observed_frames = observed.frames;
+            let rows = &observed.tokens;
+            let expected_rows = if control == "wrong-crc" { &tokens[..1] } else { &tokens[..] };
+            if observed.count != rows.len() || rows.len() != expected_rows.len()
+                || !rows.iter().zip(expected_rows).all(|(&(pos, id, crc), &(ep, ei, ec))|
+                    pos == ep as usize && id == ei as usize && crc == ec)
+            {
+                return Err(format!("{case}: unexpected token observations: {}", run.receipt));
+            }
+            let reason = observed.reason;
+            let correct_result = match control {
+                "pass" => reason == format!("controller route and expected screen: {screen}"),
+                "wrong-screen" => reason == format!("kit screen missing: {required_screen}"),
+                "wrong-crc" => reason.starts_with("tuple mismatch at row #1:"),
+                _ => false,
+            };
+            if !correct_result || observed_frames > frames
+                || (control != "wrong-crc" && observed_frames != frames)
+            {
+                return Err(format!("{case}: unexpected completion: {}", run.receipt));
+            }
+            if control == "pass" {
+                let crc = rows.last().map(|row| format!("{:04X}", row.2)).unwrap_or_else(|| "none".into());
+                accepted = Some((run.rom_sha, observed_frames, rows.len(), crc));
+            } else if accepted.as_ref().is_none_or(|(sha, _, _, _)| sha != &run.rom_sha) {
+                return Err(format!("{case}: control ROM differs from accepted ROM"));
+            }
             println!("  [PASS] {case} (rc={code})");
         }
-        let crc = tokens.last().map(|&(_, _, crc)| format!("{crc:04X}")).unwrap_or_else(|| "none".into());
+        let (sha, frames, count, crc) = accepted.ok_or_else(|| format!("missing pass for {name}-{route}"))?;
         let controls = match (*name, *route) {
             ("notice_board", "live") => "wrong CRC and wrong screen rejected",
             (_, "live") => "wrong CRC rejected",
             _ => "",
         };
-        writeln!(report, "| {name} | {route} | `{sha}` | {frames} | {} | {crc} | {controls} |", tokens.len()).unwrap();
+        writeln!(report, "| {name} | {route} | `{sha}` | {frames} | {count} | {crc} | {controls} |").unwrap();
         passed += 1;
     }
     if passed == 0 { return Err("no matching kit replay".into()); }
@@ -708,6 +776,10 @@ mod isolation_tests {
             assert!(check("kit-live", "a", "hash").is_err());
         }
         fs::write(receipt.with_extension("proof"), "mesen-case-v1\nkit-live\na\npass\n/kit.nes\nhash\n").unwrap();
+        assert!(check("kit-live", "a", "hash").is_err());
+        fs::write(&receipt, "kit-observation-v1\nkit-live\nfail\nwrong\n1\n0\n").unwrap();
+        assert!(check("kit-live", "a", "hash").is_err());
+        fs::write(&receipt, "kit-observation-v1\nkit-live\npass\ndone\n1\n0\n").unwrap();
         assert!(check("kit-live", "a", "hash").is_ok());
         assert!(check("kit-live", "b", "hash").is_err());
         assert!(check("kit-cancel", "a", "hash").is_err());

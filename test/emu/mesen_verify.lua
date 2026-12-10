@@ -93,26 +93,34 @@ local function write_receipt(verdict, reason)
     if receipt_path == "" then return end
     local f = io.open(receipt_path, "w")
     if not f then return end
-    local tok_parts = {}
-    for _, t in ipairs(observed_tokens) do
-        table.insert(tok_parts, string.format(
-            '{"pos":%d,"id":%d,"crc":"0x%04X","sat":%d,"selftest":%d,"frame":%d}',
-            t.pos, t.id, t.crc, t.sat, t.selftest, t.frame
+    if mode:sub(1, 4) == "kit-" then
+        f:write("kit-observation-v1\n", mode, "\n", verdict, "\n", reason, "\n",
+            tostring(frame_count), "\n", tostring(matched), "\n")
+        for _, t in ipairs(observed_tokens) do
+            f:write(string.format("%d %d %04X %d %d\n", t.pos, t.id, t.crc, t.selftest, t.sat))
+        end
+    else
+        local tok_parts = {}
+        for _, t in ipairs(observed_tokens) do
+            table.insert(tok_parts, string.format(
+                '{"pos":%d,"id":%d,"crc":"0x%04X","sat":%d,"selftest":%d,"frame":%d}',
+                t.pos, t.id, t.crc, t.sat, t.selftest, t.frame
+            ))
+        end
+        local cap_parts = {}
+        for _, c in ipairs(captured_files) do
+            table.insert(cap_parts, '"' .. c:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"')
+        end
+        local esc_reason = (reason or ""):gsub("\\", "\\\\"):gsub('"', '\\"')
+        f:write(string.format(
+            '{\n  "emulator": "MesenCE 2.2.1",\n  "mode": "%s",\n  "verdict": "%s",\n  "reason": "%s",\n  "frames": %d,\n  "matched_tokens": %d,\n  "controller_phase": %d,\n  "frame_terminal_before": %d,\n  "frame_inspector": %d,\n  "frame_terminal_after": %d,\n  "saw_amber_palette": %s,\n  "captures": [%s],\n  "tokens": [%s]\n}\n',
+            mode, verdict, esc_reason, frame_count, matched, phase,
+            frame_term_before, frame_inspector, frame_term_after,
+            saw_amber and "true" or "false",
+            table.concat(cap_parts, ", "),
+            table.concat(tok_parts, ", ")
         ))
     end
-    local cap_parts = {}
-    for _, c in ipairs(captured_files) do
-        table.insert(cap_parts, '"' .. c:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"')
-    end
-    local esc_reason = (reason or ""):gsub("\\", "\\\\"):gsub('"', '\\"')
-    f:write(string.format(
-        '{\n  "emulator": "MesenCE 2.2.1",\n  "mode": "%s",\n  "verdict": "%s",\n  "reason": "%s",\n  "frames": %d,\n  "matched_tokens": %d,\n  "controller_phase": %d,\n  "frame_terminal_before": %d,\n  "frame_inspector": %d,\n  "frame_terminal_after": %d,\n  "saw_amber_palette": %s,\n  "captures": [%s],\n  "tokens": [%s]\n}\n',
-        mode, verdict, esc_reason, frame_count, matched, phase,
-        frame_term_before, frame_inspector, frame_term_after,
-        saw_amber and "true" or "false",
-        table.concat(cap_parts, ", "),
-        table.concat(tok_parts, ", ")
-    ))
     f:close()
     local proof_path = os.getenv("RICOHLM_PROOF_FILE")
     if proof_path then

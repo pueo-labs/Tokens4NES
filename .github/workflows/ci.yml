@@ -229,3 +229,12 @@ jobs:
         run: |
           tools/ricohlm-cli/target/release/ricohlm-cli mesen-kit --mesen ~/.local/mesen/Mesen
           cat build/mesen-kit.md >> "$GITHUB_STEP_SUMMARY"
+          awk '/^\| [a-z_]+ \|/ {
+            name=$2; if (!seen[name]++) order[++n]=name
+            routes[name]=routes[name] (routes[name] ? ", " : "") $4
+          } END {
+            print "| SXROM cartridge | Routes verified by MesenCE |"
+            print "| --- | --- |"
+            for (i=1;i<=n;i++) print "| " order[i] " | " routes[order[i]] " |"
+          }' build/mesen-kit.md > build/kit-coverage.md
+          sed -n '/<!-- kit-coverage-begin -->/,/<!-- kit-coverage-end -->/{ /<!--/!p; }' docs/verification.md | diff -u build/kit-coverage.md -

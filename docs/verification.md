@@ -63,3 +63,22 @@ Pass the official standalone Linux x64 MesenCE 2.2.1 executable to `mesen-verify
 Run `ricohlm-cli mesen-kit --mesen /path/to/Mesen` after `build-all`. Use `--cart notice_board` for one cartridge. The driver takes expected token IDs and rolling CRCs from the integer reference, drives Port 1, checks the final nametable and records results after case identity validation. Every live route has a wrong-CRC control. The Notice Board wrong-screen control keeps every token correct and requires the controller verdict to fail. The full report is written to `build/mesen-kit.md` and published in the GitHub Actions job summary.
 
 Signal Voice's authored route plays its chime. PULSE DECK starts inference automatically and its cancel route returns to the running beat with Auto off. Agent Studio offers cancellation and agent settings, with no authored substitute for a generated chat response.
+
+The internal Rust emulator also exercises each kit cartridge. CI compares this table with the routes accepted by the independent run. Each live row requires exact reference tokens and rejection of a planted incorrect CRC.
+
+<!-- kit-coverage-begin -->
+| SXROM cartridge | Routes verified by MesenCE |
+| --- | --- |
+| notice_board | live, cancel, authored |
+| museum | live, cancel, authored |
+| comet_dispatch | live, cancel, authored |
+| signal_chat | live, cancel, authored |
+| prompt_painter | live, cancel, authored |
+| signal_voice | live, cancel, authored |
+| intermission_club | live, cancel, authored |
+| low_water | live, cancel, authored |
+| nowhere_am | live, cancel, authored |
+| turtle | live, cancel, authored |
+| pulse_deck | live, cancel |
+| pi_harness | live, cancel |
+<!-- kit-coverage-end -->
