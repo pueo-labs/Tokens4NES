@@ -49,6 +49,7 @@ ms_a2_clue1:    .byte "FACT: REPLAYED MAINT SIGNAL."
 ms_a2_q:        .byte "HOW DO YOU FILE THIS ENTRY? "
 ms_a2_opt0:     .byte "  FILE PROVISIONAL CORRECTN "
 ms_a2_opt1:     .byte "  KEEP RAW ENTRY UNRESOLVED "
+ms_witness:     .byte "MIRA: 3 TAPS CUED MY TAPE.  "
 ms_a2_hint:     .byte "U/D:PICK  A:FILE  SEL:INSP  "
 
 ms_e0_hdr:      .byte "END 1/2: CORRECTION FILED   "

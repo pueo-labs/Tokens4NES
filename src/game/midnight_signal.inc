@@ -64,6 +64,10 @@ ms_prompt_twist0:
 ms_prompt_twist1:
     .word 1, 346
 
+; In a return call the earlier observation precedes the present one.
+ms_prompt_pair_time: .word 1,346,338
+ms_prompt_pair_taps: .word 1,338,346
+
 ; Phosphor palettes (Green or Amber on true black only - PRINCIPLES.md)
 pal_green:
     .byte $0F, $1A, $2A, $3A
@@ -104,7 +108,7 @@ insp_row_lo: .byte $C2, $02, $42, $82
 ;   +0..+3  : "MS02"
 ;   +4..+5  : uint16 LE monotonic generation (modular wrap diff < $8000)
 ;   +6      : pal_mode (0/1)
-;   +7      : world_seed (0..3)
+;   +7      : world in low 2 bits, prior station + 1 in high nibble (0 unknown)
 ;   +8      : endings_mask in bits 0..1, last completed transmission in bits 2..3
 ;   +9      : model_en (0/1)
 ;   +10     : audio_en (0/1)
@@ -114,6 +118,7 @@ insp_row_lo: .byte $C2, $02, $42, $82
 ;   +16     : write-last commit byte ($A5 = committed; cleared to $00 before write)
 ; Migrates legacy "MS01" at $6F80 into Slot B first without overwriting $6F80.
 ; -----------------------------------------------------------------------------
+MS_CALL_CHANNEL = $9D ; 0 unknown, otherwise 1..4
 MS_LAST_CALL = $9C ; Completed transmission: 0 unknown, 1 timestamp, 2 cadence
 ms_sound_on:  .byte "RECEIVER: SOUND ON          "
 ms_sound_off: .byte "RECEIVER: MUTED             "
@@ -183,6 +188,16 @@ ms_apply_ms02_slot:
     lda (ZP_PLO),y
     and #3
     sta ZP_WORLD_SEED
+    lda (ZP_PLO),y
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    cmp #5
+    bcc :+
+    lda #0
+:
+    sta MS_CALL_CHANNEL
     iny
     lda (ZP_PLO),y
     and #3
@@ -328,6 +343,7 @@ ms_sram_load:
     lda #16
     sta ZP_INV_TEMP
     lda #0
+    sta MS_CALL_CHANNEL
     sta MS_LAST_CALL
     sta ZP_SAVE_GEN_LO
     sta ZP_SAVE_GEN_HI
@@ -336,6 +352,7 @@ ms_sram_load:
 
 @defaults:
     lda #0
+    sta MS_CALL_CHANNEL
     sta MS_LAST_CALL
     sta ZP_PAL_MODE
     sta ZP_WORLD_SEED
@@ -413,7 +430,12 @@ ms_sram_save:
     lda ZP_PAL_MODE
     sta (ZP_PLO),y
     iny
-    lda ZP_WORLD_SEED
+    lda MS_CALL_CHANNEL
+    asl a
+    asl a
+    asl a
+    asl a
+    ora ZP_WORLD_SEED
     sta (ZP_PLO),y
     iny
     lda MS_LAST_CALL
@@ -1177,6 +1199,16 @@ render_current_screen:
     lda #$1E                        ; crisp 2bpp phosphor arrow pointer
     sta PPUDATA
 
+    jsr ms_pair_known
+    bcc @no_witness
+    lda #<ms_witness
+    sta ZP_PLO
+    lda #>ms_witness
+    sta ZP_PLO+1
+    lda #$22
+    ldx #$C2
+    jsr ppu_write_str28
+@no_witness:
     lda #<ms_a2_hint
     sta ZP_PLO
     lda #>ms_a2_hint
@@ -1931,6 +1963,24 @@ main_loop:
 @a1_done:
     jmp main_loop
 
+ms_pair_known:
+    ldx ZP_WORLD_SEED
+    inx
+    cpx MS_CALL_CHANNEL
+    bne @missing
+    lda ZP_GAME_TWIST
+    eor #1
+    clc
+    adc #1
+    cmp MS_LAST_CALL
+    beq @found
+@missing:
+    clc
+    rts
+@found:
+    sec
+    rts
+
 ; --- Execute bounded 4-token live 6502 burst via rt_begin_job / rt_step ---
 run_act1_burst:
     lda ZP_RT_MODEL_EN
@@ -1938,6 +1988,20 @@ run_act1_burst:
     rts                             ; authored-only mode: zero wait!
 :
 
+    jsr ms_pair_known
+    bcc @single
+    ldx #<ms_prompt_pair_time
+    ldy #>ms_prompt_pair_time
+    lda ZP_GAME_TWIST
+    beq @pair
+    ldx #<ms_prompt_pair_taps
+    ldy #>ms_prompt_pair_taps
+@pair:
+    stx ZP_RT_PROMPT_PTR
+    sty ZP_RT_PROMPT_PTR+1
+    lda #3
+    bne @length
+@single:
     ; Select prompt pointer based on player's Act 1 twist (0 vs 1)
     lda ZP_GAME_TWIST
     bne @p_t1
@@ -1953,6 +2017,7 @@ run_act1_burst:
     sta ZP_RT_PROMPT_PTR+1
 @p_set:
     lda #2                          ; 2 compact prompt tokens (BOS + word)
+@length:
     sta ZP_RT_PROMPT_LEN
     lda #4                          ; bounded 4-token live burst
     sta ZP_RT_MAX_GEN
@@ -2100,6 +2165,9 @@ ms_on_a2:
     ldx ZP_GAME_TWIST
     inx
     stx MS_LAST_CALL
+    ldx ZP_WORLD_SEED
+    inx
+    stx MS_CALL_CHANNEL
     jsr ms_sram_save
     lda #GS_ENDING
     sta ZP_GAME_STATE

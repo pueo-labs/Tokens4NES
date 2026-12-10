@@ -807,6 +807,17 @@ pub fn run_mesen_midnight_suite(
     }
     println!("  [PASS] correct ending tile IDs with a damaged Japanese glyph rejected");
 
+    for (rom,mode,negative) in [
+        (&sx_en,"witness-en",false),(&m5_en,"witness-mmc5",false),(&sx_ja,"witness-ja",false),
+        (&sx_en,"witness-retune",false),(&sx_ja,"witness-ja-wrong",true)
+    ] {
+        let receipt=work.join(format!("{mode}.txt"));
+        let result=run_mesen_case(mesen_bin,rom,&repo_root.join("test/emu/mesen_witness.lua"),
+            mode,&receipt,None,700,30,None,mode,&receipt)?;
+        let (code,reason)=if negative {(3,"witness mismatch")} else {(0,"station row exact")};
+        if result.exit_code!=code || result.receipt.trim()!=reason {return Err(format!("{mode}: {}",result.receipt));}
+        println!("  [PASS] {mode}: {reason}, {}",result.rom_sha);
+    }
     if save_captures {
         let mut names: Vec<String> = ["mesen_ms_e1_title.png", "mesen_ms_e1_ending.png", "mesen_ms_e2_ending.png"]
             .into_iter().map(String::from).collect();
@@ -1062,6 +1073,8 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
     }
     if cart.is_none_or(|name|name=="second_shift"){
         for (mode,code,reason) in [
+            ("producer-floor",0,"continuous floor with exact two-operation return"),
+            ("producer-floor-gap",5,"floor broke before admission"),
             ("producer-space",0,"two exact operations and a finished model take"),
             ("producer-lift",0,"two exact operations and a finished model take"),
             ("producer-bad-note",5,"producer return score mismatch"),

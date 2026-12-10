@@ -183,6 +183,9 @@ ms_a2_opt0:
 ms_a2_opt1:
     .byte "  ", KA_SI, KA_N, KA_KO, KA_DAK, KA_U, " ", KA_WO, " ", KA_TO, KA_SI, KA_DAK, KA_RU
     PAD28 ms_a2_opt1
+ms_witness:
+    .byte KA_MI,KA_RA,": ",KA_KI,KA_TA," ",KA_NO," ",KA_KO,KA_E," ",KA_HA," ",KA_WA,KA_TA,KA_SI,KA_MAR
+    PAD28 ms_witness
 ms_a2_hint:
     .byte "U/D:PICK  A:OK     SEL:INSP"
     PAD28 ms_a2_hint

@@ -345,6 +345,220 @@ fn check_new_hooks(
     Ok(())
 }
 
+fn check_live_floor(rom: &Path, doc: &mut String) -> Result<(), String> {
+    for (hook, select) in [("descending", 4), ("repeated", 8)] {
+        let mut rules_tracks = Vec::new();
+        for (brief, button) in [("space", 2), ("lift", 1)] {
+            let rules = play(rom, 8000, &[(2400, select), (2450, 64 | button)])?;
+            let live = play(rom, 11000, &[(2400, select), (2450, 32 | button)])?;
+            let quiet = play(rom, 11000, &[(2400, select), (2450, button)])?;
+            let decision = |r: &RunResult| {
+                r.tokens
+                    .iter()
+                    .map(|t| (t.pos, t.id, t.crc, t.head_scratch))
+                    .collect::<Vec<_>>()
+            };
+            if decision(&quiet) != decision(&live)
+                || live.tokens.len() != 2
+                || !rules.tokens.is_empty()
+                || rules.saw_busy
+            {
+                return Err(format!(
+                    "{hook} {brief}: live/rules model evidence mismatch"
+                ));
+            }
+            let start = live
+                .ram_writes
+                .iter()
+                .find(|&&(f, a, v)| f > 2400 && a == 0x264 && v == 1)
+                .ok_or("live floor never started")?
+                .0;
+            let finish = live
+                .ram_writes
+                .iter()
+                .find(|&&(f, a, v)| f > start && a == 0x265 && v == 1)
+                .ok_or("live floor never finished")?
+                .0;
+            let accepted: Vec<_> = live
+                .ram_writes
+                .iter()
+                .filter(|&&(f, a, v)| f > start && a == 0x279 && v == 1)
+                .map(|w| w.0)
+                .collect();
+            if accepted.len() != 1
+                || finish != accepted[0] + 896
+                || accepted[0] <= start + 1792
+                || (accepted[0] - start - 1792) % 448 != 0
+                || live
+                    .apu_writes
+                    .iter()
+                    .any(|&(f, a, v)| f >= start && f < finish && a == 0x4015 && v == 0)
+            {
+                return Err(format!(
+                    "{hook} {brief}: discontinuous live set start {start}, accepted {accepted:?}, finish {finish}"
+                ));
+            }
+            let bars: std::collections::BTreeSet<_> = live
+                .ram_writes
+                .iter()
+                .filter(|&&(f, a, _)| f >= start && f <= finish && a == 0x264)
+                .map(|w| w.0)
+                .collect();
+            if !bars.into_iter().eq((start..=finish).step_by(112)) {
+                return Err("live rules floor lost a downbeat".into());
+            }
+            for window in (start + 1792..accepted[0]).step_by(448) {
+                for register in [0x4003u16, 0x400b, 0x400f] {
+                    if !live
+                        .apu_writes
+                        .iter()
+                        .any(|&(f, a, _)| f >= window && f < window + 448 && a == register)
+                    {
+                        return Err(format!(
+                            "{hook} {brief} silent voice {register:x} in extension at {window}"
+                        ));
+                    }
+                }
+            }
+            let clock = |r: &RunResult| {
+                r.ram_writes
+                    .iter()
+                    .find(|&&(f, a, v)| f > 2400 && a == 0x264 && v == 1)
+                    .map(|w| w.0)
+                    .ok_or("missing written downbeat")
+            };
+            let rules_start = clock(&rules)?;
+            let prefix = |r: &RunResult, f: u32| {
+                r.apu_writes
+                    .iter()
+                    .filter(|e| e.0 >= f && e.0 < f + 1792)
+                    .map(|e| (e.0 - f, e.1, e.2))
+                    .collect::<Vec<_>>()
+            };
+            let written = prefix(&rules, rules_start);
+            if prefix(&live, start) != written || rules.cpu_ram[0x265] != 1 {
+                return Err(format!(
+                    "{hook} {brief} live floor changed its written take while drafting"
+                ));
+            }
+            rules_tracks.push(written);
+            writeln!(doc,"For {hook} {brief}, the continuous rules take began on frame {start}. The first possible handoff was frame {}. The second verified model decision arrived on frame {}. The sequencer admitted the pair on frame {} and finished on frame {finish}. All downbeats stayed 112 frames apart and peak NMI was {} cycles (T2 pass).",start+1792,live.tokens[1].frame,accepted[0],live.max_nmi_cyc).unwrap();
+        }
+        if rules_tracks[0] == rules_tracks[1] {
+            return Err(format!("{hook}: rules ignored the brief"));
+        }
+    }
+    for revoke in [64, 0x28] {
+        let canceled = play(rom, 8500, &[(230, 0x21), (1350, revoke)])?;
+        if !canceled.saw_cancel
+            || !canceled.tokens.is_empty()
+            || canceled.cpu_ram[0x279] != 0
+            || canceled.cpu_ram[0x265] != 1
+        {
+            return Err("live floor admitted a canceled or pinned draft".into());
+        }
+    }
+    for pin in [400, 2300] {
+        for button in [0x41, 0x42] {
+            let pinned = play(rom, 5000, &[(pin, 0x28), (pin + 30, button)])?;
+            if pinned.cpu_ram[0x26b] != 1
+                || pinned.cpu_ram[0x2d2] != 0
+                || pinned.saw_busy
+                || pinned
+                    .ram_writes
+                    .iter()
+                    .filter(|&&(_, a, v)| a == 0x264 && v == 1)
+                    .count()
+                    != 1
+            {
+                return Err("written brief bypassed harmony pin".into());
+            }
+        }
+    }
+    let first = play(rom, 7100, &[(230, 0x21)])?;
+    let first_commit = first
+        .ram_writes
+        .iter()
+        .find(|&&(_, a, v)| a == 0x279 && v == 1)
+        .ok_or("first continuous admission missing")?
+        .0;
+    let replaced = play(rom, 14000, &[(230, 0x21), (first_commit + 30, 0x22)])?;
+    let commits: Vec<_> = replaced
+        .ram_writes
+        .iter()
+        .filter(|&&(_, a, v)| a == 0x279 && v == 1)
+        .map(|w| w.0)
+        .collect();
+    if commits.len() != 2 || replaced.cpu_ram[0x279] != 1 || replaced.tokens.len() != 4 {
+        return Err(format!("stale second admission {commits:?}"));
+    }
+    let undo = play(
+        rom,
+        commits[1] + 220,
+        &[
+            (230, 0x21),
+            (first_commit + 30, 0x22),
+            (commits[1] + 10, 64),
+        ],
+    )?;
+    if undo.cpu_ram[0x279] != 0
+        || undo.cpu_ram[0x210 + 11] != 5
+        || undo.cpu_ram[0x210 + 15] != 8
+        || undo.cpu_ram[0x210 + 9] != undo.cpu_ram[0x2c9]
+        || undo.cpu_ram[0x210 + 13] != undo.cpu_ram[0x2cb]
+    {
+        return Err("undo of second continuous admission kept an earlier model note".into());
+    }
+
+    // Reject publication in a disposable twin. The normal transport must
+    // finish its twelve extensions, discard the brief and allow a clean replay.
+    let mut twin = std::fs::read(rom).map_err(|e| e.to_string())?;
+    let publish = [0xad, 0x73, 2, 0x8d, 0xce, 2, 0xa9, 1, 0x8d, 0x70, 2, 0x60];
+    let hits: Vec<_> = twin
+        .windows(publish.len())
+        .enumerate()
+        .filter_map(|(i, w)| (w == publish).then_some(i))
+        .collect();
+    if hits.len() != 2 {
+        return Err(format!(
+            "expected two fixed-bank publication sites, got {}",
+            hits.len()
+        ));
+    }
+    for i in hits {
+        twin[i + 7] = 0;
+    }
+    let scratch =
+        crate::run_directory::RunDirectory::create(rom.parent().ok_or("missing build directory")?)?;
+    let path = scratch.0.join("unpublished.nes");
+    std::fs::write(&path, twin).map_err(|e| e.to_string())?;
+    let expired = play(&path, 11000, &[(230, 0x21), (7800, 128)])?;
+    let stops: Vec<_> = expired
+        .ram_writes
+        .iter()
+        .filter(|&&(_, a, v)| a == 0x265 && v == 1)
+        .map(|w| w.0)
+        .collect();
+    let ordinary = play(rom, 11000, &[(7800, 128)])?;
+    let original_stop = ordinary
+        .ram_writes
+        .iter()
+        .find(|&&(_, a, v)| a == 0x265 && v == 1)
+        .ok_or("no written ending")?
+        .0;
+    if stops.len() != 2
+        || stops[0] != original_stop + 12 * 448
+        || expired.cpu_ram[0x2d1..0x2d3] != [0, 0]
+        || expired.cpu_ram[0x279] != 0
+        || expired.cpu_ram[0x210..0x220] != ordinary.cpu_ram[0x210..0x220]
+    {
+        return Err(format!(
+            "expired draft survived the written replay, stops {stops:?}, first {original_stop}"
+        ));
+    }
+    Ok(())
+}
+
 pub fn verify(root: &Path, write: bool) -> Result<(), String> {
     let rom = root.join("build/pulse_deck_sxrom.nes");
     let mut reference = IntTransformer::load(&root.join("tables"))?;
@@ -471,6 +685,7 @@ pub fn verify(root: &Path, write: bool) -> Result<(), String> {
         &mut doc,
     )?;
     check_new_hooks(&root.join("build/second_shift_sxrom.nes"), &mut reference, &mut doc)?;
+    check_live_floor(&root.join("build/second_shift_sxrom.nes"), &mut doc)?;
     let path = root.join("docs/music-replay.md");
     if write {
         fs::write(path, &doc).map_err(|e| e.to_string())?;

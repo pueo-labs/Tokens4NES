@@ -328,3 +328,20 @@ Run `player-check` after building the cartridges. The verifier drives Notice Boa
 For eight one-frame Down presses, a second cold session runs to the same frame without the press. The first differing player-visible frame followed after two or three frames in both titles. Notice Board took three frames in seven of eight cases. Comet took three frames in two of eight. Each route also rejects a stale frame, repeated sequence, opposing directions, excessive hold and an attempted hidden field. These are scripted emulator controls. Fresh-player comprehension and preference remain unmeasured.
 
 The Rust frame renderer now applies the eight-sprite scanline limit, lower OAM index priority, foreground/background priority, independent left-edge masks, both flip bits and 8x16 bank selection. A planted ninth sprite and an occluded highest-priority sprite exercise two cases that previously drew extra pixels. Across the 6,000-frame scene replays, Notice Board needed at most one sprite per scanline after each completed interrupt. The two Midnight Signal routes and Pulse Deck had sprites disabled or zero visible demand at those samples. [NESdev OAM](https://www.nesdev.org/wiki/PPU_OAM) and [sprite priority](https://www.nesdev.org/wiki/PPU_sprite_priority).
+
+## Wave 53 station witness and continuous music
+
+In Act 2 of Midnight Signal, collect the two distinct station clues on the same channel to earn Mira's authored witness. The saved channel occupies four existing bits. Older logs still load. An unqualified historical clue, a repeated clue or a clue on another channel cannot establish the pair. Retuning back to the original channel can complete it. Clue order also changes the optional live prompt. The Rust replay checks all four returned token IDs and CRCs for both orders on English SXROM, English MMC5 and Japanese SXROM. The independent Mesen controller suite checks the visible witness, including a deliberately incorrect expected result.
+
+In Second Shift, hold B and choose Left (Space) or Right (Lift) to hear the written arrangement for that brief. Choose a direction alone to draft before playing. Hold Select when choosing a direction to play the written arrangement while the cartridge scores its two model operations. The sequencer checks at a four-bar boundary and can extend the written arrangement up to twelve times. Pin and undo also apply when the producer works during play.
+
+| Held-out hook and brief | First eligible frame | Second decision ready | Accepted | End |
+| --- | ---: | ---: | ---: | ---: |
+| Descending, Space | 4243 | 5868 | 6035 | 6931 |
+| Descending, Lift | 4243 | 5876 | 6035 | 6931 |
+| Repeated, Space | 4243 | 5871 | 6035 | 6931 |
+| Repeated, Lift | 4243 | 5874 | 6035 | 6931 |
+
+At T2, all four missed the first deadline, all four returned two legal operations and all four joined on frame 6035. Downbeats stayed 112 frames apart and the APU continued triggering notes throughout the wait. The descending hook produced the same model decisions for both briefs. These cases measure continuity and musical control. Preference is an open listening question. [Register traces and parity](music-replay.md) and [playthroughs and listening panel](captures.md#station-witness-and-continuous-dance-floor).
+
+For a cartridge build, start with the [README](../README.md). The [gallery](captures.md) shows the software running. The [student experiment](nes-student.md) identifies the trained replacement and its losses against the written control. The [kernel comparison](math.md#packed-ternary-head-experiment) measures candidate layouts separately from the shipping weights. A physical NTSC cartridge boot remains tracked in [issue 3](https://github.com/pueo-labs/Tokens4NES/issues/3).

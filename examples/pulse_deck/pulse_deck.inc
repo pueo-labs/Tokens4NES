@@ -87,6 +87,8 @@ PD_RING         = $0280 ; 64B ASCII ticker ring ($0280-$02BF)
 
 .ifdef SECOND_SHIFT
 MODEL_HAS_ACTION_HEAD = 1
+SS_RULE_BRIEF = $02D2          ; 1 space or 2 lift for the written arranger
+SS_COVER = $02D1               ; four-bar extension budget, 0 for quiet draft
 SS_HOOK = $02D0                ; original rise, descending hook, repeated note
 SS_REQUEST = $026E              ; 1 space, 2 lift
 SS_ACTIVE = $026F
@@ -702,6 +704,8 @@ pd_pad_chords:
     lda #0
     sta SS_REQUEST
     sta SS_ARMED
+    sta SS_COVER
+    sta SS_RULE_BRIEF
 .endif
     jmp @handled
 @try_rules:
@@ -762,6 +766,8 @@ pd_bar_boundary:
     lda PD_BARS
     cmp #17
     bcc @arrange
+    jsr ss_extend_song
+    bcs @arrange
     lda #1
     sta PD_FINISHED
     lda ZP_PD_DIRTY
@@ -773,6 +779,7 @@ pd_bar_boundary:
     sta APU_STATUS
     rts
 @arrange:
+    jsr ss_undo_return
     lda ZP_PD_DIRTY
     ora #$10
     sta ZP_PD_DIRTY
@@ -791,6 +798,7 @@ pd_bar_boundary:
     sta PD_ARP+11
     lda #8
     sta PD_ARP+15
+    jsr ss_rules_return
     jsr ss_commit_return
 :
     lda PD_BARS
@@ -798,7 +806,6 @@ pd_bar_boundary:
     bne :+
     jsr ss_coda
 :
-    jsr ss_undo_return
 .endif
     lda PD_UNDO_REQ
     beq @rules_producer
@@ -1281,6 +1288,20 @@ nmi_handler:
     bcc @section
     inx
 @section:
+    lda SS_COVER
+    beq :+
+    lda SS_MODEL_TAKE
+    beq @written_floor
+    lda #<ss_redraft
+    sta ZP_PD_PTR
+    lda #>ss_redraft
+    jmp @section_ptr
+@written_floor:
+    lda #<ss_covering
+    sta ZP_PD_PTR
+    lda #>ss_covering
+    jmp @section_ptr
+:
     lda SS_ACTIVE
     beq @mode
     lda #<ss_drafting
@@ -1870,6 +1891,8 @@ ss_status_lo: .byte <ss_rules,<ss_auto,<ss_draft
 ss_status_hi: .byte >ss_rules,>ss_auto,>ss_draft
 ss_rules: .byte "  RULES TAKE       EDIT:",0
 ss_auto:  .byte "  AUTO TAKE        EDIT:",0
+ss_redraft: .byte "AUTO TAKE / NEW DRAFT   ",0
+ss_covering: .byte "LIVE RULES / DRAFT      ",0
 ss_draft: .byte "  PRODUCER DRAFT   EDIT:",0
 ss_drafting: .byte "DRAFTING / B TO CANCEL  ",0
 ss_sections_lo: .byte <ss_intro,<ss_break,<ss_return,<ss_outro
@@ -2051,8 +2074,8 @@ str_pd_jon:     .byte $1B," AUTO-JAM: ON   EVOLVE:", 0
 str_pd_joff:    .byte $1B," AUTO-JAM: OFF  EVOLVE:", 0
 str_pd_mute:    .byte "  AUDIO MUTED    EVOLVE:", 0
 .ifdef SECOND_SHIFT
-str_pd_ctrl1: .byte "L:SPACE R:LIFT SEL+UP:PIN",0
-str_pd_ctrl2: .byte "U/D:HOOK B:UNDO A:REPLAY",0
+str_pd_ctrl1: .byte "L/R:DRAFT +SEL:LIVE +B:RULES",0
+str_pd_ctrl2: .byte "U/D:HOOK SEL+UP:PIN B:UNDO",0
 .else
 str_pd_ctrl1:   .byte "L/R:VIBE U/D:BPM A:DROP     ", 0
 str_pd_ctrl2:   .byte "SEL+A:UNDO SEL+UP:PIN       ", 0

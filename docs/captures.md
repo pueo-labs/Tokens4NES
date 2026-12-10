@@ -124,3 +124,23 @@ The two Comet recordings preserve the whole wait after the action. All four use 
 - [Signal Voice](captures/voice-three-ffb16724ce3df271843636281ba191ff8ed45f6bc5da8e2c9c51eb81dcdaaaeb.mp4). Hear all three generated captions, then compare silent and audible replay.
 
 Each recording includes the original cartridge audio and ordinary controller input at NTSC tempo in Nestopia. The filename identifies the ROM by SHA-256.
+
+## Station witness and continuous dance floor
+
+Watch Mira respond to the paired station clues in [English](captures/witness-en-e71d0ecf2091b847b1ec93064ee6dec829947a66ef0721337e2b6978da4e8a1a.mp4) or [Japanese](captures/witness-ja-f54eb5d49ffb18480b1c047c7a45d68a2211e55cabe6bdcf5b4d1d0de601c561.mp4). The [uncut Second Shift session](captures/floor-live-31f2d26dc21a1a65751dc9f380d6aa36338553c7e0e73f0a2916140d5a5b025d.mp4) includes the time spent waiting for the model while the written arrangement plays. These are emulator recordings of the assembled cartridges.
+
+The following ten audio takes come from the SXROM build with SHA-256 `31f2d26dc21a1a65751dc9f380d6aa36338553c7e0e73f0a2916140d5a5b025d`. Each contains sixteen bars at the native tempo, captured through Nestopia and level matched to -18 LUFS using constant gain. Compare the five takes within each hook. Before opening the key, record which take best preserves the hook, which creates space, which lifts the return, and where you heard the change. Ties are valid. The audio omits drafting time. The session video above includes it.
+
+Descending hook: [A](captures/listen-a.flac), [B](captures/listen-b.flac), [C](captures/listen-c.flac), [D](captures/listen-d.flac), [E](captures/listen-e.flac).
+
+Repeated hook: [F](captures/listen-f.flac), [G](captures/listen-g.flac), [H](captures/listen-h.flac), [I](captures/listen-i.flac), [J](captures/listen-j.flac).
+
+<details>
+<summary>Listening key</summary>
+
+| Hook | Written baseline | Written Space | Written Lift | Model Space | Model Lift |
+| --- | --- | --- | --- | --- | --- |
+| Descending | C | E | A | B | D |
+| Repeated | I | G | J | F | H |
+
+</details>

@@ -133,6 +133,85 @@ pub fn check_transmission(rom: &Path, japanese: bool) -> Result<(), String> {
             return Err(format!("{}: missing authored receiver cue", rom.display()));
         }
 
+        // Compare all prior/current pairs, a different channel and an old
+        // CRC-valid save that recorded a clue but did not record its station.
+        for current in [false, true] {
+            for (changed, legacy) in [(false, false), (true, false), (false, true)] {
+                let mut save = finished.prg_ram.clone();
+                if legacy {
+                    for slot in [0xf80, 0xfc0] {
+                        let old = save[slot + 7] & 3;
+                        save = invalid_field(&save, slot, 14, 7, old);
+                    }
+                }
+                let mut route = Vec::new();
+                if changed {
+                    route.push((211, 1));
+                }
+                route.push((230, 128));
+                if current {
+                    route.push((250, 4));
+                }
+                route.extend([(270, 128), (315, 128)]);
+                let pair = play(rom, &route, 360, Some(save))?;
+                let row = &pair.nametable[0x2c2..0x2de];
+                let known = current != trace && !changed && !legacy;
+                let text: &[u8] = if japanese {
+                    &[0x9f, 0xa6, 58, 32, 0x86, 0x8f]
+                } else {
+                    b"MIRA: 3 TAPS CUED MY TAPE."
+                };
+                if pair.cpu_ram[0xb0] != 3
+                    || !pair.tokens.is_empty()
+                    || (known && !row.starts_with(text))
+                    || (!known && row.iter().any(|&v| v != 32))
+                {
+                    return Err(format!(
+                        "incorrect witness at prior {trace} current {current} retune {changed} legacy {legacy}: {row:?}"
+                    ));
+                }
+            }
+        }
+        let mut revisit = vec![(210, 4), (230, 128)];
+        if !trace {
+            revisit.push((250, 4));
+        }
+        revisit.push((270, 128));
+        let live = play(rom, &revisit, 9200, Some(finished.prg_ram.clone()))?;
+        let prompt = if trace { [1, 346, 338] } else { [1, 338, 346] };
+        let root = rom
+            .parent()
+            .and_then(Path::parent)
+            .ok_or("missing table directory")?;
+        let expected = IntTransformer::load(&root.join("tables"))?.expected_tuples(&prompt, 4);
+        let got: Vec<_> = live.tokens.iter().map(|t| (t.pos, t.id, t.crc)).collect();
+        if got != expected || live.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err(format!(
+                "paired station prompt {prompt:?} returned {got:?}, expected {expected:?}"
+            ));
+        }
+        println!(
+            "[T2] {} station pair {prompt:?}, four exact tokens and CRCs, final frame {}, peak NMI {}",
+            rom.display(),
+            live.tokens.last().unwrap().frame,
+            live.max_nmi_cyc
+        );
+        if !trace && !japanese {
+            for channels in [1u32, 4] {
+                let mut buttons: Vec<_> = (0..channels).map(|i| (210 + i * 20, 1)).collect();
+                buttons.extend([(300, 4), (325, 128), (345, 4), (370, 128)]);
+                let run = play(rom, &buttons, 9400, Some(finished.prg_ram.clone()))?;
+                let ids: &[usize] = if channels == 1 {
+                    &[1, 346]
+                } else {
+                    &[1, 338, 346]
+                };
+                let exact = IntTransformer::load(&root.join("tables"))?.expected_tuples(ids, 4);
+                if !run.tokens.iter().map(|t| (t.pos, t.id, t.crc)).eq(exact) {
+                    return Err("retuning admitted the wrong station context".into());
+                }
+            }
+        }
         let read = play(rom, &[(230, 128), (270, 128)], 325, Some(finished.prg_ram))?;
         let expected: &[u8] = match (japanese, trace) {
             (false, false) => b"LAST CALL: A VOICE FROM 1984",

@@ -26,6 +26,8 @@ ss_request_pad:
     sta SS_REQUEST
     sta SS_ARMED
     sta SS_MODEL_TAKE
+    sta SS_COVER
+    sta SS_RULE_BRIEF
     sta ZP_NMI_TMP1
     lda ZP_PD_DIRTY
     ora #$10
@@ -41,6 +43,12 @@ ss_request_pad:
     lda ZP_NMI_TMP1
     and #$03
     beq @cancel
+    ldx PD_PIN
+    beq @editable
+    lda #0
+    sta ZP_NMI_TMP1
+    rts
+@editable:
     pha
     jsr pd_revoke
     pla
@@ -48,6 +56,33 @@ ss_request_pad:
     clc
     adc #1
     sta SS_REQUEST
+    sta SS_RULE_BRIEF
+    lda ZP_NMI_TMP0
+    and #$40
+    beq @model_request
+    lda #0
+    sta SS_REQUEST
+    sta SS_COVER
+    sta SS_ARMED
+    ldx SS_MODEL_TAKE
+    beq :+
+    stx SS_REVERT
+:
+    sta SS_MODEL_TAKE
+    lda #$80                        ; replay this rules brief if the floor stopped
+    sta ZP_NMI_TMP1
+    rts
+@model_request:
+    lda ZP_NMI_TMP0
+    and #$20
+    beq @quiet_draft
+    lda #13                         ; 12 four-bar extensions, then expire
+    bne @mode_set
+@quiet_draft:
+    lda #0
+    sta SS_RULE_BRIEF
+@mode_set:
+    sta SS_COVER
     lda #0
     sta SS_ARMED
     lda ZP_NMI_TMP1
@@ -62,6 +97,8 @@ ss_request_pad:
     lda #0
     sta SS_REQUEST
     sta SS_ARMED
+    sta SS_COVER
+    sta SS_RULE_BRIEF
     ldx SS_MODEL_TAKE
     beq :+
     stx SS_REVERT
@@ -164,9 +201,16 @@ ss_transport:
     beq @done
     lda SS_ARMED
     bne @check_draft
+    lda SS_COVER
+    beq :+
+    lda #0
+    sta SS_MODEL_TAKE
+    beq @start_written
+:
     lda ZP_NMI_TMP1
     and #$80
     beq @done
+@start_written:
     lda #0
     sta PD_PIN
     jmp @start
@@ -176,14 +220,7 @@ ss_transport:
     bne @discard
     lda PD_PIN
     bne @discard
-    lda SS_OPS
-    sta SS_TAKE_OPS
-    lda SS_OPS+1
-    sta SS_TAKE_OPS+1
-    lda #1
-    sta SS_MODEL_TAKE
-    lda #0
-    sta SS_ARMED
+    jsr ss_admit_take
 @start:
     jsr ss_restart
     sec
@@ -192,6 +229,59 @@ ss_transport:
     lda #0
     sta SS_ARMED
 @done:
+    clc
+    rts
+
+ss_admit_take:
+    lda SS_OPS
+    sta SS_TAKE_OPS
+    lda SS_OPS+1
+    sta SS_TAKE_OPS+1
+    lda #1
+    sta SS_MODEL_TAKE
+    lda #0
+    sta SS_ARMED
+    sta SS_COVER
+    sta SS_RULE_BRIEF
+    rts
+
+; Called on the scheduled final downbeat. Carry set keeps this frame playing.
+ss_extend_song:
+    lda SS_COVER
+    beq @stop
+    lda SS_MODEL_TAKE
+    beq :+
+    sta SS_REVERT
+    jsr ss_undo_return
+    lda #0
+    sta SS_MODEL_TAKE
+:
+    lda SS_ARMED
+    beq @written
+    lda SS_ARMED_REV
+    cmp PD_EPOCH
+    bne @expire
+    lda PD_PIN
+    bne @expire
+    jsr ss_admit_take
+    lda #9
+    bne @bar
+@written:
+    dec SS_COVER
+    beq @expire
+    lda #13
+@bar:
+    sta PD_BARS
+    sec
+    rts
+@expire:
+    lda #0
+    sta SS_REQUEST
+    sta SS_ARMED
+    sta SS_COVER
+    sta SS_RULE_BRIEF
+    jsr pd_revoke
+@stop:
     clc
     rts
 
@@ -301,7 +391,44 @@ ss_answer: .byte 6,4,6
 
 ; The same accepted answer shapes the final four bars. A rest stays silent.
 ; Returning to the written take restores these offbeats at the next boundary.
+ss_rules_return:
+    lda SS_MODEL_TAKE
+    bne @done
+    lda SS_RULE_BRIEF
+    beq @done
+    cmp #2
+    beq @lift
+    lda #$ff
+    sta PD_ARP+11
+    lda PD_MEL
+    jmp @last
+@lift:
+    lda PD_MEL
+    clc
+    adc #3
+    and #$0f
+    sta PD_ARP+11
+    lda PD_MEL+2
+@last:
+    sta PD_ARP+15
+@done:
+    rts
+
 ss_coda:
+    lda SS_MODEL_TAKE
+    bne @model
+    lda SS_RULE_BRIEF
+    beq @model
+    cmp #2
+    beq @rule_lift
+    lda #$FF
+    bne @rule_put
+@rule_lift:
+    lda PD_MEL+2
+@rule_put:
+    sta PD_ARP+15
+    rts
+@model:
     lda SS_MODEL_TAKE
     beq @end
     lda SS_ACCEPTED
