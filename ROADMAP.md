@@ -32,6 +32,8 @@ Wave 40 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/
 
 Wave 41 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48619638822). Wave 42 exercises five player interactions while the native runtime is busy. The [cartridge measurements](docs/verification.md#wave-42-cartridge-interactions) include visible setup-to-tag latency for both Club mappers. The [recordings with NES audio](docs/captures.md#cartridge-recordings-with-nes-audio) preserve the actual wait. Wave 43 uses these timing and audio checks for the music baseline.
 
+Wave 43 gives Pulse Deck one editable offbeat harmony lane, a four-seed replay control, rules, pin and bar-boundary undo. Second Shift uses the same sequencer to finish a 16-bar rules arrangement. The [music receipts](docs/music-replay.md) record the timing limit for Wave 45: the stock model delivers its first edit near the end of a complete take. A producer that needs a whole phrase must draft in advance.
+
 ### Native inference and agent work across the waves
 
 Each Tokens4 project should own its device implementation. Share scenario descriptions, action semantics and expected observations across projects. For NES, keep inference, action scoring, validation, cancellation and game effects in ca65. Reserve the Rust host for the oracle, packing, training and replay. Preserve separate results for SXROM and EWROM.

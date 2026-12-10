@@ -63,6 +63,26 @@ PD_P1_VOL       = $0255 ; 60 Hz software envelope volume for Pulse 1 (0..15)
 PD_P2_VOL       = $0256 ; 60 Hz software envelope volume for Pulse 2 (0..15)
 PD_NOI_VOL      = $0257 ; 60 Hz software envelope volume for Noise drums (0..15)
 PD_KICK_F       = $0258 ; 808 Triangle pitch-drop kick frame counter (0..3)
+PD_PENDING      = $0259 ; published last, consumed before the downbeat
+PD_EDIT_STEP    = $025A ; one offbeat under the locked lead and bass
+PD_EDIT_NOTE    = $025B
+PD_LAST_STEP    = $025C
+PD_LAST_NOTE    = $025D
+PD_UNDO_READY   = $025E
+PD_TOKEN_LO     = $025F
+PD_TOKEN_HI     = $0260
+PD_LAST_TOKEN   = $0261 ; 2B accepted token ID
+PD_SCORE_REV    = $0263
+PD_BARS         = $0264
+PD_FINISHED     = $0265
+PD_SEED         = $0266
+PD_RULES        = $0267
+PD_EPOCH        = $0268
+PD_JOB_EPOCH    = $0269
+PD_EDIT_EPOCH   = $026A
+PD_PIN          = $026B
+PD_NEW_SEED     = $026C
+PD_UNDO_REQ     = $026D
 PD_RING         = $0280 ; 64B ASCII ticker ring ($0280-$02BF)
 
 reset_handler:
@@ -185,9 +205,27 @@ reset_handler:
     sta PPUMASK
 
     ; Immediately kick off first live stories260K jam phrase while 60 Hz beat pumps!
+.ifdef SECOND_SHIFT
+    lda #1
+    sta PD_RULES
+    lda #3
+    sta ZP_PD_GENRE
+    jsr pd_load_genre_preset
+    lda #0
+    sta PD_AUTO_JAM
+.else
     jsr pd_begin_ai_phrase
+.endif
 
 pd_main:
+    lda PD_NEW_SEED
+    beq :+
+    lda #0
+    sta PD_NEW_SEED
+    lda PD_SEED
+    sta PD_PHRASE
+    jsr pd_load_genre_preset
+:
     ; Always service pad presses first so genre/BPM/drop/mute feel instant!
     lda ZP_PD_PAD_NEW
     beq @check_ai
@@ -264,12 +302,57 @@ pd_main:
 ; Pad Controls (Responsive anytime!)
 ; -----------------------------------------------------------------------------
 pd_handle_pad:
+.ifdef SECOND_SHIFT
+    lda PD_FINISHED
+    beq @playing
+    txa
+    and #$80
+    beq @ignore
+    lda #0
+    sta PD_BARS
+    sta ZP_PD_STEP
+    sta ZP_PD_BAR
+    sta PD_EVOLVES
+    sta PD_SCORE_REV
+    sta PD_UNDO_REQ
+    sta PD_PIN
+    sta ZP_PD_MUTED
+    sta PD_P1_VOL
+    sta PD_P2_VOL
+    sta PD_NOI_VOL
+    sta PD_KICK_F
+    ldx #7
+@clear_vu:
+    sta PD_VU,x
+    dex
+    bpl @clear_vu
+    jsr pd_load_genre_preset
+    lda #1
+    sta ZP_PD_TICK
+    lda #$0F
+    sta APU_STATUS
+    lda #$1B
+    sta ZP_PD_DIRTY
+    lda #0
+    sta PD_FINISHED
+@ignore:
+    rts
+@playing:
+    txa
+    and #$10
+    bne :+
+    rts
+:
+    jmp @chk_st
+.endif
+@ordinary:
     ; RIGHT ($01): next electronica genre
     txa
     and #$01
     beq @chk_l
-    inc ZP_PD_GENRE
     lda ZP_PD_GENRE
+    clc
+    adc #1
     and #$03
     sta ZP_PD_GENRE
     jsr pd_load_genre_preset
@@ -282,8 +365,9 @@ pd_handle_pad:
     txa
     and #$02
     beq @chk_up
-    dec ZP_PD_GENRE
     lda ZP_PD_GENRE
+    sec
+    sbc #1
     and #$03
     sta ZP_PD_GENRE
     jsr pd_load_genre_preset
@@ -361,6 +445,8 @@ pd_handle_pad:
     txa
     and #$40
     beq @chk_a
+    lda PD_RULES
+    bne @pad_ret
     lda PD_AUTO_JAM
     eor #1
     sta PD_AUTO_JAM
@@ -387,6 +473,10 @@ pd_handle_pad:
 ; Load Genre Musical Preset (16-step Melody, Arp, Bass, Drums, Chord Root, BPM)
 ; -----------------------------------------------------------------------------
 pd_load_genre_preset:
+    lda #0
+    sta PD_PENDING
+    sta PD_UNDO_REQ
+    sta PD_UNDO_READY
     ldx ZP_PD_GENRE
     lda pd_genre_tempo,x
     sta ZP_PD_TEMPO
@@ -451,6 +541,8 @@ pd_remix_fill:
 ; Autonomous Background stories260K Phrase Launcher
 ; -----------------------------------------------------------------------------
 pd_begin_ai_phrase:
+    lda PD_RULES
+    bne @skip_ai
     lda ZP_SELFTEST
     cmp #1
     bne @skip_ai
@@ -483,6 +575,8 @@ pd_begin_ai_phrase:
     jsr rt_begin_job
     bcs @skip_ai
     sta ZP_PD_REQ_ID
+    lda PD_EPOCH
+    sta PD_JOB_EPOCH
     lda #1
     sta ZP_PD_LIVE
 @skip_ai:
@@ -504,57 +598,247 @@ pd_apply_live_token:
     cpy ZP_CNT
     bne @tk_lp
 
-    ; 2. Mutate 4 melody/arp steps atomically using token bytes + CRC-16
-    lda #4
-    sta ZP_T0                       ; exact 4-step mutation count (safe for any token len!)
-    lda ZP_CRC_LO
-    and #$0C                        ; start step 0, 4, 8, or 12 (phrase-aligned!)
-    tax
-    ldy #0
-@mut_lp:
-    lda PRG_TOK_BUF,y
+    ; Propose a single offbeat harmony edit. Timing, lead, bass and drums
+    ; belong to the written groove. Publish the candidate only after its data.
+    lda PD_PIN
+    ora PD_PENDING
+    bne @queued
+    lda PD_JOB_EPOCH
+    sta PD_EDIT_EPOCH
+    lda ZP_EMIT_TOK
+    sta PD_TOKEN_LO
+    eor PD_SEED
+    and #3
+    asl a
+    clc
+    adc #9
+    sta PD_EDIT_STEP
+    lda ZP_EMIT_HI
+    sta PD_TOKEN_HI
+    lda PRG_TOK_BUF
     eor ZP_CRC_HI
-    and #$0F                        ; valid 0..15 harmonic scale index
-    sta PD_MEL,x                    ; atomic 1-byte write!
-    eor #$05
-    and #$0F
-    sta PD_ARP,x
-    inx
-    txa
-    and #$0F
-    tax
-    iny
-    cpy ZP_CNT
-    bcc :+
-    ldy #0
+    and #7
+    clc
+    adc #3
+    ldx PD_EDIT_STEP
+    cmp PD_ARP,x
+    bne :+
+    eor #1
 :
-    dec ZP_T0
-    bne @mut_lp
+    sta PD_EDIT_NOTE
+    lda #1
+    sta PD_PENDING
+@queued:
+    rts
 
-    ; 3. Rotate one bar of the 4-bar chord progression based on token CRC
-    lda ZP_CRC_HI
-    and #$03
-    tax
-    lda ZP_CRC_LO
-    and #$07
-    cmp #6
-    bcc :+
-    sec
-    sbc #4
+; Called by NMI only, exactly before step zero. No bank switching.
+pd_pad_chords:
+    ; A chord requires buttons held in this poll and a fresh constituent edge.
+    lda ZP_NMI_TMP0
+    and #$20
+    beq @ret
+    lda ZP_NMI_TMP1
+    beq @ret
+    and #$20
+    beq :+
+    lda ZP_NMI_TMP0
+    bne @match
 :
-    sta PD_CHORD,x
-
-    ; 4. Increment live evolution counter (0..99)
-    inc PD_EVOLVES
-    lda PD_EVOLVES
-    cmp #100
-    bcc :+
+    lda ZP_NMI_TMP1
+@match:
+    tax
+    and #$08
+    beq @try_rules
+    lda PD_PIN
+    eor #1
+    sta PD_PIN
     lda #0
-    sta PD_EVOLVES
-:
+    sta PD_PENDING
+    jmp @handled
+@try_rules:
+.ifndef SECOND_SHIFT
+    txa
+    and #$04
+    beq @try_seed
+    lda PD_RULES
+    eor #1
+    sta PD_RULES
+    eor #1
+    sta PD_AUTO_JAM
+    jsr pd_revoke
+    jmp @handled
+@try_seed:
+    txa
+    and #1
+    beq @try_undo
+    lda PD_SEED
+    clc
+    adc #1
+    and #3
+    sta PD_SEED
+    lda #1
+    sta PD_NEW_SEED
+    jsr pd_revoke
+    jmp @handled
+@try_undo:
+    txa
+    and #$80
+    beq @ret
+    lda PD_UNDO_READY
+    sta PD_UNDO_REQ
+.else
+    rts
+.endif
+@handled:
+    lda #0
+    sta ZP_NMI_TMP1
     lda ZP_PD_DIRTY
     ora #$10
     sta ZP_PD_DIRTY
+@ret:
+    rts
+
+pd_revoke:
+    inc PD_EPOCH
+    lda #0
+    sta PD_PENDING
+    sta PD_UNDO_REQ
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+    rts
+
+pd_bar_boundary:
+    inc PD_BARS
+.ifdef SECOND_SHIFT
+    lda PD_BARS
+    cmp #17
+    bcc @arrange
+    lda #1
+    sta PD_FINISHED
+    lda ZP_PD_DIRTY
+    ora #$10
+    sta ZP_PD_DIRTY
+    lda #0
+    sta PD_AUTO_JAM
+    sta PD_PENDING
+    sta APU_STATUS
+    rts
+@arrange:
+    lda ZP_PD_DIRTY
+    ora #$10
+    sta ZP_PD_DIRTY
+    lda PD_BARS
+    ; The written break leaves the lead hook intact and thins the answer.
+    cmp #5
+    bne :+
+    lda #$FF
+    sta PD_ARP+11
+    sta PD_ARP+15
+:
+    lda PD_BARS
+    cmp #9
+    bne :+
+    lda #5
+    sta PD_ARP+11
+    lda #8
+    sta PD_ARP+15
+:
+.endif
+    lda PD_UNDO_REQ
+    beq @rules_producer
+    lda #0
+    sta PD_UNDO_REQ
+    lda PD_UNDO_READY
+    bne :+
+    rts
+:
+    lda PD_LAST_STEP
+    sta PD_EDIT_STEP
+    lda PD_LAST_NOTE
+    sta PD_EDIT_NOTE
+    lda PD_EPOCH
+    sta PD_EDIT_EPOCH
+    lda #2
+    sta PD_PENDING
+    bne @user_edit
+@rules_producer:
+    lda PD_RULES
+    beq @user_edit
+    lda PD_PENDING
+    ora PD_PIN
+    bne @user_edit
+    lda PD_BARS
+    and #3
+    bne @user_edit
+    lda PD_BARS
+    lsr a
+    and #3
+    asl a
+    ora #9
+    sta PD_EDIT_STEP
+    tax
+    lda PD_MEL,x
+    clc
+    adc #2
+    and #7
+    cmp PD_ARP,x
+    bne :+
+    eor #1
+:
+    sta PD_EDIT_NOTE
+    lda PD_EPOCH
+    sta PD_EDIT_EPOCH
+    lda #3
+    sta PD_PENDING
+@user_edit:
+    lda PD_PENDING
+    beq @done
+    lda PD_EDIT_EPOCH
+    cmp PD_EPOCH
+    bne @discard
+    ldx PD_EDIT_STEP
+    lda PD_ARP,x
+    sta PD_LAST_NOTE
+    stx PD_LAST_STEP
+    lda PD_EDIT_NOTE
+    sta PD_ARP,x
+    inc PD_SCORE_REV
+    lda PD_PENDING
+    cmp #2
+    beq @undone
+    cmp #3
+    beq @rule_commit
+    lda PD_TOKEN_LO
+    sta PD_LAST_TOKEN
+    lda PD_TOKEN_HI
+    sta PD_LAST_TOKEN+1
+    lda #1
+    sta PD_UNDO_READY
+    inc PD_EVOLVES
+    lda PD_EVOLVES
+    cmp #100
+    bcc @redraw
+    lda #0
+    sta PD_EVOLVES
+    beq @redraw
+@rule_commit:
+    lda #$FF
+    sta PD_LAST_TOKEN
+    sta PD_LAST_TOKEN+1
+    lda #1
+    sta PD_UNDO_READY
+    bne @redraw
+@undone:
+    lda #0
+    sta PD_UNDO_READY
+@redraw:
+@discard:
+    lda #0
+    sta PD_PENDING
+    lda ZP_PD_DIRTY
+    ora #$10
+    sta ZP_PD_DIRTY
+@done:
     rts
 
 pd_push_str:
@@ -614,11 +898,22 @@ nmi_handler:
     sta ZP_PD_PAD_OLD
 
     ; B ($40) while live cancels inference cleanly & toggles AUTO-JAM off!
+    jsr pd_pad_chords
     lda ZP_PD_LIVE
     beq @pad_q
     lda ZP_NMI_TMP1
-    and #$40
+    and #$43
     beq @pad_q
+    inc PD_EPOCH
+    lda #0
+    sta PD_PENDING
+    lda ZP_NMI_TMP1
+    and #$40
+    bne :+
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+    jmp @pad_q
+:
     lda #1
     sta ZP_RT_CANCEL_REQ
     lda #0
@@ -632,6 +927,12 @@ nmi_handler:
     sta ZP_PD_PAD_NEW
 
     ; 2. 60 Hz Smooth Envelopes + 808 Triangle Kick Sweep + 16th-Note Sequencer
+.ifdef SECOND_SHIFT
+    lda PD_FINISHED
+    beq :+
+    jmp @ppu_start
+:
+.endif
     jsr pd_tick_envelopes
     dec ZP_PD_TICK
     beq @do_step
@@ -640,6 +941,14 @@ nmi_handler:
 @do_step:
     lda ZP_PD_TEMPO
     sta ZP_PD_TICK
+    lda ZP_PD_STEP
+    bne :+
+    jsr pd_bar_boundary
+:
+.ifdef SECOND_SHIFT
+    lda PD_FINISHED
+    bne @ppu_start
+.endif
     jsr pd_step_2a03_synth
     ; Advance step (0..15) and bar (0..3)
     inc ZP_PD_STEP
@@ -815,6 +1124,14 @@ nmi_handler:
     sta PPUADDR
     lda ZP_PD_MUTED
     bne @st_mut
+    lda PD_RULES
+    beq :+
+    lda #<pd_rules_mode
+    sta ZP_PD_PTR
+    lda #>pd_rules_mode
+    sta ZP_PD_PTR+1
+    jmp @st_p
+:
     lda PD_AUTO_JAM
     bne @st_on
     lda #<str_pd_joff
@@ -835,9 +1152,83 @@ nmi_handler:
     sta ZP_PD_PTR+1
 @st_p:
     jsr pd_puts
-    ; Print 2-digit live LLM mutation count (EV:XX)
+    ; Show the committed revision for the arranger, and live edits on Pulse.
+.ifdef SECOND_SHIFT
+    lda PD_SCORE_REV
+.else
     lda PD_EVOLVES
+.endif
     jsr pd_put_2d
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+.ifdef SECOND_SHIFT
+    lda PD_BARS
+    ldx #0
+    cmp #5
+    bcc @section
+    inx
+    cmp #9
+    bcc @section
+    inx
+    cmp #13
+    bcc @section
+    inx
+    cmp #17
+    bcc @section
+    inx
+@section:
+    lda pd_sections_lo,x
+    sta ZP_PD_PTR
+    lda pd_sections_hi,x
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+    lda PD_PIN
+    beq :+
+    lda #'P'
+    bne @floor_pin
+:
+    lda #' '
+@floor_pin:
+    sta PPUDATA
+.else
+    lda #<pd_answer
+    sta ZP_PD_PTR
+    lda #>pd_answer
+    sta ZP_PD_PTR+1
+    jsr pd_puts
+    lda PD_LAST_STEP
+    jsr pd_put_2d
+    lda #' '
+    sta PPUDATA
+    lda PD_PIN
+    beq :+
+    lda #'P'
+    bne @tag
+:
+    lda #'#'
+@tag:
+    sta PPUDATA
+    lda PD_LAST_TOKEN+1
+    jsr pd_hex
+    lda PD_LAST_TOKEN
+    pha
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    jsr pd_hex
+    pla
+    jsr pd_hex
+    lda #' '
+    sta PPUDATA
+    lda #'S'
+    sta PPUDATA
+    lda PD_SEED
+    jsr pd_hex
+.endif
     jmp @done
 
 @p5_live:
@@ -1058,6 +1449,17 @@ pd_step_2a03_synth:
     ; --- Channel 2: Pulse 2 Detuned Chorus Harmony / Trance Arp ($4004-$4007) ---
 @ch2:
     ldx ZP_PD_STEP
+.ifdef SECOND_SHIFT
+    lda PD_BARS
+    cmp #5
+    bcc @answer
+    cmp #9
+    bcs @answer
+    txa
+    and #7
+    bne @p2_rest
+@answer:
+.endif
     lda PD_ARP,x
     cmp #$FF
     beq @p2_rest
@@ -1126,6 +1528,13 @@ pd_step_2a03_synth:
 @ch4:
     ldx ZP_PD_STEP
     lda PD_DRUM,x
+.ifdef SECOND_SHIFT
+    ldy PD_BARS
+    cpy #13
+    bcc :+
+    and #3
+:
+.endif
     sta ZP_NMI_TMP0
     and #$02                        ; Bit 1: Snappy Electronic Clap/Snare
     beq @chk_kick
@@ -1299,6 +1708,25 @@ pd_puts:
 @dn:
     rts
 
+pd_hex:
+    and #15
+    tax
+    lda pd_hex_digits,x
+    sta PPUDATA
+    rts
+pd_hex_digits: .byte "0123456789ABCDEF"
+pd_rules_mode: .byte "  RULES ARRANGER   EDIT:",0
+pd_answer: .byte "ARP STEP ",0
+.ifdef SECOND_SHIFT
+pd_sections_lo: .byte <pd_intro,<pd_break,<pd_return,<pd_outro,<pd_ending
+pd_sections_hi: .byte >pd_intro,>pd_break,>pd_return,>pd_outro,>pd_ending
+pd_intro:  .byte "RULES / 01 NIGHT GROOVE ",0
+pd_break:  .byte "RULES / 02 LIGHTS DOWN  ",0
+pd_return: .byte "RULES / 03 HOOK RETURNS ",0
+pd_outro:  .byte "RULES / 04 LAST TRAIN   ",0
+pd_ending: .byte "TAKE FINISHED / A REPLAY",0
+.endif
+
 pd_put_2d:
     tax
     lda #'0'
@@ -1422,6 +1850,13 @@ bp6:            .byte " 82 BPM   ", 0
 bp7:            .byte " 75 BPM   ", 0
 
 ; 5-row 2bpp Synthesizer / DJ Groovebox Console ($2062..$20E2, exact 6+16+6=28 tiles/row)
+.ifdef SECOND_SHIFT
+pd_dk_r0: .byte $8D,$83,$83,$80,$83,$83,$83,$83,$80,$83,$83,$83,$83,$83,$83,$83,$83,$83,$80,$83,$83,$83,$83,$80,$83,$83,$8D,$20,0
+pd_dk_r1: .byte $84,$20,$20,$81,$20,$20,$20,$82,$20,$20,$20,$20,$20,$86,$20,$20,$20,$20,$20,$81,$20,$20,$20,$82,$20,$20,$84,$20,0
+pd_dk_r2: .byte $85,$20,$20,$88,$20,$20,$89,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$20,$88,$20,$89,$20,$85,$20,0
+pd_dk_r3: .byte $84,$20,$20,$20,$81,$20,$20,$88,$20,$20,$20,$20,$87,$8F,$87,$20,$20,$20,$20,$89,$20,$20,$20,$82,$20,$20,$84,$20,0
+pd_dk_r4: .byte $85,$20,$20,$8A,$20,$8B,$20,$8A,$20,$8B,$20,$8E,$8E,$8E,$8E,$8E,$8E,$20,$8A,$20,$8B,$20,$8A,$20,$8B,$20,$85,$20,0
+.else
 pd_dk_r0:
     .byte $E0,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E2, 0
 pd_dk_r1:
@@ -1433,7 +1868,12 @@ pd_dk_r3:
 pd_dk_r4:
     .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
 
+.endif
+.ifdef SECOND_SHIFT
+str_pd_title:   .byte $FC,$FA,$FD," SECOND SHIFT: NIGHT MIX ",0
+.else
 str_pd_title:   .byte $FC,$FA,$FD," PULSE DECK: 6502 EDM ",$FE,$20,$20, 0
+.endif
 str_pd_seq:     .byte "SEQ: [                ]     ", 0
 str_pd_ai_pfx:  .byte "[AI JAM] ", 0
 str_pd_thk:     .byte " NEXT MUTATION L", 0
@@ -1442,7 +1882,12 @@ str_pd_paused:  .byte "[AI PAUSED - BEAT LIVE!]  ", 0
 str_pd_jon:     .byte $1B," AUTO-JAM: ON   EVOLVE:", 0
 str_pd_joff:    .byte $1B," AUTO-JAM: OFF  EVOLVE:", 0
 str_pd_mute:    .byte "  AUDIO MUTED    EVOLVE:", 0
+.ifdef SECOND_SHIFT
+str_pd_ctrl1: .byte "START:MONITOR  SEL+UP:PIN",0
+str_pd_ctrl2: .byte "A:REPLAY AFTER THE LAST BAR",0
+.else
 str_pd_ctrl1:   .byte "L/R:VIBE U/D:BPM A:DROP     ", 0
-str_pd_ctrl2:   .byte "B:AI-JAM SEL:PAL ST:MUTE    ", 0
+str_pd_ctrl2:   .byte "SEL+A:UNDO SEL+UP:PIN       ", 0
+.endif
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

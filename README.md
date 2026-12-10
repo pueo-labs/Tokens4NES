@@ -35,7 +35,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
   --model models/stories260K.bin --tokenizer models/tok512.bin \
   --out build/out
 
-# Run the full verification suite across all 19 ROMs
+# Run the full verification suite across all 20 ROMs
 cargo test --manifest-path tools/ricohlm-cli/Cargo.toml
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 ```
@@ -49,6 +49,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 ## Documentation
 
 - [Designing games with a model on the console](docs/model-game-design.md) - worked examples, hardware tradeoffs, and tests for whether the model improves play
+- [NES music replay](docs/music-replay.md) - token-conditioned harmony edits on Pulse Deck and a complete rules-only Second Shift performance
 - [Capture Gallery](docs/captures.md) - native screenshots, MesenCE controller replays and five NES gameplay recordings with audio
 - [6502 Game-AI Kit Guide](docs/kit-guide.md) - runtime ABI, memory map, VBlank rules, and Notice Board starter
 - [Verification Receipts](docs/verification.md) - T0-T3 parity, MesenCE 2.2.1, `MS02` power-loss cuts, preflight, playtest & speedrun

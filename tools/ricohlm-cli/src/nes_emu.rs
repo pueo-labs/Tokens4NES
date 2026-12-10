@@ -66,6 +66,7 @@ pub struct RunConfig {
     pub sram_in: Option<Vec<u8>>,
     pub record_t1: bool,
     pub record_apu: bool,
+    pub watch_ram: Option<(u16,u16)>,
     pub watch_nametable: Vec<u16>,
 }
 
@@ -82,6 +83,7 @@ impl Default for RunConfig {
             sram_in: None,
             record_t1: false,
             record_apu: false,
+            watch_ram: None,
             watch_nametable: Vec::new(),
         }
     }
@@ -106,6 +108,7 @@ pub struct RunResult {
     pub prg_ram: Vec<u8>,
     pub nametable: [u8; 2048],
     pub t1_layers: Vec<(u8, u8, Vec<i16>)>,
+    pub ram_writes: Vec<(u32,u16,u8)>,
     pub tile_writes: Vec<(u32, u16, u8)>,
     pub apu_writes: Vec<(u32, u16, u8)>,
     pub captured_fb: Option<Vec<u8>>,
@@ -338,6 +341,7 @@ struct NesState {
     preset_injected: bool,
     prev_token_cycles: u64,
     t1_layers: Vec<(u8, u8, Vec<i16>)>,
+    ram_writes: Vec<(u32,u16,u8)>,
     tile_writes: Vec<(u32, u16, u8)>,
     apu_writes: Vec<(u32, u16, u8)>,
     captured_fb: Option<Vec<u8>>,
@@ -448,6 +452,7 @@ impl NesState {
             preset_injected: false,
             prev_token_cycles: 0,
             t1_layers: Vec::new(),
+            ram_writes: Vec::new(),
             tile_writes: Vec::new(),
             apu_writes: Vec::new(),
             captured_fb: None,
@@ -790,6 +795,9 @@ impl NesState {
         if addr < 0x2000 {
             let zp = (addr & 0x07FF) as usize;
             self.ram[zp] = val;
+            if self.cfg.watch_ram.is_some_and(|(lo,hi)| lo <= zp as u16 && zp as u16 <= hi) {
+                self.ram_writes.push((self.frame_count, zp as u16, val));
+            }
             if zp == 0xA0 {
                 self.saw_busy |= val == 2;
                 self.saw_cancel |= self.saw_busy && val == 5;
@@ -1351,6 +1359,7 @@ pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String>
         prg_ram: s.prg_ram,
         nametable: s.nametable,
         t1_layers: s.t1_layers,
+        ram_writes: s.ram_writes,
         tile_writes: s.tile_writes,
         apu_writes: s.apu_writes,
         captured_fb: s.captured_fb,

@@ -10,7 +10,7 @@ For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM 
 | --- | --- | --- | --- |
 | Language-rule audit | Pure 6502 `tools/audit/auditor.s` under `sim65` | **PASS** | 0 violations across all 57 `src/` and `examples/` files; 5/5 planted violations caught (`R1`..`R5`) |
 | Converter reproducibility | Rust `ricohlm-cli convert` (`stories260K.bin` + `tok512.bin`) | **PASS** | SHA-256 verified (`b0a507e7...` / `037cb335...`); 2 runs byte-identical; 20 PRG banks, master CRC-16 `0x7432`, mean Frobenius err `0.610%` |
-| Deep ROM Preflight (#29) | `ricohlm-cli rom-check` across all 19 built NES 2.0 ROMs | **PASS** | **19/19 ROMs passed** (`PF01`..`PF05`: NES 2.0 header, SXROM mirror & MMC5 Mode 3 `$E000-$FFFF` boot vectors, map residency, manifest digests, honest `not_checked` boundaries) |
+| Deep ROM Preflight (#29) | `ricohlm-cli rom-check` across all 20 built NES 2.0 ROMs | **PASS** | **20/20 ROMs passed** (`PF01`..`PF05`: NES 2.0 header, SXROM mirror & MMC5 Mode 3 `$E000-$FFFF` boot vectors, map residency, manifest digests, honest `not_checked` boundaries) |
 | **T0** kernel + Kit ABI (#22) | All 6502 kernels (`src/kernels/`) + `ricohlm_rt.inc` under `sim65 -c` | **PASS** | Bit-for-bit exact vs pure-Rust `IntTransformer`; `matvec_qsq` = **64.45 cycles/MAC**; `#22` ABI lifecycle exact (`not-ready`, `badarg`, `ctx-full`, `busy-preserve`, `read-once`, `cancel`, `256-wrap`) |
 | **T3** model fidelity | Pure-Rust `IntTransformer` vs `FloatTransformer` (240 pos, 5 prompts) | **PASS** | **96.67% top-1** (`232/240`), **0.004820 nats mean KL**, **0.039468 max KL**, **0 residual saturations** |
 | **T1 + T2** Stock SXROM | `ricohlm_sxrom.nes` (Mapper 1, mirrored banks 15 & 31) | **PASS** | 285/285 layers & 40/40 tokens exact across 5 presets; **17.17 s/tok** (`bos_only`) / **24.24 s/tok** mean; worst NMI **2,180 cyc** `[Rust NES 2.0 emu]` |
@@ -81,6 +81,7 @@ The internal Rust emulator also exercises each kit cartridge. CI compares this t
 | low_water | live, cancel, authored |
 | nowhere_am | live, cancel, authored |
 | turtle | live, cancel, authored |
+| second_shift | authored |
 | pulse_deck | live, cancel |
 | pi_harness | live, cancel |
 <!-- kit-coverage-end -->
@@ -220,3 +221,11 @@ The emcee sips coffee while the tag is pending. The cartridge recognizes complet
 **TURTLE.** Movement, feeding and tucking are serviced from NMI while the foreground runs inference. The four journal tokens still match the integer oracle under T2. Finishing or cancelling the job saves the movements completed during that request. The emulator checks each input edge and the persisted counters. The six-action T2 run peaked at 1,828 CPU cycles in NMI against the 2,273-cycle NTSC vblank budget. Dropping either a nibble or the final tuck fails at its own observation frame.
 
 **Signal Voice.** Right repeats the last completed caption. Starting another request clears replay eligibility until its final token. The host derives the sound table from both fixed-bank copies in the assembled cartridge, checks both generated captions, compares replay timing and verifies the silent route. Regenerate the checked table after an intentional sound change with `ricohlm-cli voice-check --write`. [Speech table and golden traces](voice-coverage.md)
+
+## Wave 43 music controls
+
+Pulse Deck starts with seed zero. Hold Select and press Right to advance the seed and reset the phrase, Up to pin/unpin the harmony, Down to switch between live and rules, or A to undo at the next bar. B pauses/restarts live inference. The sequencer owns the frame clock, polyphony, allowed pitches and the publication boundary. Each stock token can propose one offbeat harmony note. The screen shows its step and hexadecimal token ID. The pin command can veto an edit between emission and the downbeat.
+
+Second Shift starts a four-section techno performance at boot. The written hook and bass remain audible through the break and return. The rules arranger can change an offbeat answer. Start mutes, Select+Up pins and A after the ending replays from the first bar. The room atlas is original to this cartridge. Both builds use the same native sequencer and the four stock APU channels.
+
+Run `ricohlm-cli music-check` after `build-all` to verify the frozen event digests, four accepted proposals, clock continuity, locked voices and full replay after pin and mute. The [music receipts](music-replay.md) and [matched recordings](captures.md#music-at-native-tempo) document the baseline for a later model-directed Second Shift take.

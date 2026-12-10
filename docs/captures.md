@@ -66,3 +66,14 @@ These controller runs include the complete wait and the audio rendered by Nestop
 | [Low Water](captures/low_water-98e10b594828554e009b43dda73234f92d2f294d7d2ec5257747eff353dc3efe.mp4) | Open the ferry gate, take the lamp to the beds, then hear the inn rumor. |
 | [Nowhere AM](captures/nowhere_am-945ab437552729527e172c20ecafb4bc4cdad720dc8e6ff1d4602d74ceddd4a9.mp4) | Enter R22 from the fixed edition and play the live broadcast with experimental speech. |
 | [TURTLE](captures/turtle-c454b6f05de6bc163bdb2b19cde721fc5d730a6b209e3a10d11148cf4b807dc8.mp4) | Walk, nibble and tuck while four journal tokens are being generated. |
+
+### Music at native tempo
+
+All four videos contain Nestopia audio and play at the original NTSC pace. The three Pulse Deck performances use the same ROM, cold seed, House preset, gain and 6,250-frame window. Integrated loudness before encoding was -16.9 LUFS live, -16.9 LUFS rules and -17.0 LUFS pinned. The difference is audible in the harmony lane. The live and pinned controls have identical lead, bass and noise register events in the Rust replay.
+
+- [Pulse Deck, four live edits](captures/pulse-live-eb3396e79e70ffaffd0c1952733f1318e7c7bda390efdd6cee076ac294c774e8.mp4)
+- [Pulse Deck, rules arranger](captures/pulse-rules-eb3396e79e70ffaffd0c1952733f1318e7c7bda390efdd6cee076ac294c774e8.mp4)
+- [Pulse Deck, written harmony pinned](captures/pulse-pinned-eb3396e79e70ffaffd0c1952733f1318e7c7bda390efdd6cee076ac294c774e8.mp4)
+- [Second Shift, complete 16-bar rules take](captures/second-shift-rules-80341cc6e4023f526bb295d1a7051498922afd6afa251a9c2107766d6e6c9a2b.mp4)
+
+The [score and register receipts](music-replay.md) give the token, editable step and downbeat for every live change. Blind listener preference is unmeasured.

@@ -928,6 +928,28 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         println!("  [PASS] {mode} {}", run.rom_sha);
         }
     }
+    if cart.is_none_or(|name| name == "pulse_deck") {
+        let ids = reference.expected_tuples(&[1,403],4);
+        for (mode,code,reason) in [
+            ("music-score",0,"four token edits matched on their downbeats"),
+            ("music-bad-note",5,"music score mismatch at revision 1"),
+        ] {
+            let expected = scratch.0.join(format!("{mode}-expected.txt"));
+            let receipt = scratch.0.join(format!("{mode}.txt"));
+            let mut fixture = String::new();
+            for ((_,id,_),(step,note)) in ids.iter().zip([(15,7),(11,7),(13,9),(9,3)]) {
+                let value = if code!=0 && step==15 {note^1} else {note};
+                writeln!(fixture,"{id} {step} {value}").unwrap();
+            }
+            fs::write(&expected,fixture).map_err(|e|e.to_string())?;
+            let run = run_mesen_case(binary,&roms["pulse_deck"], &root.join("test/emu/mesen_music.lua"),
+                mode,&expected,None,6250,120,None,mode,&receipt)?;
+            if run.exit_code!=code || run.receipt.trim()!=reason {
+                return Err(format!("{mode}: unexpected ({}): {}",run.exit_code,run.receipt));
+            }
+            writeln!(special,"- {mode} on `{}`: {}",run.rom_sha,run.receipt.trim()).unwrap();
+        }
+    }
     let script = root.join("test/emu/mesen_scenarios.lua");
     let mut battery = None;
     for (cart_name, mode, prompt, code, reason) in [
@@ -987,6 +1009,10 @@ mod isolation_tests {
             let (source, _, rom) = crate::target_spec(target).unwrap();
             if !source.starts_with("examples/") { continue; }
             let name = rom.strip_suffix("_sxrom.nes").unwrap_or_else(|| rom.strip_suffix(".nes").unwrap());
+            if name == "second_shift" {
+                expected.insert((name, "authored"));
+                continue;
+            }
             expected.insert((name, "live"));
             expected.insert((name, "cancel"));
             if name != "pi_harness" && name != "pulse_deck" {

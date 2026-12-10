@@ -22,6 +22,7 @@ mod t0;
 mod verify;
 mod voice_checks;
 mod game_checks;
+mod music_checks;
 
 use std::env;
 use std::fs;
@@ -52,7 +53,7 @@ DEVELOPER VERBS:
                      midnight-ja | notice-board | museum | comet-dispatch |
                      signal-chat | signal-chat-mmc5 | prompt-painter | signal-voice |
                      intermission-club | intermission-club-mmc5 | low-water | nowhere-am | turtle |
-                     pulse-deck | pi-harness
+                     pulse-deck | second-shift | pi-harness
   foundry   prepare | smoke-export | eval  (offline custom cart model workflow, Issue #2)
   run       --prompt <text> [--max-tokens N] [--top-k K] [--temp T] [--rep-pen | --dry]
             [--seed HEX] [--load-prefix <file.rkv>] [--save-prefix <file.rkv>] [--json]
@@ -77,6 +78,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
             decoding bake-off, on-ROM Top-4+RepPen parity, TTFT/TPS telemetry)
   mesen-verify --mesen <path> [--save-captures]
             Run strict mode-separated independent MesenCE 2.2.1 stock suite (#5)
+  music-check [--write]    Verify score edits and their APU trace.
   voice-check [--write]    Check or regenerate the shipped speech coverage and trace hashes.
   mesen-kit --mesen <path> [--cart <name>]
             Replay kit cartridges and write a coverage report under build/.
@@ -431,7 +433,7 @@ fn cmd_convert(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-const ALL_TARGETS: [&str; 19] = [
+const ALL_TARGETS: [&str; 20] = [
     "stock-sxrom",
     "stock-mmc5",
     "midnight-sxrom",
@@ -450,6 +452,7 @@ const ALL_TARGETS: [&str; 19] = [
     "nowhere-am",
     "turtle",
     "pulse-deck",
+    "second-shift",
     "pi-harness",
 ];
 
@@ -476,6 +479,7 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
         "low-water" => Ok(("examples/low_water/rom_lowwater_sxrom.s", "cfg/sxrom.cfg", "low_water_sxrom.nes")),
         "nowhere-am" => Ok(("examples/nowhere_am/rom_nowhere_sxrom.s", "cfg/sxrom.cfg", "nowhere_am_sxrom.nes")),
         "turtle" => Ok(("examples/turtle/rom_turtle_sxrom.s", "cfg/sxrom.cfg", "turtle_sxrom.nes")),
+        "second-shift" => Ok(("examples/second_shift/rom_second_shift_sxrom.s","cfg/sxrom.cfg","second_shift_sxrom.nes")),
         "pulse-deck" => Ok(("examples/pulse_deck/rom_pulsedeck_sxrom.s", "cfg/sxrom.cfg", "pulse_deck_sxrom.nes")),
         "pi-harness" => Ok(("examples/pi_harness/rom_pi_sxrom.s", "cfg/sxrom.cfg", "pi_harness_sxrom.nes")),
         other => Err(format!(
@@ -856,6 +860,11 @@ fn main() -> ExitCode {
     }
 
     let res = match args[0].as_str() {
+        "music-check" => match &args[1..] {
+            [] => music_checks::verify(Path::new("."), false),
+            [flag] if flag == "--write" => music_checks::verify(Path::new("."), true),
+            _ => Err("usage: music-check [--write]".into()),
+        },
         "voice-check" => match &args[1..] {
             [] => voice_checks::verify(Path::new("."), false),
             [flag] if flag == "--write" => voice_checks::verify(Path::new("."), true),

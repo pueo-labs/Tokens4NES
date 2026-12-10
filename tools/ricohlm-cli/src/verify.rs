@@ -1536,6 +1536,7 @@ pub fn verify_research_roms(
     // Wave 29: PULSE DECK - Endless LLM-Driven 4-Channel 2A03 Electronica Groovebox
     let pd_rom = repo_root.join("build/pulse_deck_sxrom.nes");
     if pd_rom.exists() {
+        crate::music_checks::verify(repo_root, false)?;
         println!("=== Wave 29: PULSE DECK Endless LLM-Driven 2A03 Electronica Groovebox ===");
         // 1. Leave-it-playing cold boot (ZERO pad presses!): must play all 4 2A03 channels continuously
         //    during live stories260K inference AND evolve the groove 4 times (EVOLVE:04)!

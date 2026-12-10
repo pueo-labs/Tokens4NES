@@ -36,6 +36,7 @@ turtle|live|6500|403|220:80|ZONE: WEST MOSS
 turtle|cancel|900|-|220:80 450:40|NAP TIME
 turtle|authored|350|-|220:20 240:80|POND LOOKS COZY
 pulse_deck|live|6250|403|220:20|EVOLVE:04
+second_shift|authored|2400|-|220:20|TAKE FINISHED / A REPLAY
 pulse_deck|cancel|900|-|450:40|AUTO-JAM: OFF
 pi_harness|live|6400|403|215:80 230:40 245:10|[TOOL:
 pi_harness|cancel|900|-|245:10 450:40|CANCELLED

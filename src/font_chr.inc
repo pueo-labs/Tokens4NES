@@ -143,6 +143,9 @@
 ;   $C4..$DF : Low Water Village - Ferry Sailboat, Gardens, Tide Gate, Inn
 ;   $E0..$FF : Nowhere AM - Vintage Tabletop Radio, Speaker, Dial, Knobs
 ; =============================================================================
+.ifdef SECOND_SHIFT
+    .include "examples/second_shift/floor_chr.inc"
+.else
     .byte $00, $10, $00, $54, $00, $10, $00, $00, $00, $00, $10, $38, $10, $00, $00, $00 ; tile $80 - star_twinkle_a
     .byte $00, $00, $00, $02, $07, $02, $40, $00, $00, $20, $00, $00, $02, $00, $00, $00 ; tile $81 - star_cluster_b
     .byte $00, $0B, $0E, $1A, $30, $60, $70, $70, $00, $07, $1F, $3C, $78, $70, $60, $60 ; tile $82 - moon_tl
@@ -159,6 +162,7 @@
     .byte $2A, $00, $10, $08, $08, $0B, $0B, $17, $3F, $3F, $0F, $07, $07, $07, $07, $0F ; tile $8D - lh_balc_l
     .byte $AA, $00, $00, $18, $18, $FF, $FF, $FF, $FF, $FF, $FF, $E7, $E7, $FF, $FF, $FF ; tile $8E - lh_balc_m
     .byte $A8, $00, $10, $20, $20, $A0, $A0, $D0, $F8, $F8, $E0, $C0, $C0, $C0, $C0, $E0 ; tile $8F - lh_balc_r
+.endif
     .byte $10, $10, $1F, $1F, $1F, $27, $27, $27, $0F, $0F, $00, $00, $00, $1F, $1F, $1F ; tile $90 - lh_twr_ul
     .byte $00, $00, $E7, $E7, $E7, $FF, $FF, $FF, $FF, $FF, $00, $00, $00, $FF, $FF, $FF ; tile $91 - lh_twr_um
     .byte $10, $10, $F0, $F0, $F0, $D0, $D0, $D0, $E0, $E0, $00, $00, $00, $E0, $E0, $E0 ; tile $92 - lh_twr_ur

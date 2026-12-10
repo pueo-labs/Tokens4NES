@@ -69,7 +69,7 @@ pub fn run(root: &Path) -> Result<(), String> {
             119,
         ),
         ("notice_board_sxrom", vec![(220, 128), (222, 0)], 80),
-        ("pulse_deck_sxrom", vec![(220, 1), (222, 0)], 95),
+        ("pulse_deck_sxrom", vec![(220, 1), (222, 0)], 103),
     ] {
         let rom = root.join("build").join(format!("{name}.nes"));
         let sha = sha256_hex(&fs::read(&rom).map_err(|e| e.to_string())?);
