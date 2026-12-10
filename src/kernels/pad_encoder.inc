@@ -3,6 +3,13 @@
 ; PAD_IDS is both high-byte scratch and the final little-endian token array.
 ; Bank 22 contains the byte lookup and merge index. No NMI mapper access.
 pad_encode:
+    lda ZP_SELFTEST
+    cmp #1
+    beq :+
+    lda #1
+    sta PAD_COUNT
+    jmp @bos
+:
     ; Split low/high IDs across the input and output buffers while merging.
     ; The final backward expansion into the output buffer tolerates overlap.
     lda #22
@@ -10,9 +17,20 @@ pad_encode:
     ldx #0
     lda PAD_LENGTH
     cmp #1
-    bne @bytes
+    bne @prefix
     stx PAD_LENGTH                  ; empty user and system prompt: BOS only
     jmp @emit
+@prefix:
+    lda $8601                       ; omit dummy prefix if custom vocabulary lacks space
+    bne @bytes
+    dec PAD_LENGTH
+@drop_prefix:
+    lda PAD_BYTES+1,x
+    sta PAD_BYTES,x
+    inx
+    cpx PAD_LENGTH
+    bcc @drop_prefix
+    ldx #0
 @bytes:
     ldy PAD_BYTES,x
     lda $8000,y

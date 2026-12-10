@@ -38,32 +38,6 @@ tok_decode_to_buf:
     lda #20
     jsr mapper_set_prg_bank
 
-    ; The checkpoint reserves IDs 3..258 for single raw bytes. Show printable
-    ; bytes directly on the ASCII terminal and use a space for other bytes.
-    ldx ZP_T1
-    bne @high_id
-    lda ZP_T0
-    cmp #3
-    bcc @from_pool
-    sec
-    sbc #3
-    cmp #$20
-    bcc @byte_space
-    cmp #$7F
-    bcc @byte
-    bcs @byte_space
-@high_id:
-    lda ZP_T0
-    cmp #3
-    bcs @from_pool
-@byte_space:
-    lda #' '
-@byte:
-    sta PRG_TOK_BUF
-    lda #0
-    sta PRG_TOK_BUF+1
-    rts
-@from_pool:
     lda ZP_T0
     sta ZP_PLO
     lda ZP_T1
@@ -120,6 +94,67 @@ tok_decode_to_buf:
 @term:
     lda #0
     sta PRG_TOK_BUF,y
+    cpy #6
+    bne @decoded
+    lda PRG_TOK_BUF
+    cmp #'<'
+    bne @decoded
+    lda PRG_TOK_BUF+1
+    cmp #'0'
+    bne @decoded
+    lda PRG_TOK_BUF+2
+    cmp #'x'
+    bne @decoded
+    lda PRG_TOK_BUF+5
+    cmp #'>'
+    bne @decoded
+    lda PRG_TOK_BUF+3
+    jsr tok_hex_nibble
+    bcs @decoded
+    asl a
+    asl a
+    asl a
+    asl a
+    sta ZP_T0
+    lda PRG_TOK_BUF+4
+    jsr tok_hex_nibble
+    bcs @decoded
+    ora ZP_T0
+    cmp #$20
+    bcc @blank
+    cmp #$7F
+    bcc @byte
+@blank:
+    lda #' '
+@byte:
+    sta PRG_TOK_BUF
+    lda #0
+    sta PRG_TOK_BUF+1
+@decoded:
+    lda #0
+    rts
+
+tok_hex_nibble:
+    cmp #'0'
+    bcc @invalid
+    cmp #'9'+1
+    bcc @digit
+    and #$DF
+    cmp #'A'
+    bcc @invalid
+    cmp #'F'+1
+    bcs @invalid
+    sec
+    sbc #'A'-10
+    clc
+    rts
+@digit:
+    sec
+    sbc #'0'
+    clc
+    rts
+@invalid:
+    sec
     rts
 
 ; Decode emitted token ZP_BEST_ID_L:H into RAM_UI_RING (with SentencePiece BOS space strip)

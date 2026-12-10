@@ -30,8 +30,8 @@
 .include "src/kernels/tokenizer.inc"
 .include "src/apu_sram.inc"
 .include "src/model/forward.inc"
-.include "src/ui/console.inc"
 .include "src/ui/prompt_editor.inc"
+.include "src/ui/console.inc"
 
 ; -----------------------------------------------------------------------------
 ; IRQ Handler (unused)
@@ -64,6 +64,10 @@ rom_selftest:
     cmp #>BANK20_TOK_CRC16
     bne @fail
 
+.ifdef PAD_CHECK_INDEX
+    jsr pad_check_index
+    bne @fail
+.endif
     lda #1
     sta ZP_SELFTEST
     rts

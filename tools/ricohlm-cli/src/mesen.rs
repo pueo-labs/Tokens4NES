@@ -221,6 +221,8 @@ pub fn run_mesen_suite(
     let scratch = RunDirectory::create(&repo_root.join("build"))?;
     let work = &scratch.0;
 
+    let (sxrom, sx_sha) = stage_rom(work, &sxrom)?;
+    let (mmc5, m5_sha) = stage_rom(work, &mmc5)?;
     let expect4 = work.join("expect4.txt");
     fs::write(
         &expect4,
@@ -244,8 +246,6 @@ pub fn run_mesen_suite(
     )
     .map_err(|e| e.to_string())?;
 
-    let sx_sha = sha256_hex(&fs::read(&sxrom).map_err(|e| e.to_string())?);
-    let m5_sha = sha256_hex(&fs::read(&mmc5).map_err(|e| e.to_string())?);
     println!("=== Independent MesenCE 2.2.1 Strict Verification Suite (#5) ===");
     println!("  SXROM SHA-256 : {}", sx_sha);
     println!("  MMC5  SHA-256 : {}", m5_sha);
@@ -382,6 +382,17 @@ fn verify_stock_editor(root: &Path, mesen: &Path, work: &Path, sxrom: &Path, mmc
     use std::fmt::Write;
     let tok = crate::ref_model::Tokenizer::load(&root.join("models/tok512.bin"))?;
     let mut model = crate::ref_model::IntTransformer::load(&root.join("tables"))?;
+    let mut damaged = fs::read(sxrom).map_err(|e| e.to_string())?;
+    let first_merge_pointer = 16 + 22 * 16384 + 512;
+    *damaged.get_mut(first_merge_pointer).ok_or("missing Bank 22")? ^= 1;
+    let broken_rom = work.join("bad-encoder-index.nes");
+    fs::write(&broken_rom, damaged).map_err(|e| e.to_string())?;
+    let cold = crate::nes_emu::run_nes_rom(&broken_rom, crate::nes_emu::RunConfig {
+        max_frames: 350, ..Default::default()
+    })?;
+    if cold.selftest != 2 {
+        return Err(format!("damaged Bank 22 produced cold self-test {}", cold.selftest));
+    }
     let script = root.join("test/emu/mesen_stock_editor.lua");
     for (name, rom, wrong) in [("sx-editor", sxrom, false), ("m5-editor", mmc5, false), ("sx-bad-id", sxrom, true)] {
         let mut fixture = String::new();
@@ -481,6 +492,9 @@ pub fn run_mesen_midnight_suite(
 
     let scratch = RunDirectory::create(&repo_root.join("build"))?;
     let work = &scratch.0;
+    let (sx_en, _) = stage_rom(work, &sx_en)?;
+    let (m5_en, _) = stage_rom(work, &m5_en)?;
+    let (sx_ja, _) = stage_rom(work, &sx_ja)?;
     let cap_dir = work.join("caps");
     fs::create_dir(&cap_dir).map_err(|e| e.to_string())?;
 
@@ -690,6 +704,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
     let script = root.join("test/emu/mesen_verify.lua");
     let mut report = format!("# Independent kit controller receipts\n\nMesen executable SHA-256: `{executable_sha}`.\n\n| Cartridge | Route | ROM SHA-256 | Frames | Tokens | Final CRC | Negative controls |\n| --- | --- | --- | ---: | ---: | --- | --- |\n");
     let mut passed = 0;
+    let mut roms = std::collections::BTreeMap::new();
     for row in include_str!("../../../test/emu/kit-routes.txt").lines().filter(|r| !r.starts_with('#') && !r.is_empty()) {
         let fields: Vec<_> = row.split('|').collect();
         let [name, route, frames, prompt, taps, screen] = fields.as_slice() else {
@@ -697,7 +712,13 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         };
         if cart.is_some_and(|selected| selected != *name) { continue; }
         let frames: u32 = frames.parse().map_err(|_| format!("invalid frame bound: {row}"))?;
-        let rom = root.join(format!("build/{name}_sxrom.nes"));
+        let rom = match roms.entry(*name) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                let path = root.join(format!("build/{name}_sxrom.nes"));
+                entry.insert(stage_rom(&scratch.0, &path)?.0)
+            }
+        };
         let mut accepted = None;
         let mut pads = String::new();
         for tap in taps.split_whitespace() {
@@ -773,8 +794,24 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         writeln!(report, "| {name} | {route} | `{sha}` | {frames} | {count} | {crc} | {controls} |").unwrap();
         passed += 1;
     }
+    if cart.is_none_or(|name| name == "notice_board") {
+        let rom = &roms["notice_board"];
+        let script = root.join("test/emu/mesen_guide.lua");
+        for (mode, code, reason) in [
+            ("guide", 0, "two current facts, revoked query, no match and authored lookup passed"),
+            ("guide-wrong-fact", 5, "wrong source passage at step 3"),
+        ] {
+            let receipt = scratch.0.join(format!("{mode}.txt"));
+            let run = run_mesen_case(binary, &rom, &script, mode, &receipt, None,
+                20000, 120, None, mode, &receipt)?;
+            if run.exit_code != code || run.receipt.trim() != reason {
+                return Err(format!("{mode} failed ({}): {}", run.exit_code, run.receipt));
+            }
+            println!("  [PASS] {mode} {}", run.rom_sha);
+        }
+    }
     if cart.is_none_or(|name| name == "pi_harness") {
-        let rom = root.join("build/pi_harness_sxrom.nes");
+        let rom = &roms["pi_harness"];
         let script = root.join("test/emu/mesen_studio.lua");
         let tok = crate::ref_model::Tokenizer::load(&root.join("models/tok512.bin"))?;
         for (mode, code, reason) in [

@@ -32,6 +32,11 @@ ZP_NB_PAD_OLD   = $BB
 ZP_NB_PTR       = $BC   ; 2-byte NMI scratch pointer ($BC-$BD)
 ZP_NB_COUNT     = $BE   ; completed live posts counter
 
+NB_ASK          = $0200 ; 1=when, 2=who
+NB_ASK_BOARD    = $0201 ; authoritative board at request admission
+NB_PROPOSAL     = $0202 ; 0=abstain, 1=time, 2=person
+NB_SCORE_LO     = $0203
+NB_SCORE_HI     = $0204 ; signed high byte biased for comparison
 NB_RING = $0280         ; 64-byte ASCII ring buffer ($0280-$02BF)
 
 ; =============================================================================
@@ -223,7 +228,7 @@ nb_main_loop:
 @chk_start:
     txa
     and #$10
-    beq @chk_a
+    beq @chk_guide
     lda ZP_NB_PAL
     eor #1
     sta ZP_NB_PAL
@@ -232,6 +237,14 @@ nb_main_loop:
     sta ZP_NB_DIRTY
     jmp nb_main_loop
 
+@chk_guide:
+    txa
+    and #$03
+    beq @chk_a
+    cmp #3
+    beq nb_main_loop
+    jsr nb_query_guide
+    jmp nb_main_loop
 @chk_a:
     txa
     and #$80
@@ -240,6 +253,8 @@ nb_main_loop:
     jmp nb_main_loop
 
 @redraw:
+    lda ZP_NB_R_HEAD
+    sta ZP_NB_R_TAIL
     lda ZP_NB_DIRTY
     ora #$1D                        ; redraw all UI slices + clear rumor box
     sta ZP_NB_DIRTY
@@ -270,6 +285,12 @@ nb_main_loop:
     jmp nb_main_loop
 
 @live_done:
+    lda ZP_NB_LIVE
+    cmp #2
+    bne :+
+    jsr nb_complete_guide
+    jmp nb_main_loop
+:
     lda ZP_NB_REQ_ID
     jsr rt_get_fragment
     beq :+
@@ -361,6 +382,148 @@ nb_post_notice:
 @fb_done:
     rts
 
+ ; Read-only field guide. The model proposes a type. The board supplies
+; the current fact, and owns every side effect of displaying a result.
+nb_query_guide:
+    sta NB_ASK
+    lda ZP_NB_BOARD
+    sta NB_ASK_BOARD
+    lda ZP_NB_R_HEAD
+    sta ZP_NB_R_TAIL
+    lda ZP_NB_DIRTY
+    ora #$0C
+    sta ZP_NB_DIRTY
+    lda NB_ASK_BOARD
+    cmp #2
+    bcs nb_no_record
+    lda ZP_NB_MODEL_ON
+    beq @authored
+    lda ZP_SELFTEST
+    cmp #1
+    bne nb_no_record
+    ldx NB_ASK
+    lda nb_ask_lo-1,x
+    sta ZP_RT_PROMPT_PTR
+    lda nb_ask_hi-1,x
+    sta ZP_RT_PROMPT_PTR+1
+    lda nb_ask_len-1,x
+    sta ZP_RT_PROMPT_LEN
+    lda #1
+    sta ZP_RT_MAX_GEN
+    jsr rt_begin_job
+    bcs nb_no_record
+    sta ZP_NB_REQ_ID
+    lda #2
+    sta ZP_NB_LIVE
+    rts
+@authored:
+    lda NB_ASK
+    sta NB_PROPOSAL
+    jmp nb_read_fact
+nb_no_record:
+    ldx #4
+    jmp nb_print_fact
+
+nb_complete_guide:
+    lda #0
+    sta ZP_NB_LIVE
+    lda ZP_NB_DIRTY
+    ora #$08
+    sta ZP_NB_DIRTY
+    lda ZP_NB_REQ_ID
+    jsr rt_get_fragment
+    bne :+
+    rts
+:
+    lda ZP_RT_CANCEL_REQ
+    beq :+
+    rts
+:
+    lda NB_ASK_BOARD
+    cmp ZP_NB_BOARD
+    bne nb_guide_discard
+    lda #0
+    sta NB_PROPOSAL
+    jsr mapper_set_ram_bank
+    ; Compare three Q9 rows after the ordinary 512-row classifier. Ties
+    ; favor abstention, then TIME. Signed order is preserved by high XOR $80.
+    lda PRG_LOGITS+450*2
+    sta NB_SCORE_LO
+    lda PRG_LOGITS+450*2+1
+    eor #$80
+    sta NB_SCORE_HI
+    ldx #1
+@score:
+    lda nb_row_lo-1,x
+    sta ZP_XPTR
+    lda nb_row_hi-1,x
+    sta ZP_XPTR+1
+    ldy #1
+    lda (ZP_XPTR),y
+    eor #$80
+    cmp NB_SCORE_HI
+    bcc @next
+    bne @better
+    dey
+    lda (ZP_XPTR),y
+    cmp NB_SCORE_LO
+    beq @next
+    bcc @next
+@better:
+    ldy #1
+    lda (ZP_XPTR),y
+    eor #$80
+    sta NB_SCORE_HI
+    dey
+    lda (ZP_XPTR),y
+    sta NB_SCORE_LO
+    stx NB_PROPOSAL
+@next:
+    inx
+    cpx #3
+    bcc @score
+    lda NB_PROPOSAL
+    cmp NB_ASK
+    bne nb_no_record
+nb_read_fact:
+    lda NB_ASK_BOARD
+    asl a
+    clc
+    adc NB_ASK
+    tax
+    dex
+nb_print_fact:
+    lda nb_fact_lo,x
+    sta ZP_XPTR
+    lda nb_fact_hi,x
+    sta ZP_XPTR+1
+    ldy #0
+@print:
+    lda (ZP_XPTR),y
+    beq @done
+    jsr nb_ring_push
+    iny
+    bne @print
+@done:
+    rts
+nb_guide_discard:
+    rts
+
+nb_row_lo: .byte <(PRG_LOGITS+378*2), <(PRG_LOGITS+374*2)
+nb_row_hi: .byte >(PRG_LOGITS+378*2), >(PRG_LOGITS+374*2)
+nb_when: .word 1,263,415,294,378 ; what time
+nb_who:  .word 1,263,415,414     ; who
+nb_ask_lo: .byte <nb_when,<nb_who
+nb_ask_hi: .byte >nb_when,>nb_who
+nb_ask_len: .byte 5,4
+nb_fact_lo: .byte <nb_mill_when,<nb_mill_who,<nb_pier_when,<nb_pier_who,<nb_unknown
+nb_fact_hi: .byte >nb_mill_when,>nb_mill_who,>nb_pier_when,>nb_pier_who,>nb_unknown
+nb_mill_when: .byte "M1: MILL OPENS AT DAWN.",0
+nb_mill_who:  .byte "M2: ADA TENDS THE MILL.",0
+nb_pier_when: .byte "P1: NETS DRY BY NOON.",0
+nb_pier_who:  .byte "P2: JO MENDS THE NETS.",0
+nb_unknown:   .byte "NO MATCH IN THIS GUIDE.",0
+
 ; Copy PRG_TOK_BUF (length in A) into NB_RING without clobbering loop counter!
 nb_emit_prg_tok:
     sta ZP_T0
@@ -425,7 +588,14 @@ nmi_handler:
     stx ZP_NB_PAD_OLD
     pha
     ; If B ($40) pressed while live job active, signal safe cancel immediately!
+    ldx ZP_NB_LIVE
+    cpx #2
+    bne :+
+    and #$6C                       ; guide is revoked by B, Select or a board change
+    jmp @test_cancel
+:
     and #$40
+@test_cancel:
     beq @not_b_cancel
     lda ZP_NB_LIVE
     beq @not_b_cancel
@@ -737,7 +907,7 @@ nb_box_bot:    .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6
 str_nb_m_on:   .byte "POSTS: LIVE TOWN CRIER      ", 0
 str_nb_m_busy: .byte "CRIER: WRITING...   (B:STOP)", 0
 str_nb_m_off:  .byte "POSTS: ARCHIVE BOARD        ", 0
-str_nb_ctrl:   .byte "U/D:BOARD A:POST SEL:MODE   ", 0
+str_nb_ctrl:   .byte "A:POST L:WHO R:WHEN SEL:MODE", 0
 
 ; =============================================================================
 ; Include Reusable 6502 Transformer Runtime Bundle (One-Line Integration!)

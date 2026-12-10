@@ -130,3 +130,9 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
 ```
 
 `game-maker verify` runs a strict closed-loop judge (6502-only static audit, `ca65`/`ld65`, deep `rom-check`, cycle-accurate NES 2.0 boot + pad input + live 4-token `stories260K` check + `< 2,273` cycle NMI gate + `768x720` PNG capture) and feeds exact compiler/emulator diagnostics back into the coding model for up to `--max-iters` repair rounds.
+
+### A read-only skill on Notice Board
+
+Left asks for a person. Right asks for a time. Use either twice across different boards. With the model enabled, the cartridge runs the tokenized question through the normal integer classifier and reads three signed logits from bank-zero RAM. It binds the pending request ID to the current board and renders only a matching, game-owned passage. A board change or Select during the request revokes it. The archive lookup uses the same factual passages immediately.
+
+To change a fact, edit `nb_mill_when` in `examples/notice_board/notice_board.inc`, build the Notice Board target and use Right at Mill Square. Keep the source label M1 for a revision to that passage. Change the expected words in the ordinary pad replay when revising its content. The wrong-source control should still reject a previous board's passage.

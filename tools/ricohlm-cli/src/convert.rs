@@ -304,6 +304,7 @@ fn pad_encoder_index(vocab: &[&[u8]], scores: &[f32]) -> Result<Vec<u8>, String>
     ranks.dedup_by(|a, b| *a == *b);
     let mut pairs = vec![Vec::new(); vocab.len()];
     for (&piece, &result) in &ids {
+        if scores[result] <= -1.0e10 { continue; }
         for split in 1..piece.len() {
             if let (Some(&left), Some(&right)) = (ids.get(&piece[..split]), ids.get(&piece[split..])) {
                 let rank = ranks.iter().position(|&s| s == scores[result]).ok_or("invalid BPE priority")? + 1;
@@ -319,6 +320,7 @@ fn pad_encoder_index(vocab: &[&[u8]], scores: &[f32]) -> Result<Vec<u8>, String>
     }
     let empty = index.len();
     index.push(0xff);
+    index.push(u8::from(ids.contains_key(&b" "[..])));
     for (left, list) in pairs.iter().enumerate() {
         let offset = if list.is_empty() { empty } else { index.len() };
         let addr = 0x8000 + offset;
@@ -591,6 +593,7 @@ pub fn convert_stock_checkpoint(
         .copied()
         .fold(0.0_f64, f64::max);
 
+    let pad_index = pad_encoder_index(&pieces, &piece_scores)?;
     if !dry_run {
         fs::create_dir_all(out_dir)
             .map_err(|e| format!("failed to create {}: {}", out_dir.display(), e))?;
@@ -602,7 +605,7 @@ pub fn convert_stock_checkpoint(
             let p = out_dir.join(format!("lut_{}.bin", name));
             fs::write(&p, blob).map_err(|e| format!("failed to write {}: {}", p.display(), e))?;
         }
-        fs::write(out_dir.join("pad_encoder.bin"), pad_encoder_index(&pieces, &piece_scores)?)
+        fs::write(out_dir.join("pad_encoder.bin"), &pad_index)
             .map_err(|e| format!("write pad encoder index: {e}"))?;
         fs::write(out_dir.join("tokenizer_packed.bin"), &tok_blob)
             .map_err(|e| format!("failed to write tokenizer_packed.bin: {}", e))?;
@@ -612,6 +615,7 @@ pub fn convert_stock_checkpoint(
         inc.push_str(&format!("TABLE_MASTER_CRC16 = ${:04X}\n", master_crc16));
         inc.push_str(&format!("BANK19_LUT_CRC16   = ${:04X}\n", bank19_crc16));
         inc.push_str(&format!("BANK20_TOK_CRC16   = ${:04X}\n", bank20_crc16));
+        inc.push_str(&format!("PAD_INDEX_END = ${:04X}\nPAD_INDEX_CRC = ${:04X}\n", 0x8000 + pad_index.len(), crc16_ccitt(&pad_index, 0xffff)));
         inc.push_str(&format!("TOK_POOL_OFFSET    = ${:04X}\n\n", 512 * 5));
         inc.push_str("; Layer Bank A / B / C fixed offsets (shared across all 5 layers)\n");
         for (k, v) in &layer_offsets {

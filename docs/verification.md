@@ -98,10 +98,17 @@ MesenCE 2.2.1, NTSC emulator frames. Each submitted ID and the first generated I
 | Mapper | Draft | A to visible edit | Start to visible generated fragment | B to retained draft |
 | --- | --- | ---: | ---: | ---: |
 | SXROM | A | 1 | 2795 | 189 |
-| SXROM | Ab | 1 | 3724 | 190 |
+| SXROM | Ab | 1 | 3724 | 189 |
 | SXROM | Ab# | 1 | 4662 | 189 |
 | MMC5 | A | 1 | 1987 | 134 |
-| MMC5 | Ab | 1 | 2647 | 133 |
+| MMC5 | Ab | 1 | 2648 | 133 |
 | MMC5 | Ab# | 2 | 3312 | 133 |
 
-The full independent stock suite reruns these cases and rejects a planted wrong prompt ID. The observed images were SXROM `a4d65ab2f296622af98a3626c03dbc7d6bd6544dc49dcde02b64eef22fe06228` and MMC5 `90d813aa376108a277740216f489b5b0a753158a48d16477c19ac776af8d7227`. Each CI run prints current ROM hashes and the measured frames.
+The full independent stock suite reruns these cases and rejects a planted wrong prompt ID. The observed images were SXROM `dac3abe0af394dc9cf65dd331d3109f165cea82aa067adb0ed986f154df5c552` and MMC5 `e9c09a9fb56f7c5143368764576faed57bdb1577f3b8f4d89fad8e2b3c13d021`. Each CI run prints current ROM hashes and the measured frames.
+
+
+### Read-only village guide
+
+In Notice Board, Right asks when and Left asks who. On Mill Square and Harbor Pier, the cartridge processes the corresponding tokenized request with the stock model and scores the Q9 logits for time, person and abstain. The selected type must agree with the request. The board then supplies a source ID and its own passage. Pine Trail has no passage. In archive mode the same inputs use the direct rules lookup. Model choice adds a measured decision step to these two curated requests. Free-text intent quality remains a separate experiment.
+
+The Mesen suite requests the mill opening time and the pier contact, starts another pier request, switches boards before its token is ready, requests a missing passage and checks an archive lookup. A negative case expects the previous board's source instead of the current one. The guide changes no save data.

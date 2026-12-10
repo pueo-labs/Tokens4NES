@@ -2,6 +2,7 @@
 ; Ricoh Agent Studio, On-Cart Keyboard, $4011 Voice & Bench (SXROM)
 ; =============================================================================
 .setcpu "6502"
+PAD_CHECK_INDEX = 1
 
 .segment "NES2HDR"
     .byte "NES", $1A, 32, 0, $12, $08, $00, $00, $90, $07, $00, $00, $00, $00

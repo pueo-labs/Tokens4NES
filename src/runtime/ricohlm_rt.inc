@@ -438,6 +438,10 @@ rom_selftest:
     cmp #>BANK20_TOK_CRC16
     bne @fail
 
+.ifdef PAD_CHECK_INDEX
+    jsr pad_check_index
+    bne @fail
+.endif
     lda #1
     sta ZP_SELFTEST
     rts

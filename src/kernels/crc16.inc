@@ -92,3 +92,35 @@ crc16_nib_hi:
 crc16_nib_lo:
     .byte $00, $21, $42, $63, $84, $A5, $C6, $E7
     .byte $08, $29, $4A, $6B, $8C, $AD, $CE, $EF
+
+.ifdef PAD_CHECK_INDEX
+; Verify only the used part of Bank 22 before its pointers are consumed.
+pad_check_index:
+    lda #22
+    jsr mapper_set_prg_bank
+    jsr crc16_init
+    lda #0
+    sta ZP_PLO
+    lda #$80
+    sta ZP_PLO+1
+    ldy #0
+@byte:
+    lda (ZP_PLO),y
+    jsr crc16_update_byte
+    iny
+    bne :+
+    inc ZP_PLO+1
+:
+    cpy #<PAD_INDEX_END
+    bne @byte
+    lda ZP_PLO+1
+    cmp #>PAD_INDEX_END
+    bne @byte
+    lda ZP_CRC_LO
+    cmp #<PAD_INDEX_CRC
+    bne @done
+    lda ZP_CRC_HI
+    cmp #>PAD_INDEX_CRC
+@done:
+    rts
+.endif

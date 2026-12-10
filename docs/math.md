@@ -311,3 +311,5 @@ Run on Dec 7, 2026 (PT) outside this repository:
 ### Pad tokenizer
 
 The host converter indexes the 512-entry vocabulary by byte and by legal adjacent-token pair in PRG-ROM bank 22. The 6502 performs the merges. It compares unsigned 16-bit score ranks, keeping the leftmost pair on tied scores. Ranking preserves the tokenizer's priority order without floating-point operations on the cartridge. The index bounds each access to a 16 KiB switchable bank. Input contains up to 30 typed ASCII bytes plus a leading space. The output holds BOS and at most 19 merged tokens. The stock editor limits the draft to 15 characters. Studio splits its input allowance between a 15-character system prompt and a 15-character user draft.
+
+The stock terminal and Studio cold-boot checks cover the used Bank 22 index bytes. A changed merge pointer must produce self-test status 2. On that path the encoder emits only BOS without dereferencing the index.
