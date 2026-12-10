@@ -1,6 +1,5 @@
 ; Stock terminal editor. Main owns bank zero throughout editing. The normal
 ; inference NMI requests entry and the forward pass yields at a layer boundary.
-STOCK_CUSTOM    = $B0
 PAD_PAIR        = $B1
 PAD_RESULT_LO   = $B2
 PAD_RESULT_HI   = $B3
@@ -14,6 +13,10 @@ PAD_BYTES       = PRG_TOK_BUF
 .include "src/kernels/pad_encoder.inc"
 
 stock_open_editor:
+    lda CARD_NAV
+    beq stock_editor_screen
+    jmp card_menu
+stock_editor_screen:
     lda #0
     sta PPUCTRL
     sta PPUMASK
@@ -93,6 +96,10 @@ stock_open_editor:
     lda ZP_PAD_NEW
     and #BTN_B
     beq @move
+    lda CARD_DRAFT
+    beq :+
+    jmp card_menu
+:
     lda #0
     sta STOCK_CUSTOM
     jmp @return
@@ -192,6 +199,14 @@ stock_open_editor:
     sta PPUMASK
     jmp @frame
 @send:
+    lda CARD_DRAFT
+    beq :+
+    lda ZP_SELFTEST
+    cmp #1
+    beq :+
+    jsr card_read_written
+    jmp card_menu
+:
     lda #' '
     sta PAD_BYTES
     ldx #0
@@ -208,6 +223,10 @@ stock_open_editor:
     jsr pad_encode
     lda #1
     sta STOCK_CUSTOM
+    lda #0
+    sta CARD_NAV
+    sta CARD_LINE_LEN
+    sta CARD_WRITTEN
 @return:
     jsr ppu_init_console
     jmp start_story

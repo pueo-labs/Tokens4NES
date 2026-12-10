@@ -48,6 +48,8 @@ PI_HASH_BANK    = $022B ; 0..31 during scan, 32=ready
 PI_HASH_PAGE    = $022C ; 0..63 within a PRG bank
 PI_HASH_LO      = $022D
 PI_HASH_HI      = $022E
+PI_GUIDE_CMD     = $02BF ; NMI publishes one complete START chord while idle
+PI_GUIDE_FACT    = $022F ; session harbor log: 0 unknown, 1 six, 2 nine
 PI_TOK_CNT      = $0230 ; encoded prompt token count
 PI_USER_BUF     = $0231 ; 16B user-typed ASCII prompt
 PI_USER_LEN     = $0241 ; 0..15
@@ -224,6 +226,45 @@ pi_main:
     pla
     tax
 
+    ; An intentional START chord in the user prompt reads or corrects the
+    ; session log. The system editor and live jobs retain their own controls.
+    lda ZP_PI_TAB
+    ora PI_EDIT_SYS
+    bne @tabs
+    lda PI_GUIDE_CMD
+    beq @tabs
+    ldy #0
+    sty PI_GUIDE_CMD
+    cmp #2
+    beq @record
+    ldx PI_GUIDE_FACT
+    jmp @guide_line
+@record:
+    inc PI_GUIDE_FACT
+    lda PI_GUIDE_FACT
+    cmp #3
+    bcc :+
+    lda #0
+    sta PI_GUIDE_FACT
+:
+    clc
+    adc #3
+    tax
+@guide_line:
+    lda #0
+    sta ZP_PI_R_HEAD
+    sta ZP_PI_R_TAIL
+    lda ZP_PI_DIRTY
+    ora #$04
+    sta ZP_PI_DIRTY
+    lda pi_guide_lo,x
+    sta ZP_XPTR
+    lda pi_guide_hi,x
+    sta ZP_XPTR+1
+    jsr pi_push_str
+    jmp pi_main
+@tabs:
+    txa
     ; SELECT ($20): cycle Studio Tabs (CHAT -> AGENT -> BENCH -> SYS)
     and #$20
     beq @chk_start
@@ -1375,6 +1416,28 @@ nmi_handler:
     jmp @np
 @nl:
     lda ZP_NMI_TMP1
+    and #$10
+    beq @ordinary_pad
+    lda ZP_PI_TAB
+    ora PI_EDIT_SYS
+    bne @ordinary_pad
+    lda ZP_NMI_TMP0
+    cmp #$11
+    beq @lookup
+    cmp #$18
+    bne @ordinary_pad
+    lda #2
+    bne @queue_guide
+@lookup:
+    lda #1
+@queue_guide:
+    sta PI_GUIDE_CMD
+    lda #$10
+    ora ZP_PI_PAD_NEW
+    sta ZP_PI_PAD_NEW
+    jmp @np
+@ordinary_pad:
+    lda ZP_NMI_TMP1
     ora ZP_PI_PAD_NEW
     sta ZP_PI_PAD_NEW
 @np:
@@ -2066,6 +2129,17 @@ pi_draw_frame:
     bit PPUSTATUS
     lda #$23
     sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    lda #<str_pi_guide_keys
+    sta ZP_PI_PTR
+    lda #>str_pi_guide_keys
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
     lda #$42
     sta PPUADDR
     lda #<str_pi_ctrl
@@ -2339,6 +2413,15 @@ str_bm_sat:     .byte "   RES SAT:", 0
 str_bm_pad2:    .byte "      ", 0
 str_sy_l1:      .byte "2A03 1.79MHZ BASE STORY LLM ", 0
 str_sy_l2:      .byte "TIP:USE ! , . | A:PAL B:RST ", 0
+pi_guide_lo: .byte <pi_no_fact,<pi_six,<pi_nine,<pi_clear_fact,<pi_log_six,<pi_log_nine
+pi_guide_hi: .byte >pi_no_fact,>pi_six,>pi_nine,>pi_clear_fact,>pi_log_six,>pi_log_nine
+pi_no_fact: .asciiz "GUIDE: NO BELL TIME FILED."
+pi_six: .asciiz "HARBOR LOG: BELL AT SIX."
+pi_nine: .asciiz "HARBOR LOG: BELL AT NINE."
+pi_clear_fact: .asciiz "HARBOR LOG CLEARED."
+pi_log_six: .asciiz "FILED: BELL AT SIX."
+pi_log_nine: .asciiz "CORRECTED: BELL AT NINE."
+str_pi_guide_keys: .asciiz "CHAT ST+UP:LOG ST+R:LOOKUP"
 str_pi_ctrl:    .byte "SEL:TAB A:KEY/GO ST:RUN B:BS", 0
 
 .include "src/kernels/dac_speech.inc"

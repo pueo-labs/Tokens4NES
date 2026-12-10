@@ -88,3 +88,11 @@ These four Nestopia captures use the same SXROM build, stock checkpoint, synthet
 - [Right requests lift, then B restores the written answer](captures/second-shift-revert-00d3e96dc836b944a9dd502e3c1b21330da229e8088e94af0a8b256cecce254f.mp4)
 
 The written take starts near 3 seconds. The model-directed takes start near 61 seconds and change the answer at bar nine, near 76 seconds. Across matched 29.7-second performance windows each measured -15.5 LUFS integrated. Compare the second pulse against the returning lead. The event trace and pitch checks are in the [music replay](music-replay.md).
+
+### Stock postcards and Studio lookup
+
+- [Sky postcard on SXROM](captures/sky-postcard-eebf5639fc31d10b1c7c13259449e3675345f24f2ce0377775da6f0956662fae.mp4). The bird flies. At about 4:42 the generated phrase finishes. The player opens the postcard, keeps the line and resumes.
+- [Sea postcard on MMC5](captures/sea-postcard-cb56c1a79af03658031a7bec019e191c964ae591990e5a0bb2b5bd2c73695bfc.mp4). The fish swims. At about 3:21 the phrase finishes. The player keeps the actual repeated fish wording.
+- [Harbor lookup on Agent Studio](captures/studio-guide-82c8260fdda03308640934cadf695c2aafba7a7653bec366f5cebdc3b2df8ec1.mp4). The player edits the draft, checks an empty log, files a bell time, corrects it and reads the new time. B cancels the subsequent model turn.
+
+Recordings use Nestopia at normal NTSC tempo with the original APU audio. The filename records the exact ROM SHA-256.

@@ -85,8 +85,10 @@ VERIFICATION VERBS (100% Rust, zero Python):
   research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
   eval      Run full LLM evals (held-out PPL/BPB, 70-tok all-4-RAM-bank stress,
             decoding bake-off, on-ROM Top-4+RepPen parity, TTFT/TPS telemetry)
-  mesen-verify --mesen <path> [--save-captures]
+  mesen-verify --mesen <path> [--save-captures | --cards]
             Run strict mode-separated independent MesenCE 2.2.1 stock suite (#5)
+  card-check  Replay written postcards and cancellation at stock token sampling
+  studio-guide  Check lookup, correction and draft preservation on Agent Studio
   music-check [--write]    Verify score edits and their APU trace.
   voice-check [--write]    Check or regenerate the shipped speech coverage and trace hashes.
   mesen-kit --mesen <path> [--cart <name>]
@@ -1022,6 +1024,8 @@ fn main() -> ExitCode {
             }
             evals::run_full_evals(&root, &model, &tok, &root.join("tables"), out_json.as_deref())
         }
+        "card-check" => verify::verify_card_controls(Path::new(".")),
+        "studio-guide" => verify::verify_studio_guide(Path::new("build/pi_harness_sxrom.nes")),
         "mesen-verify" => {
             let (root, _, _, caps) = parse_model_tok_caps(&args[1..]);
             let mut mesen_bin: Option<PathBuf> = None;
@@ -1034,6 +1038,7 @@ fn main() -> ExitCode {
                 i += 1;
             }
             match mesen_bin {
+                Some(mb) if args.iter().any(|a|a=="--cards") => mesen::run_story_cards(&root, &mb),
                 Some(mb) => mesen::run_mesen_suite(&root, &mb, caps),
                 None => Err("mesen-verify requires --mesen <path/to/Mesen>".to_string()),
             }

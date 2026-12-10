@@ -31,6 +31,7 @@
 .include "src/kernels/tokenizer.inc"
 .include "src/apu_sram.inc"
 .include "src/model/forward.inc"
+.include "src/ui/story_cards.inc"
 .include "src/ui/prompt_editor.inc"
 .include "src/ui/console.inc"
 
@@ -98,7 +99,7 @@ crc16_bank_8000:
     rts
 
 .ifndef USE_MMC5
-; Upload 2 KiB phosphor font from PRG-ROM Bank 21 ($8000-$87FF) to PPU CHR-RAM $0000
+; Upload 4 KiB phosphor font and postcard art from PRG-ROM Bank 21 ($8000-$87FF) to PPU CHR-RAM $0000
 sxrom_upload_chr_ram:
     lda #21
     jsr mapper_set_prg_bank
@@ -109,7 +110,7 @@ sxrom_upload_chr_ram:
     sta ZP_PLO
     lda #$80
     sta ZP_PLO+1
-    ldx #8                          ; 8 pages = 2,048 bytes (128 8x8 tiles)
+    ldx #16                         ; 256 original 2bpp tiles
 @pg:
     ldy #0
 @bt:
@@ -202,6 +203,14 @@ start_story:
     ; Load active preset prompt pointer into ZP_DIAG_PTR (length byte + 16-bit IDs)
     lda STOCK_CUSTOM
     beq @preset
+    cmp #2
+    bne :+
+    lda #<CARD_RECALL
+    sta ZP_DIAG_PTR
+    lda #>CARD_RECALL
+    sta ZP_DIAG_PTR+1
+    jmp @token_loop
+:
     lda #<PAD_COUNT
     sta ZP_DIAG_PTR
     lda #>PAD_COUNT
@@ -313,6 +322,10 @@ start_story:
     jsr sample_top4_temp
 
 @picked_ok:
+    lda ZP_RT_CANCEL_REQ
+    beq :+
+    jmp stock_open_editor
+:
     ; Update running CRC-16/CCITT receipt with emitted token ID
     lda ZP_BEST_ID_L
     ldy ZP_BEST_ID_H
@@ -332,6 +345,8 @@ start_story:
 :
     ; Decode & emit ASCII text to 60 Hz NMI terminal ring buffer
     jsr tok_emit_to_ring
+
+    jsr card_collect_text
 
     ; Advance previous & next token IDs
     lda ZP_BEST_ID_L
@@ -392,6 +407,7 @@ start_story:
     lda #0
     sta ZP_PAD_NEW
     sta STOCK_CUSTOM
+    sta CARD_DRAFT
     inc ZP_PRESET_ID
     lda ZP_PRESET_ID
     cmp #preset_count

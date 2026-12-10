@@ -70,9 +70,9 @@ hex_digits:
     .byte "0123456789ABCDEF"
 
 str_header_sx:
-    .byte "SXROM  RIGHT:EDIT  SEL:INSP "
+    .byte "SX L:CARDS R:EDIT SEL:INSP  "
 str_header_m5:
-    .byte "MMC5   RIGHT:EDIT  SEL:INSP "
+    .byte "M5 L:CARDS R:EDIT SEL:INSP  "
 str_footer_lbl:
     .byte "TOK:00/54 SAT:0000 CRC:FFFF "
 str_insp_hdr:
@@ -211,6 +211,8 @@ ppu_init_console:
     lda #$23
     ldx #$62
     jsr ppu_write_str28
+
+    jsr card_opening
 
     ; --- Draw Model Inspector Chrome on NT2 ($2800) ---
     lda #<str_insp_hdr
@@ -431,6 +433,24 @@ nmi_handler:
     jsr ppu_load_palette
     jmp @finish_ppu
 @no_pal:
+    lda CARD_NAV
+    cmp #1
+    bne @normal_redraw
+    inc CARD_NAV
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$C2
+    sta PPUADDR
+    ldx #0
+@ack_card:
+    lda card_opening_notice,x
+    sta PPUDATA
+    inx
+    cpx #28
+    bcc @ack_card
+    jmp @finish_ppu
+@normal_redraw:
 
     ; Always drain up to 3 characters/frame from RAM_UI_RING into NT0 ($2000)
     ; (180 chars/sec, keeping worst-case NMI well under 2,273-cycle NTSC VBlank!)
@@ -743,6 +763,13 @@ nmi_handler:
     ; Poll NES Controller 1 ($4016)
     jsr nmi_read_controller
 
+    lda ZP_PAD_NEW
+    and #BTN_LEFT
+    beq :+
+    lda #1
+    sta CARD_NAV
+    bne @edit
+:
     ; RIGHT opens the pad editor. B returns an active custom turn to its draft.
     lda ZP_PAD_NEW
     and #BTN_RIGHT

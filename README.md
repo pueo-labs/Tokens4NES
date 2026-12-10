@@ -20,6 +20,10 @@ The cartridge pairs the int8 `stories260K` checkpoint with a controller-driven s
 - **Reusable 6502 Game-AI Kit & Agentic Game Maker:** A versioned assembly runtime (`src/runtime/ricohlm_rt.inc`) shared across 12 standalone cartridges, paired with `ricohlm-cli game-maker` and [skills/ricohlm-game-maker/SKILL.md](skills/ricohlm-game-maker/SKILL.md) so local coding models (Ollama, LM Studio, llama.cpp) or OpenRouter can scaffold, verify, auto-repair, and screenshot new 6502 LLM NES games. Start with [docs/kit-guide.md](docs/kit-guide.md).
 - **Verified parity & frontier research:** Bit-exact int8 inference (`64.45 cycles/MAC`, `PPL 5.707`, 0 residual saturations) verified in `sim65`, our Rust NES 2.0 emulator, and official **MesenCE 2.2.1**. Physical NTSC NES board proof is tracked in [Issue #3](https://github.com/pueo-labs/Tokens4NES/issues/3).
 
+Each game builds as a standalone NES ROM. The console CPU runs both the game and inference. The cartridge supplies the model weights, program and mapper memory. A development computer builds the image beforehand. Play uses the NES controller, video and audio connections. [Cartridge profiles and physical test procedure](https://github.com/pueo-labs/Tokens4NES/issues/3).
+
+The stock terminal offers Sky and Sea postcards. Press Left to choose a scene and twist, then edit the starting words. A written line is available immediately. A live line comes from the stock checkpoint. Select keeps up to 28 visible characters for this boot. [Controller recordings](docs/captures.md#stock-postcards-and-studio-lookup).
+
 The optional Rust foundry trains a separate NES-sized student and packs it for SXROM or MMC5. Its Low Water experiment measures the same ferry decisions through host inference and the cartridge controller. [Training commands and measured results](docs/nes-student.md).
 
 ## Quickstart
