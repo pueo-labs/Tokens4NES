@@ -1,5 +1,5 @@
 //! Exercise the documented starter from disposable source and output directories.
-use crate::game_maker::{Genre, default_spec, scaffold_game, verify_game};
+use crate::game_maker::{CartPalette, Genre, default_spec, scaffold_game, verify_game};
 use crate::nes_emu::{NTSC_VBLANK_BUDGET, RunConfig, run_nes_rom};
 use crate::ref_model::Tokenizer;
 use crate::run_directory::RunDirectory;
@@ -121,7 +121,7 @@ fn maker(root: &Path, workspace: &Path, model: &Path, tok: &Path) -> Result<(), 
         "moon_garden",
         Some("MOON GARDEN"),
         Genre::Cozy,
-        false,
+        CartPalette::Scene,
         true,
         true,
     );

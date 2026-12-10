@@ -110,11 +110,12 @@ reset_handler:
     sta PPUADDR
     lda #$C0
     sta PPUADDR
-    ldx #64
-    lda #0
+    ldx #0
 @at:
+    lda scene_attributes,x
     sta PPUDATA
-    dex
+    inx
+    cpx #64
     bne @at
 
     ; Draw static 2bpp village night sky + roofs + bezel while PPU is off!
@@ -805,7 +806,7 @@ nmi_handler:
     lda lw_pal,x
     sta PPUDATA
     inx
-    cpx #4
+    cpx #16
     bne @pl
     jmp @done
 
@@ -1247,7 +1248,21 @@ lw_puts:
 ; =============================================================================
 ; Village Map & Memory-Reactive Dialogue Tables (Issue #28)
 ; =============================================================================
-lw_pal:         .byte $0F, $1A, $2A, $3A
+; Two-bit palette selections for the 16x16 background quadrants.
+scene_attributes:
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $55,$55,$55,$55,$55,$55,$55,$55
+    .byte $AA,$AA,$AA,$AA,$AA,$AA,$AA,$AA
+    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+lw_pal:
+    .byte $0F,$12,$28,$30
+    .byte $0F,$02,$21,$32
+    .byte $0F,$07,$17,$38
+    .byte $0F,$0C,$2A,$39
 lw_worker_site: .byte 2,0,1 ; gate hand waits at the gate, then works at the chosen site
 lw_lamp_col: .byte $A7,$AD
 lw_lamp_offset: .byte 5,11

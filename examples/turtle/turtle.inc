@@ -139,11 +139,12 @@ reset_handler:
     sta PPUADDR
     lda #$C0
     sta PPUADDR
-    ldx #64
-    lda #0
+    ldx #0
 @at:
+    lda scene_attributes,x
     sta PPUDATA
-    dex
+    inx
+    cpx #64
     bne @at
 
     ; Draw rich 2bpp willow/moon/hills/cattails/lotus-pond backdrop while PPU is off!
@@ -1005,14 +1006,14 @@ nmi_handler:
     lda tr_pal,x
     sta PPUDATA
     inx
-    cpx #4
+    cpx #16
     bne @pl
     jmp @done
 @pl_a:
     lda tr_pal_amber,x
     sta PPUDATA
     inx
-    cpx #4
+    cpx #16
     bne @pl_a
     jmp @done
 
@@ -1526,8 +1527,26 @@ tr_put_2d:
 ; =============================================================================
 ; Static Tables & Pond Art
 ; =============================================================================
-tr_pal:         .byte $0F, $1A, $2A, $3A
-tr_pal_amber:   .byte $0F, $17, $27, $37
+; Two-bit palette selections for the 16x16 background quadrants.
+scene_attributes:
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $55,$55,$55,$55,$55,$55,$55,$55
+    .byte $AA,$AA,$AA,$AA,$AA,$FA,$FF,$FF
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+tr_pal:
+    .byte $0F,$11,$29,$30
+    .byte $0F,$0C,$2C,$38
+    .byte $0F,$0A,$29,$37
+    .byte $0F,$11,$21,$3B
+tr_pal_amber:
+    .byte $0F,$17,$26,$37
+    .byte $0F,$06,$16,$38
+    .byte $0F,$08,$28,$37
+    .byte $0F,$04,$24,$36
 
 str_tr_z0:      .byte "ZONE: WEST MOSS SHORE       ", 0
 str_tr_z1:      .byte "ZONE: LILY COVE SHALLOWS    ", 0

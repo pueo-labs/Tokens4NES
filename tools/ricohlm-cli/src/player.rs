@@ -214,13 +214,13 @@ pub fn verify(root: &Path) -> Result<(), String> {
             "notice_board",
             &[(200, 4), (212, 32), (224, 128), (236, 1)][..],
             248,
-            "adac035a97035744208456938f0e21a1b631786915df61333872e053b949a4c3",
+            "fea1981069624c38e2c865352a3e2d9c2a493e3c66180ef8a57c587cd648f73d",
         ),
         (
             "comet_dispatch",
             &[(231, 128), (243, 4), (281, 128), (293, 4), (331, 128)][..],
             393,
-            "e2d7618bee18eab2433037111a093cbdcbbdc6cee0466bde27ef1cf5ca9b0b76",
+            "2beb91c583d59552fdeef7f169d1742bafc6aeecfdff855046ec06206d7822e0",
         ),
     ] {
         let path = root.join("build").join(crate::kit_rom_name(cart));

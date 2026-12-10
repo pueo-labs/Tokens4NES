@@ -12,7 +12,7 @@ Use this skill whenever designing, scaffolding, customizing, debugging, or verif
 1. **100% hand-written ca65 6502 assembly on cart:** No C, no cc65 runtime library, no copied third-party 6502 code.
 2. **Period commercial NES hardware only:** Target SXROM (MMC1, `cfg/sxrom.cfg`, 512 KiB PRG, 8 KiB CHR-RAM, 32 KiB PRG-NVRAM) or EWROM (MMC5). Never write to FPGA/coprocessor registers (`$5020-$50FF`, `$4200-$42FF`, `$4800-$48FF`).
 3. **Stock 2A03 audio only:** Use `$4000-$4015` (Pulse 1, Pulse 2, Triangle, Noise, and software-streamed `$4011` 7-bit DAC via `src/kernels/dac_speech.inc`). Never use DMC DMA (`$4010` stays `$00` so controller reads and OAM stay glitch-free).
-4. **CRT palette discipline:** Phosphor green (`$0F, $1A, $2A, $3A`) or warm amber (`$0F, $17, $27, $37`) on true black only.
+4. **NES art direction.** Use scene-specific colors for games. Respect the 16x16 background palette quadrants and inspect a real controller frame. Keep text, focus and essential clues distinct. The stock inspector retains the phosphor palette.
 5. **NMI safety & VBlank budget:**
    - `nmi_handler` MUST NEVER write to MMC1 (`$8000-$FFFF`) or MMC5 bank registers.
    - Keep worst-case `nmi_handler` execution strictly under **2,273 cycles** (NTSC VBlank). Split multi-row nametable redraws across frames using dirty-bit flags!

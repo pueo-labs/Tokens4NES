@@ -1193,7 +1193,8 @@ sc_puts:
 ; Static Tables
 ; =============================================================================
 sc_portrait_row: .byte $9B,$BB,$DB
-sc_pal:         .byte $0F, $1A, $2A, $3A
+sc_pal:
+    .byte $0F,$0C,$26,$3C
 sc_pal_amber:   .byte $0F, $17, $27, $37
 sc_opt_hi:      .byte $20, $21, $21, $21
 sc_opt_lo:      .byte $E2, $22, $62, $A2
@@ -1208,7 +1209,7 @@ sc_dm_hi:       .byte >str_dm0, >str_dm1_off, >str_dm2, >str_dm3
 str_dm0:        .byte "RESUME DESK  >:SET PLACE", 0
 str_dm1_off:    .byte "PREFS: VOLATILE (A:SAVE)", 0
 str_dm1_on:     .byte "PREFS: SAVED [MD01](A:X)", 0
-str_dm2:        .byte "PALETTE: GREEN / AMBER  ", 0
+str_dm2:        .byte "PALETTE: TIDE / AMBER   ", 0
 str_dm3:        .byte "CLEAR THREAD (EXPLICIT) ", 0
 
 sc_pr_lo:       .byte <sc_p0, <sc_p1, <sc_p2, <sc_p3, <sc_p4, <sc_p5

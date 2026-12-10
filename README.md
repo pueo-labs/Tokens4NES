@@ -6,13 +6,13 @@ Build a standalone NES game that carries its own model. The console CPU runs bot
 
 > **Independent homebrew, made with love for the NES.** NES and Famicom describe compatibility only; Ricohlm is not affiliated with or endorsed by Nintendo. Build locally from source and verified inputs; no Nintendo ROMs, firmware, logos, or assets are needed. [Homebrew and release policy](docs/homebrew-release-policy.md).
 
-| Midnight Signal (MesenCE 2.2.1) | TURTLE: A Very Slow Journey |
+| Midnight Signal | TURTLE |
 | :---: | :---: |
-| ![Midnight Signal Title in MesenCE 2.2.1](docs/captures/mesen_ms_e1_title.png) | ![TURTLE Slow Journey](docs/captures/turtle_sxrom.png) |
-| **Low Water Village (2bpp Memory RPG)** | **PULSE DECK (Endless 2A03 EDM Synth)** |
-| ![Low Water Village](docs/captures/low_water_sxrom.png) | ![PULSE DECK 2A03 EDM Synth](docs/captures/pulse_deck_sxrom.png) |
+| ![Gold lighthouse beam above a blue coastline](docs/captures/game-art/midnight_signal_sxrom.png) | ![Moonlit pond, turtle and visiting firefly](docs/captures/game-art/turtle_sxrom.png) |
+| Low Water Village | Second Shift |
+| ![Waterfront homes and a ferry landing](docs/captures/game-art/low_water_sxrom.png) | ![Second Shift's dance floor and sequencer](docs/captures/game-art/second_shift_sxrom.png) |
 
-*Native 256x240 PPU frames upscaled 3x nearest-neighbor to 768x720 (MesenCE 2.2.1 and internal cycle-accurate emulator; not physical CRT photos). Midnight Signal above is from MesenCE. TURTLE, Low Water Village and PULSE DECK are from the Rust NES emulator. Explore controller recordings and mapper-specific evidence in the [Capture Gallery](docs/captures.md).*
+Native 256x240 frames from the assembled cartridges in the Rust NES emulator. Each game has its own palette. The stock terminal keeps its green and amber phosphor display. [Current game gallery, controller frames and ROM hashes](docs/captures.md#cartridge-color-gallery).
 
 ## Choose a cartridge
 

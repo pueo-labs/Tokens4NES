@@ -1293,7 +1293,8 @@ na_puts:
 ; =============================================================================
 ; Edition Card Tables (4 Stations x 4 Towns x 4 Quirks = 64 Non-Repeating Cards)
 ; =============================================================================
-na_pal_amber:   .byte $0F, $17, $27, $37
+na_pal_amber:
+    .byte $0F,$06,$27,$38
 
 na_pr_lo:       .byte <na_p0, <na_p1, <na_p2, <na_p3
 na_pr_hi:       .byte >na_p0, >na_p1, >na_p2, >na_p3

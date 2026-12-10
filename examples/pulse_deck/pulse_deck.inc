@@ -1936,7 +1936,12 @@ pd_put_2d:
 ; =============================================================================
 ; NTSC 2A03 Musical Scale Tables, 4 Electronica Genre Presets & 2bpp Console
 ; =============================================================================
-pd_pal_green:   .byte $0F, $1A, $2A, $3A
+pd_pal_green:
+.ifdef SECOND_SHIFT
+    .byte $0F,$14,$26,$3C
+.else
+    .byte $0F,$12,$2C,$38
+.endif
 pd_pal_amber:   .byte $0F, $17, $27, $37
 pd_vu_tiles:    .byte $20, $F5, $F6, $F7
 

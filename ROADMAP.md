@@ -55,6 +55,7 @@ The open issues also describe player journeys beyond their original checkboxes. 
 | 54. Compare beam treatments and assisted waiting | Use wave 52 visible pixels and wave 53 cartridge revisions to test cosmetic changes, overload and controller waiting (#50, #57). | [Frame comparison and publication budgets](docs/verification.md#wave-54-title-beam-and-visible-waiting). |
 | 55. Make the long wait playable | Use the existing TURTLE pond, narrator and rendering budget for an optional controller pastime. | [Native recording, controls and scoring](docs/captures.md#a-game-while-the-narrator-thinks) and [replay conditions](docs/verification.md#wave-55-reed-hop). |
 | 56. Animate the unattended pond | Add an original two-cell firefly to the existing wait and give Select a small interaction during narration. | [A normal-speed visit](docs/captures.md#call-the-pond-firefly), a matched no-call control and unchanged journal tokens. |
+| 57. Give the games their own colors | Use the mapper and input budgets from waves 50 to 54 and the waiting pond from wave 56. Apply game-specific colors, preserve the terminal phosphor and inspect the actual Japanese and English layouts. | [Fourteen cartridge frames, provenance and a normal-speed recording](docs/captures.md#cartridge-color-gallery). |
 
 ### Native inference and agent work across the waves
 

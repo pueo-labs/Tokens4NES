@@ -126,11 +126,12 @@ reset_handler:
     sta PPUADDR
     lda #$C0
     sta PPUADDR
-    ldx #64
-    lda #0
+    ldx #0
 @clr_attr:
+    lda scene_attributes,x
     sta PPUDATA
-    dex
+    inx
+    cpx #64
     bne @clr_attr
 
     ; Draw crisp 2bpp beveled notice frame around the posted notice while PPU is off!
@@ -659,7 +660,7 @@ nmi_handler:
     lda nb_pal_amber,x
     sta PPUDATA
     inx
-    cpx #4
+    cpx #16
     bne @pal_a
     ldy #$37
     bne @sprite_pal
@@ -667,7 +668,7 @@ nmi_handler:
     lda nb_pal_green,x
     sta PPUDATA
     inx
-    cpx #4
+    cpx #16
     bne @pal_g
     ldy #$3A
 @sprite_pal:
@@ -996,8 +997,26 @@ nb_shore:
     .byte $20,$20,$D3,$D4,$D5,$20,$20,$DE,$20,$20,$20,$20,$DA,$20,$20,$20,$20,$C6,$C7,$20,$20,$20,$20,$20,$D6,$D7,$D8,$20,$20,$20,$20,$20
     .byte $20,$20,$D6,$D7,$D8,$DB,$DB,$DB,$DC,$DC,$DC,$DC,$DC,$C8,$0B,$0A,$0B,$0A,$0B,$0A,$0B,$0A,$DC,$DC,$DB,$DB,$DB,$20,$20,$20,$20,$20
 
-nb_pal_green: .byte $0F, $1A, $2A, $3A
-nb_pal_amber: .byte $0F, $17, $27, $37
+; Two-bit palette selections for the 16x16 background quadrants.
+scene_attributes:
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $55,$55,$55,$55,$55,$55,$55,$55
+    .byte $AA,$AA,$AA,$AA,$AA,$AA,$AA,$AA
+    .byte $AA,$AA,$AA,$AA,$AA,$AA,$AA,$AA
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+nb_pal_green:
+    .byte $0F,$18,$27,$37
+    .byte $0F,$0A,$29,$3A
+    .byte $0F,$07,$17,$38
+    .byte $0F,$0C,$21,$30
+nb_pal_amber:
+    .byte $0F,$17,$28,$38
+    .byte $0F,$08,$27,$37
+    .byte $0F,$06,$16,$36
+    .byte $0F,$04,$24,$34
 
 nb_b_hi:      .byte $20, $21, $21
 nb_b_lo:      .byte $C2, $02, $42

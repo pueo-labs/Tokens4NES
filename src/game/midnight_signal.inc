@@ -68,13 +68,13 @@ ms_prompt_twist1:
 ms_prompt_pair_time: .word 1,346,338
 ms_prompt_pair_taps: .word 1,338,346
 
-; Phosphor palettes (Green or Amber on true black only - PRINCIPLES.md)
+; Bank 0 is the inspector phosphor. The game uses three coastal palettes.
 pal_green:
-    .byte $0F, $1A, $2A, $3A
-    .byte $0F, $0A, $1A, $2A
-    .byte $0F, $1A, $2A, $3A
-    .byte $0F, $1A, $2A, $3A
-    .byte $0F, $1A, $2A, $3A
+    .byte $0F,$1A,$2A,$3A
+    .byte $0F,$11,$21,$30
+    .byte $0F,$0C,$2C,$3C
+    .byte $0F,$17,$28,$38
+    .byte $0F,$1A,$2A,$3A
 
 pal_amber:
     .byte $0F, $17, $27, $37
@@ -553,7 +553,29 @@ ppu_clear_nt0:
     bne @lp
     dey
     bne @lp
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$C0
+    sta PPUADDR
+    ldx #0
+@colors:
+    lda ms_scene_attributes,x
+    sta PPUDATA
+    inx
+    cpx #64
+    bne @colors
     rts
+
+ms_scene_attributes:
+    .byte $55,$55,$55,$55,$55,$55,$55,$55
+    .byte $AA,$FF,$FF,$55,$55,$55,$55,$55
+    .byte $AA,$AA,$AA,$AA,$AA,$AA,$AA,$AA
+    .byte $55,$55,$55,$55,$55,$55,$55,$55
+    .byte $55,$55,$55,$55,$55,$55,$55,$55
+    .byte $55,$55,$55,$55,$55,$55,$55,$55
+    .byte $55,$55,$55,$55,$55,$55,$55,$55
+    .byte $55,$55,$55,$55,$55,$55,$55,$55
 
 ppu_init_inspector_nt2:
     bit PPUSTATUS
@@ -570,6 +592,18 @@ ppu_init_inspector_nt2:
     bne @clr
     dey
     bne @clr
+
+    bit PPUSTATUS
+    lda #$2B
+    sta PPUADDR
+    lda #$C0
+    sta PPUADDR
+    ldx #64
+    lda #0
+@attrs:
+    sta PPUDATA
+    dex
+    bne @attrs
 
     lda #<str_insp_hdr
     sta ZP_PLO
@@ -893,6 +927,40 @@ render_current_screen:
     lda #$21
     ldx #$A2                        ; row 13
     jsr ppu_write_str28
+    ; The kana font occupies the upper tile page. Build a compact coast from
+    ; the common low-page pictograms to the right of the localized title.
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$76
+    sta PPUADDR
+    lda #$07
+    sta PPUDATA
+    lda #$09
+    sta PPUDATA
+    sta PPUDATA
+    lda #$20
+    sta PPUDATA
+    lda #$13
+    sta PPUDATA
+    lda #$20
+    sta PPUADDR
+    lda #$96
+    sta PPUADDR
+    lda #$08
+    sta PPUDATA
+    lda #$20
+    sta PPUADDR
+    lda #$B4
+    sta PPUADDR
+    ldx #4
+@surf:
+    lda #$0A
+    sta PPUDATA
+    lda #$0B
+    sta PPUDATA
+    dex
+    bne @surf
 .endif
 
     lda ZP_RT_MODEL_EN

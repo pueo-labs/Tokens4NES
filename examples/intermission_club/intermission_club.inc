@@ -123,6 +123,21 @@ reset_handler:
     dex
     bne @at
 
+    ; A proscenium above the marquee. Both boards carry these original
+    ; low-page curtain, footlight and microphone tiles.
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$22
+    sta PPUADDR
+    ldx #0
+@marquee:
+    lda ic_marquee,x
+    sta PPUDATA
+    inx
+    cpx #28
+    bne @marquee
+
     ; Enable APU pulse + noise for brief original mic-tap / rimshot cue
     lda #$09
     sta APU_STATUS
@@ -966,7 +981,11 @@ ic_puts:
 ; =============================================================================
 ; Static Tables (Original All-Ages & After Hours Pools - Issue #27)
 ; =============================================================================
-ic_pal_green:   .byte $0F, $1A, $2A, $3A
+ic_marquee:
+    .byte $15,$15,$15,$15,$05,$05,$05,$05,$05,$05,$05,$05,$05,$14
+    .byte $14,$05,$05,$05,$05,$05,$05,$05,$05,$05,$15,$15,$15,$15
+ic_pal_green:
+    .byte $0F,$04,$26,$37
 ic_pal_amber:   .byte $0F, $17, $27, $37
 
 ic_pr_lo:       .byte <ic_p0, <ic_p1, <ic_p2

@@ -7,7 +7,7 @@
 3. **Real hardware, honestly.** Real-hardware claims are made only after a run on a real console, with the board, mapper chip and flash or EPROM setup written down. Emulator results are labeled as emulator results.
 4. **Period hardware only.** MMC1 (SXROM class) or MMC5 (EWROM class). Their capacities are taken from the commercial boards that existed, not from theoretical maxima.
 5. **Readable 6502.** One person should be able to read the forward pass end to end. Every kernel has a comment block stating its contract, cycle count and the math it implements.
-6. **Phosphor look.** Green or amber text on true black, a warm glow from palette choice only. No neon, no magenta.
+6. **Cartridge art direction.** Give each game an original palette suited to its setting. Reserve phosphor green and amber for the stock terminal and model inspectors. Keep clues, text and controller focus legible on the actual NES frame.
 
 ## Non-goals
 

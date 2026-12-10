@@ -150,6 +150,20 @@ reset_handler:
     inx
     cpx #48
     bne @ex_chr
+    ; The cases sit on one brass rail. The sundial, glass owl and iron
+    ; key share the selectable exhibits' original silhouette tiles.
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$43
+    sta PPUADDR
+    ldx #0
+@cases:
+    lda mm_display_cases,x
+    sta PPUDATA
+    inx
+    cpx #24
+    bne @cases
     lda #0
     sta ZP_MM_CASE
     sta ZP_MM_CUR
@@ -893,7 +907,11 @@ mm_nmi_puts:
 ; =============================================================================
 ; Authored Puzzle Tables (Deterministic, Zero Model Authority)
 ; =============================================================================
-mm_pal:           .byte $0F, $17, $27, $37  ; Warm Amber on True Black
+mm_display_cases:
+    .byte $01,$05,$D0,$05,$02,$20,$20,$20,$20,$01,$05,$D1
+    .byte $05,$02,$20,$20,$20,$20,$01,$05,$D2,$05,$02,$20
+mm_pal:
+    .byte $0F,$12,$28,$37
 mm_solution_tbl: .byte 1, 2, 0, 2, 0, 1
 mm_case_bit:     .byte 1, 2, 4, 8, 16, 32
 mm_case_offset:  .byte 0, 3, 6, 9, 12, 15

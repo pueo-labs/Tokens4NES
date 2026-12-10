@@ -147,11 +147,12 @@ reset_handler:
     sta PPUADDR
     lda #$C0
     sta PPUADDR
-    ldx #64
-    lda #0
+    ldx #0
 @clr_at:
+    lda pp_canvas_attributes,x
     sta PPUDATA
-    dex
+    inx
+    cpx #64
     bne @clr_at
 
     lda #0
@@ -921,14 +922,14 @@ nmi_handler:
     lda pp_pal_green,x
     sta PPUDATA
     inx
-    cpx #4
+    cpx #16
     bne @pal_g
     jmp @done
 @pal_a:
     lda pp_pal_amber,x
     sta PPUDATA
     inx
-    cpx #4
+    cpx #16
     bne @pal_a
     jmp @done
 
@@ -1215,8 +1216,24 @@ pp_puts:
 ; =============================================================================
 ; Static Tables
 ; =============================================================================
-pp_pal_green: .byte $0F, $1A, $2A, $3A
-pp_pal_amber: .byte $0F, $17, $27, $37
+; The held card occupies rows 8..17. Separate the sky, middle ground
+; and water from the text surrounding the canvas.
+pp_canvas_attributes:
+    .repeat 16
+        .byte 0
+    .endrepeat
+    .byte 0,$55,$55,$55,$55,$55,$55,0
+    .byte 0,$AA,$AA,$AA,$AA,$AA,$AA,0
+    .byte 0,$0F,$0F,$0F,$0F,$0F,$0F,0
+    .repeat 24
+        .byte 0
+    .endrepeat
+pp_pal_green:
+    .byte $0F,$12,$29,$38, $0F,$11,$21,$30
+    .byte $0F,$0A,$27,$38, $0F,$0C,$21,$3C
+pp_pal_amber:
+    .byte $0F,$17,$27,$37, $0F,$04,$14,$34
+    .byte $0F,$06,$17,$37, $0F,$02,$12,$32
 
 pp_row_hi:    .byte $21,$21,$21,$21,$21,$21,$21,$21,$22,$22
 pp_row_lo:    .byte $04,$24,$44,$64,$84,$A4,$C4,$E4,$04,$24

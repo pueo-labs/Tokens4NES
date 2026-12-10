@@ -873,7 +873,8 @@ sv_tri_lo:
     .byte   $BE, $D0, $00, $00, $A8, $00, $00, $E2, $B8, $DC, $00, $78, $00
 
 sv_cue_lo:      .byte $90, $70, $54
-sv_pal:         .byte $0F, $17, $27, $37  ; Warm Amber on True Black
+sv_pal:
+    .byte $0F,$13,$27,$30
 sv_opt_hi:      .byte $20, $21
 sv_opt_lo:      .byte $C2, $02
 sv_opt_s_lo:    .byte <str_l0, <str_l1

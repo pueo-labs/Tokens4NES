@@ -15,7 +15,7 @@ ms_title_m_off: .byte $0C," RADIO AI: OFF (AUTH ONLY) "
 ms_title_seed:  .byte "LOG CH:412KHZ  CODE: K-04   "
 ms_title_end:   .byte $1F," LOGGED ENDINGS: 0/2 [MS02]"
 ms_title_hint1: .byte "A/ST:PLAY   U/D:AI  L/R:CH  "
-ms_title_hint2: .byte "B:GREEN/AMBER   SEL:INSPECT "
+ms_title_hint2: .byte "B:NIGHT/AMBER   SEL:INSPECT "
 
 ms_world_tbl:
     .byte "412KHZ  CODE: K-04"

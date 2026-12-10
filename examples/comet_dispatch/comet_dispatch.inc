@@ -129,11 +129,12 @@ reset_handler:
     sta PPUADDR
     lda #$C0
     sta PPUADDR
-    ldx #64
-    lda #0
+    ldx #0
 @clr_at:
+    lda scene_attributes,x
     sta PPUDATA
-    dex
+    inx
+    cpx #64
     bne @clr_at
 
     lda #1
@@ -585,7 +586,7 @@ nmi_handler:
     lda cd_pal,x
     sta PPUDATA
     inx
-    cpx #4
+    cpx #16
     bne @pl
     jmp @nmi_done
 
@@ -883,7 +884,21 @@ cd_puts:
 ; =============================================================================
 ; Static Tables
 ; =============================================================================
-cd_pal:          .byte $0F, $1A, $2A, $3A   ; Phosphor Green on True Black
+; Two-bit palette selections for the 16x16 background quadrants.
+scene_attributes:
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $55,$55,$55,$55,$55,$55,$55,$55
+    .byte $AA,$AA,$AA,$AA,$AA,$AA,$AA,$AA
+    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+cd_pal:
+    .byte $0F,$11,$28,$30
+    .byte $0F,$01,$21,$38
+    .byte $0F,$02,$2C,$37
+    .byte $0F,$03,$24,$36
 cd_wave_lane:    .byte 0, 1, 2              ; Deterministic 3-wave orbital sequence
 cd_lane_hi:      .byte $21, $21, $21
 cd_lane_lo:      .byte $02, $62, $C2

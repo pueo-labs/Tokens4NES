@@ -104,7 +104,71 @@ fn check_pressure(setup: u64, cell: u64) -> Result<(), String> {
     Ok(())
 }
 
+/// Render player-sized samples directly from the final PPU output.
+fn game_gallery(root: &Path) -> Result<(), String> {
+    use crate::nes_emu::PadSession;
+    let output = root.join("build/game-art");
+    fs::create_dir_all(&output).map_err(|e| e.to_string())?;
+    for (cart, end, taps) in [
+        ("midnight_signal_sxrom", 210, &[][..]),
+        ("midnight_signal_ja_sxrom", 210, &[][..]),
+        ("turtle_sxrom", 750, &[(220, 128), (460, 32)][..]),
+        ("low_water_sxrom", 260, &[(220, 1)][..]),
+        (
+            "notice_board_sxrom",
+            248,
+            &[(200, 4), (212, 32), (224, 128), (236, 1)][..],
+        ),
+        (
+            "comet_dispatch_sxrom",
+            393,
+            &[(231, 128), (243, 4), (281, 128), (293, 4), (331, 128)][..],
+        ),
+        ("museum_sxrom", 248, &[(220, 4)][..]),
+        ("signal_chat_sxrom", 290, &[(220, 4)][..]),
+        ("prompt_painter_sxrom", 480, &[(220, 2), (230, 128)][..]),
+        ("signal_voice_sxrom", 290, &[(220, 4)][..]),
+        ("intermission_club_sxrom", 360, &[(230, 128)][..]),
+        ("nowhere_am_sxrom", 290, &[(220, 4)][..]),
+        ("pulse_deck_sxrom", 290, &[(220, 1)][..]),
+        ("second_shift_sxrom", 290, &[][..]),
+    ] {
+        let rom =
+            fs::read(root.join("build").join(format!("{cart}.nes"))).map_err(|e| e.to_string())?;
+        let mut pad = PadSession::open(&rom)?;
+        for &(frame, mask) in taps {
+            pad.advance(0, frame - pad.frame())?;
+            pad.advance(mask, 2)?;
+        }
+        pad.advance(0, end - pad.frame())?;
+        let screen = pad.screen()?;
+        let pixels = pad.pixels();
+        let mut histogram = BTreeMap::new();
+        for rgb in pixels.chunks_exact(3) {
+            *histogram.entry([rgb[0], rgb[1], rgb[2]]).or_insert(0usize) += 1;
+        }
+        let used = histogram.values().filter(|&&count| count >= 8).count();
+        if used < 3 {
+            return Err(format!("{cart} only rendered {used} substantial colors"));
+        }
+        println!(
+            "game-art {cart} frame {end}: {used} colors, screen {}, ROM {}",
+            sha256_hex(&screen),
+            sha256_hex(&rom)
+        );
+        let name = format!("{cart}.png");
+        fs::write(output.join(&name), &screen).map_err(|e| e.to_string())?;
+        let published = fs::read(root.join("docs/captures/game-art").join(&name))
+            .map_err(|e| format!("cannot read published {name}: {e}"))?;
+        if screen != published {
+            return Err(format!("{cart} differs from its published frame; inspect build/game-art/{name}"));
+        }
+    }
+    Ok(())
+}
+
 pub fn run(root: &Path) -> Result<(), String> {
+    game_gallery(root)?;
     let (setup, cell) = crate::t0::span_costs(root)?;
     check_pressure(setup, cell)?;
     println!("sim65 page-local span setup {setup} cycles, {cell} cycles per cell");

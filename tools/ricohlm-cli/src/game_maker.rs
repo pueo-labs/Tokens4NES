@@ -54,6 +54,39 @@ impl Genre {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CartPalette {
+    Scene,
+    Green,
+    Amber,
+}
+
+impl CartPalette {
+    fn parse(value: &str) -> Result<Self, String> {
+        match value.to_ascii_lowercase().as_str() {
+            "scene" => Ok(Self::Scene),
+            "green" => Ok(Self::Green),
+            "amber" => Ok(Self::Amber),
+            _ => Err(format!(
+                "unknown palette {value}; choose scene, green or amber"
+            )),
+        }
+    }
+    fn primary(self, genre: Genre) -> &'static str {
+        if self != Self::Scene {
+            return "$0F, $1A, $2A, $3A";
+        }
+        match genre {
+            Genre::Mystery => "$0F, $11, $28, $30",
+            Genre::Cozy => "$0F, $0C, $29, $38",
+            Genre::Rpg => "$0F, $0A, $27, $37",
+            Genre::Radio => "$0F, $06, $27, $38",
+            Genre::Synth => "$0F, $13, $2C, $36",
+            Genre::Agent => "$0F, $1A, $2A, $3A",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SceneSpec {
     pub label: String,
@@ -67,7 +100,7 @@ pub struct GameSpec {
     pub title: String,
     pub subtitle: String,
     pub genre: Genre,
-    pub amber: bool,
+    pub palette: CartPalette,
     pub voice: bool,
     pub sram: bool,
     pub scenes: [SceneSpec; 3],
@@ -145,7 +178,7 @@ fn pad_fixed(s: &str, width: usize) -> String {
     format!("{:<width$}", clean, width = width)
 }
 
-pub(crate) fn default_spec(slug: &str, title: Option<&str>, genre: Genre, amber: bool, voice: bool, sram: bool) -> GameSpec {
+pub(crate) fn default_spec(slug: &str, title: Option<&str>, genre: Genre, palette: CartPalette, voice: bool, sram: bool) -> GameSpec {
     let (def_title, sub, s0, s1, s2) = match genre {
         Genre::Mystery => (
             "HARBOR LOG 1985",
@@ -199,7 +232,7 @@ pub(crate) fn default_spec(slug: &str, title: Option<&str>, genre: Genre, amber:
         title: final_title,
         subtitle: sub.to_string(),
         genre,
-        amber,
+        palette,
         voice,
         sram,
         scenes: [
@@ -321,7 +354,7 @@ gm_p0:          .word {}
 gm_p1:          .word {}
 gm_p2:          .word {}
 ; === END GAME MAKER SCENE DATA ===",
-        if spec.amber { 1 } else { 0 },
+        if spec.palette == CartPalette::Amber { 1 } else { 0 },
         if spec.voice { 1 } else { 0 },
         if spec.sram { 1 } else { 0 },
         title_pad,
@@ -420,6 +453,7 @@ fn render_rom_s(slug: &str, inc_rel: &str) -> String {
 
 fn render_game_inc(spec: &GameSpec, tok: Option<&Tokenizer>) -> String {
     let scene_block = render_scene_data_block(spec, tok);
+    let primary = spec.palette.primary(spec.genre);
     let voice_inc = if spec.voice {
         ".include \"src/kernels/dac_speech.inc\"\n"
     } else {
@@ -633,7 +667,7 @@ gm_main:
 
 @chk_st:
     txa
-    and #$10                        ; START: Green / Amber CRT palette
+    and #$10                        ; START: alternate palette
     beq @chk_a
     lda ZP_GM_AMBER
     eor #1
@@ -1187,7 +1221,7 @@ gm_puts:
 @dn:
     rts
 
-gm_pal_green:   .byte $0F, $1A, $2A, $3A
+gm_pal_green:   .byte {primary}
 gm_pal_amber:   .byte $0F, $17, $27, $37
 gm_mrow_hi:     .byte $21, $21, $22
 gm_mrow_lo:     .byte $82, $C2, $02
@@ -2025,12 +2059,7 @@ fn parse_structured_spec(reply: &str, base: &GameSpec) -> (GameSpec, Option<Stri
             "TITLE" => spec.title = sanitize_nes_ascii(val, 22),
             "SUBTITLE" => spec.subtitle = sanitize_nes_ascii(val, 26),
             "PALETTE" => {
-                let lv = val.to_ascii_lowercase();
-                if lv.contains("amber") {
-                    spec.amber = true;
-                } else if lv.contains("green") {
-                    spec.amber = false;
-                }
+                if let Ok(palette) = CartPalette::parse(val) { spec.palette = palette; }
             }
             "SCENE1_LABEL" => spec.scenes[0].label = sanitize_nes_ascii(val, 24),
             "SCENE1_PROMPT" => spec.scenes[0].prompt_text = sanitize_nes_ascii(val, 24),
@@ -2112,9 +2141,9 @@ fn mock_coding_model_reply(idea: &str, iter: usize) -> String {
 
 fn build_prompt_bundle(idea: &str, genre: Genre, full_asm: bool) -> (String, String) {
     let sys = if full_asm {
-        "You are a 6502 NES homebrew engineer building a cartridge on the ricohlm Game-AI Kit (src/runtime/ricohlm_rt_bundle.inc). Rules: 100% ca65 6502 assembly, SXROM (Mapper 1), stock 2A03 audio ($4000-$4015, optional $4011 dac_speech.inc), Green ($0F/$1A/$2A/$3A) or Amber ($0F/$17/$27/$37) palette, zero mapper writes in nmi_handler, worst-case NMI < 2273 cycles, support B-button cancel via ZP_RT_CANCEL_REQ. Return the complete updated .inc file inside a single ```asm ... ``` code block.".to_string()
+        "You are a 6502 NES homebrew engineer building a cartridge on the ricohlm Game-AI Kit (src/runtime/ricohlm_rt_bundle.inc). Rules: 100% ca65 6502 assembly, SXROM (Mapper 1), stock 2A03 audio ($4000-$4015, optional $4011 dac_speech.inc), scene-specific NES colors and readable controls, zero mapper writes in nmi_handler, worst-case NMI < 2273 cycles, support B-button cancel via ZP_RT_CANCEL_REQ. Return the complete updated .inc file inside a single ```asm ... ``` code block.".to_string()
     } else {
-        "You are an NES game designer customizing a ricohlm 6502 LLM cartridge. Reply ONLY with plain key:value lines (no markdown fences, ASCII only, concise 1985 CRT copy):\nTITLE: <max 22 chars>\nSUBTITLE: <max 26 chars>\nPALETTE: <green or amber>\nSCENE1_LABEL: <max 24 chars>\nSCENE1_PROMPT: <2-4 simple TinyStories words like 'Once upon', 'One day', 'She had', 'Lily had', 'Tim went'>\nSCENE1_FALLBACK: <max 26 chars>\nSCENE2_LABEL: <max 24 chars>\nSCENE2_PROMPT: <2-4 simple TinyStories words>\nSCENE2_FALLBACK: <max 26 chars>\nSCENE3_LABEL: <max 24 chars>\nSCENE3_PROMPT: <2-4 simple TinyStories words>\nSCENE3_FALLBACK: <max 26 chars>".to_string()
+        "You are an NES game designer customizing a ricohlm 6502 LLM cartridge. Reply ONLY with plain key:value lines (no markdown fences, ASCII only, concise 1985 CRT copy):\nTITLE: <max 22 chars>\nSUBTITLE: <max 26 chars>\nPALETTE: <scene, green or amber>\nSCENE1_LABEL: <max 24 chars>\nSCENE1_PROMPT: <2-4 simple TinyStories words like 'Once upon', 'One day', 'She had', 'Lily had', 'Tim went'>\nSCENE1_FALLBACK: <max 26 chars>\nSCENE2_LABEL: <max 24 chars>\nSCENE2_PROMPT: <2-4 simple TinyStories words>\nSCENE2_FALLBACK: <max 26 chars>\nSCENE3_LABEL: <max 24 chars>\nSCENE3_PROMPT: <2-4 simple TinyStories words>\nSCENE3_FALLBACK: <max 26 chars>".to_string()
     };
     let usr = format!(
         "Design a {} NES cartridge powered by on-cart stories260K (~15-22 s/tok) for this idea:\n{}\n\nMake the 3 interactive scenes atmospheric, playable with MODEL: OFF fallback, and distinct in tone.",
@@ -2130,7 +2159,7 @@ fn print_game_maker_help() {
 
 SUBCOMMANDS:
   scaffold  --name <slug> [--title <text>] [--genre mystery|cozy|rpg|radio|synth|agent]
-            [--palette green|amber] [--voice] [--sram] [--out <dir>] [--force] [--json]
+            [--palette scene|green|amber] [--voice] [--sram] [--out <dir>] [--force] [--json]
             Generate a complete, compiling, NMI-safe 6502 LLM NES cartridge starter.
 
   tokenize  --text <phrase> [--tokenizer models/tok512.bin] [--json]
@@ -2141,7 +2170,7 @@ SUBCOMMANDS:
             Closed-loop judge: 6502 static audit + ca65/ld65 + rom-check + NES 2.0 emulator
             live 4-token burst + NMI < 2,273 cyc budget + optional 768x720 PNG capture.
 
-  create    --idea <description> --name <slug> [--genre <...>] [--palette green|amber]
+  create    --idea <description> --name <slug> [--genre <...>] [--palette scene|green|amber]
             [--voice] [--sram] [--provider ollama|openrouter|openai|mock]
             [--endpoint <url>] [--model <model-id>] [--api-key-env <ENV_VAR>]
             [--max-iters 4] [--full-asm] [--out <dir>] [--capture <file.png>] [--force] [--json]
@@ -2180,7 +2209,7 @@ fn cmd_scaffold(args: &[String], repo_root: &Path) -> Result<(), String> {
     let mut name: Option<String> = None;
     let mut title: Option<String> = None;
     let mut genre = Genre::Mystery;
-    let mut amber = false;
+    let mut palette = CartPalette::Scene;
     let mut voice = false;
     let mut sram = false;
     let mut out_dir: Option<PathBuf> = None;
@@ -2204,7 +2233,7 @@ fn cmd_scaffold(args: &[String], repo_root: &Path) -> Result<(), String> {
                 i += 1;
             }
             "--palette" if i + 1 < args.len() => {
-                amber = args[i + 1].eq_ignore_ascii_case("amber");
+                palette = CartPalette::parse(&args[i + 1])?;
                 i += 1;
             }
             "--voice" => voice = true,
@@ -2234,7 +2263,7 @@ fn cmd_scaffold(args: &[String], repo_root: &Path) -> Result<(), String> {
     )?;
     let out = out_dir.unwrap_or_else(|| repo_root.join("build").join(&slug));
     let tok = Tokenizer::load(&tok_path).ok();
-    let spec = default_spec(&slug, title.as_deref(), genre, amber, voice, sram);
+    let spec = default_spec(&slug, title.as_deref(), genre, palette, voice, sram);
     let (rom_s, game_inc) = scaffold_game(&spec, &out, tok.as_ref(), force)?;
 
     if json {
@@ -2393,7 +2422,7 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
     let mut idea: Option<String> = None;
     let mut name: Option<String> = None;
     let mut genre = Genre::Mystery;
-    let mut amber = false;
+    let mut palette = CartPalette::Scene;
     let mut voice = false;
     let mut sram = false;
     let mut provider = "ollama".to_string();
@@ -2425,7 +2454,7 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
                 i += 1;
             }
             "--palette" if i + 1 < args.len() => {
-                amber = args[i + 1].eq_ignore_ascii_case("amber");
+                palette = CartPalette::parse(&args[i + 1])?;
                 i += 1;
             }
             "--voice" => voice = true,
@@ -2499,7 +2528,7 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
 
     let work_dir = out_dir.unwrap_or_else(|| repo_root.join("build").join(&slug));
     let tok = Tokenizer::load(&stock_tok).ok();
-    let base_spec = default_spec(&slug, None, genre, amber, voice, sram);
+    let base_spec = default_spec(&slug, None, genre, palette, voice, sram);
     let (_rom_s, game_inc) = scaffold_game(&base_spec, &work_dir, tok.as_ref(), force)?;
 
     let (sys_prompt, usr_prompt) = build_prompt_bundle(&idea_str, genre, full_asm);

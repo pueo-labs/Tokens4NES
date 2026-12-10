@@ -58,7 +58,7 @@ The portable [ABI v1 lifecycle fixture](../test/abi/lifecycle-v1.txt) defines ei
 [examples/notice_board/notice_board.inc](../examples/notice_board/notice_board.inc) is a complete, standalone SXROM ROM with zero Midnight Signal code copied. It demonstrates:
 - 3 village boards (`MILL SQUARE`, `HARBOR PIER`, `PINE TRAIL`) bound to distinct 2-token `stories260K` prompts.
 - Bounded 4-token live bursts via `rt_begin_job` / `rt_step` / `rt_get_fragment`.
-- Instant `MODEL: OFF` authored-only fallback (`SELECT`), `B` layer-boundary cancel, and Green/Amber phosphor toggle (`START`).
+- Instant `MODEL: OFF` authored-only fallback (`SELECT`), `B` layer-boundary cancel, and day/evening palette toggle (`START`).
 
 ## 4. Change One Line, Rebuild Without Python, See It Change
 
@@ -166,3 +166,7 @@ For example, send these commands in order after boot to wait 200 frames, look at
 Each command needs the latest frame and sequence number. Advance holds the mask for 1 to 120 emulated frames and releases every button at the end. For two distinct taps, advance with mask zero for at least one frame between them so the game samples the release. Back-to-back advances with the same mask act as one continuous hold. Each request may occupy up to 1,024 bytes including its newline. The server discards an oversized line and accepts the next valid request. Pause releases the pad and leaves the machine at its current frame. Leave and end-of-input close the local session. A stale command, conflicting directions or unknown field leaves the machine at the previous frame. Each response includes the digest of the visible frame and whether the picture changed. Screen also returns its native 256x240 PNG as hexadecimal bytes. The client can decode that field in memory. The interface exposes pixels only. Audio is available in the independent recordings in the [capture gallery](captures.md).
 
 Use `{"op":"wait_change","frames":120}` as the action to wait with the pad released. It returns at the first different visible frame or the chosen limit, whichever comes first. The reply includes the elapsed frames and `wait.visible_change`. The comparison starts from the picture at the time of the request. Even an idle animation counts. An unchanged picture at timeout does not imply that the game has finished thinking. This works with normal and paced sessions. Synthetic controller times measured with this assistance should be labeled accordingly.
+
+## Color in a generated game
+
+The game maker defaults to `--palette scene` and chooses colors for the genre. For example, the cozy starter pairs a cool shadow with leaf green and lamplight. Explicit `--palette green` and `--palette amber` retain the phosphor presets. Background color is shared across the screen. Assign the remaining colors by 16x16 region and inspect the busiest frame with real controller focus visible. [NESdev background attribute layout](https://www.nesdev.org/wiki/PPU_attribute_tables) and [example game frames](captures.md#cartridge-color-gallery).

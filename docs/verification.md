@@ -362,3 +362,9 @@ The controller's optional visible-change wait polls the same final RGB pixels av
 ## Wave 55 Reed Hop
 
 The TURTLE SXROM replay starts the narrator, enters Reed Hop, and compares the same crossing with and without a jump. It checks the displayed streak, splash, exit and cancellation while airborne, both cleared rows and the complete TR01 save record. Directional input during the minigame must preserve the displayed crossing. Start and A at the handoff must leave the day and journal intact. A completed run compares four token IDs, positions and CRCs against the integer reference. The Mesen scenario reads the visible score at frame 413 and checks four emitted journal token IDs and the cleared lane at frame 6400. Its no-jump control must reject the claimed crossing. [Normal-speed session](captures.md#a-game-while-the-narrator-thinks).
+
+## Wave 57 cartridge color and composition
+
+The game-art pass captures fourteen native frames, including both Midnight Signal languages. The Notice Board route still reaches the Harbor Pier tide posting and the Comet route still scores 30/30. Both keep the eight measured Down-input delays from Wave 52. Their new native PNG hashes are `fea1981069624c38e2c865352a3e2d9c2a493e3c66180ef8a57c587cd648f73d` and `2beb91c583d59552fdeef7f169d1742bafc6aeecfdff855046ec06206d7822e0`.
+
+Midnight Signal uses separate palettes for the text, water and lighthouse. Dimming the lamp entry now changes 188 pixels outside the beam in the diagnostic. The earlier design changed 3,850. The stock inspector, game inputs and amber save preference retain their own checks. The Japanese title uses the common lower tile page for its coast, leaving the kana upper page available for text. The [gallery](captures.md#cartridge-color-gallery) identifies each sampled ROM, input frame and color count.

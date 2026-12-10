@@ -52,7 +52,7 @@ Run the full zero-Python verification pipeline with `cargo test --manifest-path 
 - **No committed weights or images:** never commit `.bin`, `.pt`, `.gguf`, `.nes`, `.fds` or `.rom` files, or any Nintendo or commercial firmware.
 - **Parity before speed:** no speed number in docs, commits or PRs without its parity tier and status beside it. No real-hardware claim without the recorded setup.
 - **Math changes:** any change to number formats, tables or kernels updates `docs/math.md` in the same PR, including bounds.
-- **Look:** phosphor green or amber on black only. No neon, no magenta palettes.
+- **Look:** use original scene-specific NES palettes for games. Keep stock terminals and inspectors legible in green or amber phosphor. Check actual controller frames, cue contrast and 16x16 attribute boundaries.
 
 ## Deeper docs
 - [README.md](README.md): pitch, language rule, how it runs.
