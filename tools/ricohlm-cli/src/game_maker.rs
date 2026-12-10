@@ -319,6 +319,7 @@ fn render_scene_data_block(spec: &GameSpec, tok: Option<&Tokenizer>) -> String {
             .collect::<Vec<_>>()
             .join(", ")
     };
+    let primary = spec.palette.primary(spec.genre);
     let (art0, art1) = banner_art_bytes(spec.genre);
     let hdr_icon_r = if spec.voice { "$1B" } else { "$1F" };
     let title_pad = pad_fixed(&spec.title, 22);
@@ -329,6 +330,7 @@ fn render_scene_data_block(spec: &GameSpec, tok: Option<&Tokenizer>) -> String {
 GM_DEFAULT_AMBER = {}
 GM_VOICE_ENABLED = {}
 GM_SRAM_ENABLED  = {}
+gm_pal_green:   .byte {primary}
 
 gm_hdr_str:     .byte $FE, \" {}\", {}, \" \", 0
 gm_sub_str:     .byte \"{}\", 0
@@ -453,7 +455,6 @@ fn render_rom_s(slug: &str, inc_rel: &str) -> String {
 
 fn render_game_inc(spec: &GameSpec, tok: Option<&Tokenizer>) -> String {
     let scene_block = render_scene_data_block(spec, tok);
-    let primary = spec.palette.primary(spec.genre);
     let voice_inc = if spec.voice {
         ".include \"src/kernels/dac_speech.inc\"\n"
     } else {
@@ -1221,7 +1222,6 @@ gm_puts:
 @dn:
     rts
 
-gm_pal_green:   .byte {primary}
 gm_pal_amber:   .byte $0F, $17, $27, $37
 gm_mrow_hi:     .byte $21, $21, $22
 gm_mrow_lo:     .byte $82, $C2, $02
@@ -2679,6 +2679,20 @@ mod tests {
             "http://localhost:1234/v1/chat/completions"
         );
         assert!(resolve_endpoint("openai", Some("file:///etc/passwd")).is_err());
+    }
+
+    #[test]
+    fn provider_palette_edits_reach_the_assembled_scene_block() {
+        let dir = crate::run_directory::RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let spec = default_spec("pond", None, Genre::Cozy, CartPalette::Scene, false, false);
+        let (_, inc) = scaffold_game(&spec, &dir.0, None, false).unwrap();
+        for (requested, expected) in [("green", "$0F, $1A, $2A, $3A"), ("scene", "$0F, $0C, $29, $38")] {
+            let (edited, extra) = parse_structured_spec(&format!("PALETTE: {requested}"), &spec);
+            patch_scene_data_in_inc(&inc, &edited, None, extra.as_deref()).unwrap();
+            let source = fs::read_to_string(&inc).unwrap();
+            let rows: Vec<_> = source.lines().filter_map(|l| l.strip_prefix("gm_pal_green:   .byte ")).collect();
+            assert_eq!(rows,[expected]);
+        }
     }
 
     #[test]

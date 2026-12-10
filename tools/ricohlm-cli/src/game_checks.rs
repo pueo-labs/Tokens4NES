@@ -663,6 +663,12 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
             &visit.nametable[0x100..0x120]
         ));
     }
+    let together = play(&rom,&[(220,128),(300,16),(385,128),(460,32)],750,None)?;
+    let wings=&together.nametable[0x107..0x109];
+    if !(wings==[0xd4,0xd5] || wings==[0xd6,0xd7]) ||
+        &together.nametable[0x2c2..0x2ca]!=b"REED HOP" || together.cpu_ram[0xb5]!=1 {
+        return Err("calling the firefly interrupted Reed Hop or its journal".into());
+    }
     let finished = play(&rom, &called, 6500, None)?;
     if !finished
         .tokens

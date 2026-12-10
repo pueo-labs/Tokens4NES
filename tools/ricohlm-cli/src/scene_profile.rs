@@ -108,6 +108,7 @@ fn check_pressure(setup: u64, cell: u64) -> Result<(), String> {
 fn game_gallery(root: &Path) -> Result<(), String> {
     use crate::nes_emu::PadSession;
     let output = root.join("build/game-art");
+    let mut gallery_rows = Vec::new();
     fs::create_dir_all(&output).map_err(|e| e.to_string())?;
     for (cart, end, taps) in [
         ("midnight_signal_sxrom", 210, &[][..]),
@@ -157,12 +158,18 @@ fn game_gallery(root: &Path) -> Result<(), String> {
             sha256_hex(&rom)
         );
         let name = format!("{cart}.png");
+        gallery_rows.push(format!("| [{cart}](captures/game-art/{name}) | {end} | {used} | `{}` |",sha256_hex(&rom)));
         fs::write(output.join(&name), &screen).map_err(|e| e.to_string())?;
         let published = fs::read(root.join("docs/captures/game-art").join(&name))
             .map_err(|e| format!("cannot read published {name}: {e}"))?;
         if screen != published {
             return Err(format!("{cart} differs from its published frame; inspect build/game-art/{name}"));
         }
+    }
+    let gallery = fs::read_to_string(root.join("docs/captures.md")).map_err(|e| e.to_string())?;
+    let rows: Vec<_> = gallery.lines().filter(|l| l.starts_with("| [") && l.contains("](captures/game-art/")).collect();
+    if rows != gallery_rows {
+        return Err(format!("game art provenance differs from the measured gallery:\n{}",gallery_rows.join("\n")));
     }
     Ok(())
 }

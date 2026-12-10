@@ -57,7 +57,7 @@ pub(crate) fn compare(rom: &Path, output: &Path) -> Result<(), String> {
         "beam on mapper {}: shared palette changed {} beam and {} other pixels; tile fade changed {} beam and {} other pixels",
         state.mapper, shared.0, shared.1, local.0, local.1
     );
-    if shared.0 == 0 || shared.1 == 0 || local.0 == 0 || local.1 != 0 {
+    if shared != (64, 188) || local != (152, 0) {
         return Err("beam isolation comparison lost its positive or negative control".into());
     }
     Ok(())

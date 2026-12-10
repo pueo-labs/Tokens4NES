@@ -28,7 +28,7 @@ local function matches_reference()
 end
 local turtle=mode=="turtle-walk" or mode=="turtle-dropped" or mode=="turtle-untucked"
 local visiting=mode=="turtle-visit" or mode=="turtle-no-call"
-local perching,longest,poses=0,0,{}
+local perching,flaps,last_pose,hovered=0,0,nil,false
 local hopping=mode=="turtle-hop" or mode=="turtle-no-hop"
 local club=mode=="club-isolation" or mode=="club-stale"
 local boot=tonumber(mode:match("radio%-boot%-(%d+)"))
@@ -74,12 +74,18 @@ emu.addEventCallback(function()
     elseif visiting then
         if frame>=480 and frame<=1050 then
             local tile=emu.read(0x2107,emu.memType.nesPpuDebug)
-            if tile>=0xd0 and tile<=0xd6 and tile%2==0 then
-                perching=perching+1; longest=math.max(longest,perching); poses[tile]=true
-            else perching=0 end
+            local wing=emu.read(0x2108,emu.memType.nesPpuDebug)
+            if (tile==0xd4 or tile==0xd6) and wing==tile+1 then
+                perching=perching+1
+                if last_pose and last_pose~=tile then flaps=flaps+1 end
+                last_pose=tile
+                if perching>=40 and flaps>=4 then hovered=true end
+            else
+                perching,flaps,last_pose=0,0,nil
+            end
         end
         if frame==1100 then
-            if longest<40 or not poses[0xd4] or not poses[0xd6] then finish(5,"missing sustained two-pose visit")
+            if not hovered then finish(5,"missing sustained two-pose visit")
             else finish(0,"firefly approached and hovered over the turtle") end
         end
     elseif hopping then
