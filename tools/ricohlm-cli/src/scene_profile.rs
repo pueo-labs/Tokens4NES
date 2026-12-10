@@ -79,10 +79,24 @@ pub fn run(root: &Path) -> Result<(), String> {
                 &rom,
                 RunConfig {
                     max_frames: end,
+                    profile_render: true,
                     pad_events: pad.clone(),
                     ..Default::default()
                 },
             )?;
+            if end == 6000 {
+                let worst = r.render_work.iter().find(|w| w.frame == r.max_nmi_frame && w.cycles == r.max_nmi_cyc)
+                    .ok_or("missing measured peak interrupt")?;
+                let writes = |w: &crate::nes_emu::RenderWork| w.pattern + w.tile + w.attribute + w.palette;
+                let busiest = r.render_work.iter().max_by_key(|w| writes(w)).ok_or("missing rendering interrupts")?;
+                if writes(busiest) == 0 || !r.render_work.iter().any(|w| w.address_pairs > 0) {
+                    return Err(format!("{name} did not observe native PPU traffic"));
+                }
+                for (label, work) in [("longest interrupt", worst), ("most PPUDATA writes", busiest)] {
+                    println!("{name} {label} on frame {}: {} cycles, {} address pairs, {} pattern / {} tile / {} attribute / {} palette writes, {} OAM DMAs",
+                        work.frame, work.cycles, work.address_pairs, work.pattern, work.tile, work.attribute, work.palette, work.dma);
+                }
+            }
             let offset = usize::from(r.nt_index / 2) * 1024;
             let map = &r.nametable[offset..offset + 1024];
             if let Some(old) = &previous {

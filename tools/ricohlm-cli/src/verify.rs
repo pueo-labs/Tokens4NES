@@ -1003,7 +1003,31 @@ fn verify_postcard_gallery(rom: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Equal four-byte host controls for retrieving the current value of a station fact.
+/// An entry with value zero is an explicit deletion.
+fn compare_station_recall() -> Result<(), String> {
+    let mut recent = [(0u8, 0u8); 2];
+    let mut keyed = [0u8; 4];
+    let mut score = [0; 2];
+    // Six reads after a correction, unrelated arrivals, eviction and forgetting.
+    for (key, value, query, truth) in [
+        (1u8, 6u8, 1u8, 6u8), (1, 9, 1, 9), (2, 4, 1, 9),
+        (3, 7, 1, 9), (1, 0, 1, 0), (2, 5, 3, 7),
+    ] {
+        recent.rotate_left(1);
+        recent[1] = (key, value);
+        keyed[key as usize] = value;
+        let latest = recent.iter().rev().find(|(id, _)| *id == query).map_or(0, |p| p.1);
+        score[0] += usize::from(latest == truth);
+        score[1] += usize::from(keyed[query as usize] == truth);
+    }
+    if score != [4, 6] { return Err(format!("four-byte station recall control changed: {score:?}")); }
+    println!("Host station recall at four bytes: recent receipts 4/6, keyed facts 6/6");
+    Ok(())
+}
+
 pub fn verify_studio_guide(pi_rom: &Path) -> Result<(), String> {
+    compare_station_recall()?;
     let mut peak = 0;
     let mut guide_events = vec![(209, 0x80), (211, 0)];
     for (frame, button, fact, text) in [

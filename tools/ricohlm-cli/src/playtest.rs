@@ -86,11 +86,15 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
                 ))
             })
             .collect::<Result<_, String>>()?;
-        for phase in 0..if *route == "cancel" { 4 } else { 3 } {
+        let mut rng = XorShift64::new(row.bytes().fold(5381u64, |h, b| h.wrapping_mul(33) ^ u64::from(b)));
+        for phase in (0..3).chain((*route == "cancel").then_some(3)).chain(4..8) {
             let mut events = vec![(1, 0x40), (196, 0)];
             for &(frame, mask) in &taps {
-                let start = frame + phase;
-                events.extend([(start, mask), (start + 1 + phase, 0)]);
+                // Keep action windows legal while varying each tap independently.
+                let jitter = if phase >= 4 { rng.range(0, 2) } else { phase };
+                let hold = if phase >= 4 { rng.range(1, 3) } else { 1 + phase };
+                let start = frame + jitter;
+                events.extend([(start, mask), (start + hold, 0)]);
             }
             if phase == 3 {
                 let cancel_frame = taps.last().ok_or("missing cancel tap")?.0;

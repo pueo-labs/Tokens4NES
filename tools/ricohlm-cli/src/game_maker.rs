@@ -1489,6 +1489,30 @@ fn check_maker_routes(
                 .into(),
         );
     }
+    // Every generated menu has three scenes and a wrapping cursor. Observe
+    // each directed edge with its own clean boot so a stale line cannot pass.
+    for start in 0..3usize {
+        for (button, delta) in [(4, 1), (8, 2)] {
+            let dest = (start + delta) % 3;
+            let label = format!("gm_fb{dest}");
+            let line = declaration(&label)?.split('"').nth(1)
+                .ok_or_else(|| format!("missing authored line for scene {dest}"))?.trim_end();
+            if line.is_empty() { return Err(format!("empty authored scene {dest}")); }
+            let mut taps = vec![(210, 32), (212, 0)];
+            for i in 0..start as u32 {
+                taps.extend([(230 + 10*i, 4), (232 + 10*i, 0)]);
+            }
+            taps.extend([(280, button), (282, 0), (300, 128), (302, 0)]);
+            let run = run_nes_rom(rom, RunConfig {pad_events:taps, max_frames:365, ..Default::default()})?;
+            let cursor = 0x182 + 64 * dest;
+            if run.saw_busy || !run.tokens.is_empty() || run.cpu_ram[0xb0] as usize != dest ||
+                run.cpu_ram[0xbe] != 1 || run.nametable[cursor] != 0x1e ||
+                !String::from_utf8_lossy(&run.nametable[0x240..0x320]).contains(line) ||
+                run.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+                return Err(format!("model-off edge {start} to {dest} failed to open {line:?}"));
+            }
+        }
+    }
     let fallback = declaration("gm_fb2")?
         .split('"')
         .nth(1)

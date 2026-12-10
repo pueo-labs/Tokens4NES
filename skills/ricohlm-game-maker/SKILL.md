@@ -77,7 +77,7 @@ ricohlm-cli game-maker verify \
   --json
 ```
 
-Keep the preview outside the source directory. Check both paths to the third authored scene: cancel the live request and continue, then cold-start with the model off. Only pad input may change the essential selection and visit count. The four token IDs and rolling checksums must match the selected prompt. Run `ricohlm-cli starter-check` after `build-all` to exercise the planted failures.
+Keep the preview outside the source directory. Verify all six Up and Down edges from the three scenes with the model off, including both menu wraparounds. Each destination must show its cursor and its own authored text after A. Check both paths to the third authored scene: cancel the live request and continue, then cold-start with the model off. Only pad input may change the essential selection and visit count. The four token IDs and rolling checksums must match the selected prompt. Run `ricohlm-cli starter-check` after `build-all` to exercise the planted failures.
 
 If `game-maker verify --json` reports `"ok": false`, read `diagnostics`, fix the exact assembly line, NMI budget, or header issue, and re-run `game-maker verify` until `"ok": true`. Always inspect the `768x720` PNG capture to confirm clean typography, aligned bezels, and zero stray tiles.
 

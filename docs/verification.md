@@ -299,3 +299,24 @@ Run `ricohlm-cli edit-check` and `ricohlm-cli starter-check` after `build-all`. 
 | Second Shift | At the end of a set use Down or Up to change the hook, then Left for space or Right for lift. | With two previously untested hooks and two briefs, all eight model decisions match the full integer output head at T2. The lead, bass and percussion match the rules take frame by frame. The four model takes peaked at 1,854 NMI cycles or less. |
 
 On the repeated hook, changing the brief changes the first answer operation and the audible register sequence. On the descending hook, both briefs yield identical audio. All four select the same second operation. Listener recognition and preference remain unmeasured. The [score and trace report](music-replay.md) records each result.
+
+## Wave 50 playtest and render work
+
+The kit fuzzer now varies hold duration and onset independently on each tap using a repeatable seed derived from the route. The fixed one-frame sweeps, held buttons and cancellation under conflicting input still run. Across 16 cartridge profiles, 218 variations passed the required screen, request lifecycle, token and interrupt checks. Use `ricohlm-cli playtest` to reproduce the per-title results.
+
+Generated games cold-boot each of six directed menu edges with the model disabled. The verifier selects the destination through the controller and checks its authored line, cursor position, visit count and frame budget. A separate route cancels a live scene and continues to the next one. The protected live route compares the selected prompt against the integer reference for all four tokens and checksums.
+
+The versioned [ABI case list](../test/abi/lifecycle-v1.txt) runs in T0. Notice Board and Studio exercise the native fact lookup and cancellation paths. A separate four-byte Rust control compares two recent key/value receipts with four keyed byte values on six queries. Correcting the bell from six to nine survives in both until two other facts arrive. The recent list returns four correct answers and the keyed table returns six, including explicit deletion. This experiment measures recall on those six reads.
+
+### Measured native writes
+
+`scene-check` records completed PPU address pairs, pattern, nametable, attribute and palette writes and OAM DMAs inside each rendering interrupt. These four 6,000-frame controller runs complete four model tokens. Work during forced blank outside the interrupt is outside this measurement.
+
+| Cartridge | Longest interrupt (frame, cycles) | Tile writes there | Most tile writes in one interrupt (frame, writes) |
+| --- | --- | ---: | --- |
+| Midnight Signal SXROM | 1,979, 1,305 | 29 | 3,894, 29 |
+| Midnight Signal MMC5 | 1,463, 1,279 | 29 | 2,812, 29 |
+| Notice Board SXROM | 221, 1,407 | 104 | 221, 104 |
+| Pulse Deck SXROM | 2,126, 1,553 | 24 | 5,103, 45 |
+
+The busiest Notice Board interrupt completed four address pairs and wrote 104 tile bytes. Pulse Deck spent more cycles on a frame carrying only 24 tile bytes than on the frame carrying 45. The command prints ROM hashes, all counters and the modeled span costs separately.

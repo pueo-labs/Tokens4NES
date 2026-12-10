@@ -68,6 +68,7 @@ pub struct RunConfig {
     pub record_t1: bool,
     pub record_apu: bool,
     pub watch_ram: Option<(u16,u16)>,
+    pub profile_render: bool,
     pub watch_nametable: Vec<u16>,
 }
 
@@ -85,9 +86,22 @@ impl Default for RunConfig {
             record_t1: false,
             record_apu: false,
             watch_ram: None,
+            profile_render: false,
             watch_nametable: Vec::new(),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RenderWork {
+    pub frame: u32,
+    pub cycles: u64,
+    pub address_pairs: u32,
+    pub pattern: u32,
+    pub tile: u32,
+    pub attribute: u32,
+    pub palette: u32,
+    pub dma: u32,
 }
 
 #[allow(dead_code)]
@@ -110,6 +124,7 @@ pub struct RunResult {
     pub nametable: [u8; 2048],
     pub t1_layers: Vec<(u8, u8, Vec<i16>)>,
     pub ram_writes: Vec<(u32,u16,u8)>,
+    pub render_work: Vec<RenderWork>,
     pub tile_writes: Vec<(u32, u16, u8)>,
     pub apu_writes: Vec<(u32, u16, u8)>,
     pub captured_fb: Option<Vec<u8>>,
@@ -343,6 +358,8 @@ struct NesState {
     prev_token_cycles: u64,
     t1_layers: Vec<(u8, u8, Vec<i16>)>,
     ram_writes: Vec<(u32,u16,u8)>,
+    render_work: Vec<RenderWork>,
+    current_render: RenderWork,
     tile_writes: Vec<(u32, u16, u8)>,
     apu_writes: Vec<(u32, u16, u8)>,
     captured_fb: Option<Vec<u8>>,
@@ -454,6 +471,8 @@ impl NesState {
             prev_token_cycles: 0,
             t1_layers: Vec::new(),
             ram_writes: Vec::new(),
+            render_work: Vec::new(),
+            current_render: RenderWork::default(),
             tile_writes: Vec::new(),
             apu_writes: Vec::new(),
             captured_fb: None,
@@ -833,12 +852,21 @@ impl NesState {
                         self.ppu_addr = (self.ppu_addr & 0x00FF) | (((val & 0x3F) as u16) << 8);
                         self.ppu_latch = 1;
                     } else {
+                        if self.cfg.profile_render && self.in_nmi { self.current_render.address_pairs += 1; }
                         self.ppu_addr = (self.ppu_addr & 0xFF00) | (val as u16);
                         self.ppu_latch = 0;
                     }
                 }
                 7 => {
                     let a = self.ppu_addr;
+                    if self.cfg.profile_render && self.in_nmi {
+                        match a {
+                            0..=0x1fff => self.current_render.pattern += 1,
+                            0x3f00.. => self.current_render.palette += 1,
+                            _ if a & 0x3ff >= 960 => self.current_render.attribute += 1,
+                            _ => self.current_render.tile += 1,
+                        }
+                    }
                     self.ppu_vram_write(a, val);
                     self.ppu_addr =
                         (self.ppu_addr + if (self.ppuctrl & 0x04) != 0 { 32 } else { 1 }) & 0x3FFF;
@@ -848,6 +876,7 @@ impl NesState {
             return;
         }
         if addr == 0x4014 {
+            if self.cfg.profile_render && self.in_nmi { self.current_render.dma += 1; }
             let base = (val as u16) << 8;
             for i in 0..256u16 {
                 let b = self.cpu_read(base + i);
@@ -1268,6 +1297,11 @@ impl NesState {
                         self.max_nmi_cyc = dur;
                         self.max_nmi_frame = self.frame_count;
                     }
+                    if self.cfg.profile_render {
+                        self.current_render.frame = self.frame_count;
+                        self.current_render.cycles = dur;
+                        self.render_work.push(std::mem::take(&mut self.current_render));
+                    }
                     self.in_nmi = false;
                 }
             }
@@ -1369,6 +1403,7 @@ pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String>
         nametable: s.nametable,
         t1_layers: s.t1_layers,
         ram_writes: s.ram_writes,
+        render_work: s.render_work,
         tile_writes: s.tile_writes,
         apu_writes: s.apu_writes,
         captured_fb: s.captured_fb,
