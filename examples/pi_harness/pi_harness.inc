@@ -5,8 +5,8 @@
 ; Features (100% hand-written 6502 assembly, stock 2A03 audio, zero expansion):
 ;   1. [CHAT] Studio prompt console + D-Pad On-Screen Keyboard:
 ;      Type custom prompts directly on the NES -> real on-cart 6502 tok512
-;      longest-match encoder tokenizes (System Prompt + User Prompt) live from
-;      Bank 20 -> runs stories260K -> dispatches optional Q9 Agent Tools ->
+;      ranked adjacent-pair encoder tokenizes (System Prompt + User Prompt) live from
+;      Bank 22 -> runs stories260K -> dispatches optional Q9 Agent Tools ->
 ;      streams reply AND reads it aloud on stock 2A03 $4011 7-bit DAC speech!
 ;   2. [AGENT] System Prompt & Agent Maker ("PI01" Battery SRAM):
 ;      Pick Storyteller / Scout / Oracle or edit a CUSTOM System Prompt on the
@@ -14,7 +14,7 @@
 ;      Read-Aloud, toggle Greedy/Top-4 sampling, persist in CRC-16 "PI01" SRAM!
 ;   3. [BENCH] Live On-Cart 6502 LLM Benchmark Suite:
 ;      Times exact 60 Hz NTSC frames to First Token (TTFT) and 4-token run,
-;      displaying TTFT (s), Total (s), s/tok, CRC-16 parity, and SAT=0 on-screen!
+;      displaying first and fourth token frames, rolling CRC-16 and saturation.
 ;   4. [SYS] Studio Context, SRAM, Tool Log & Green/Amber CRT Palette panel.
 ; =============================================================================
 
@@ -78,6 +78,8 @@ PI_RANK_LO      = $02A5 ; winning adjacent-pair priority, low byte
 PI_ENC_BID_LO   = $02A6 ; merged token id, low byte
 PI_ENC_BID_HI   = $02A7 ; merged token id, high byte
 PI_RANK_HI      = $02A8 ; winning priority, high byte
+PI_BM_CRC_LO    = $02A9 ; generated-token checksum, isolated from idle PRG scan
+PI_BM_CRC_HI    = $02AA
 PI_BM_MODE      = $02AB ; benchmark mode: 0=STD, 1=JOKE, 2=POEM, 3=TALE
 PI_QUICK_IDX    = $02AC ; 1-tap quick-prompt preset index (0..4)
 PI_SAVED_SYS    = $02AD ; 16-byte buffer plus length, saved on entry to Custom SYS
@@ -827,6 +829,8 @@ pi_start_bench:
     sta PI_BM_TOT_LO
     sta PI_BM_TOT_HI
     sta PI_BM_DONE
+    sta PI_BM_CRC_LO
+    sta PI_BM_CRC_HI
     sta PI_VOICE_LEN
     sta ZP_PI_R_HEAD
     sta ZP_PI_R_TAIL
@@ -914,6 +918,7 @@ pi_step_live:
 @frag_ret:
     jmp pi_main
 @bm_frag:
+    jsr pi_latch_bench_crc
     pla
     jsr pi_emit_tok
     inc PI_BM_TOKS
@@ -956,6 +961,7 @@ pi_step_live:
     jmp pi_main
 
 @bm_done:
+    jsr pi_latch_bench_crc
     lda #4
     sta PI_BM_TOKS
     jsr pi_read_frames
@@ -1869,9 +1875,9 @@ nmi_handler:
     lda #>str_bm_crc
     sta ZP_PI_PTR+1
     jsr pi_puts
-    lda ZP_CRC_HI
+    lda PI_BM_CRC_HI
     jsr pi_put_hex
-    lda ZP_CRC_LO
+    lda PI_BM_CRC_LO
     jsr pi_put_hex
     lda #<str_bm_sat
     sta ZP_PI_PTR
@@ -2067,6 +2073,13 @@ pi_draw_frame:
     lda #>str_pi_ctrl
     sta ZP_PI_PTR+1
     jmp pi_puts
+
+pi_latch_bench_crc:
+    lda ZP_CRC_LO
+    sta PI_BM_CRC_LO
+    lda ZP_CRC_HI
+    sta PI_BM_CRC_HI
+    rts
 
 ; Read the NMI-owned frame counter consistently across a low-byte wrap.
 pi_read_frames:

@@ -1480,7 +1480,7 @@ pub fn verify_research_roms(
         let first = frame_value("TTFT:").ok_or("missing first token frame count")?;
         let total = frame_value("4-TOK:").ok_or("missing full frame count")?;
         if !label_matches("EMULATOR") || label_matches("CONSOLE ") || !nt_b.contains("RES SAT:00")
-            || r_bm.tokens.len() != 4 || first == 0 || total <= first
+            || r_bm.tokens.len() != 4 || !nt_b.contains(&format!("CRC:0x{:04X}", r_bm.tokens[3].crc)) || first == 0 || total <= first
             || (total - first).abs_diff(r_bm.tokens[3].frame - r_bm.tokens[0].frame) > 1
         {
             return Err(format!("Studio bench identity or frame timing failed: expected PRG {fingerprint:04X}, panel {nt_b}"));
@@ -1504,7 +1504,8 @@ pub fn verify_research_roms(
         )?;
         let nt_j = String::from_utf8_lossy(&r_joke.nametable[0..960]);
         let joke_dac = r_joke.apu_writes.iter().filter(|(_, a, _)| *a == 0x4011).count();
-        if r_joke.tokens.len() < 4 || !nt_j.contains("JOKE") || joke_dac < 200 {
+        if r_joke.tokens.len() != 4 || !nt_j.contains("JOKE") || joke_dac < 200
+            || !nt_j.contains(&format!("CRC:0x{:04X}", r_joke.tokens[3].crc)) {
             return Err(format!(
                 "PI-6502 BENCH JOKE mode check failed (toks={}, joke_hdr={}, dac={})",
                 r_joke.tokens.len(),
