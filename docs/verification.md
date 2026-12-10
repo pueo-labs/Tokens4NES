@@ -320,3 +320,11 @@ The versioned [ABI case list](../test/abi/lifecycle-v1.txt) runs in T0. Notice B
 | Pulse Deck SXROM | 2,126, 1,553 | 24 | 5,103, 45 |
 
 The busiest Notice Board interrupt completed four address pairs and wrote 104 tile bytes. Pulse Deck spent more cycles on a frame carrying only 24 tile bytes than on the frame carrying 45. The command prints ROM hashes, all counters and the modeled span costs separately.
+
+## Wave 52 controller observations and sprite pressure
+
+Run `player-check` after building the cartridges. The verifier drives Notice Board to Harbor Pier, opens its authored tide posting and asks when. A separate pilot catches all three comets. The raw PNG hashes at frames 248 and 393 respectively are `adac035a97035744208456938f0e21a1b631786915df61333872e053b949a4c3` and `e2d7618bee18eab2433037111a093cbdcbbdc6cee0466bde27ef1cf5ca9b0b76`. A separate standard-I/O client repeated both routes. The visible Comet score was 30/30. See the [controller protocol](kit-guide.md#play-through-a-local-controller-session).
+
+For eight one-frame Down presses, a second cold session runs to the same frame without the press. The first differing player-visible frame followed after two or three frames in both titles. Notice Board took three frames in seven of eight cases. Comet took three frames in two of eight. Each route also rejects a stale frame, repeated sequence, opposing directions, excessive hold and an attempted hidden field. These are scripted emulator controls. Fresh-player comprehension and preference remain unmeasured.
+
+The Rust frame renderer now applies the eight-sprite scanline limit, lower OAM index priority, foreground/background priority, independent left-edge masks, both flip bits and 8x16 bank selection. A planted ninth sprite and an occluded highest-priority sprite exercise two cases that previously drew extra pixels. Across the 6,000-frame scene replays, Notice Board needed at most one sprite per scanline after each completed interrupt. The two Midnight Signal routes and Pulse Deck had sprites disabled or zero visible demand at those samples. [NESdev OAM](https://www.nesdev.org/wiki/PPU_OAM) and [sprite priority](https://www.nesdev.org/wiki/PPU_sprite_priority).

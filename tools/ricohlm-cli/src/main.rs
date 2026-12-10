@@ -19,6 +19,7 @@ mod run_directory;
 mod nes2;
 mod nes_emu;
 mod playtest;
+mod player;
 mod preflight;
 mod ref_model;
 mod starter_checks;
@@ -83,6 +84,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   replay    Run Wave 6 fail-closed pad replay + 4 mandatory negative controls
   midnight  Run Waves 7-9 Midnight Signal EN/JA + SRAM + cancel + fallback suite
   kit       Run Waves 10-11 Notice Board, Museum & Comet Dispatch suite
+  player <notice_board|comet_dispatch> [--pace]  Use a local controller session
   packed-head-check  Compare signed-byte and packed ternary fixture heads on both mappers
   research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
   eval      Run full LLM evals (held-out PPL/BPB, 70-tok all-4-RAM-bank stress,
@@ -904,6 +906,8 @@ fn main() -> ExitCode {
     }
 
     let res = match args[0].as_str() {
+        "player-check" => player::verify(Path::new(".")),
+        "player" => player::run(Path::new("."), &args[1..]),
         "music-check" => match &args[1..] {
             [] => music_checks::verify(Path::new("."), false),
             [flag] if flag == "--write" => music_checks::verify(Path::new("."), true),
@@ -1206,6 +1210,7 @@ fn main() -> ExitCode {
                 verify::verify_kit_games(&root, &tables, caps)?;
                 starter_checks::run(&root, &model, &tok)?;
                 scene_profile::run(&root)?;
+                player::verify(&root)?;
                 ternary::run(&root,None)?;
                 verify::verify_research_roms(&root, &tables, caps)?;
                 // Deep ROM preflight (#29) across all built ROMs + zero-cost playtest & speedrun (#25)

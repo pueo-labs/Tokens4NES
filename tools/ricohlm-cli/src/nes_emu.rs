@@ -96,6 +96,7 @@ impl Default for RunConfig {
 pub struct RenderWork {
     pub frame: u32,
     pub cycles: u64,
+    pub sprite_peak: u8,
     pub address_pairs: u32,
     pub pattern: u32,
     pub tile: u32,
@@ -147,7 +148,7 @@ fn crc32_ieee(data: &[u8]) -> u32 {
     !crc
 }
 
-pub fn write_png_rgb24(path: &Path, fb: &[u8]) -> Result<(), String> {
+fn png_rgb24<const SCALE: usize>(fb: &[u8]) -> Result<Vec<u8>, String> {
     if fb.len() != 256 * 240 * 3 {
         return Err(format!(
             "invalid RGB24 framebuffer length: expected {}, got {}",
@@ -156,7 +157,6 @@ pub fn write_png_rgb24(path: &Path, fb: &[u8]) -> Result<(), String> {
         ));
     }
     // Crisp 3x nearest-neighbor integer upscale (256x240 -> 768x720, zero blur)
-    const SCALE: usize = 3;
     let out_w = 256 * SCALE;
     let out_h = 240 * SCALE;
     let mut scanlines = Vec::with_capacity(out_h * (1 + out_w * 3));
@@ -203,6 +203,11 @@ pub fn write_png_rgb24(path: &Path, fb: &[u8]) -> Result<(), String> {
     push_chunk(&mut png, b"IDAT", &idat);
     push_chunk(&mut png, b"IEND", &[]);
 
+    Ok(png)
+}
+
+pub fn write_png_rgb24(path: &Path, fb: &[u8]) -> Result<(), String> {
+    let png = png_rgb24::<3>(fb)?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {}", parent.display(), e))?;
     }
@@ -371,6 +376,10 @@ impl NesState {
     fn load(rom_path: &Path, cfg: RunConfig) -> Result<Self, String> {
         let raw = fs::read(rom_path)
             .map_err(|e| format!("failed to read {}: {}", rom_path.display(), e))?;
+        Self::from_bytes(&raw, cfg)
+    }
+
+    fn from_bytes(raw: &[u8], cfg: RunConfig) -> Result<Self, String> {
         if raw.len() < 16 || &raw[0..4] != b"NES\x1a" {
             return Err("invalid NES header".to_string());
         }
@@ -529,11 +538,42 @@ impl NesState {
         }
     }
 
+    fn sprite_peak(&self) -> u8 {
+        if self.ppumask & 0x10 == 0 {
+            return 0;
+        }
+        let height = if self.ppuctrl & 0x20 != 0 { 16 } else { 8 };
+        let mut counts = [0u8; 240];
+        for sprite in self.oam.chunks_exact(4) {
+            for n in counts
+                .iter_mut()
+                .skip(usize::from(sprite[0]) + 1)
+                .take(height)
+            {
+                *n += 1;
+            }
+        }
+        counts.into_iter().max().unwrap_or(0)
+    }
+
     fn render_rgb24(&self) -> Vec<u8> {
         let mut fb = vec![0u8; 256 * 240 * 3];
-        let nt_base = if (self.ppuctrl & 0x02) != 0 { 0x0400 } else { 0x0000 };
-        let bg_chr_base = if (self.ppuctrl & 0x10) != 0 { 0x1000usize } else { 0x0000 };
-        let sp_chr_base = if (self.ppuctrl & 0x08) != 0 { 0x1000usize } else { 0x0000 };
+        let mut opaque = vec![false; 256 * 240];
+        let nt_base = if (self.ppuctrl & 0x02) != 0 {
+            0x0400
+        } else {
+            0x0000
+        };
+        let bg_chr_base = if (self.ppuctrl & 0x10) != 0 {
+            0x1000usize
+        } else {
+            0x0000
+        };
+        let sp_chr_base = if (self.ppuctrl & 0x08) != 0 {
+            0x1000usize
+        } else {
+            0x0000
+        };
         let bg_col = NES_PAL_RGB[(self.palette[0] & 0x3F) as usize];
         for px in fb.chunks_exact_mut(3) {
             px.copy_from_slice(&bg_col);
@@ -544,7 +584,8 @@ impl NesState {
                 for tx in 0..32usize {
                     let tile = self.nametable[nt_base + ty * 32 + tx] as usize;
                     let attr = self.nametable[nt_base + 960 + (ty / 4) * 8 + (tx / 4)];
-                    let shift = (if (ty & 2) != 0 { 4 } else { 0 }) + (if (tx & 2) != 0 { 2 } else { 0 });
+                    let shift =
+                        (if (ty & 2) != 0 { 4 } else { 0 }) + (if (tx & 2) != 0 { 2 } else { 0 });
                     let pal = ((attr >> shift) & 0x03) as usize;
                     let chr_off = bg_chr_base + tile * 16;
                     for py in 0..8usize {
@@ -553,11 +594,12 @@ impl NesState {
                         for px in 0..8usize {
                             let bit = 7 - px;
                             let ci = (((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1)) as usize;
-                            if ci == 0 {
+                            if ci == 0 || (tx == 0 && self.ppumask & 2 == 0) {
                                 continue;
                             }
                             let c = (self.palette[pal * 4 + ci] & 0x3F) as usize;
                             let off = ((ty * 8 + py) * 256 + (tx * 8 + px)) * 3;
+                            opaque[off / 3] = true;
                             fb[off..off + 3].copy_from_slice(&NES_PAL_RGB[c]);
                         }
                     }
@@ -565,36 +607,48 @@ impl NesState {
             }
         }
         if (self.ppumask & 0x10) != 0 {
-            for sp in (0..64usize).rev() {
-                let sy = self.oam[sp * 4] as usize;
-                if sy >= 239 {
-                    continue;
-                }
-                let tile = self.oam[sp * 4 + 1] as usize;
-                let attr = self.oam[sp * 4 + 2];
-                let sx = self.oam[sp * 4 + 3] as usize;
-                let pal = (attr & 0x03) as usize;
-                let chr_off = sp_chr_base + tile * 16;
-                for py in 0..8usize {
-                    let y = sy + 1 + py;
-                    if y >= 240 {
-                        continue;
-                    }
-                    let p0 = self.chr_mem[(chr_off + py) & 0x1FFF];
-                    let p1 = self.chr_mem[(chr_off + py + 8) & 0x1FFF];
-                    for px in 0..8usize {
-                        let x = sx + px;
-                        if x >= 256 {
+            let height = if self.ppuctrl & 0x20 != 0 { 16 } else { 8 };
+            for y in 0..240 {
+                let mut claimed = [false; 256];
+                let on_line = self.oam.chunks_exact(4).filter(|sp| {
+                    let top = usize::from(sp[0]) + 1;
+                    (top..top + height).contains(&y)
+                });
+                for sp in on_line.take(8) {
+                    let tile = usize::from(sp[1]);
+                    let attr = sp[2];
+                    let offset_y = y - (usize::from(sp[0]) + 1);
+                    let py = if attr & 0x80 == 0 {
+                        offset_y
+                    } else {
+                        height - 1 - offset_y
+                    };
+                    let pattern = if height == 16 {
+                        (tile & 1) * 4096 + ((tile & !1) + py / 8) * 16
+                    } else {
+                        sp_chr_base + tile * 16
+                    };
+                    let p0 = self.chr_mem[pattern + py % 8];
+                    let p1 = self.chr_mem[pattern + py % 8 + 8];
+                    for px in 0..8 {
+                        let x = usize::from(sp[3]) + px;
+                        if x >= 256 || (x < 8 && self.ppumask & 4 == 0) || claimed[x] {
                             continue;
                         }
-                        let bit = 7 - px;
-                        let ci = (((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1)) as usize;
+                        let bit = if attr & 0x40 != 0 { px } else { 7 - px };
+                        let ci = ((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1);
                         if ci == 0 {
                             continue;
                         }
-                        let c = (self.palette[16 + pal * 4 + ci] & 0x3F) as usize;
-                        let off = (y * 256 + x) * 3;
-                        fb[off..off + 3].copy_from_slice(&NES_PAL_RGB[c]);
+                        claimed[x] = true;
+                        let index = y * 256 + x;
+                        if attr & 0x20 != 0 && opaque[index] {
+                            continue;
+                        }
+                        let entry = usize::from(16 + (attr & 3) * 4 + ci);
+                        let color = self.palette[entry] & 0x3f;
+                        fb[index * 3..index * 3 + 3]
+                            .copy_from_slice(&NES_PAL_RGB[usize::from(color)]);
                     }
                 }
             }
@@ -1298,6 +1352,7 @@ impl NesState {
                         self.max_nmi_frame = self.frame_count;
                     }
                     if self.cfg.profile_render {
+                        self.current_render.sprite_peak = self.sprite_peak();
                         self.current_render.frame = self.frame_count;
                         self.current_render.cycles = dur;
                         self.render_work.push(std::mem::take(&mut self.current_render));
@@ -1358,6 +1413,42 @@ impl NesState {
     }
 }
 
+/// A controller-only session. Observation is derived from visible RGB pixels.
+pub struct PadSession(NesState);
+
+impl PadSession {
+    pub fn open(raw: &[u8]) -> Result<Self, String> {
+        Ok(Self(NesState::from_bytes(raw, RunConfig::default())?))
+    }
+    pub fn frame(&self) -> u32 {
+        self.0.frame_count
+    }
+    pub fn release(&mut self) {
+        self.0.pad_state = 0;
+    }
+    pub fn advance(&mut self, mask: u8, frames: u32) -> Result<(), String> {
+        let end = self
+            .frame()
+            .checked_add(frames)
+            .ok_or("session frame overflow")?;
+        self.0.pad_state = mask;
+        while self.frame() < end && !self.0.done {
+            self.0.step_cpu();
+        }
+        self.release();
+        if let Some(reason) = &self.0.fail_msg {
+            return Err(reason.clone());
+        }
+        if self.frame() < end {
+            return Err("cartridge stopped".into());
+        }
+        Ok(())
+    }
+    pub fn screen(&self) -> Result<Vec<u8>, String> {
+        png_rgb24::<1>(&self.0.render_rgb24())
+    }
+}
+
 pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String> {
     let mut s = NesState::load(rom_path, cfg)?;
     let max_total_cycles = 40_000_000_000u64;
@@ -1375,15 +1466,7 @@ pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String>
         ));
     }
     let pattern_base = usize::from(s.ppuctrl & 0x10 != 0) * 4096;
-    let mut scanlines = [0usize; 240];
-    if s.ppumask & 0x10 != 0 {
-        let height = if s.ppuctrl & 0x20 != 0 { 16 } else { 8 };
-        for sprite in s.oam.chunks_exact(4) {
-            for line in scanlines.iter_mut().skip(usize::from(sprite[0]) + 1).take(height) {
-                *line += 1;
-            }
-        }
-    }
+    let sprite_peak = usize::from(s.sprite_peak());
     Ok(RunResult {
         mapper: s.mapper,
         tokens: s.tokens,
@@ -1392,7 +1475,7 @@ pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String>
         max_nmi_cyc: s.max_nmi_cyc,
         max_nmi_frame: s.max_nmi_frame,
         bg_patterns: s.chr_mem[pattern_base..pattern_base + 4096].try_into().unwrap(),
-        visible_sprite_peak: scanlines.into_iter().max().unwrap_or(0),
+        visible_sprite_peak: sprite_peak,
         selftest: s.ram[0x51],
         nt_index: if (s.ppuctrl & 0x02) != 0 { 2 } else { 0 },
         pal1: s.palette[1],
@@ -1410,4 +1493,51 @@ pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String>
         phase_cycles: s.phase_cycles,
         nmi_cycles: s.nmi_cycles,
     })
+}
+
+#[cfg(test)]
+mod sprite_tests {
+    use super::*;
+    fn state() -> NesState {
+        let mut rom = vec![0; 16 + 32768];
+        rom[..6].copy_from_slice(b"NES\x1a\x02\x00");
+        rom[6] = 0x12;
+        let mut state = NesState::from_bytes(&rom, RunConfig::default()).unwrap();
+        state.oam.fill(255);
+        state.palette[0] = 0x0f;
+        state.palette[1] = 0x2a;
+        state.palette[17] = 0x28;
+        state.ppumask = 0x1e;
+        state
+    }
+    fn pixel(s: &NesState, x: usize, y: usize) -> [u8; 3] {
+        let i = 3 * (y * 256 + x);
+        s.render_rgb24()[i..i + 3].try_into().unwrap()
+    }
+    #[test]
+    fn ninth_sprite_and_hidden_priority_cannot_leak_through() {
+        let mut s = state();
+        s.chr_mem[16] = 0x80;
+        for i in 0..9 {
+            s.oam[i * 4..i * 4 + 4].copy_from_slice(&[10, 1, 0, (20 + 8 * i) as u8]);
+        }
+        assert_eq!(pixel(&s, 76, 11), NES_PAL_RGB[0x28]);
+        assert_eq!(pixel(&s, 84, 11), NES_PAL_RGB[0x0f]);
+        s.oam[2] = 0x20;
+        s.oam[7] = 20;
+        s.chr_mem[3] = 0xff;
+        assert_eq!(pixel(&s, 20, 11), NES_PAL_RGB[0x2a]);
+        s.oam[2] = 0;
+        assert_eq!(pixel(&s, 20, 11), NES_PAL_RGB[0x28]);
+    }
+    #[test]
+    fn tall_sprite_uses_selected_bank_both_flips_and_left_clip() {
+        let mut s = state();
+        s.ppuctrl = 0x20;
+        s.oam[..4].copy_from_slice(&[10, 1, 0xc0, 0]);
+        s.chr_mem[0x1017] = 0x01;
+        assert_eq!(pixel(&s, 0, 11), NES_PAL_RGB[0x28]);
+        s.ppumask &= !4;
+        assert_eq!(pixel(&s, 0, 11), NES_PAL_RGB[0x0f]);
+    }
 }

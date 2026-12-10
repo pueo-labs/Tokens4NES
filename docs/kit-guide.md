@@ -142,3 +142,25 @@ To change the opening time, edit `str_fb0` in `examples/notice_board/notice_boar
 The Notice Board guide uses a bounded SXROM action head for its optional live lookup. Edit the source posting to change the fact that appears. The cartridge computes three signed scores and the game checks the current board, request and permitted fact before display. The A-button rumor still exercises full-vocabulary generation. [Measured tradeoffs](verification.md#wave-40-decoding-and-action-scoring)
 
 The harbor sprites and tide animation live in the Notice Board consumer. The first authored reaction needs only its posting and the two-button interaction. The [before and after cartridge receipts](verification.md#wave-48-harbor-editing-and-dispatch) include reopening a posting after cancel.
+
+## Play through a local controller session
+
+Build the ROMs, then run `ricohlm-cli player notice_board` or `ricohlm-cli player comet_dispatch`. Each opens the ordinary SXROM image in the Rust NES emulator. A local client reads and writes one JSON object per line on standard I/O. The greeting identifies protocol version 1, the ROM SHA-256, NTSC timing, the initial frame and next sequence number. The emulator waits for a command. Add `--pace` to present each requested interval at NTSC speed.
+
+For Notice Board use Down to choose a posting, Select to change between the town crier and the archive, A to read, Left for who and Right for when. For Comet use Up or Down to change lanes and A to open the gate. The screen displays the incoming comet and the score. Both work with the same pad bits.
+
+| A | B | Select | Start | Up | Down | Left | Right |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 | 64 | 32 | 16 | 8 | 4 | 2 | 1 |
+
+For example, send these commands in order after boot to wait 200 frames, look at the screen, press Down for one frame and leave.
+
+```jsonl
+{"seq":1,"frame":0,"action":{"op":"advance","mask":0,"frames":120}}
+{"seq":2,"frame":120,"action":{"op":"advance","mask":0,"frames":80}}
+{"seq":3,"frame":200,"action":{"op":"screen"}}
+{"seq":4,"frame":200,"action":{"op":"advance","mask":4,"frames":1}}
+{"seq":5,"frame":201,"action":{"op":"leave"}}
+```
+
+Each command needs the latest frame and sequence number. Advance holds the mask for 1 to 120 emulated frames and releases every button at the end. Pause releases the pad and leaves the machine at its current frame. Leave and end-of-input close the local session. A stale command, conflicting directions or unknown field leaves the machine at the previous frame. Each response includes the digest of the visible frame and whether the picture changed. Screen also returns its native 256x240 PNG as hexadecimal bytes. The client can decode that field in memory. The interface exposes pixels only. Audio is available in the independent recordings in the [capture gallery](captures.md).

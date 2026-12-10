@@ -87,6 +87,9 @@ pub fn run(root: &Path) -> Result<(), String> {
             if end == 6000 {
                 let worst = r.render_work.iter().find(|w| w.frame == r.max_nmi_frame && w.cycles == r.max_nmi_cyc)
                     .ok_or("missing measured peak interrupt")?;
+                let crowded = r.render_work.iter().max_by_key(|w|w.sprite_peak).ok_or("missing sprite sample")?;
+                let over = r.render_work.iter().filter(|w|w.sprite_peak>8).count();
+                println!("{name} sprite demand after NMI: maximum {} on one scanline at frame {}, {} interrupts above eight",crowded.sprite_peak,crowded.frame,over);
                 let writes = |w: &crate::nes_emu::RenderWork| w.pattern + w.tile + w.attribute + w.palette;
                 let busiest = r.render_work.iter().max_by_key(|w| writes(w)).ok_or("missing rendering interrupts")?;
                 if writes(busiest) == 0 || !r.render_work.iter().any(|w| w.address_pairs > 0) {
