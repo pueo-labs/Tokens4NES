@@ -32,10 +32,10 @@ For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM 
 All host utilities, conversion, float/int references, `sim65` T0/audit drivers, cycle-accurate NES 2.0 emulation, controller replay tests, deep ROM preflight, playtest/speedrun bench, ML/systems evals, local runner & constrained agent, MesenCE drivers, PNG capture generation, custom foundry utilities, and hygiene checks live in [tools/ricohlm-cli/](../tools/ricohlm-cli/).
 
 ```bash
-# Run Rust unit tests (14 security, NES 2.0, preflight, converter, KV-snapshot, and foundry tests)
+# Run the Rust host tests
 cargo test --manifest-path tools/ricohlm-cli/Cargo.toml
 
-# Run the entire end-to-end 17-ROM verification pipeline in one command
+# Run the entire end-to-end 21-target verification pipeline in one command
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 
 # Run Evals 1-5 (held-out PPL/BPB, 70-tok stress, decoding bake-off, cycle profile, KV-prefix, agent)
@@ -44,9 +44,10 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- eval --out d
 # Run independent MesenCE 2.2.1 suites (stock #5 + Midnight Signal #19)
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- mesen-verify --mesen /path/to/Mesen
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- mesen-midnight --mesen /path/to/Mesen
+cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- mesen-kit --mesen /path/to/Mesen
 ```
 
-Individual verbs: `doctor`, `inspect`, `rom-check`, `pack`, `convert`, `build`, `foundry`, `run`, `agent`, `audit`, `build-all`, `t0`, `t3`, `t1t2`, `replay`, `midnight`, `kit`, `research`, `playtest`, `speedrun`, `eval`, `mesen-verify`, `mesen-midnight`, `hygiene`, `all`.
+For all commands and cartridge targets, run `ricohlm-cli --help`. The [kit guide](kit-guide.md) covers the starter, generator and controller session.
 
 ## Toolchain & Upstream Pins
 
@@ -345,3 +346,15 @@ In Second Shift, hold B and choose Left (Space) or Right (Lift) to hear the writ
 At T2, all four missed the first deadline, all four returned two legal operations and all four joined on frame 6035. Downbeats stayed 112 frames apart and the APU continued triggering notes throughout the wait. The descending hook produced the same model decisions for both briefs. These cases measure continuity and musical control. Preference is an open listening question. [Register traces and parity](music-replay.md) and [playthroughs and listening panel](captures.md#station-witness-and-continuous-dance-floor).
 
 For a cartridge build, start with the [README](../README.md). The [gallery](captures.md) shows the software running. The [student experiment](nes-student.md) identifies the trained replacement and its losses against the written control. The [kernel comparison](math.md#packed-ternary-head-experiment) measures candidate layouts separately from the shipping weights. A physical NTSC cartridge boot remains tracked in [issue 3](https://github.com/pueo-labs/Tokens4NES/issues/3).
+
+## Wave 54 title beam and visible waiting
+
+At title frame 210, both Midnight Signal mapper profiles produced identical native pictures for each treatment below. The lighthouse uses five beam cells. Dimming its shared palette entry changed 64 beam pixels and 3,850 pixels elsewhere, including the title and controls. Reusing the existing far-fade tile changed 152 beam pixels and zero elsewhere. It also made the beam almost disappear into the sky. The shipping title keeps the brighter taper. The two alternatives are offline design comparisons.
+
+| Shipping title | Shared palette dim | Local tile fade |
+| --- | --- | --- |
+| ![Original title](captures/beam-original.png) | ![Shared entry also dims lettering](captures/beam-shared-palette.png) | ![Fade restricted to the lighthouse beam](captures/beam-tile-fade.png) |
+
+The offline overload check uses the measured page-local 6502 writer cost. It stages focus and label together, then the clue, then the two beam rows. Budgets one cycle below each threshold defer the whole update. A queued focus update for an old screen is discarded. These are writer-cost experiments. The scene replay separately reports complete cartridge interrupt timings with pad, display and audio work.
+
+The controller's optional visible-change wait polls the same final RGB pixels available to the player. On both Notice Board and Comet Dispatch, a one-frame Down press followed by an assisted wait stopped on the same frame and returned the same PNG as an ordinary one-frame polling client. A settled title can also time out without a visible change. [Protocol and example](kit-guide.md#play-through-a-local-controller-session).

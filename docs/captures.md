@@ -1,6 +1,6 @@
 # NES cartridge capture gallery
 
-Every image in this gallery is a native 256x240 RGB24 PPU frame rendered directly from a compiled NES 2.0 ROM and integer-upscaled 3x nearest-neighbor to 768x720 (zero blur; NTSC phosphor green `$0F/$1A/$2A/$3A` or warm amber `$0F/$17/$27/$37` on true black). Captures are strictly separated by verification source: **Independent MesenCE 2.2.1** vs **Internal Pure-Rust NES 2.0 Emulator**. None of these images are physical CRT photographs (physical hardware verification is tracked in Issue `#3`).
+Screenshots come from the assembled NES ROMs in independent MesenCE or the Rust NES emulator. Native resolution is 256x240. Some screenshots are enlarged 3x with nearest-neighbor scaling. Later sections include controller recordings with audio, a blind listening panel and the ROM hashes. Physical NTSC evidence is tracked in [issue 3](https://github.com/pueo-labs/Tokens4NES/issues/3).
 
 ## 1. Independent MesenCE 2.2.1 Captures (Stock Terminals & Midnight Signal)
 

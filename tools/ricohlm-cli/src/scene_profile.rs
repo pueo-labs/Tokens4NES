@@ -54,8 +54,59 @@ fn row_cost(dirty: &[usize], setup: u64, cell: u64) -> [u64; 4] {
     [singles, greedy, best[0], setup + 32 * cell]
 }
 
+/// Model a single VBlank publication. Each group is an indivisible set of
+/// legal spans. Higher priorities consume budget first. A screen change
+/// invalidates work captured for its predecessor.
+fn admit_groups(revision: u32, cycles: u64, groups: &[(u32, u8, u64)]) -> Vec<usize> {
+    let mut order: Vec<_> = (0..groups.len()).collect();
+    order.sort_by_key(|&i| groups[i].1);
+    let mut available = cycles;
+    let mut accepted = Vec::new();
+    for i in order {
+        let (owner, _, cost) = groups[i];
+        if owner != revision {
+            continue;
+        }
+        // Leave the budget for the first deferred priority. A lower
+        // priority must never publish ahead of an incomplete menu.
+        if cost > available {
+            break;
+        }
+        available -= cost;
+        accepted.push(i);
+    }
+    accepted
+}
+
+fn check_pressure(setup: u64, cell: u64) -> Result<(), String> {
+    // Focus and label in two rows, an earned clue, and the two beam rows.
+    let focus = row_cost(&[2, 3, 4], setup, cell)[2] + row_cost(&[2], setup, cell)[2];
+    let clue = row_cost(&[5, 6, 7, 8], setup, cell)[2];
+    let beam = row_cost(&[7, 8, 9], setup, cell)[2] + row_cost(&[7, 8], setup, cell)[2];
+    let jobs = [(1, 0, focus), (2, 2, beam), (2, 1, clue), (2, 0, focus)];
+    for (available, expected) in [
+        (focus - 1, vec![]),
+        (focus, vec![3]),
+        (focus + clue - 1, vec![3]),
+        (focus + clue + beam - 1, vec![3, 2]),
+        (focus + clue + beam, vec![3, 2, 1]),
+    ] {
+        let got = admit_groups(2, available, &jobs);
+        if got != expected {
+            return Err(format!(
+                "partial or stale publication with {available} cycles: {got:?}"
+            ));
+        }
+    }
+    println!(
+        "atomic publication costs from the measured writer: focus {focus}, clue {clue}, beam {beam} cycles"
+    );
+    Ok(())
+}
+
 pub fn run(root: &Path) -> Result<(), String> {
     let (setup, cell) = crate::t0::span_costs(root)?;
+    check_pressure(setup, cell)?;
     println!("sim65 page-local span setup {setup} cycles, {cell} cycles per cell");
     for (name, pad, title_patterns) in [
         (
@@ -72,6 +123,11 @@ pub fn run(root: &Path) -> Result<(), String> {
         ("pulse_deck_sxrom", vec![(220, 1), (222, 0)], 103),
     ] {
         let rom = root.join("build").join(format!("{name}.nes"));
+        if name.starts_with("midnight_signal_") {
+            let output = root.join("build").join(name);
+            fs::create_dir_all(&output).map_err(|e| e.to_string())?;
+            crate::nes_emu::beam::compare(&rom, &output)?;
+        }
         let sha = sha256_hex(&fs::read(&rom).map_err(|e| e.to_string())?);
         let mut previous: Option<Vec<u8>> = None;
         for end in [210, 700, 6000] {

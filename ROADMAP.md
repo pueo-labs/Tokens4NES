@@ -38,7 +38,7 @@ Wave 42 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/
 
 Wave 44 passed [both main CI jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48634163951). Wave 45 delivered the [stock producer, locked-channel comparison and four recordings](docs/verification.md#wave-45-second-shift). The constrained head scores just four legal operations in the fixed bank. Wave 45 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48637545880).
 
-### Remaining production work after the first playable takes
+### Production waves after the first playable takes
 
 The open issues also describe player journeys beyond their original checkboxes. The following order reuses the runtime, controller, memory and audio measurements above. Each row has its own main CI run.
 
@@ -52,6 +52,7 @@ The open issues also describe player journeys beyond their original checkboxes. 
 | 51. Cross-console and Story Lab receipts | Reconcile the held-out evidence and device-specific kernels (#54, #56), measure the 2/4/5-trit candidate heads on both mapper profiles, then index exact builds, captures and remaining experiments for #1. | See the [signed 512-row comparison on both mappers](docs/math.md#packed-ternary-head-experiment), [cross-console corpus results](docs/harness-and-evals.md) and [trained student and rejected teacher pilot](docs/nes-student.md). Hardware proof remains in #3. |
 | 52. Controller observation and sprite pressure | Use the stable ROMs and route evidence from waves 48 to 51 to exercise the visible player interface (#50, #57). | [Two player routes, input response and sprite precedence](docs/verification.md#wave-52-controller-observations-and-sprite-pressure). |
 | 53. Station witness and continuous music | Use the verified save, controller and audio paths to connect Midnight Signal clues and keep Second Shift playing through a late model return (#1, #62). | [Both clue orders, four timed handoffs and the blinded listening panel](docs/verification.md#wave-53-station-witness-and-continuous-music). |
+| 54. Compare beam treatments and assisted waiting | Use wave 52 visible pixels and wave 53 cartridge revisions to test cosmetic changes, overload and controller waiting (#50, #57). | [Frame comparison and publication budgets](docs/verification.md#wave-54-title-beam-and-visible-waiting). |
 
 ### Native inference and agent work across the waves
 

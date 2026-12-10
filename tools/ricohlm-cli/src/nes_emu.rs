@@ -22,6 +22,8 @@ const F_U: u8 = 0x20;
 const F_V: u8 = 0x40;
 const F_N: u8 = 0x80;
 
+pub(crate) mod beam;
+
 const NES_PAL_RGB: [[u8; 3]; 64] = [
     [84, 84, 84], [0, 30, 116], [8, 16, 144], [48, 0, 136],
     [68, 0, 100], [92, 0, 48], [84, 4, 0], [60, 24, 0],
@@ -1445,8 +1447,11 @@ impl PadSession {
         }
         Ok(())
     }
+    pub fn pixels(&self) -> Vec<u8> {
+        self.0.render_rgb24()
+    }
     pub fn screen(&self) -> Result<Vec<u8>, String> {
-        png_rgb24::<1>(&self.0.render_rgb24())
+        png_rgb24::<1>(&self.pixels())
     }
 }
 

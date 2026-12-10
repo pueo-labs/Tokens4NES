@@ -1,7 +1,7 @@
 //! Versioned local pad input and visible-frame observations for two kit games.
-use crate::{nes2::sha256_hex, nes_emu::PadSession};
+use crate::{nes_emu::PadSession, nes2::sha256_hex};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     fs,
     io::{self, BufRead, Read, Write},
@@ -21,6 +21,7 @@ struct Input {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
     Advance { mask: u8, frames: u32 },
+    WaitChange { frames: u32 },
     Screen {},
     Pause {},
     Leave {},
@@ -51,6 +52,7 @@ impl Player {
         }
         let mut pixels = false;
         let mut leave = false;
+        let mut wait = None;
         match input.action {
             Action::Advance { mask, frames } => {
                 if !(1..=120).contains(&frames) || mask & 3 == 3 || mask & 12 == 12 {
@@ -69,6 +71,25 @@ impl Player {
                     self.pad.advance(mask, frames)?;
                 }
             }
+            Action::WaitChange { frames } => {
+                if !(1..=120).contains(&frames) {
+                    return Err(CommandError::Rejected("use 1..120 frames"));
+                }
+                let start = Instant::now();
+                let before = self.pad.pixels();
+                for elapsed in 1..=frames {
+                    self.pad.advance(0, 1)?;
+                    if self.paced {
+                        let deadline = Duration::from_secs_f64(f64::from(elapsed) / 60.0988);
+                        std::thread::sleep(deadline.saturating_sub(start.elapsed()));
+                    }
+                    let changed = self.pad.pixels() != before;
+                    if changed || elapsed == frames {
+                        wait = Some(json!({"elapsed":elapsed,"visible_change":changed}));
+                        break;
+                    }
+                }
+            }
             Action::Screen {} => pixels = true,
             Action::Pause {} => self.pad.release(),
             Action::Leave {} => {
@@ -80,6 +101,9 @@ impl Player {
         let digest = sha256_hex(&png);
         let mut response = json!({"v":1,"seq":input.seq,"frame":self.pad.frame(),"screen_sha256":digest,
             "changed": self.previous!=digest,"held":0});
+        if let Some(wait) = wait {
+            response["wait"] = wait;
+        }
         if pixels {
             use std::fmt::Write;
             let mut hex = String::with_capacity(png.len() * 2);
@@ -232,7 +256,9 @@ pub fn verify(root: &Path) -> Result<(), String> {
         if delays != expected_delays {
             return Err(format!("{cart} changed visible response times: {delays:?}"));
         }
-        println!("{cart} one-frame Down, eight matched no-input controls, first changed display after {delays:?} frames");
+        println!(
+            "{cart} one-frame Down, eight matched no-input controls, first changed display after {delays:?} frames"
+        );
         if cart == "notice_board" {
             let mut held = PadSession::open(&rom)?;
             let mut tapped = PadSession::open(&rom)?;
@@ -250,6 +276,58 @@ pub fn verify(root: &Path) -> Result<(), String> {
             if held.screen()? == tapped.screen()? {
                 return Err("missing second tap after release".into());
             }
+        }
+        // Compare the assisted stop with an ordinary one-frame polling client.
+        let mut watched = Player {
+            pad: PadSession::open(&rom)?,
+            seq: 1,
+            previous: String::new(),
+            paced: false,
+        };
+        let mut baseline = PadSession::open(&rom)?;
+        for session in [&mut watched.pad, &mut baseline] {
+            session.advance(0, 210)?;
+            session.advance(4, 1)?;
+        }
+        let before = baseline.screen()?;
+        let mut elapsed = 0;
+        while elapsed < 8 && baseline.screen()? == before {
+            baseline.advance(0, 1)?;
+            elapsed += 1;
+        }
+        let (reply, _) = watched
+            .command(Input {
+                seq: 1,
+                frame: 211,
+                action: Action::WaitChange { frames: 8 },
+            })
+            .map_err(|_| "visible wait rejected")?;
+        if reply["wait"]["elapsed"] != elapsed
+            || reply["wait"]["visible_change"] != true
+            || reply["frame"] != baseline.frame()
+            || reply["screen_sha256"] != sha256_hex(&baseline.screen()?)
+        {
+            return Err(format!(
+                "{cart} assisted wait failed to stop on the first visible change"
+            ));
+        }
+        // A one-frame wait in the settled title must time out without a change.
+        let mut idle = Player {
+            pad: PadSession::open(&rom)?,
+            seq: 1,
+            previous: String::new(),
+            paced: false,
+        };
+        idle.pad.advance(0, 210)?;
+        let (idle_reply, _) = idle
+            .command(Input {
+                seq: 1,
+                frame: 210,
+                action: Action::WaitChange { frames: 1 },
+            })
+            .map_err(|_| "idle wait rejected")?;
+        if idle_reply["wait"]["visible_change"] != false || idle_reply["wait"]["elapsed"] != 1 {
+            return Err(format!("{cart} idle wait falsely reported a visible event"));
         }
         let mut requests = Vec::new();
         let (mut seq, mut frame) = (1, 0);
@@ -331,7 +409,9 @@ pub fn verify(root: &Path) -> Result<(), String> {
         {
             return Err(format!("{cart} lost the visible controller route: {last}"));
         }
-        println!("{cart} frame {finish}, verified RGB screen {expected}; stale, conflicting, overlong and hidden-state requests rejected");
+        println!(
+            "{cart} frame {finish}, verified RGB screen {expected}; stale, conflicting, overlong and hidden-state requests rejected"
+        );
     }
     Ok(())
 }
