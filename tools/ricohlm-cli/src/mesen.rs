@@ -607,6 +607,21 @@ pub fn run_mesen_midnight_suite(
     }
     println!("  [PASS] MesenCE 2.2.1 JA SXROM [Kana-First Smoke]: cold boot + Title -> Act 1 verified");
 
+    for (case, pads, ending, count, crc, tiles, cancel, frames, code) in [
+        ("ja_live", &pad_on_live, 0, 4, 0xCA20, "tiles:9F9493", false, 6120, 0),
+        ("ja_cancel", &pad_cancel, 1, 0, 0, "tiles:8B8CAF85", true, 800, 0),
+        ("ja_wrong_crc", &pad_on_live, 0, 4, 0xCA21, "tiles:9F9493", false, 6120, 3),
+    ] {
+        let cfg = work.join(case);
+        prepare_disposable_cfg(&cfg, mesen_bin)?;
+        let result = run_midnight_mesen_case(&cfg, &sx_ja, &lua, pads, ending, count, crc,
+            tiles, false, cancel, frames, 90, Some(&cap_dir), case, &work.join(format!("{case}.json")))?;
+        if result.exit_code != code || (code == 3 && !result.receipt.contains("final CRC mismatch: got 0xCA20 expected 0xCA21")) {
+            return Err(format!("{case}: unexpected result ({}): {}", result.exit_code, result.receipt));
+        }
+        println!("  [PASS] {case} MesenCE 2.2.1 ROM {} {}", result.rom_sha, result.receipt.trim());
+    }
+
     // The leading kana in the two original ending headers are ミナト and シズカ.
     for (case, pads, ending, tiles, frames, expected_code) in [
         ("ja_ending_1", &pad_off_e1, 0, "tiles:9F9493", 345, 0),
@@ -727,6 +742,22 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         };
         writeln!(report, "| {name} | {route} | `{sha}` | {frames} | {count} | {crc} | {controls} |").unwrap();
         passed += 1;
+    }
+    if cart.is_none_or(|name| name == "pi_harness") {
+        let rom = root.join("build/pi_harness_sxrom.nes");
+        let script = root.join("test/emu/mesen_studio.lua");
+        for (mode, code, reason) in [
+            ("studio-editor", 0, "SYS save/cancel and Chat presets passed"),
+            ("studio-wrong-mode", 5, "step 12 field 2 expected 0"),
+        ] {
+            let receipt = scratch.0.join(format!("{mode}.txt"));
+            let run = run_mesen_case(binary, &rom, &script, mode, &receipt, None,
+                2500, 35, None, mode, &receipt)?;
+            if run.exit_code != code || run.receipt.trim() != reason {
+                return Err(format!("{mode}: unexpected receipt ({}): {}", run.exit_code, run.receipt));
+            }
+            println!("  [PASS] {mode} {}", run.rom_sha);
+        }
     }
     if passed == 0 { return Err("no matching kit replay".into()); }
     let name = cart.map(|c| format!("mesen-kit-{c}.md")).unwrap_or_else(|| "mesen-kit.md".into());

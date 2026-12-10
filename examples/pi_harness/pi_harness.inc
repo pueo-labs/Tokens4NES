@@ -75,6 +75,7 @@ PI_ENC_CID_HI   = $02A9 ; encoder scratch: candidate tok hi
 PI_ENC_CLEN     = $02AA ; encoder scratch: candidate len
 PI_BM_MODE      = $02AB ; benchmark mode: 0=STD, 1=JOKE, 2=POEM, 3=TALE
 PI_QUICK_IDX    = $02AC ; 1-tap quick-prompt preset index (0..4)
+PI_SAVED_SYS    = $02AD ; 16-byte buffer plus length, saved on entry to Custom SYS
 PI_RING         = $02C0 ; 64B ASCII reply ring buffer ($02C0-$02FF)
 
 reset_handler:
@@ -207,6 +208,17 @@ pi_main:
     ; SELECT ($20): cycle Studio Tabs (CHAT -> AGENT -> BENCH -> SYS)
     and #$20
     beq @chk_start
+    lda PI_EDIT_SYS
+    beq @next_tab
+    ; Select discards only this edit and returns to the Agent panel.
+    ldx #16
+@restore_sys:
+    lda PI_SAVED_SYS,x
+    sta PI_SYS_BUF,x
+    dex
+    bpl @restore_sys
+    jsr pi_encode_preview
+@next_tab:
     lda #0
     sta PI_EDIT_SYS
     sta ZP_PI_KX
@@ -246,7 +258,10 @@ pi_main:
     sta ZP_PI_DIRTY
     jmp pi_main
 @st_chat:
+    lda PI_EDIT_SYS
+    bne @ignore_start
     jsr pi_send_chat
+@ignore_start:
     jmp pi_main
 @st_bench:
     jsr pi_start_bench
@@ -390,17 +405,23 @@ pi_kbd_press:
     beq @do_snd
     lda #0
     sta PI_EDIT_SYS
+    sta ZP_PI_KX
+    sta ZP_PI_KY
     lda #1
     sta ZP_PI_TAB
     jsr pi_sram_save
     lda ZP_PI_DIRTY
-    ora #$19
+    ora #$FD
     sta ZP_PI_DIRTY
     rts
 @do_snd:
     jmp pi_send_chat
 @k_nxt:
     ; Keys 8..10 = NXT: 1-tap cycle through 5 ready-to-run starter prompts!
+    lda PI_EDIT_SYS
+    beq :+
+    rts
+:
     inc PI_QUICK_IDX
     lda PI_QUICK_IDX
     cmp #5
@@ -423,8 +444,6 @@ pi_kbd_press:
     bne @qp_lp
 @qp_dn:
     sty PI_USER_LEN
-    lda #0
-    sta PI_EDIT_SYS
     jsr pi_encode_preview
     lda ZP_PI_DIRTY
     ora #$10
@@ -584,6 +603,12 @@ pi_pad_agent:
     txa
     and #$80
     beq @ag_pr_cyc
+    ldx #16
+@backup_sys:
+    lda PI_SYS_BUF,x
+    sta PI_SAVED_SYS,x
+    dex
+    bpl @backup_sys
     lda #1
     sta PI_EDIT_SYS
     lda #0
@@ -1511,6 +1536,10 @@ nmi_handler:
     lda #$82
     sta PPUADDR
     ldx ZP_PI_TAB
+    lda PI_EDIT_SYS
+    beq :+
+    ldx #4
+:
     lda pi_tab_lo,x
     sta ZP_PI_PTR
     lda pi_tab_hi,x
@@ -2122,12 +2151,18 @@ pi_draw_kbd_row:
     sta PPUADDR
     lda pi_kr_lo,y
     sta PPUADDR
+    tya
+    pha
+    cpy #2
+    bne :+
+    lda PI_EDIT_SYS
+    beq :+
+    iny
+:
     lda pi_ks_lo,y
     sta ZP_PI_PTR
     lda pi_ks_hi,y
     sta ZP_PI_PTR+1
-    tya
-    pha
     ldx #0
 @kc_lp:
     pla
@@ -2224,11 +2259,12 @@ pi_bm_pfx_hi:   .byte >str_bm_x0, >str_bm_x1, >str_bm_x2, >str_bm_x3
 
 pi_kr_hi:       .byte $22, $22, $22
 pi_kr_lo:       .byte $22, $62, $A2
-pi_ks_lo:       .byte <ks_r0, <ks_r1, <ks_r2
-pi_ks_hi:       .byte >ks_r0, >ks_r1, >ks_r2
+pi_ks_lo:       .byte <ks_r0, <ks_r1, <ks_r2, <ks_sys
+pi_ks_hi:       .byte >ks_r0, >ks_r1, >ks_r2, >ks_sys
 ks_r0:          .byte "ABCDEFGHIJKLM"
 ks_r1:          .byte "NOPQRSTUVWXYZ"
 ks_r2:          .byte "_.,?!<GONXTCL"
+ks_sys:         .byte "_.,?!<OK   CL"
 
 pi_qp_lo:       .byte <qp0, <qp1, <qp2, <qp3, <qp4
 pi_qp_hi:       .byte >qp0, >qp1, >qp2, >qp3, >qp4
@@ -2238,8 +2274,9 @@ qp2:            .byte "The moon", 0
 qp3:            .byte "One day,", 0
 qp4:            .byte "Hello,", 0
 
-pi_tab_lo:      .byte <tb0, <tb1, <tb2, <tb3
-pi_tab_hi:      .byte >tb0, >tb1, >tb2, >tb3
+pi_tab_lo:      .byte <tb0, <tb1, <tb2, <tb3, <tb_edit
+pi_tab_hi:      .byte >tb0, >tb1, >tb2, >tb3, >tb_edit
+tb_edit:        .byte "EDIT SYS  OK:SAVE SEL:CANCEL", 0
 tb0:            .byte "[CHAT]  AGENT   BENCH   SYS ", 0
 tb1:            .byte " CHAT  [AGENT]  BENCH   SYS ", 0
 tb2:            .byte " CHAT   AGENT  [BENCH]  SYS ", 0

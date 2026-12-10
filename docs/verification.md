@@ -82,3 +82,9 @@ The internal Rust emulator also exercises each kit cartridge. CI compares this t
 | pulse_deck | live, cancel |
 | pi_harness | live, cancel |
 <!-- kit-coverage-end -->
+
+### Studio system-prompt editor
+
+On the Agent tab, cycle to Custom and press A to edit. OK saves the system prompt and returns to Agent. Select cancels the edit. B deletes the last character. The keyboard's Start shortcut and Chat preset keys are inactive during a SYS edit. The title bar displays both exit choices.
+
+Run `mesen-kit --cart pi_harness --mesen /path/to/Mesen` to replay a distinct Chat draft, an uncommitted SYS edit, both exits, save and reopen, cycling all five Chat presets and submitting a new turn. The independent verifier reads the displayed text, editor state and saved prompt. A deliberately wrong expected editor mode must fail at the NXT position.
