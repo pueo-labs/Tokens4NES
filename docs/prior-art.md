@@ -35,5 +35,5 @@ The Rust [station runner](../tools/ricohlm-cli/src/agent.rs) restores a KV snaps
 
 ## Ideas Worth Adopting for Our V2 Track
 
-- **From `BitNet6502` and `elya-nes` (V2 Co-Design):** For a future custom-trained `foundry` track (`#2`), pairing **4-weights-per-byte ternary T-MAC LUT-GEMV** (~6 cyc/MAC) with a **constant-state SSM/hybrid layer** removes both the int8 multiply bottleneck and O(T) PRG-RAM KV-cache growth, opening a path to 1.0+ tok/s with unbounded context.
+- **Ternary arithmetic.** BitNet6502 and elya-nes motivated measuring low-bit layouts. This repository implements its own signed row decoder and four-trit table builder. See the [exact two-mapper comparison](math.md#packed-ternary-head-experiment).
 - **From `sim6502` (Host Tooling):** `ricohlm-cli` already emits machine-readable `--json` telemetry (`doctor`, `inspect`, `rom-check`, `run`, `agent`, `eval`); exposing those verbs behind an optional stdio MCP adapter is a clean future developer-experience addition without touching any ROM code.

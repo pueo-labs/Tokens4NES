@@ -22,6 +22,8 @@ The cartridge pairs the int8 `stories260K` checkpoint with a controller-driven s
 
 Each game builds as a standalone NES ROM. The console CPU runs both the game and inference. The cartridge supplies the model weights, program and mapper memory. A development computer builds the image beforehand. Play uses the NES controller, video and audio connections. [Cartridge profiles and physical test procedure](https://github.com/pueo-labs/Tokens4NES/issues/3).
 
+The upstream checkpoint and tokenizer come from tinyllamas. The on-cart inference code, scheduler, controller handling, game logic and APU routines are implemented here in 6502 assembly. Notice Board lets the model propose a bounded lookup. Second Shift gives it two decisions about an answer phrase while the sequencer keeps time. [Prior art and implementation boundaries](docs/prior-art.md).
+
 The stock terminal offers Sky and Sea postcards. Press Left to choose a scene and twist, then edit the starting words. A written line is available immediately. A live line comes from the stock checkpoint. Select keeps up to 28 visible characters for this boot. [Controller recordings](docs/captures.md#stock-postcards-and-studio-lookup).
 
 The optional Rust foundry trains a separate NES-sized student and packs it for SXROM or MMC5. Its Low Water experiment measures the same ferry decisions through host inference and the cartridge controller. [Training commands and measured results](docs/nes-student.md).

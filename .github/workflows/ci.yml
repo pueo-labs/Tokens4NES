@@ -218,6 +218,9 @@ jobs:
           cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
           tools/ricohlm-cli/target/release/ricohlm-cli build-all
 
+      - name: Verify packed heads in independent MesenCE
+        run: tools/ricohlm-cli/target/release/ricohlm-cli packed-head-check --mesen ~/.local/mesen/Mesen
+
       - name: Run Strict Mode-Separated MesenCE 2.2.1 Stock Suite (#5, 10/10 Cases)
         env:
           SDL_VIDEODRIVER: dummy

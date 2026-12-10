@@ -332,3 +332,24 @@ The Low Water foundry uses the existing 64-wide, five-layer tied transformer and
 The stock tied classifier has 512 outputs. While a producer request is active, the cartridge packs the four selected rows in the fixed bank, in stop, rise, hold and pickup order (IDs 426, 350, 353 and 269). The table contains 4 x 64 signed weight bytes and two multiplier bytes per row, 264 bytes total. Each output uses the stock 64-input integer dot product, row multiplier, scaling, saturation bounds and signed Q9 output. Strict signed comparison retains the first row on a tie. During all other jobs the standard classifier remains available.
 
 The music replay checks all eight signed scores from each two-decision take against the matching rows of the full Rust integer classifier at the same positions. It also checks the emitted IDs and running token CRC. The score chooses an operation on the harmony lane. Note bounds, allowed onsets, tempo and the commit bar are owned by the sequencer.
+
+## Packed ternary head experiment
+
+`packed-head-check` builds separate fixture cartridges for SXROM and MMC5. Each computes 512 output rows for a signed 64- or 172-element vector. The signed-byte control stores the same ternary weights as int8 and branches on their sign. It is a specialized control. The stock int8 model uses the existing general multiply kernels.
+
+Digits 0, 1 and 2 encode zero, plus one and minus one. The first activation uses the least significant trit. Each row starts on a byte boundary. The final group has zero padding. The signed 16-bit sum is bounded by 172 times 128, or 22,016. The four-trit lookup builds all 81 sums per four activations on the CPU. A partial sum has magnitude at most 512. The lookup uses 2,592 bytes at width 64 and 6,966 bytes at width 172, starting at $6400, above the 1,024 output bytes. This scratch space overlaps areas reserved by the full game runtime. Integration into a trained model would require a new memory schedule.
+
+| Width | Encoding | Weight bytes | Bank changes | SXROM CPU cycles | MMC5 CPU cycles |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 64 | Signed byte | 32,768 | 1 | 1,581,505 | 1,587,846 |
+| 64 | 2 trits, direct | 16,384 | 0 | 2,281,548 | 2,281,479 |
+| 64 | 4 trits, direct | 8,192 | 0 | 2,142,156 | 2,142,087 |
+| 64 | 4 trits, lookup | 8,192 | 0 | 864,452 | 863,807 |
+| 64 | 5 trits, direct | 6,656 | 0 | 2,116,176 | 2,116,107 |
+| 172 | Signed byte | 88,064 | 5 | 4,247,950 | 4,216,636 |
+| 172 | 2 trits, direct | 44,032 | 2 | 6,108,206 | 6,107,965 |
+| 172 | 4 trits, direct | 22,016 | 1 | 5,728,994 | 5,728,839 |
+| 172 | 4 trits, lookup | 22,016 | 1 | 2,234,737 | 2,233,161 |
+| 172 | 5 trits, direct | 17,920 | 1 | 5,658,660 | 5,658,505 |
+
+Parity is at kernel level on both mapper ROMs. The Rust NES emulator checks every signed row against a Rust dot product, each visited weight bank, and every entry in each generated lookup table. Counts include reset, mapper setup, building the table, storing results and signaling completion. Lookup is faster on these full synthetic heads. Direct five-trit packing uses the fewest weight bytes. Neither result measures game quality or full-model tokens per second. Run `packed-head-check --mesen /path/to/Mesen` for the independent arithmetic replay and the deliberately wrong last row on both mappers.

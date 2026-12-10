@@ -31,7 +31,7 @@ The second table uses the first 300 clipped validation excerpts. It scores 66,29
 | Full excerpt | 0.817696 | 0.823991 | 95.4537% | 99.9925% | 0.008589 | 4 |
 | Blocks of 84 | 0.913047 | 0.918953 | 95.0766% | 99.9909% | 0.008247 | 12 |
 
-Ties prefer the lowest token ID. KL uses both vocabulary softmax distributions without smoothing. The full-excerpt float BPB rounds to the comparison value 0.8177. Integer BPB is 0.36% above 0.8210. The independent comparison's 96.85% top-1 and 0.0044 KL remain unreproduced. [Cross-console comparison](https://github.com/pueo-labs/Tokens4NES/issues/54)
+Ties prefer the lowest token ID. KL uses both vocabulary softmax distributions without smoothing. The full-excerpt float BPB rounds to the comparison value 0.8177. Integer BPB is 0.36% above 0.8210. The independently built SNES Rust reference reproduced all six full-excerpt metrics in the first row on the same corpus. The original NumPy notebook and its exact inputs remain unavailable. The historical comparison's 96.85% top-1 and 0.0044 KL remain unreproduced. [Cross-console comparison](https://github.com/pueo-labs/Tokens4NES/issues/54)
 
 ---
 

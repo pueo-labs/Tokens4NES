@@ -193,6 +193,20 @@ fn run_mesen_case_with_battery(
     read_case_result(receipt_file, code, mode, cap_pfx, &abs_rom, &sha)
 }
 
+pub fn check_packed_head(root: &Path, binary: &Path, rom: &Path, width: usize, wrong: bool) -> Result<(), String> {
+    let scratch = RunDirectory::create(&root.join("build"))?;
+    let mode = format!("head-{width}-{}", if wrong { "wrong" } else { "exact" });
+    let receipt = scratch.0.join("receipt");
+    let r = run_mesen_case(binary, rom, &root.join("test/emu/mesen_packed_head.lua"),
+        &mode, &receipt, None, 2000, 60, None, &mode, &receipt)?;
+    let (code, detail) = if wrong { (3, "wrong accumulator 511") } else { (0, "512 exact accumulators") };
+    if r.exit_code != code || r.receipt.trim() != detail {
+        return Err(format!("{mode}: exit {} reported {}", r.exit_code, r.receipt));
+    }
+    println!("Independent {mode} {} {detail}", r.rom_sha);
+    Ok(())
+}
+
 pub fn run_mesen_suite(
     repo_root: &Path,
     mesen_bin: &Path,

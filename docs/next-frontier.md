@@ -31,20 +31,11 @@ In `src/kernels/matvec.inc`, `matvec_qsq` pairs quarter-squares with self-modify
 
 ---
 
-## 2. The V2 Frontier: Co-Designing a Model for the 6502 (0.5-1.0+ tok/s)
+## 2. Model and arithmetic co-design for the 6502
 
-If a future custom-trained track relaxes the unmodified `stories260K` checkpoint constraint (`foundry`, Issue `#2`), co-designing the quantization format for 8-bit silicon unlocks an order-of-magnitude leap:
+The [native packed-head comparison](math.md#packed-ternary-head-experiment) measures two, four and five trits per byte against a signed-byte control. At both widths the four-trit lookup wins on cycles and five-trit direct decoding wins on weight storage. An 81-entry table per four activations trades SRAM for CPU time. These fixture cartridges establish exact signed arithmetic. Quality for a trained ternary checkpoint and full-token latency remain open.
 
-- **Ternary Weights (`{-1, 0, +1}`, BitNet b1.58) + T-MAC LUT-GEMV:**
-  With ternary weights, multiplication disappears. Better yet, 4 ternary weights pack into a single ROM byte (`3^4 = 81` states, comfortably inside 256 values). For each group of 4 activations `(x0, x1, x2, x3)`, the 6502 precomputes an 81-entry (162-byte) lookup table in RAM:
-  ```text
-  LUT[c0, c1, c2, c3] = c0*x0 + c1*x1 + c2*x2 + c3*x3   (c_k in {-1, 0, +1})
-  ```
-  The inner loop reads one packed byte from ROM, indexes the RAM table, and adds the result to the accumulator, completing **4 MACs in ~25 cycles (~6 cycles/MAC effective)**. That projects a **~10x compute speedup** (approaching **0.5 to 1.0+ tok/s** on stock 1.79 MHz 6502) and a **4x smaller ROM weight footprint**.
-- **Constant-State SSM / Hybrid Layers (`BitNet6502`-Inspired):**
-  Combining 4-weights/byte ternary T-MAC LUT-GEMV with a compact constant-state SSM or hybrid recurrence eliminates O(T) PRG-RAM KV-cache growth across banks, enabling unbounded conversation length alongside 1.0+ tok/s throughput on stock 6502 silicon.
-- **Integer Power-of-Two Attention & RMSNorm:**
-  Training with `log2`-scale activations or ReLU-squared / shift normalization removes remaining nonlinear LUT overhead, keeping every stage strictly integer.
+A recurrent layer would change the state and attention costs. It needs its own trained artifact, retention test and complete mapper timing before a throughput claim. The [trained NES student](nes-student.md) uses the existing integer runtime.
 
 ---
 
