@@ -77,6 +77,20 @@ local function read_nt0_ascii()
     return table.concat(chars)
 end
 
+-- A kana string must fit on one title-safe row (columns 2 through 29).
+local function contains_safe_tiles(hex)
+    if #hex == 0 or #hex % 2 ~= 0 or hex:find("[^%x]") then return false end
+    local expected = hex:gsub("(%x%x)", function(pair) return string.char(tonumber(pair, 16)) end)
+    for row = 2, 27 do
+        local tiles = {}
+        for col = 2, 29 do
+            tiles[#tiles+1] = string.char(emu.read(0x2000+row*32+col, emu.memType.nesPpuDebug))
+        end
+        if table.concat(tiles):find(expected, 1, true) then return true end
+    end
+    return false
+end
+
 local function read_pal1()
     local ok, st = pcall(emu.getState)
     if ok and type(st) == "table" and st["ppu.paletteRam1"] ~= nil then
@@ -122,6 +136,13 @@ local function write_receipt(status, reason)
         read_cpu(0x00B9)
     ))
     f:close()
+    local proof_path = os.getenv("RICOHLM_PROOF_FILE")
+    if proof_path then
+        local proof = assert(io.open(proof_path, "w"))
+        proof:write(table.concat({"mesen-case-v1", "midnight", capture_pfx, status,
+            emu.getRomInfo().path, os.getenv("RICOHLM_ROM_SHA256")}, "\n"), "\n")
+        proof:close()
+    end
 end
 
 local function fail(code, msg)
@@ -293,7 +314,12 @@ local function on_end_frame()
                 return
             end
         end
-        if exp_text ~= "" then
+        if exp_text:sub(1,6) == "tiles:" then
+            if not contains_safe_tiles(exp_text:sub(7)) then
+                fail(4, "required kana absent from title-safe rows")
+                return
+            end
+        elseif exp_text ~= "" then
             local nt = read_nt0_ascii()
             if not nt:find(exp_text, 1, true) then
                 fail(4, "expected rendered NT0 text not found: " .. exp_text)

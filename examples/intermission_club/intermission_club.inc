@@ -304,18 +304,18 @@ ic_step_live:
 @cancel:
     lda #0
     sta ZP_IC_LIVE
-    sta ZP_IC_R_HEAD
+    lda ZP_IC_R_HEAD
     sta ZP_IC_R_TAIL
     lda #1
     sta ZP_IC_PERFORMED
+    lda ZP_IC_DIRTY
+    ora #$14
+    sta ZP_IC_DIRTY
     lda #<str_ic_skip
     sta ZP_XPTR
     lda #>str_ic_skip
     sta ZP_XPTR+1
     jsr ic_push_str
-    lda ZP_IC_DIRTY
-    ora #$14
-    sta ZP_IC_DIRTY
     jmp ic_main
 
 ic_perform_set:
@@ -532,6 +532,7 @@ nmi_handler:
     sta PPUDATA
     dex
     bne @c2
+    stx ZP_IC_COL                   ; X reached zero at the end of the clear
     jmp @done
 
     ; P3: Header & Room banner

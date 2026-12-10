@@ -29,6 +29,10 @@ Checked Dec 8, 2026 (PT) through GitHub, web search, and the projects' own pages
 4. **Period mapper chips, no compute in the cartridge.** Seance's larger model relies on an FPGA engine; `ricohlm` forbids it. Every ROM targets commercial SXROM (MMC1) or EWROM (MMC5) boards and stock 2A03 audio (including pure-6502 `$4011` 7-bit DAC speech and 4-channel EDM synthesis).
 5. **Designed around the pace, not apologizing for it.** Rather than stopping at a bare hex terminal, `ricohlm` ships 17 NES 2.0 ROMs built around the 15 to 22 s/tok rhythm: a 2-act radio mystery (*Midnight Signal*), a cozy multi-day pond game (*TURTLE*), an endless LLM-mutated 2A03 groovebox (*PULSE DECK*), a Mini-Pi on-cart agent studio with D-pad keyboard, `tok512` encoder, `$4011` voice, and live benchmark (*PI-6502*), plus a reusable 6502 game-AI kit.
 
+## What the agent runners actually do
+
+The Rust [station runner](../tools/ricohlm-cli/src/agent.rs) restores a KV snapshot for each eligible action, scores an authored phrase, and appends the selected phrase and its fixed observation. The cartridge [Agent Studio dispatcher](../examples/pi_harness/pi_harness.inc) uses the low two bits of a generated token ID to select dice, clock, chime or memory. Both use the upstream `stories260K` checkpoint. A valid dispatch demonstrates that a local model can trigger a bounded cartridge action. To establish intent recognition, replay matched requests with different desired actions, score the actions against a rules control, and count abstentions, incorrect actions and missed deadlines.
+
 ## Ideas Worth Adopting for Our V2 Track
 
 - **From `BitNet6502` and `elya-nes` (V2 Co-Design):** For a future custom-trained `foundry` track (`#2`), pairing **4-weights-per-byte ternary T-MAC LUT-GEMV** (~6 cyc/MAC) with a **constant-state SSM/hybrid layer** removes both the int8 multiply bottleneck and O(T) PRG-RAM KV-cache growth, opening a path to 1.0+ tok/s with unbounded context.

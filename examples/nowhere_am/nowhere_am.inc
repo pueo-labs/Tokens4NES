@@ -363,17 +363,17 @@ na_step_live:
 @cancel:
     lda #0
     sta ZP_NA_LIVE
-    sta ZP_NA_R_HEAD
-    sta ZP_NA_R_TAIL
     sta NA_VOICE_LEN
+    lda ZP_NA_R_HEAD
+    sta ZP_NA_R_TAIL
+    lda ZP_NA_DIRTY
+    ora #$0C
+    sta ZP_NA_DIRTY
     lda #<str_na_skip
     sta ZP_XPTR
     lda #>str_na_skip
     sta ZP_XPTR+1
     jsr na_push_str
-    lda ZP_NA_DIRTY
-    ora #$0C
-    sta ZP_NA_DIRTY
     jmp na_main
 
 ; Pure-6502 2A03 $4011 7-Bit DAC Formant Speech Engine (respects NA_MUTED!)
@@ -719,6 +719,7 @@ nmi_handler:
     sta PPUDATA
     dex
     bne @cl
+    stx ZP_NA_COL                   ; X reached zero at the end of the clear
     jmp @done
 
     ; P3: Station Edition Number + Moving Analog Dial Needle + Callsign (< 1,350 cyc/NMI!)

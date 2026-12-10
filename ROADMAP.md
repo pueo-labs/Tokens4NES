@@ -22,6 +22,17 @@ Waves 26 to 28 expanded the playable scenes and capture gallery. Waves 29 to 31 
 | 44. Train and evaluate a fitting student | Use Wave 39's held-out measurements to train, resume, pack and evaluate a Rust-foundry student on short English reactions (#56). Evaluate musical edits separately against Wave 43's rules baseline. Compare stock, authored and rules controls for the Story Lab umbrella (#1). | Reproduce the training run, fit the real bank layout, record useful outputs, misses and abstentions with identical budgets. Retain the stock checkpoint as the parity reference. |
 | 45. Finish the autonomous arrangement and release rehearsal | Add bounded producer edits and revision checks to Second Shift (#62). Re-run the cross-cart matrix and reconcile remaining software evidence in #1 and #55. | Finish unattended with model on and off. Verify rollback, replay, input and audio under load. Publish exact ROM build instructions and emulator receipts. |
 
+### Native inference and agent work across the waves
+
+Each Tokens4 project should own its device implementation. Share scenario descriptions, action semantics and expected observations across projects. For NES, keep inference, action scoring, validation, cancellation and game effects in ca65. Reserve the Rust host for the oracle, packing, training and replay. Preserve separate results for SXROM and EWROM.
+
+| When | NES implementation and decision |
+| --- | --- |
+| Waves 36 and 37 | Record the existing token-ID router as a baseline. Add a small, typed action set and an explicit abstain path for one read-only scene skill. Use the current scene and request handle to validate an action before applying it. Replay two decisions across a scene change with a wrong clue, a revoked action and cancellation. |
+| Waves 38 and 39 | Run matched intent pairs with stock weights, identical controller events, seeds and deadlines. Compare against the token-ID router and an authored rules policy. Report correct useful choices, incorrect choices, abstentions, stale effects and first useful frame. Link each receipt to the ROM and mapper. |
+| Wave 40 | Profile candidate scoring on the actual mapper and only specialize after comparison with the full 512-logit head plus the same mask. Verify ties, scaling, mask changes and the abstain-only case. Count bank switches, peak bytes, loaded NMI cycles and whole-turn latency with audio and display active. |
+| Waves 41 to 45 | Reuse the proven contract for a second game with different effects. Evaluate a device-fit student against stock on held-out intents. Keep the useful implementation even if the most elaborate candidate loses. Qualify subjective player benefit separately. |
+
 Each wave ends with a bug hunt across reset, re-entry and boundary inputs, a security review of changed input, file and save boundaries, and a design critique of the player or developer workflow. Fix findings and rerun their negative controls. Profile changed hot paths against the preceding green revision with identical fixtures. Run the full local suite, merge the wave, and verify both GitHub CI jobs on the resulting main commit before beginning the next wave. Keep issues open for missing acceptance evidence.
 
 Physical NTSC proof (#3) and subjective listening or blind player preference can be collected later. They gate only the corresponding claims. Software delivery proceeds with labeled emulator, controller, pixel and audio-trace evidence.

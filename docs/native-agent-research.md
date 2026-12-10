@@ -30,3 +30,18 @@ Patterns, not upstream architecture mandates: [Anthropic's stable session/harnes
 ## Distribution boundary
 
 Independent homebrew; no borrowed samples, Nintendo ROMs, firmware, marks or driver code. Keep per-artifact rights for original sample packs, source, models, tokenizers, training materials and generated artifacts. A local emulator/cart test does not authorize distributing a binary or cartridge. The supported target runs independently; Rust host tools author, inspect, train and verify.
+
+## Device-specific experiments for the Tokens4 family
+
+These are proposed comparisons based on each project's stated baseline. Record the CPU, memory configuration, model and tokenizer hashes, exact action trace and player-visible result for each run. Shared fixtures allow independent implementations to agree on correctness.
+
+| Target | First decision worth measuring |
+| --- | --- |
+| NES | In Notice Board, select one current local fact or abstain after a correction. Compare full-head scoring and legal-row scoring with identical integer math. Measure mapper writes, switchable-bank reads, loaded NMI and controller response separately on SXROM and EWROM. |
+| [SNES](https://github.com/pueo-labs/tokens4snes) | Extend the first-position diagnostic to a multi-step interaction. Compare the same 65816 kernel and action trace in SlowROM and FastROM while display DMA is active. |
+| [Game Boy](https://github.com/pueo-labs/tokens4gb) | Have Pocket Post Office recall the selected parcel and destination on DMG. Compare keyed fact lookup with keeping the full turn in context, including the cost in the 8 KiB WRAM budget. |
+| [Game Boy Advance](https://github.com/pueo-labs/tokens4gba) | Change the tide flag in Night Ferry Dispatch. Compare hot-kernel placement in IWRAM and EWRAM at identical ROM wait settings, with the route map and audio running. |
+| [Commodore 64](https://github.com/pueo-labs/tokens4c64) | Select a Late Line 64 bulletin while the SID sting plays. Count disk loading separately, then compare inference slices with a fixed PAL IRQ schedule and repeat on NTSC as a separate profile. |
+| [Amiga](https://github.com/pueo-labs/tokens4amiga) | Retune Weather Band during a pending bulletin. Verify stale output is discarded and compare 68000 working-set layouts under display and audio DMA on the declared A500 memory configuration. |
+
+For each experiment, use authored rules as the first control. Change one fact or intent per pair, count useful and incorrect actions and abstentions, and trace the actual cartridge or executable through the effect. Compare cold prompt, warm continuation and cancellation independently.

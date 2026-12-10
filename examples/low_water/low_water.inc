@@ -388,16 +388,16 @@ lw_step_live:
 @cancel:
     lda #0
     sta ZP_LW_LIVE
-    sta ZP_LW_R_HEAD
+    lda ZP_LW_R_HEAD
     sta ZP_LW_R_TAIL
+    lda ZP_LW_DIRTY
+    ora #$14
+    sta ZP_LW_DIRTY
     lda #<str_lw_skip
     sta ZP_XPTR
     lda #>str_lw_skip
     sta ZP_XPTR+1
     jsr lw_push_str
-    lda ZP_LW_DIRTY
-    ora #$14
-    sta ZP_LW_DIRTY
     jmp lw_main
 
 lw_emit_tok:
@@ -608,6 +608,7 @@ nmi_handler:
     sta PPUDATA
     dex
     bne @cl
+    stx ZP_LW_COL                   ; X reached zero at the end of the clear
     jmp @done
 
     ; P3a: Dynamic Village Skyline Lower Row ($20C2) + Labels ($2142) (< 1,350 cyc)

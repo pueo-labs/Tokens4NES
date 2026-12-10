@@ -203,17 +203,15 @@ jobs:
         run: |
           mkdir -p ~/.local/mesen
           curl -fsSL "https://github.com/nesdev-org/MesenCE/releases/download/${MESENCE_VERSION}/Mesen_${MESENCE_VERSION}_Linux_x64.zip" -o /tmp/mesen.zip
+          echo "c88ff4d251b407515c43d3332d641927655cd69fb538996b6a21da4509dbb58f  /tmp/mesen.zip" | sha256sum --check
           unzip -o /tmp/mesen.zip -d ~/.local/mesen
           chmod +x ~/.local/mesen/Mesen
 
-      - name: Build Rust CLI, Stock Terminals, and Midnight Signal EN/JA ROMs
+      - name: Verify Mesen executable and build all cartridge images
         run: |
+          echo "64bc63dc04ae9dfe78fc6089155d5321b68fd4e5198b3c973a80532a8e285334  $HOME/.local/mesen/Mesen" | sha256sum --check
           cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
-          tools/ricohlm-cli/target/release/ricohlm-cli build --target stock-sxrom --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
-          tools/ricohlm-cli/target/release/ricohlm-cli build --target stock-mmc5 --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
-          tools/ricohlm-cli/target/release/ricohlm-cli build --target midnight-sxrom --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
-          tools/ricohlm-cli/target/release/ricohlm-cli build --target midnight-mmc5 --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
-          tools/ricohlm-cli/target/release/ricohlm-cli build --target midnight-ja --model models/stories260K.bin --tokenizer models/tok512.bin --out build --force
+          tools/ricohlm-cli/target/release/ricohlm-cli build-all
 
       - name: Run Strict Mode-Separated MesenCE 2.2.1 Stock Suite (#5, 10/10 Cases)
         env:
@@ -221,8 +219,13 @@ jobs:
           SDL_AUDIODRIVER: dummy
         run: tools/ricohlm-cli/target/release/ricohlm-cli mesen-verify --mesen ~/.local/mesen/Mesen
 
-      - name: Run Independent MesenCE 2.2.1 Midnight Signal Suite (#19, 8/8 Cases)
+      - name: Run Independent MesenCE 2.2.1 Midnight Signal Suite (EN and JA)
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: tools/ricohlm-cli/target/release/ricohlm-cli mesen-midnight --mesen ~/.local/mesen/Mesen
+
+      - name: Verify independent kit routes and publish accepted receipts
+        run: |
+          tools/ricohlm-cli/target/release/ricohlm-cli mesen-kit --mesen ~/.local/mesen/Mesen
+          cat build/mesen-kit.md >> "$GITHUB_STEP_SUMMARY"

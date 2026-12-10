@@ -114,6 +114,13 @@ local function write_receipt(verdict, reason)
         table.concat(tok_parts, ", ")
     ))
     f:close()
+    local proof_path = os.getenv("RICOHLM_PROOF_FILE")
+    if proof_path then
+        local proof = assert(io.open(proof_path, "w"))
+        proof:write(table.concat({"mesen-case-v1", mode, capture_pfx, verdict,
+            emu.getRomInfo().path, os.getenv("RICOHLM_ROM_SHA256")}, "\n"), "\n")
+        proof:close()
+    end
 end
 
 local function fail(code, msg)
@@ -124,7 +131,10 @@ local function fail(code, msg)
     finish(code)
 end
 
-if mode ~= "token-only" and mode ~= "controller" then
+local kit = mode == "kit-live" or mode == "kit-cancel" or mode == "kit-authored"
+local expected_screen = nil
+local saw_busy, saw_cancel = false, false
+if mode ~= "token-only" and mode ~= "controller" and not kit then
     fail(2, "invalid RICOHLM_MODE '" .. mode .. "' (expected token-only or controller)")
     return
 end
@@ -140,6 +150,7 @@ do
     for line in f:lines() do
         lno = lno + 1
         local trimmed = line:match("^%s*(.-)%s*$")
+        if kit and trimmed:sub(1,8) == "#screen " then expected_screen = trimmed:sub(9) end
         if trimmed ~= "" and not trimmed:match("^#") then
             local p, tid, crc = trimmed:match("^(%d+)%s+(%d+)%s+0[xX]([0-9A-Fa-f]+)$")
             if not p then
@@ -155,7 +166,7 @@ do
         end
     end
     f:close()
-    if #expected == 0 then
+    if (#expected == 0 and mode ~= "kit-cancel" and mode ~= "kit-authored") or (kit and not expected_screen) then
         fail(2, "expected tuple file contains 0 rows: " .. expect_path)
         return
     end
@@ -163,7 +174,7 @@ end
 
 local pad_events = {}
 local current_mask = 0
-if mode == "controller" then
+if mode == "controller" or kit then
     if input_path == "" then
         fail(2, "controller mode requires RICOHLM_INPUT_FILE")
         return
@@ -282,7 +293,7 @@ local function on_diag_write(_, value)
 end
 
 local function on_input_polled()
-    if failed or mode ~= "controller" then return end
+    if failed or (mode ~= "controller" and not kit) then return end
     emu.setInput({
         a      = (current_mask & 0x80) ~= 0,
         b      = (current_mask & 0x40) ~= 0,
@@ -299,12 +310,34 @@ local function on_end_frame()
     if failed then return end
     frame_count = frame_count + 1
 
-    if mode == "controller" then
-        if pad_events[frame_count] ~= nil then
-            current_mask = pad_events[frame_count]
-            emu.log(string.format("MESEN_VERIFY PAD frame=%d mask=0x%02X", frame_count, current_mask))
+    if pad_events[frame_count] ~= nil then current_mask = pad_events[frame_count] end
+    if kit then
+        local state = read_cpu(0x00A0)
+        saw_busy = saw_busy or state == 2
+        saw_cancel = saw_cancel or (saw_busy and state == 5)
+        if frame_count >= max_frames then
+            if read_cpu(0x0051) ~= 1 or matched ~= #expected then
+                fail(3, "kit self-test or expected token count failed")
+                return
+            end
+            if (mode == "kit-cancel" and not saw_cancel) or (mode == "kit-authored" and saw_busy) then
+                fail(5, "kit runtime lifecycle differed from requested route")
+                return
+            end
+            local chars = {}
+            for i = 0, 959 do
+                chars[i+1] = string.char(emu.read(0x2000+i, emu.memType.nesPpuDebug))
+            end
+            if not table.concat(chars):find(expected_screen, 1, true) then
+                fail(5, "kit screen missing: " .. expected_screen)
+                return
+            end
+            write_receipt("pass", "controller route and expected screen: " .. expected_screen)
+            finish(0)
         end
-
+        return
+    end
+    if mode == "controller" then
         -- Execute settled screenshot capture (+4 frames after state switch so PPU has rendered it!)
         if pending_cap_tag ~= nil and frame_count >= pending_cap_frame then
             local png = capture_now(pending_cap_tag)

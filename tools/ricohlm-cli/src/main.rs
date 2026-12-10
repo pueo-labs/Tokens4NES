@@ -70,6 +70,8 @@ VERIFICATION VERBS (100% Rust, zero Python):
             decoding bake-off, on-ROM Top-4+RepPen parity, TTFT/TPS telemetry)
   mesen-verify --mesen <path> [--save-captures]
             Run strict mode-separated independent MesenCE 2.2.1 stock suite (#5)
+  mesen-kit --mesen <path> [--cart <name>]
+            Replay kit cartridges and write a coverage report under build/.
   mesen-midnight --mesen <path> [--save-captures]
             Run independent MesenCE 2.2.1 Midnight Signal full-game suite (#19)
   playtest  [--json]
@@ -968,6 +970,21 @@ fn main() -> ExitCode {
                 None => Err("mesen-verify requires --mesen <path/to/Mesen>".to_string()),
             }
         }
+        "mesen-kit" => (|| {
+            let root = env::current_dir().map_err(|e| e.to_string())?;
+            let mut binary = None;
+            let mut cart = None;
+            let mut options = args[1..].iter();
+            while let Some(flag) = options.next() {
+                let value = options.next().ok_or_else(|| format!("missing value for {flag}"))?;
+                match flag.as_str() {
+                    "--mesen" => binary = Some(Path::new(value)),
+                    "--cart" => cart = Some(value.as_str()),
+                    _ => return Err(format!("unknown mesen-kit flag {flag}")),
+                }
+            }
+            mesen::run_mesen_kit(&root, binary.ok_or("mesen-kit requires --mesen")?, cart)
+        })(),
         "mesen-midnight" => {
             let (root, _, _, caps) = parse_model_tok_caps(&args[1..]);
             let mut mesen_bin: Option<PathBuf> = None;

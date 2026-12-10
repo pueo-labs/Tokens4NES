@@ -85,8 +85,27 @@ struct MesenRun {
     receipt: String,
 }
 
+fn read_case_result(
+    receipt: &Path, code: i32, mode: &str, case: &str, rom: &Path, sha: &str,
+) -> Result<MesenRun, String> {
+    let detail = fs::read_to_string(receipt)
+        .map_err(|e| format!("Missing Mesen case receipt {} (exit {code}): {e}", receipt.display()))?;
+    let proof = fs::read_to_string(receipt.with_extension("proof"))
+        .map_err(|e| format!("Missing Mesen case identity for {case}: {e}"))?;
+    // Fixed-order, newline-delimited fields from the emulator callback.
+    let fields: Vec<_> = proof.lines().collect();
+    let verdict = if code == 0 { "pass" } else { "fail" };
+    if fields.len() != 6
+        || fields[..4] != ["mesen-case-v1", mode, case, verdict]
+        || Path::new(fields[4]) != rom || fields[5] != sha
+    {
+        return Err(format!("Mesen case identity mismatch for {case}: {fields:?}"));
+    }
+    Ok(MesenRun { exit_code: code, receipt: detail })
+}
+
 fn run_mesen_case(
-    cfg_dir: &Path,
+    source: &Path,
     rom_path: &Path,
     lua_path: &Path,
     mode: &str,
@@ -98,6 +117,8 @@ fn run_mesen_case(
     cap_pfx: &str,
     receipt_file: &Path,
 ) -> Result<MesenRun, String> {
+    let cfg_dir = receipt_file.with_extension("profile");
+    prepare_disposable_cfg(&cfg_dir, source)?;
     if receipt_file.exists() {
         return Err(format!("Case receipt path already occupied: {}", receipt_file.display()));
     }
@@ -106,7 +127,8 @@ fn run_mesen_case(
     let abs_lua = fs::canonicalize(lua_path)
         .map_err(|e| format!("canonicalize {}: {}", lua_path.display(), e))?;
 
-    let mut cmd = portable_command(cfg_dir);
+    let sha = sha256_hex(&fs::read(&abs_rom).map_err(|e| e.to_string())?);
+    let mut cmd = portable_command(&cfg_dir);
     cmd.arg("--testrunner")
         .arg(format!("--timeout={}", timeout_sec))
         .arg(&abs_rom)
@@ -117,7 +139,9 @@ fn run_mesen_case(
         .env("RICOHLM_EXPECT_FILE", expect_file)
         .env("RICOHLM_MAX_FRAMES", max_frames.to_string())
         .env("RICOHLM_CAPTURE_PFX", cap_pfx)
-        .env("RICOHLM_RECEIPT_FILE", receipt_file);
+        .env("RICOHLM_RECEIPT_FILE", receipt_file)
+        .env("RICOHLM_PROOF_FILE", receipt_file.with_extension("proof"))
+        .env("RICOHLM_ROM_SHA256", &sha);
 
     if let Some(inp) = input_file {
         cmd.env("RICOHLM_INPUT_FILE", inp);
@@ -134,11 +158,7 @@ fn run_mesen_case(
         .status()
         .map_err(|e| format!("failed to launch MesenCE at {}: {}", cfg_dir.display(), e))?;
     let code = status.code().unwrap_or(-1);
-    let receipt = fs::read_to_string(receipt_file).map_err(|e| format!("Missing Mesen case receipt {} (exit {code}): {e}", receipt_file.display()))?;
-    Ok(MesenRun {
-        exit_code: code,
-        receipt,
-    })
+    read_case_result(receipt_file, code, mode, cap_pfx, &abs_rom, &sha)
 }
 
 pub fn run_mesen_suite(
@@ -158,8 +178,6 @@ pub fn run_mesen_suite(
 
     let scratch = RunDirectory::create(&repo_root.join("build"))?;
     let work = &scratch.0;
-    let cfg_dir = work.join("stock");
-    prepare_disposable_cfg(&cfg_dir, mesen_bin)?;
 
     let expect4 = work.join("expect4.txt");
     fs::write(
@@ -195,7 +213,7 @@ pub fn run_mesen_suite(
 
     // 1. SXROM token-only
     let r1 = run_mesen_case(
-        &cfg_dir, &sxrom, &lua, "token-only", &expect4, None, 6000, 45, None, "sx_t",
+        mesen_bin, &sxrom, &lua, "token-only", &expect4, None, 6000, 45, None, "sx_t",
         &work.join("r_sx_tok.json"),
     )?;
     if r1.exit_code != 0 {
@@ -205,7 +223,7 @@ pub fn run_mesen_suite(
 
     // 2. FIXED MMC5 token-only
     let r2 = run_mesen_case(
-        &cfg_dir, &mmc5, &lua, "token-only", &expect4, None, 6000, 45, None, "m5_t",
+        mesen_bin, &mmc5, &lua, "token-only", &expect4, None, 6000, 45, None, "m5_t",
         &work.join("r_m5_tok.json"),
     )?;
     if r2.exit_code != 0 {
@@ -215,7 +233,7 @@ pub fn run_mesen_suite(
 
     // 3. SXROM controller mode (Terminal -> Inspector w/ live Top-4 -> Amber -> Terminal w/ live text)
     let r3 = run_mesen_case(
-        &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&pad_sx), 6000, 45,
+        mesen_bin, &sxrom, &lua, "controller", &expect4, Some(&pad_sx), 6000, 45,
         Some(&cap_dir), "mesen_sxrom", &work.join("r_sx_ctrl.json"),
     )?;
     if r3.exit_code != 0 {
@@ -225,7 +243,7 @@ pub fn run_mesen_suite(
 
     // 4. FIXED MMC5 controller mode
     let r4 = run_mesen_case(
-        &cfg_dir, &mmc5, &lua, "controller", &expect4, Some(&pad_m5), 6000, 45,
+        mesen_bin, &mmc5, &lua, "controller", &expect4, Some(&pad_m5), 6000, 45,
         Some(&cap_dir), "mesen_mmc5", &work.join("r_m5_ctrl.json"),
     )?;
     if r4.exit_code != 0 {
@@ -238,7 +256,7 @@ pub fn run_mesen_suite(
     let bad_crc = work.join("bad_crc.txt");
     fs::write(&bad_crc, "0 403 0x4097\n1 407 0x7FEE\n2 261 0xEB53\n3 378 0x516D\n").map_err(|e| e.to_string())?;
     let n1 = run_mesen_case(
-        &cfg_dir, &sxrom, &lua, "token-only", &bad_crc, None, 6000, 30, None, "n1",
+        mesen_bin, &sxrom, &lua, "token-only", &bad_crc, None, 6000, 30, None, "n1",
         &work.join("r_n1.json"),
     )?;
     if n1.exit_code != 3 {
@@ -250,7 +268,7 @@ pub fn run_mesen_suite(
     let swapped = work.join("swapped.txt");
     fs::write(&swapped, "1 407 0x7FEE\n0 403 0x4096\n2 261 0xEB53\n3 378 0x516D\n").map_err(|e| e.to_string())?;
     let n2 = run_mesen_case(
-        &cfg_dir, &sxrom, &lua, "token-only", &swapped, None, 6000, 30, None, "n2",
+        mesen_bin, &sxrom, &lua, "token-only", &swapped, None, 6000, 30, None, "n2",
         &work.join("r_n2.json"),
     )?;
     if n2.exit_code != 3 {
@@ -260,7 +278,7 @@ pub fn run_mesen_suite(
 
     // Neg 3: Frame timeout (500 frames < 4352 frames)
     let n3 = run_mesen_case(
-        &cfg_dir, &sxrom, &lua, "token-only", &expect4, None, 500, 30, None, "n3",
+        mesen_bin, &sxrom, &lua, "token-only", &expect4, None, 500, 30, None, "n3",
         &work.join("r_n3.json"),
     )?;
     if n3.exit_code != 6 {
@@ -271,7 +289,7 @@ pub fn run_mesen_suite(
     // Neg 4: Missing/unreadable pad file in controller mode
     let missing_pad = work.join("does_not_exist.txt");
     let n4 = run_mesen_case(
-        &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&missing_pad), 6000, 20, None, "n4",
+        mesen_bin, &sxrom, &lua, "controller", &expect4, Some(&missing_pad), 6000, 20, None, "n4",
         &work.join("r_n4.json"),
     )?;
     if n4.exit_code != 2 {
@@ -283,7 +301,7 @@ pub fn run_mesen_suite(
     let bad_pad = work.join("malformed_pad.txt");
     fs::write(&bad_pad, "not_a_frame garbage\n").map_err(|e| e.to_string())?;
     let n5 = run_mesen_case(
-        &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&bad_pad), 6000, 20, None, "n5",
+        mesen_bin, &sxrom, &lua, "controller", &expect4, Some(&bad_pad), 6000, 20, None, "n5",
         &work.join("r_n5.json"),
     )?;
     if n5.exit_code != 2 {
@@ -295,7 +313,7 @@ pub fn run_mesen_suite(
     let no_sel_pad = work.join("no_select_pad.txt");
     fs::write(&no_sel_pad, "250 0x08\n254 0x00\n").map_err(|e| e.to_string())?;
     let n6 = run_mesen_case(
-        &cfg_dir, &sxrom, &lua, "controller", &expect4, Some(&no_sel_pad), 4600, 45, None, "n6",
+        mesen_bin, &sxrom, &lua, "controller", &expect4, Some(&no_sel_pad), 4600, 45, None, "n6",
         &work.join("r_n6.json"),
     )?;
     if n6.exit_code != 5 {
@@ -342,6 +360,7 @@ fn run_midnight_mesen_case(
     let abs_lua = fs::canonicalize(lua_path)
         .map_err(|e| format!("canonicalize {}: {}", lua_path.display(), e))?;
 
+    let sha = sha256_hex(&fs::read(&abs_rom).map_err(|e| e.to_string())?);
     let mut cmd = portable_command(cfg_dir);
     cmd.arg("--testrunner")
         .arg(format!("--timeout={}", timeout_sec))
@@ -358,7 +377,9 @@ fn run_midnight_mesen_case(
         .env("RICOHLM_EXPECT_CANCEL", if exp_cancel { "1" } else { "0" })
         .env("RICOHLM_MAX_FRAMES", max_frames.to_string())
         .env("RICOHLM_CAPTURE_PFX", cap_pfx)
-        .env("RICOHLM_RECEIPT_FILE", receipt_file);
+        .env("RICOHLM_RECEIPT_FILE", receipt_file)
+        .env("RICOHLM_PROOF_FILE", receipt_file.with_extension("proof"))
+        .env("RICOHLM_ROM_SHA256", &sha);
     if let Some(cd) = cap_dir {
         cmd.env("RICOHLM_CAPTURE_DIR", cd);
     } else {
@@ -368,11 +389,7 @@ fn run_midnight_mesen_case(
         .status()
         .map_err(|e| format!("failed to launch MesenCE: {}", e))?;
     let code = status.code().unwrap_or(-1);
-    let receipt = fs::read_to_string(receipt_file).map_err(|e| format!("Missing Mesen case receipt {} (exit {code}): {e}", receipt_file.display()))?;
-    Ok(MesenRun {
-        exit_code: code,
-        receipt,
-    })
+    read_case_result(receipt_file, code, "midnight", cap_pfx, &abs_rom, &sha)
 }
 
 /// Independent MesenCE 2.2.1 Midnight Signal Full-Game Verification Suite (#19).
@@ -550,18 +567,152 @@ pub fn run_mesen_midnight_suite(
     }
     println!("  [PASS] MesenCE 2.2.1 JA SXROM [Kana-First Smoke]: cold boot + Title -> Act 1 verified");
 
+    // The leading kana in the two original ending headers are ミナト and シズカ.
+    for (case, pads, ending, tiles, frames, expected_code) in [
+        ("ja_ending_1", &pad_off_e1, 0, "tiles:9F9493", 345, 0),
+        ("ja_ending_2", &pad_off_e2, 1, "tiles:8B8CAF85", 370, 0),
+        ("ja_wrong_kana", &pad_off_e1, 0, "tiles:FFFFFFFFFFFF", 345, 4),
+    ] {
+        let cfg = work.join(case);
+        prepare_disposable_cfg(&cfg, mesen_bin)?;
+        let result = run_midnight_mesen_case(
+            &cfg, &sx_ja, &lua, pads, ending, 0, 0, tiles, false, false, frames, 30,
+            Some(&cap_dir), case, &work.join(format!("{case}.json")),
+        )?;
+        if result.exit_code != expected_code {
+            return Err(format!("{case} expected {expected_code}, observed {}: {}", result.exit_code, result.receipt));
+        }
+        println!("  [PASS] MesenCE {case} (rc={expected_code})");
+    }
+
     if save_captures {
         publish_captures(repo_root, &cap_dir, &[
             "mesen_ms_e1_title.png", "mesen_ms_e1_ending.png", "mesen_ms_e2_ending.png",
         ])?;
     }
-    println!("INDEPENDENT MESENCE 2.2.1 MIDNIGHT SIGNAL SUITE PASSED (8/8 CASES, #19)!");
+    println!("INDEPENDENT MESENCE 2.2.1 MIDNIGHT SIGNAL SUITE PASSED (including both Japanese endings and wrong-kana control)!");
+    Ok(())
+}
+
+/// Read-only independent replay of the kit's ordinary Port 1 paths.
+pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(), String> {
+    use crate::ref_model::IntTransformer;
+    use std::fmt::Write;
+
+    let executable_sha = sha256_hex(&fs::read(binary).map_err(|e| format!("read MesenCE: {e}"))?);
+    let scratch = RunDirectory::create(&root.join("build"))?;
+    let mut reference = IntTransformer::load(&root.join("tables"))?;
+    let script = root.join("test/emu/mesen_verify.lua");
+    let mut report = format!("# Independent kit controller receipts\n\nMesen executable SHA-256: `{executable_sha}`.\n\n| Cartridge | Route | ROM SHA-256 | Frames | Tokens | Final CRC | Negative controls |\n| --- | --- | --- | ---: | ---: | --- | --- |\n");
+    let mut passed = 0;
+    for row in include_str!("../../../test/emu/kit-routes.txt").lines().filter(|r| !r.starts_with('#') && !r.is_empty()) {
+        let fields: Vec<_> = row.split('|').collect();
+        let [name, route, frames, prompt, taps, screen] = fields.as_slice() else {
+            return Err(format!("malformed kit replay: {row}"));
+        };
+        if cart.is_some_and(|selected| selected != *name) { continue; }
+        let frames: u32 = frames.parse().map_err(|_| format!("invalid frame bound: {row}"))?;
+        let rom = root.join(format!("build/{name}_sxrom.nes"));
+        let sha = sha256_hex(&fs::read(&rom).map_err(|e| format!("read {}: {e}", rom.display()))?);
+        let mut pads = String::new();
+        for tap in taps.split_whitespace() {
+            let (frame, mask) = tap.split_once(':').ok_or_else(|| format!("invalid tap {tap}"))?;
+            let frame: u32 = frame.parse().map_err(|_| format!("invalid frame {frame}"))?;
+            writeln!(pads, "{frame} 0x{mask}\n{} 0x00", frame + 2).unwrap();
+        }
+        let pad_file = scratch.0.join("pad.txt");
+        fs::write(&pad_file, pads).map_err(|e| e.to_string())?;
+        let tokens = if *route == "live" {
+            let token = prompt.parse().map_err(|_| format!("invalid prompt {prompt}"))?;
+            reference.expected_tuples(&[1, token], 4)
+        } else {
+            Vec::new()
+        };
+        let mut controls = vec![("pass", 0)];
+        if *route == "live" {
+            controls.push(("wrong-crc", 3));
+            if *name == "notice_board" { controls.push(("wrong-screen", 5)); }
+        }
+        for (control, code) in controls {
+            let required_screen = if control == "wrong-screen" { "ABSENT ROUTE CONTROL" } else { screen };
+            let mut expected = format!("#screen {required_screen}\n");
+            for (i, &(pos, id, crc)) in tokens.iter().enumerate() {
+                let crc = crc ^ u16::from(i == 0 && control == "wrong-crc");
+                writeln!(expected, "{pos} {id} 0x{crc:04X}").unwrap();
+            }
+            let case = format!("{name}-{route}-{control}");
+            let case_dir = RunDirectory::create(&scratch.0)?;
+            let expect_file = case_dir.0.join("expect.txt");
+            fs::write(&expect_file, expected).map_err(|e| e.to_string())?;
+            let run = run_mesen_case(binary, &rom, &script, &format!("kit-{route}"),
+                &expect_file, Some(&pad_file), frames, 90, None, &case, &case_dir.0.join("case.json"))?;
+            if run.exit_code != code {
+                return Err(format!("{case}: expected {code}, got {}: {}", run.exit_code, run.receipt));
+            }
+            println!("  [PASS] {case} (rc={code})");
+        }
+        let crc = tokens.last().map(|&(_, _, crc)| format!("{crc:04X}")).unwrap_or_else(|| "none".into());
+        let controls = match (*name, *route) {
+            ("notice_board", "live") => "wrong CRC and wrong screen rejected",
+            (_, "live") => "wrong CRC rejected",
+            _ => "",
+        };
+        writeln!(report, "| {name} | {route} | `{sha}` | {frames} | {} | {crc} | {controls} |", tokens.len()).unwrap();
+        passed += 1;
+    }
+    if passed == 0 { return Err("no matching kit replay".into()); }
+    let name = cart.map(|c| format!("mesen-kit-{c}.md")).unwrap_or_else(|| "mesen-kit.md".into());
+    let staged = scratch.0.join(&name);
+    fs::write(&staged, report).map_err(|e| e.to_string())?;
+    fs::rename(staged, root.join("build").join(&name)).map_err(|e| e.to_string())?;
+    println!("Independent kit suite passed {passed} routes. Report: build/{name}");
     Ok(())
 }
 
 #[cfg(all(test, target_os = "linux"))]
 mod isolation_tests {
     use super::*;
+
+    #[test]
+    fn each_kit_cartridge_has_its_applicable_routes() {
+        use std::collections::BTreeSet;
+        let routes = include_str!("../../../test/emu/kit-routes.txt");
+        let mut expected = BTreeSet::new();
+        for target in crate::ALL_TARGETS {
+            let (source, _, rom) = crate::target_spec(target).unwrap();
+            if !source.starts_with("examples/") { continue; }
+            let name = rom.strip_suffix("_sxrom.nes").unwrap();
+            expected.insert((name, "live"));
+            expected.insert((name, "cancel"));
+            if name != "pi_harness" && name != "pulse_deck" {
+                expected.insert((name, "authored"));
+            }
+        }
+        for row in routes.lines().filter(|s| !s.starts_with('#') && !s.is_empty()) {
+            let fields: Vec<_> = row.split('|').collect();
+            assert_eq!(fields.len(), 6);
+            assert!(expected.remove(&(fields[0], fields[1])), "unexpected or duplicate {row}");
+        }
+        assert!(expected.is_empty(), "missing kit routes: {expected:?}");
+    }
+
+    #[test]
+    fn rejects_receipts_from_other_roms_and_cases() {
+        let scratch = RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let receipt = scratch.0.join("test.json");
+        fs::write(&receipt, "{}").unwrap();
+        let rom = Path::new("/kit.nes");
+        let check = |mode, case, hash| read_case_result(&receipt, 0, mode, case, rom, hash);
+        for proof in ["", "malformed", "mesen-case-v1\nkit-live\na\npass\n/other.nes\nhash\n"] {
+            fs::write(receipt.with_extension("proof"), proof).unwrap();
+            assert!(check("kit-live", "a", "hash").is_err());
+        }
+        fs::write(receipt.with_extension("proof"), "mesen-case-v1\nkit-live\na\npass\n/kit.nes\nhash\n").unwrap();
+        assert!(check("kit-live", "a", "hash").is_ok());
+        assert!(check("kit-live", "b", "hash").is_err());
+        assert!(check("kit-cancel", "a", "hash").is_err());
+        assert!(check("kit-live", "a", "different").is_err());
+    }
 
     #[test]
     fn staged_runner_never_writes_beside_source() {
@@ -582,7 +733,7 @@ mod isolation_tests {
             let cfg = sandbox.0.join("portable");
             prepare_disposable_cfg(&cfg, &binary).unwrap();
             assert!(portable_command(&cfg).status().unwrap().success());
-            let result = run_mesen_case(&cfg, &binary, &binary, "token-only", &binary,
+            let result = run_mesen_case(&binary, &binary, &binary, "token-only", &binary,
                 None, 2, 5, None, "fake", &sandbox.0.join("receipt"));
             assert!(result.err().unwrap().contains("Missing Mesen case receipt"));
             fs::copy("/bin/false", cfg.join("Mesen")).unwrap();
