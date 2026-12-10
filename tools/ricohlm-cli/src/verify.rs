@@ -121,6 +121,61 @@ pub fn verify_t1t2(
         mean_m5,
         mean_sx / mean_m5
     );
+    verify_dry_settings(&tok, &mut iref, &[("SXROM", &sxrom), ("MMC5", &mmc5)])?;
+    Ok(())
+}
+
+fn verify_dry_settings(tok: &Tokenizer, oracle: &mut IntTransformer, roms: &[(&str, &std::path::PathBuf)]) -> Result<(), String> {
+    let mut changed = 0;
+    for (preset, &(name, text)) in RECEIPT_PROMPTS.iter().enumerate() {
+        let mut history = tok.encode(text, true, false);
+        let mut expected = Vec::new();
+        let mut crc = 0xffff;
+        oracle.reset_cache();
+        for pos in 0..84 {
+            let mut logits = oracle.forward(history[pos], pos, None);
+            if pos + 1 < history.len() { continue; }
+            let (baseline, _) = oracle.sample_next(&logits, 1, 16, 0x1234, &[], false);
+            IntTransformer::apply_dry(&mut logits, &history, 420, 2);
+            let (id, _) = oracle.sample_next(&logits, 1, 16, 0x1234, &[], false);
+            changed += usize::from(id != baseline);
+            crc = crc16_update_token(crc, id as u16);
+            expected.push((pos, id as u16, crc));
+            history.push(id);
+            if expected.len() == 24 { break; }
+        }
+        for &(mapper, rom) in roms {
+            let result = run_nes_rom(rom, RunConfig {
+                target_preset: Some(preset as u8),
+                pad_events: vec![(205, 4), (207, 0), (210, 4), (212, 0)],
+                max_gen_tokens: expected.len(),
+                expect: expected.clone(),
+                ..Default::default()
+            })?;
+            if result.cpu_ram[0x4a] != 2 || result.tokens.len() != expected.len()
+                || result.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+                return Err(format!("{mapper} {name} failed DRY controller selection, completion or NMI budget"));
+            }
+            println!("[T2] {mapper} {name} DRY 24/24 exact, CRC {crc:04X}, peak NMI {}", result.max_nmi_cyc);
+        }
+    }
+    for &(mapper, rom) in roms {
+        for (saved, restored) in [(0,0), (1,1), (2,2), (255,0)] {
+            let mut ram = vec![0u8; 32768];
+            let header = &mut ram[0x0f80..0x0f90];
+            header[..4].copy_from_slice(b"RLM1");
+            header[5] = 1;
+            header[6] = 16;
+            header[7] = saved;
+            let crc = crc16_ccitt(&header[..14], 0xffff);
+            header[14..].copy_from_slice(&crc.to_le_bytes());
+            let result = run_nes_rom(rom, RunConfig { max_frames: 220, sram_in: Some(ram), ..Default::default() })?;
+            if result.cpu_ram[0x4a] != restored {
+                return Err(format!("{mapper} saved penalty {saved} failed to restore as {restored}"));
+            }
+        }
+    }
+    if changed == 0 { return Err("DRY controls never changed a greedy selection".into()); }
     Ok(())
 }
 
@@ -540,6 +595,31 @@ pub fn verify_kit_games(
 
     // 1. Village Notice Board (#12)
     let nb_rom = repo_root.join("build/notice_board_sxrom.nes");
+    for (button, prompt, winner) in [
+        (1, &[1usize, 263, 415, 294, 378][..], 378),
+        (2, &[1usize, 263, 415, 414][..], 374),
+    ] {
+        iref.reset_cache();
+        let mut full = Vec::new();
+        for (pos, &id) in prompt.iter().enumerate() { full = iref.forward(id, pos, None); }
+        let result = run_nes_rom(&nb_rom, RunConfig {
+            max_frames: 5500,
+            pad_events: vec![(220,button),(222,0)],
+            ..Default::default()
+        })?;
+        for (id, bytes) in result.prg_ram[0x800..0xc00].chunks_exact(2).enumerate() {
+            let want = if [378,374,450].contains(&id) { full[id] } else { i16::MIN };
+            if i16::from_le_bytes([bytes[0], bytes[1]]) != want {
+                return Err(format!("Notice Board masked classifier differs at row {id}"));
+            }
+        }
+        let expected_crc = crc16_update_token(0xffff, winner);
+        if result.tokens.len()!=1 || (result.tokens[0].id,result.tokens[0].crc) != (winner,expected_crc)
+            || result.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err("Notice Board masked classifier emitted an unexpected action".into());
+        }
+        println!("[T2] Notice Board guide ID {winner} CRC {expected_crc:04X}: all 512 masked logits match full head");
+    }
     let exp_one = iref.expected_tuples(&[1, 385], 4);
     let mut nb_caps = Vec::new();
     if save_captures {

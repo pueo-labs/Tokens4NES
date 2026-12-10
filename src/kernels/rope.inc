@@ -13,6 +13,11 @@
 ; =============================================================================
 
 rope_inplace:
+    ; Position zero has c=16384 and s=0 in every pair, including both int16 extremes.
+    lda ZP_POS
+    bne :+
+    rts
+:
     ; Compute base byte offset in rope_cos / rope_sin: pos * 8 (4 pairs * 2 bytes)
     lda ZP_POS
     sta ZP_T0
@@ -89,60 +94,67 @@ rope_inplace:
     lda (ZP_XPTR),y
     sta ZP_SUMXP_HI
 
-    ; --- Compute n0 = (v0 * c - v1 * s) >> 14 ---
-    ; Term 1: v0 * c -> save in RAM_ACC0[0..3] (safe scratch outside matvec!)
+
+    ; A coefficient (+c or -c) makes the reduced input fit signed 16 bits.
+    ; Same signs: t=c*(a-b), x=t+(c-s)*b, y=(s+c)*a-t.
+    ; Opposite:   t=c*(a+b), x=t-(c+s)*b, y=(s-c)*a+t.
+    lda ZP_CUR_K_H
+    eor ZP_SUMXP_HI
+    bmi @opposite
+    sec
     lda ZP_CUR_K_L
+    sbc ZP_SUMXP_LO
     sta ZP_A0
     lda ZP_CUR_K_H
+    sbc ZP_SUMXP_HI
     sta ZP_A1
+    lda ZP_BEST_LO
+    sta RAM_ACC0+4
+    lda ZP_BEST_HI
+    sta RAM_ACC0+5
+    jmp @common
+@opposite:
+    clc
+    lda ZP_CUR_K_L
+    adc ZP_SUMXP_LO
+    sta ZP_A0
+    lda ZP_CUR_K_H
+    adc ZP_SUMXP_HI
+    sta ZP_A1
+    sec
+    lda #0
+    sbc ZP_BEST_LO
+    sta RAM_ACC0+4
+    lda #0
+    sbc ZP_BEST_HI
+    sta RAM_ACC0+5
+@common:
     lda ZP_BEST_LO
     sta ZP_B0
     lda ZP_BEST_HI
     sta ZP_B1
     jsr mul16x16_s
-    lda ZP_R0
-    sta RAM_ACC0+0
-    lda ZP_R1
-    sta RAM_ACC0+1
-    lda ZP_R2
-    sta RAM_ACC0+2
-    lda ZP_R3
-    sta RAM_ACC0+3
+    ldx #3
+@save:
+    lda ZP_R0,x
+    sta RAM_ACC0,x
+    dex
+    bpl @save
 
-    ; Term 2: v1 * s -> ZP_R0..R3
+    sec
+    lda RAM_ACC0+4
+    sbc ZP_BEST_ID_L
+    sta ZP_B0
+    lda RAM_ACC0+5
+    sbc ZP_BEST_ID_H
+    sta ZP_B1
     lda ZP_SUMXP_LO
     sta ZP_A0
     lda ZP_SUMXP_HI
     sta ZP_A1
-    lda ZP_BEST_ID_L
-    sta ZP_B0
-    lda ZP_BEST_ID_H
-    sta ZP_B1
     jsr mul16x16_s
-
-    ; R = Term1 - Term2
-    sec
-    lda RAM_ACC0+0
-    sbc ZP_R0
-    sta ZP_R0
-    lda RAM_ACC0+1
-    sbc ZP_R1
-    sta ZP_R1
-    lda RAM_ACC0+2
-    sbc ZP_R2
-    sta ZP_R2
-    lda RAM_ACC0+3
-    sbc ZP_R3
-    sta ZP_R3
-
-    lda #14
-    sta ZP_SHIFT
-    jsr rshift32_round_s_to_i16
-    bcc :+
-    inc ZP_OSAT_LO
-    bne :+
-    inc ZP_OSAT_HI
-:
+    jsr rope_add_t
+    jsr rope_round_pair
     ldy ZP_IDX
     lda ZP_R0
     sta (ZP_XPTR),y
@@ -150,57 +162,40 @@ rope_inplace:
     lda ZP_R1
     sta (ZP_XPTR),y
 
-    ; --- Compute n1 = (v0 * s + v1 * c) >> 14 ---
+    clc
+    lda RAM_ACC0+4
+    adc ZP_BEST_ID_L
+    sta ZP_B0
+    lda RAM_ACC0+5
+    adc ZP_BEST_ID_H
+    sta ZP_B1
     lda ZP_CUR_K_L
     sta ZP_A0
     lda ZP_CUR_K_H
     sta ZP_A1
-    lda ZP_BEST_ID_L
-    sta ZP_B0
-    lda ZP_BEST_ID_H
-    sta ZP_B1
     jsr mul16x16_s
+    lda ZP_CUR_K_H
+    eor ZP_SUMXP_HI
+    bpl @subtract
+    jsr rope_add_t
+    jmp @round_y
+@subtract:
+    sec
     lda ZP_R0
-    sta RAM_ACC0+0
-    lda ZP_R1
-    sta RAM_ACC0+1
-    lda ZP_R2
-    sta RAM_ACC0+2
-    lda ZP_R3
-    sta RAM_ACC0+3
-
-    lda ZP_SUMXP_LO
-    sta ZP_A0
-    lda ZP_SUMXP_HI
-    sta ZP_A1
-    lda ZP_BEST_LO
-    sta ZP_B0
-    lda ZP_BEST_HI
-    sta ZP_B1
-    jsr mul16x16_s
-
-    clc
-    lda RAM_ACC0+0
-    adc ZP_R0
+    sbc RAM_ACC0+0
     sta ZP_R0
-    lda RAM_ACC0+1
-    adc ZP_R1
+    lda ZP_R1
+    sbc RAM_ACC0+1
     sta ZP_R1
-    lda RAM_ACC0+2
-    adc ZP_R2
+    lda ZP_R2
+    sbc RAM_ACC0+2
     sta ZP_R2
-    lda RAM_ACC0+3
-    adc ZP_R3
+    lda ZP_R3
+    sbc RAM_ACC0+3
     sta ZP_R3
 
-    lda #14
-    sta ZP_SHIFT
-    jsr rshift32_round_s_to_i16
-    bcc :+
-    inc ZP_OSAT_LO
-    bne :+
-    inc ZP_OSAT_HI
-:
+@round_y:
+    jsr rope_round_pair
     ldy ZP_IDX
     iny
     iny
@@ -223,4 +218,31 @@ rope_inplace:
     beq @done
     jmp @head_loop
 @done:
+    rts
+
+rope_round_pair:
+    lda #14
+    sta ZP_SHIFT
+    jsr rshift32_round_s_to_i16
+    bcc :+
+    inc ZP_OSAT_LO
+    bne :+
+    inc ZP_OSAT_HI
+:
+    rts
+
+rope_add_t:
+    clc
+    lda ZP_R0
+    adc RAM_ACC0+0
+    sta ZP_R0
+    lda ZP_R1
+    adc RAM_ACC0+1
+    sta ZP_R1
+    lda ZP_R2
+    adc RAM_ACC0+2
+    sta ZP_R2
+    lda ZP_R3
+    adc RAM_ACC0+3
+    sta ZP_R3
     rts

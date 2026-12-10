@@ -20,6 +20,7 @@ pub struct RunOptions {
     pub top_k: usize,
     pub temp: f32,
     pub rep_pen: bool,
+    pub dry: bool,
     pub seed: u16,
     pub json: bool,
 }
@@ -61,6 +62,9 @@ pub fn run_local_inference(
     load_prefix: Option<&Path>,
     save_prefix: Option<&Path>,
 ) -> Result<(), String> {
+    if opts.dry && (opts.rep_pen || load_prefix.is_some()) {
+        return Err("DRY requires the full prompt history and a single penalty mode".into());
+    }
     let tok = Tokenizer::load(tok_path)?;
     let mut model = IntTransformer::load(tables_dir)?;
     model.reset_cache();
@@ -76,10 +80,10 @@ pub fn run_local_inference(
         tok.encode(&opts.prompt, true, false)
     };
 
-    if prompt_ids.is_empty() && pos == 0 {
-        return Err("empty prompt with no KV prefix loaded".to_string());
+    if prompt_ids.is_empty() {
+        return Err("a loaded KV prefix needs a suffix to produce fresh logits".to_string());
     }
-    if pos + prompt_ids.len() >= MAX_POS {
+    if pos + prompt_ids.len() > MAX_POS {
         return Err(format!(
             "prompt length {} + prefix {} exceeds 32 KiB PRG-RAM limit ({} tokens)",
             prompt_ids.len(),
@@ -108,15 +112,18 @@ pub fn run_local_inference(
     let mut lfsr = if opts.seed == 0 { 0x1234 } else { opts.seed };
     let mut crc = 0xFFFFu16;
     let mut gen_ids = Vec::new();
-    let max_gen = opts.max_tokens.min(MAX_POS.saturating_sub(pos));
+    let max_gen = opts.max_tokens.min(MAX_POS - pos + 1);
 
-    for _ in 0..max_gen {
+    let mut dry_history = prompt_ids.clone();
+    for index in 0..max_gen {
+        if opts.dry { IntTransformer::apply_dry(&mut last_logits, &dry_history, 420, 2); }
         let (nxt, next_lfsr) =
             model.sample_next(&last_logits, opts.top_k, inv_temp_q4, lfsr, &gen_ids, opts.rep_pen);
         lfsr = next_lfsr;
         crc = crc16_update_token(crc, nxt as u16);
         gen_ids.push(nxt);
-        if pos >= MAX_POS {
+        if opts.dry { dry_history.push(nxt); }
+        if index + 1 == max_gen || pos >= MAX_POS {
             break;
         }
         last_logits = model.forward(nxt, pos, None);

@@ -287,6 +287,10 @@ rt_step:
     ; Decode next token from PRG_LOGITS (Bank 0)
     lda #0
     jsr mapper_set_ram_bank
+.ifdef MODEL_HAS_ACTION_HEAD
+    jsr model_try_select_action
+    bcs @tok_chosen
+.endif
     jsr apply_rep_penalty
 
     lda #<PRG_LOGITS

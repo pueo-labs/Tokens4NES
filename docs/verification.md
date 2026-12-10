@@ -164,3 +164,18 @@ The T0 sim65 span benchmark measured 25 setup cycles and 16 cycles per additiona
 The expanded T0 fixtures check single positive and negative Q11 ulps, extreme signed gains, tied probability mass, cutoff and sparse scores. The Wave 38 and 39 stock builds have identical SHA-256 values on SXROM (`dac3abe0af394dc9cf65dd331d3109f165cea82aa067adb0ed986f154df5c552`) and MMC5 (`e9c09a9fb56f7c5143368764576faed57bdb1577f3b8f4d89fad8e2b3c13d021`). [Arithmetic specification](math.md)
 
 At 12 seconds into the exact-ROM SXROM recording the act heading, authored clue, live text area, progress bar and B-to-skip label stay inside a centered 240x224 crop. The large empty middle makes a pre-token wait visually quiet. The safe-area check covers this specific frame. [Controller capture](captures.md)
+
+## Wave 40 decoding and action scoring
+
+Press Down on the stock cart to cycle the Inspector penalty glyph through idle (-), repetition (R) and DRY (D). Use `ricohlm-cli run --dry --prompt "Once upon a time"` for the host equivalent. The existing SRAM mode byte retains its old meanings for 0 and 1. A CRC-valid 2 restores DRY and unknown values restore the default. DRY needs the prompt token IDs. An RKV1 prefix snapshot only carries the cached vectors.
+
+With seeded greedy decoding and two ordinary Down presses, T2 matched the host for all 24 outputs on each of the five stock presets on both mappers. T0 whole-fixture costs were 324 cycles for an empty history and 31,465 for 84 identical IDs, including harness I/O. Thus the extra inner work against the empty control on the all-identical case was 31,141 cycles per sampling call. The prompt/history copy is outside this kernel fixture.
+
+| T1/T2 stock, 70-token T2 CRC 7CA3 | Wave 39 mean seconds/token | Wave 40 mean seconds/token | Wave 40 peak NMI cycles |
+| --- | ---: | ---: | ---: |
+| SXROM | 21.884 | 20.729 | 2194 |
+| MMC5 | 15.073 | 13.914 | 2193 |
+
+These are NTSC-equivalent Rust-emulator cycles with greedy sampling. The independent corpus measurements use the same integer equation before and after these exact kernels. [Machine-readable measurements](eval-receipts.json)
+
+On identical Mill and Harbor controller inputs, the three-action SXROM classifier displayed the useful fact 78 and 79 frames earlier than the full-head control. Peak NMI cost was 1408 cycles for the specialized build and 1407 for the control. Across the two classifications the clock spent 71,640 cycles in the classifier phase, down from 5,342,907, and serial mapper writes during that phase fell from 240 to zero. T0 checks the emitted ID and the retained decision for 125 signed score triples, including ties and all-minimum scores. T2 checks the masked IDs and CRCs, then compares every signed logit against the full host head after masking. The optimized ROM SHA-256 is `8f703d4d28bbbb5efc5716bb79274925caa7a80e4759537bb4898eb7d1dc335a`. The matched full-head control SHA-256 is `2e487316038822788372bcd641c922cd8cf793552916660c63da2a43024e57b3`. Both produced the same two sourced facts. Authored lookup still returns them in three frames. [Rules and router comparison](https://github.com/pueo-labs/Tokens4NES/issues/45#issuecomment-7595695025)

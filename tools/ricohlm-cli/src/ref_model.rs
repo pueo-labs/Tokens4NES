@@ -1313,26 +1313,9 @@ impl IntTransformer {
         (pairs[pairs.len() - 1].1, lfsr_state)
     }
 
-    /// 2025/2026 SLM Sampler: Exact Q6.9 integer Min-P truncation + DRY n-gram penalty.
-    /// Both operations are 100% integer (no float needed on 6502):
-    ///   - DRY: scans recent history for suffix matches of length >= dry_allowed_len and
-    ///     penalizes only the token that would continue the repeated n-gram.
-    ///   - Min-P: keeps candidates within `logit >= max_logit - delta_q9` where
-    ///     `delta_q9 = round(-ln(min_p) * 512 * T)`.
-    pub fn sample_next_minp_dry(
-        &self,
-        logits_q9: &[i16],
-        min_p: f64,
-        inv_temp_q4: i32,
-        mut lfsr_state: u16,
-        history: &[usize],
-        dry_mult_q9: i32,
-        dry_allowed_len: usize,
-    ) -> (usize, u16) {
-        let mut work = logits_q9.to_vec();
-
+    pub fn apply_dry(work: &mut [i16], history: &[usize], dry_mult_q9: i32, dry_allowed_len: usize) {
         // 1. Integer DRY n-gram suffix penalty (leaves normal single words unpenalized!)
-        if dry_mult_q9 > 0 && history.len() >= dry_allowed_len + 1 {
+        if dry_allowed_len > 0 && dry_mult_q9 > 0 && history.len() >= dry_allowed_len + 1 {
             let n = history.len();
             let mut max_match = [0usize; 512];
             for end_idx in (dry_allowed_len - 1)..(n - 1) {
@@ -1358,6 +1341,28 @@ impl IntTransformer {
                 }
             }
         }
+
+    }
+
+    /// 2025/2026 SLM Sampler: Exact Q6.9 integer Min-P truncation + DRY n-gram penalty.
+    /// Both operations are 100% integer (no float needed on 6502):
+    ///   - DRY: scans recent history for suffix matches of length >= dry_allowed_len and
+    ///     penalizes only the token that would continue the repeated n-gram.
+    ///   - Min-P: keeps candidates within `logit >= max_logit - delta_q9` where
+    ///     `delta_q9 = round(-ln(min_p) * 512 * T)`.
+    pub fn sample_next_minp_dry(
+        &self,
+        logits_q9: &[i16],
+        min_p: f64,
+        inv_temp_q4: i32,
+        mut lfsr_state: u16,
+        history: &[usize],
+        dry_mult_q9: i32,
+        dry_allowed_len: usize,
+    ) -> (usize, u16) {
+        let mut work = logits_q9.to_vec();
+
+        Self::apply_dry(&mut work, history, dry_mult_q9, dry_allowed_len);
 
         // 2. Find max logit
         let mut max_v = work[0] as i32;

@@ -539,10 +539,29 @@ out_path: .asciiz "build/t0/rms_{cname}_out.bin"
 fn test_rope(repo_root: &Path, iref: &mut IntTransformer) -> Result<(), String> {
     println!("[T0] Testing rope_inplace...");
     let mut rng = SplitMix64::new(202);
-    for pos in [0usize, 1, 17, 83] {
-        let vec: Vec<i16> = (0..64).map(|_| rng.range_i32(-16000, 16000) as i16).collect();
+    // Check every packed pair against direct products with signed endpoints.
+    let edges = [i16::MIN, -32767, -8192, -1, 0, 1, 8192, 32766, i16::MAX];
+    for (&c, &s) in iref.rope_cos.iter().zip(&iref.rope_sin) {
+        let (c, s) = (i64::from(c), i64::from(s));
+        if (c+s).abs().max((c-s).abs()) > 23171 { return Err("packed RoPE coefficient bound exceeded".into()); }
+        for &a in &edges { for &b in &edges {
+            let (a,b) = (i64::from(a),i64::from(b));
+            let (reduced, signed_c, ysign) = if (a^b) < 0 { (a+b, -c, 1) } else { (a-b, c, -1) };
+            let t = c*reduced;
+            if i16::try_from(reduced).is_err() || (t+(signed_c-s)*b,(s+signed_c)*a+ysign*t) != (c*a-s*b,s*a+c*b) {
+                return Err("raw RoPE factorization mismatch".into());
+            }
+        }}
+    }
+    for pos in [0usize, 1, 17, 83, 127] {
+        let mut vec: Vec<i16> = (0..64).map(|_| rng.range_i32(-16000, 16000) as i16).collect();
+        if pos == 127 {
+            for (i, v) in vec.iter_mut().enumerate() { *v = edges[(i / 2 + (i%2)*4) % edges.len()]; }
+        }
+        let before = iref.other_sat;
         let mut exp = vec.clone();
         iref.rope_inplace(&mut exp, 8, pos);
+        let saturated = (iref.other_sat - before) as u16;
         let blob = pack_i16_le(&vec);
         let asm = format!(
             r#"{SIM65_PV_PREAMBLE}
@@ -567,12 +586,19 @@ test_start:
     sta ZP_LEN
     lda #{pos}
     sta ZP_POS
+    lda #0
+    sta ZP_OSAT_LO
+    sta ZP_OSAT_HI
     jsr rope_inplace
+    lda ZP_OSAT_LO
+    sta $6080
+    lda ZP_OSAT_HI
+    sta $6081
     lda #$00
     sta ZP_A0
     lda #$60
     sta ZP_A1
-    lda #128
+    lda #130
     sta ZP_B0
     lda #0
     sta ZP_B1
@@ -583,11 +609,215 @@ out_path: .asciiz "build/t0/rope_{pos}_out.bin"
         );
         let (raw, _) = assemble_and_run(repo_root, &format!("rope_{}", pos), &asm, &blob, true)?;
         let got = unpack_i16_le(&raw, 64);
-        if got != exp {
+        if got != exp || raw.get(128..) != Some(saturated.to_le_bytes().as_slice()) {
             return Err(format!("rope mismatch at pos={}", pos));
         }
         println!("  [PASS] rope_inplace (pos={}): 64/64 exact", pos);
     }
+    Ok(())
+}
+
+fn test_guide_selection(root: &Path) -> Result<(), String> {
+    let mut cases = Vec::new();
+    let mut expected = Vec::new();
+    for abstain in [i16::MIN, -1, 0, 256, i16::MAX] {
+        for time in [i16::MIN, -1, 0, 256, i16::MAX] {
+            for person in [i16::MIN, -1, 0, 256, i16::MAX] {
+                cases.extend(pack_i16_le(&[abstain, time, person]));
+                let (action, id): (u8, u16) = if abstain >= time && abstain >= person {
+                    (0, 450)
+                } else if time >= person { (1, 378) } else { (2, 374) };
+                expected.extend([action, id as u8, (id >> 8) as u8]);
+            }
+        }
+    }
+    let asm = format!(r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+records: .incbin "build/t0/guide_choice_in.bin"
+.segment "CODE"
+NB_SELECTED = $0208
+NB_SCORE_LO = $0203
+NB_SCORE_HI = $0204
+NB_ABSTAIN_ID = 450
+NB_TIME_ID = 378
+NB_PERSON_ID = 374
+.include "examples/notice_board/guide_choice.inc"
+{SIM65_PV_IO}
+test_start:
+    lda #0
+    sta PV_SP
+    lda #$ee
+    sta PV_SP+1
+    .repeat 125, n
+        .repeat 2, b
+            lda records+n*6+b
+            sta PRG_LOGITS+450*2+b
+            lda records+n*6+2+b
+            sta PRG_LOGITS+378*2+b
+            lda records+n*6+4+b
+            sta PRG_LOGITS+374*2+b
+        .endrepeat
+        jsr nb_select_action
+        lda NB_SELECTED
+        sta $7000+n*3
+        lda ZP_BEST_ID_L
+        sta $7001+n*3
+        lda ZP_BEST_ID_H
+        sta $7002+n*3
+    .endrepeat
+    lda #0
+    sta ZP_A0
+    lda #$70
+    sta ZP_A1
+    lda #<375
+    sta ZP_B0
+    lda #>375
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/guide_choice_out.bin"
+"#);
+    let (actual, _) = assemble_and_run(root, "guide_choice", &asm, &cases, true)?;
+    if actual != expected { return Err("Bounded guide action and emitted ID disagree".into()); }
+    println!("  [PASS] 125 signed guide choices, ties and all-minimum included");
+    Ok(())
+}
+
+fn test_dry(root: &Path) -> Result<(), String> {
+    let mut rng = SplitMix64::new(421);
+    for case in 0..24 {
+        let len = match case { 0 => 0, 1 => 3, 2..=8 => 84, _ => rng.range_i32(4, 85) as usize };
+        let history: Vec<usize> = (0..len).map(|index| match case {
+            2 => 511,
+            3 => [0, 256, 511][index % 3],
+            _ => [3, 14, 255, 256, 511][rng.range_i32(0, 5) as usize],
+        }).collect();
+        let mut logits: Vec<i16> = (0..512).map(|_| rng.next_u64() as i16).collect();
+        logits[511] = i16::MIN + 1;
+        // TESTDATA starts at $6000, matching the normal cartridge bank-zero layout.
+        let mut blob = vec![0; 0x0c00];
+        for (j, &id) in history.iter().enumerate() {
+            blob[0x520 + j] = id as u8;
+            blob[0x520 + 84 + j] = (id >> 8) as u8;
+        }
+        blob[0x800..].copy_from_slice(&pack_i16_le(&logits));
+        IntTransformer::apply_dry(&mut logits, &history, 420, 2);
+        let asm = format!(r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/dry_{case}_in.bin"
+.segment "CODE"
+.include "src/kernels/dry.inc"
+{SIM65_PV_IO}
+test_start:
+    lda #0
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+    lda #{len}
+    sta ZP_LEN
+    jsr dry_penalize
+    lda #0
+    sta ZP_A0
+    sta ZP_B0
+    lda #$68
+    sta ZP_A1
+    lda #4
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/dry_{case}_out.bin"
+"#);
+        let (actual, cycles) = assemble_and_run(root, &format!("dry_{case}"), &asm, &blob, true)?;
+        if actual != pack_i16_le(&logits) { return Err(format!("DRY logit mismatch in history {case} (length {len})")); }
+        println!("  [PASS] DRY history {case}, {len} IDs, 512/512 logits exact, {cycles} fixture cycles");
+    }
+    Ok(())
+}
+
+fn test_probability_division(root: &Path) -> Result<(), String> {
+    let mut rng = SplitMix64::new(2026);
+    let mut records = vec![(0u32,1u32), (1,1), (1,509), (1,510), (1,511),
+                           (65535,84*65535), (65535,65535), (32896,65536)];
+    while records.len() < 512 {
+        let z = rng.range_i32(1, 84*65535 + 1) as u32;
+        let w = match records.len() % 4 {
+            0 => (z/510).saturating_sub(1),
+            1 => z.div_ceil(510),
+            2 => z.min(65535),
+            _ => rng.range_i32(0, z.min(65535) as i32 + 1) as u32,
+        };
+        records.push((w, z));
+    }
+    let mut bytes = Vec::new();
+    let mut expected = Vec::new();
+    for (w,z) in records {
+        bytes.extend((w as u16).to_le_bytes());
+        bytes.extend_from_slice(&z.to_le_bytes()[..3]);
+        expected.push(((255*w + z/2) / z) as u8);
+    }
+    let asm = format!(r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/quotient_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+{SIM65_PV_IO}
+test_start:
+    lda #0
+    sta PV_SP
+    sta ZP_XPTR
+    sta ZP_YPTR
+    lda #$ee
+    sta PV_SP+1
+    lda #$60
+    sta ZP_XPTR+1
+    lda #$70
+    sta ZP_YPTR+1
+@row:
+    ldy #0
+    lda (ZP_XPTR),y
+    sta ZP_A0
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_A1
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_B0
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_B1
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_B2
+    jsr div24_prob_u8
+    ldy #0
+    sta (ZP_YPTR),y
+    clc
+    lda ZP_XPTR
+    adc #5
+    sta ZP_XPTR
+    bcc :+
+    inc ZP_XPTR+1
+:
+    inc ZP_YPTR
+    bne @row
+    inc ZP_YPTR+1
+    lda ZP_YPTR+1
+    cmp #$72
+    bne @row
+    lda #0
+    sta ZP_A0
+    sta ZP_B0
+    lda #$70
+    sta ZP_A1
+    lda #2
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/quotient_out.bin"
+"#);
+    let (actual, cycles) = assemble_and_run(root, "quotient", &asm, &bytes, true)?;
+    if actual != expected { return Err("6502 quotient mismatch against unsigned division".into()); }
+    println!("[T0] 512/512 probability quotients exact, {cycles} fixture cycles");
     Ok(())
 }
 
@@ -1125,6 +1355,9 @@ pub fn run_t0_suite(repo_root: &Path, tables_dir: &Path) -> Result<(), String> {
     test_rmsnorm(repo_root, &mut iref)?;
     test_rope(repo_root, &mut iref)?;
     test_softmax(repo_root, &iref)?;
+    test_guide_selection(repo_root)?;
+    test_dry(repo_root)?;
+    test_probability_division(repo_root)?;
     test_swiglu(repo_root, &mut iref)?;
     test_sampler_crc_reppen(repo_root, &iref)?;
     test_rt_abi_lifecycle(repo_root)?;

@@ -330,9 +330,9 @@ rshift32_round_s_to_i16:
 ; -----------------------------------------------------------------------------
 ; div24_prob_u8:
 ; Compute p = min(255, (w * 255 + (Z >> 1)) // Z) for softmax normalization.
-; Input:  ZP_A0:A1 = uint16 w, ZP_B0..B2 = uint24 Z (Z > 0)
+; Input:  ZP_A0:A1 = uint16 w, ZP_B0..B2 = uint24 Z (0 < Z <= 84*65535, w <= Z)
 ; Output: A = uint8 p in [0..255]
-; Clobbers: X, Y, ZP_R0..R3, ZP_T0..T2
+; Clobbers: A, X, ZP_R0..R3, ZP_T0..T2
 ; -----------------------------------------------------------------------------
 div24_prob_u8:
     ; Compute num = w * 255 = (w << 8) - w  (24-bit unsigned in ZP_R0..R2)
@@ -372,34 +372,36 @@ div24_prob_u8:
     adc #0
     sta ZP_R3
 
-    ; Standard 9-bit restoring division (or check >= 255*Z first)
-    ; Shift-subtract 8 iterations for bits 7..0 of quotient? Wait: quotient can be 255 or 256!
-    ; Do 9 iterations starting with rem = num >> 8? Better: 24-bit / 24-bit into 9-bit quotient:
-    ; Initialize remainder = 0 (ZP_T0..T2:high=0), shift 32-bit ZP_R0..R3 left through rem.
-    ; Since quotient <= 256, only top 9 bits (or 24 bits) matter!
-    ; Even simpler & rock-solid: 24-bit unsigned division of 32-bit ZP_R0..R3 by 24-bit ZP_B0..B2
-    ; Only need 9 steps if we align ZP_B left by 8? No, 32-bit/24-bit general loop is 32 steps (~1400 cycles,
-    ; executed only <= 84 times per head -> negligible vs 259K MACs!).
-    ; Let's do clean exact 24-bit restoring division on ZP_R0..R3 / ZP_B0..B2:
+    ; The exact quotient is zero iff numerator < denominator.
+    lda ZP_R3
+    bne @nonzero
+    lda ZP_R2
+    cmp ZP_B2
+    bne @decide
+    lda ZP_R1
+    cmp ZP_B1
+    bne @decide
+    lda ZP_R0
+    cmp ZP_B0
+@decide:
+    bcs @nonzero
     lda #0
-    sta ZP_T0                       ; rem0
-    sta ZP_T1                       ; rem1
-    sta ZP_T2                       ; rem2
-    sta ZP_T3                       ; rem3
-    ldx #32
+    rts
+@nonzero:
+    ; N < 256*Z. The high part N >> 8 is already less than Z.
+    lda ZP_R1
+    sta ZP_T0
+    lda ZP_R2
+    sta ZP_T1
+    lda ZP_R3
+    sta ZP_T2
+    ldx #8
 @div_loop:
     asl ZP_R0
-    rol ZP_R1
-    rol ZP_R2
-    rol ZP_R3
     rol ZP_T0
     rol ZP_T1
     rol ZP_T2
-    rol ZP_T3
-
-    ; Compare rem (T0..T3) >= B (B0..B2, 0)
-    lda ZP_T3
-    bne @do_sub
+    ; 2*Z <= 11,009,880, so the shifted remainder fits in 24 bits.
     lda ZP_T2
     cmp ZP_B2
     bcc @no_sub
@@ -422,21 +424,10 @@ div24_prob_u8:
     lda ZP_T2
     sbc ZP_B2
     sta ZP_T2
-    lda ZP_T3
-    sbc #0
-    sta ZP_T3
     inc ZP_R0                       ; set quotient LSB = 1
 @no_sub:
     dex
     bne @div_loop
 
-    ; Clamp quotient ZP_R0..R3 to 255
-    lda ZP_R1
-    ora ZP_R2
-    ora ZP_R3
-    beq @ret_ok
-    lda #255
-    rts
-@ret_ok:
     lda ZP_R0
     rts

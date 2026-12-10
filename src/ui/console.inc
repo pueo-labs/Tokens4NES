@@ -86,7 +86,7 @@ str_insp_kv:
 str_insp_sat:
     .byte "RES SAT:0000  OTH SAT:0000  "
 str_insp_cfg:
-    .byte "MODE:GRD REP:0 SFX:0 PRE:0  "
+    .byte "MODE:GRD PEN:- SFX:0 PRE:0  "
 str_insp_seed:
     .byte "LFSR SEED:0000  CRC:FFFF    "
 str_insp_self_ok:
@@ -94,7 +94,7 @@ str_insp_self_ok:
 str_insp_self_bd:
     .byte "ROM CRC SELF-TEST: FAIL     "
 str_insp_hint:
-    .byte "B:PAL A:K04 DN:REP UP:SFX   "
+    .byte "B:PAL A:K DN:-/R/D UP:SFX   "
 
 ; -----------------------------------------------------------------------------
 ; ppu_wait_vblank: Spin on PPUSTATUS bit 7 (cold boot only)
@@ -678,9 +678,8 @@ nmi_handler:
     sta PPUADDR
     lda #$8F
     sta PPUADDR
-    lda ZP_REP_PEN
-    clc
-    adc #'0'
+    ldx ZP_REP_PEN
+    lda penalty_glyph,x
     sta PPUDATA
 
     bit PPUSTATUS
@@ -795,9 +794,13 @@ nmi_handler:
     lda ZP_PAD_NEW
     and #BTN_DOWN
     beq @no_dn
-    lda ZP_REP_PEN
-    eor #1
-    sta ZP_REP_PEN
+    ldx ZP_REP_PEN
+    inx
+    cpx #3
+    bcc :+
+    ldx #0
+:
+    stx ZP_REP_PEN
 @no_dn:
     ; UP = toggle optional 2A03 APU telemetry audio
     lda ZP_PAD_NEW
@@ -856,3 +859,5 @@ nmi_read_controller:
     and ZP_PAD_CUR
     sta ZP_PAD_NEW
     rts
+
+penalty_glyph: .byte "-", "R", "D"

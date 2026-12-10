@@ -26,6 +26,8 @@ Waves 35, 36 and 37 landed in dependency order. The separate main runs passed fo
 
 Wave 38 reached [green main](https://github.com/pueo-labs/Tokens4NES/actions/runs/48608850134). Wave 39 establishes the [two validation contexts](docs/harness-and-evals.md), [integer arithmetic contract](docs/math.md) and [measured scene budgets](docs/verification.md#wave-39-scene-and-arithmetic-baselines) used to judge Wave 40. Track the remaining cross-console metric discrepancy in #54 and busy-frame art and queue experiments in #57.
 
+Wave 39 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48611776097). Wave 40 adds exact division and RoPE kernels, the optional stock DRY sampler and a specialized native classifier for Notice Board's bounded guide. The [mapper measurements and policy comparison](docs/verification.md#wave-40-decoding-and-action-scoring) establish the reference-game baseline.
+
 ### Native inference and agent work across the waves
 
 Each Tokens4 project should own its device implementation. Share scenario descriptions, action semantics and expected observations across projects. For NES, keep inference, action scoring, validation, cancellation and game effects in ca65. Reserve the Rust host for the oracle, packing, training and replay. Preserve separate results for SXROM and EWROM.

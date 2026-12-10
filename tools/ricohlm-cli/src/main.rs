@@ -52,7 +52,7 @@ DEVELOPER VERBS:
                      intermission-club | low-water | nowhere-am | turtle |
                      pulse-deck | pi-harness
   foundry   prepare | smoke-export | eval  (offline custom cart model workflow, Issue #2)
-  run       --prompt <text> [--max-tokens N] [--top-k K] [--temp T] [--rep-pen]
+  run       --prompt <text> [--max-tokens N] [--top-k K] [--temp T] [--rep-pen | --dry]
             [--seed HEX] [--load-prefix <file.rkv>] [--save-prefix <file.rkv>] [--json]
             Run arbitrary prompts on the bit-exact 6502 integer transformer with KV prefix cache.
   agent     [--goal <text>] [--max-turns N] [--json]
@@ -1007,7 +1007,7 @@ fn main() -> ExitCode {
                 None => Err("mesen-midnight requires --mesen <path/to/Mesen>".to_string()),
             }
         }
-        "run" => {
+        "run" => (|| -> Result<(), String> {
             let (root, _, tok, _) = parse_model_tok_caps(&args[1..]);
             let mut opts = agent::RunOptions {
                 prompt: "Once upon a time".to_string(),
@@ -1015,48 +1015,41 @@ fn main() -> ExitCode {
                 top_k: 1,
                 temp: 1.0,
                 rep_pen: false,
+                dry: false,
                 seed: 0x1234,
                 json: false,
             };
             let mut load_pfx: Option<PathBuf> = None;
             let mut save_pfx: Option<PathBuf> = None;
-            let mut i = 1;
-            while i < args.len() {
-                match args[i].as_str() {
-                    "--prompt" if i + 1 < args.len() => {
-                        opts.prompt = args[i + 1].clone();
-                        i += 1;
+            let mut flags = args[1..].iter();
+            while let Some(flag) = flags.next() {
+                let mut value = || flags.next().filter(|v| !v.starts_with("--"))
+                    .ok_or_else(|| format!("{flag} requires a value"));
+                match flag.as_str() {
+                    "--prompt" => opts.prompt = value()?.clone(),
+                    "--max-tokens" => opts.max_tokens = value()?.parse().map_err(|_| "invalid token count")?,
+                    "--top-k" => {
+                        opts.top_k = value()?.parse().map_err(|_| "invalid top-k")?;
+                        if !(1..=512).contains(&opts.top_k) { return Err("top-k must be in 1..512".into()); }
                     }
-                    "--max-tokens" if i + 1 < args.len() => {
-                        opts.max_tokens = args[i + 1].parse().unwrap_or(24);
-                        i += 1;
+                    "--temp" => {
+                        opts.temp = value()?.parse().map_err(|_| "invalid temperature")?;
+                        if !(opts.temp.is_finite() && opts.temp > 0.0) {
+                            return Err("temperature must be finite and positive".into());
+                        }
                     }
-                    "--top-k" if i + 1 < args.len() => {
-                        opts.top_k = args[i + 1].parse().unwrap_or(1);
-                        i += 1;
-                    }
-                    "--temp" if i + 1 < args.len() => {
-                        opts.temp = args[i + 1].parse().unwrap_or(1.0);
-                        i += 1;
-                    }
-                    "--seed" if i + 1 < args.len() => {
-                        let s = args[i + 1].trim_start_matches("0x").trim_start_matches("0X");
-                        opts.seed = u16::from_str_radix(s, 16).unwrap_or(0x1234);
-                        i += 1;
+                    "--seed" => {
+                        let s = value()?.trim_start_matches("0x").trim_start_matches("0X");
+                        opts.seed = u16::from_str_radix(s, 16).map_err(|_| "invalid hexadecimal seed")?;
                     }
                     "--rep-pen" => opts.rep_pen = true,
-                    "--load-prefix" if i + 1 < args.len() => {
-                        load_pfx = Some(PathBuf::from(&args[i + 1]));
-                        i += 1;
-                    }
-                    "--save-prefix" if i + 1 < args.len() => {
-                        save_pfx = Some(PathBuf::from(&args[i + 1]));
-                        i += 1;
-                    }
+                    "--dry" => opts.dry = true,
+                    "--load-prefix" => load_pfx = Some(PathBuf::from(value()?)),
+                    "--save-prefix" => save_pfx = Some(PathBuf::from(value()?)),
+                    "--repo-root" | "--model" | "--tokenizer" => { value()?; }
                     "--json" => opts.json = true,
-                    _ => {}
+                    _ => return Err(format!("unknown run option {flag}")),
                 }
-                i += 1;
             }
             agent::run_local_inference(
                 &tok,
@@ -1065,7 +1058,7 @@ fn main() -> ExitCode {
                 load_pfx.as_deref(),
                 save_pfx.as_deref(),
             )
-        }
+        })(),
         "agent" => {
             let (root, _, tok, _) = parse_model_tok_caps(&args[1..]);
             let mut goal = "The sea was dark and a boat was near the rocks.".to_string();

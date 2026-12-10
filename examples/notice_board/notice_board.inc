@@ -32,6 +32,11 @@ ZP_NB_PAD_OLD   = $BB
 ZP_NB_PTR       = $BC   ; 2-byte NMI scratch pointer ($BC-$BD)
 ZP_NB_COUNT     = $BE   ; completed live posts counter
 
+MODEL_HAS_ACTION_HEAD = 1
+NB_TIME_ID = 378
+NB_PERSON_ID = 374
+NB_ABSTAIN_ID = 450
+
 NB_ASK          = $0200 ; 1=when, 2=who
 NB_ASK_BOARD    = $0201 ; authoritative board at request admission
 NB_PROPOSAL     = $0202 ; 0=abstain, 1=time, 2=person
@@ -40,6 +45,7 @@ NB_SCORE_HI     = $0204 ; signed high byte biased for comparison
 NB_GUIDE_ARMED  = $0205 ; survives completion until input and display commit in NMI
 NB_FACT_PENDING = $0206 ; 1..5 fixed passage, zero=none
 NB_TIDE_CLOCK   = $0207 ; one optional water tile updated on otherwise idle frames
+NB_SELECTED     = $0208 ; candidate index for this request, committed after validation
 NB_RING = $0280         ; 64-byte ASCII ring buffer ($0280-$02BF)
 
 ; =============================================================================
@@ -488,47 +494,9 @@ nb_complete_guide:
     lda NB_ASK_BOARD
     cmp ZP_NB_BOARD
     bne nb_guide_discard
-    lda #0
+    ; The runtime retained the selected action beside its emitted token.
+    lda NB_SELECTED
     sta NB_PROPOSAL
-    jsr mapper_set_ram_bank
-    ; Compare three Q9 rows after the ordinary 512-row classifier. Ties
-    ; favor abstention, then TIME. Signed order is preserved by high XOR $80.
-    lda PRG_LOGITS+450*2
-    sta NB_SCORE_LO
-    lda PRG_LOGITS+450*2+1
-    eor #$80
-    sta NB_SCORE_HI
-    ldx #1
-@score:
-    lda nb_row_lo-1,x
-    sta ZP_XPTR
-    lda nb_row_hi-1,x
-    sta ZP_XPTR+1
-    ldy #1
-    lda (ZP_XPTR),y
-    eor #$80
-    cmp NB_SCORE_HI
-    bcc @next
-    bne @better
-    dey
-    lda (ZP_XPTR),y
-    cmp NB_SCORE_LO
-    beq @next
-    bcc @next
-@better:
-    ldy #1
-    lda (ZP_XPTR),y
-    eor #$80
-    sta NB_SCORE_HI
-    dey
-    lda (ZP_XPTR),y
-    sta NB_SCORE_LO
-    stx NB_PROPOSAL
-@next:
-    inx
-    cpx #3
-    bcc @score
-    lda NB_PROPOSAL
     cmp NB_ASK
     bne nb_no_record
 nb_read_fact:
@@ -544,8 +512,6 @@ nb_print_fact:
 nb_guide_discard:
     rts
 
-nb_row_lo: .byte <(PRG_LOGITS+378*2), <(PRG_LOGITS+374*2)
-nb_row_hi: .byte >(PRG_LOGITS+378*2), >(PRG_LOGITS+374*2)
 nb_when: .word 1,263,415,294,378 ; what time
 nb_who:  .word 1,263,415,414     ; who
 nb_ask_lo: .byte <nb_when,<nb_who
@@ -998,3 +964,6 @@ str_nb_ctrl:   .byte "A:POST L:WHO R:WHEN SEL:MODE", 0
 ; Include Reusable 6502 Transformer Runtime Bundle (One-Line Integration!)
 ; =============================================================================
 .include "src/runtime/ricohlm_rt_bundle.inc"
+
+.include "examples/notice_board/guide_choice.inc"
+.include "examples/notice_board/action_head.inc"

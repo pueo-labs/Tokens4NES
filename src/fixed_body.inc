@@ -27,6 +27,7 @@
 .include "src/kernels/softmax.inc"
 .include "src/kernels/silu.inc"
 .include "src/kernels/sampler.inc"
+.include "src/kernels/dry.inc"
 .include "src/kernels/tokenizer.inc"
 .include "src/apu_sram.inc"
 .include "src/model/forward.inc"
@@ -289,7 +290,14 @@ start_story:
     ; Decode next token from PRG_LOGITS (Bank 0)
     lda #0
     jsr mapper_set_ram_bank
+    lda ZP_REP_PEN
+    cmp #2
+    bne :+
+    jsr stock_apply_dry
+    jmp @penalty_done
+:
     jsr apply_rep_penalty
+@penalty_done:
 
     lda #<PRG_LOGITS
     sta ZP_XPTR

@@ -1405,6 +1405,13 @@ forward_pass:
     ; === 4. Tied 512x64 Classifier (4 chunks of 128 outputs across Banks 00, 01, 02) ===
     lda #PHASE_LOGITS
     sta ZP_PHASE
+.ifdef MODEL_HAS_ACTION_HEAD
+    ; A consumer may supply an exact masked classifier for a bounded action job.
+    jsr model_try_action_head
+    bcc :+
+    jmp @cls_done
+:
+.endif
     lda #0
     sta ZP_LAYER                    ; reuse ZP_LAYER as chunk index c = 0..3
 @cls_chunk:

@@ -11,7 +11,7 @@
 ;   +4    : ZP_PAL_MODE (0=green, 1=amber)
 ;   +5    : ZP_TOP_K    (1=greedy, 4=top4)
 ;   +6    : ZP_INV_TEMP (16=1.0)
-;   +7    : ZP_REP_PEN  (0/1)
+;   +7    : ZP_REP_PEN  (0=off, 1=repetition, 2=DRY)
 ;   +8    : ZP_AUDIO_EN (0/1)
 ;   +9    : ZP_PRESET_ID (0..4)
 ;   +10..11: Last LFSR seed
@@ -125,7 +125,10 @@ sram_load_or_defaults:
 :
     sta ZP_INV_TEMP
     lda PRG_SAVE_HDR+7
-    and #1
+    cmp #3
+    bcc :+
+    lda #0
+:
     sta ZP_REP_PEN
     lda PRG_SAVE_HDR+8
     and #1
