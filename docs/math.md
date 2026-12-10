@@ -3,7 +3,7 @@
 This document specifies the exact integer forward pass ricohlm runs, derives every bound it relies on, and records measured parity and cycle counts alongside their assumptions. Each figure carries one of these tags:
 
 - **[source]** read from a primary source, linked.
-- **[measured]** measured directly by committed tooling (`sim65 -c`, `tools/reference/`, or the headless NES harness) or recorded pre-repo spikes (Appendix B).
+- **[measured]** measured directly by committed tooling (`sim65 -c`, `tools/ricohlm-cli/src/ref_model.rs`, or the headless NES harness) or recorded pre-repo spikes (Appendix B).
 - **[derived]** follows from the algebra on this page.
 - **[estimate]** arithmetic on stated assumptions, not a measurement.
 

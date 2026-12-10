@@ -177,9 +177,69 @@ fn has_emoji(s: &str) -> bool {
     })
 }
 
+// Match repository-root tool paths in prose, code samples and Markdown links.
+// A slash inside a URL remains part of the token, so remote paths stay remote.
+fn missing_tool_paths(root: &Path, markdown: &str) -> Vec<String> {
+    let mut missing = Vec::new();
+    let mut history_level = None;
+    for (i, line) in markdown.lines().enumerate() {
+        let level = line.bytes().take_while(|&b| b == b'#').count();
+        if level > 0 && line[level..].starts_with(' ') {
+            if history_level.is_some_and(|parent| level <= parent) {
+                history_level = None;
+            }
+            if line[level..]
+                .trim()
+                .to_ascii_lowercase()
+                .starts_with("historical ")
+            {
+                history_level = Some(level);
+            }
+        }
+        if history_level.is_some() {
+            continue;
+        }
+        for token in line.split(|c: char| !(c.is_ascii_alphanumeric() || "/._-".contains(c))) {
+            let path = token.trim_end_matches('.');
+            if (path.starts_with("tools/") || path.starts_with("test/"))
+                && !root.join(path).exists()
+            {
+                missing.push(format!("line {} references missing {}", i + 1, path));
+            }
+        }
+    }
+    missing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_missing_current_tool_paths() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let doc = "Use `tools/ricohlm-cli/Cargo.toml`.\n## Historical tooling\n`tools/old/tool`\n## Commands\nrun tools/missing.py.";
+        assert_eq!(
+            missing_tool_paths(&root, doc),
+            ["line 5 references missing tools/missing.py"]
+        );
+    }
+}
+
 pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
     let forbidden_exts = [
-        "bin", "pt", "gguf", "safetensors", "nes", "fds", "rom", "unf", "dsk", "sav", "ppm", "py",
+        "bin",
+        "pt",
+        "gguf",
+        "safetensors",
+        "nes",
+        "fds",
+        "rom",
+        "unf",
+        "dsk",
+        "sav",
+        "ppm",
+        "py",
     ];
     let text_exts = [
         "md", "s", "inc", "cfg", "c", "h", "lua", "yml", "yaml", "txt", "rs", "toml",
@@ -205,7 +265,14 @@ pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
         if !full.exists() {
             continue;
         }
-        let content = fs::read_to_string(&full).unwrap_or_default();
+        let content = fs::read_to_string(&full).map_err(|e| format!("{}: {}", rel, e))?;
+        if ext == "md" {
+            errors.extend(
+                missing_tool_paths(repo_root, &content)
+                    .into_iter()
+                    .map(|msg| format!("{}: {}", rel, msg)),
+            );
+        }
         if content.contains('\u{2014}') {
             errors.push(format!("Em dash found in {}", rel));
         }

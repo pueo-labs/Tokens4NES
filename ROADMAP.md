@@ -1,10 +1,34 @@
-# Ricohlm roadmap
+# Tokens4NES roadmap
 
 **Midnight Signal** is the working direction: the NES itself runs a tiny open-weight transformer, and the player meets an original night-shift radio host in a polished controller-first cartridge. Give them a useful creative prompt or a short adventure worth replaying, not a text benchmark wearing a title screen. The 6502 owns real-time state, valid choices and display; the model generates bounded dialogue and flavor, never game authority. Period mapper silicon, original 6502 product code and no external compute remain hard constraints. Host-only conversion, training and emulation keep their own boundaries. No weights or ROM images in git.
 
 Midnight Signal also proves a second deliverable: a **reusable 6502 game-AI kit**, with the stock transformer runtime, a bounded game harness and an independent example ROM. The kit is source and a reproducible integration recipe, not a bundled service.
 
-## Baseline and engineering envelope
+## Delivery order after Wave 34
+
+Waves 26 to 28 expanded the playable scenes and capture gallery. Waves 29 to 31 added PULSE DECK, Agent Studio, the Rust game maker and its benchmark tasks. Waves 32 to 34 refined controller feedback, quick prompts and in-game presentation. These features are on main. The open issues below specify additional behavior and stronger evidence.
+
+| Wave | Work and prerequisites | Evidence required to finish |
+| --- | --- | --- |
+| 35. Establish the baseline | Reconcile the two design PRs (#61, #63), public project identity (#55), tool paths and emulator claims (#47). | Clean build and command examples, stale-path negative control, preserved ROM names and capture provenance. Check redirect and release consumers for the rename. |
+| 36. Make verification safe and reusable | Isolate Mesen settings and saves (#52), publish versioned ABI lifecycle cases (#46), then build the independent replay matrix (#48). | Two concurrent runs with private state, pre-existing player files intact, wrong-ROM and wrong-result controls. Name each covered cartridge and route. |
+| 37. Repair controller workflows | Exercise the stock keyboard on both mappers (#32), protect custom SYS drafts (#53), distinguish Studio bench modes (#45), complete both Japanese endings (#33). | Real pad sequences from boot through edit, cancel, save and reset. Record first visible fragment separately from decode time. |
+| 38. Make the kit reproducible | Run the Notice Board guide from a clean directory (#34), require a model-off route in generated games (#51), extend route and input testing across kit games (#50). | Repeat the public commands twice, test stale outputs, exercise authored completion, and reject a deliberately broken route. |
+| 39. Measure before optimizing | Correct the RMSNorm and softmax error contract (#60), freeze held-out corpus and byte accounting (#54), profile actual scene packing and loaded frames (#57). | Independent arithmetic controls, corpus hashes and split provenance, matching output digests, peak RAM and worst-frame costs. Inspect busy frames at native size and CRT crop. |
+| 40. Optimize exact math and decoding | Against Wave 39, evaluate the eight-bit quotient (#58), three-product RoPE (#59), then optional DRY decoding (#49) independently. | Keep exact kernels only after T0/T1/T2 and T3 checks on both mapper paths plus measured gain. Evaluate the sampler separately with deterministic seeds and its added memory cost. |
+| 41. Improve the reference games | Expand Museum cases (#35), condition Comet sign-offs (#36), retain the Midnight Desk prefix (#37), and make Painter edits and saved postcards inspectable (#38). | Independent model-on/off solutions, input continuity, prefix invalidation, seed replay and visible tile differences. |
+| 42. Improve voice, memory and pacing | Golden phoneme traces (#39), timed Club callbacks (#40), two remembered village choices (#41), reproducible radio editions (#42), and moving TURTLE during inference (#43). | Test cold start, reset, interrupted saves, stale work, authored fallback and worst loaded frame on each affected cart. |
+| 43. Build the music baseline | Expose token-to-edit causality and seeded playback in PULSE DECK (#44). Use the shared sequencer for a complete rules-only Second Shift arrangement (#62). | Preserve motif and uninterrupted ticks across edits, reject late or stale swaps, capture a full model-off song and compare event digests. |
+| 44. Train and evaluate a fitting student | Use Wave 39's held-out measurements and Wave 43's bounded task to train, resume, pack and evaluate a separate Rust-foundry student (#56). Compare stock, authored and rules controls for the Story Lab umbrella (#1). | Reproduce the training run, fit the real bank layout, record useful outputs, misses and abstentions with identical budgets. Retain the stock checkpoint as the parity reference. |
+| 45. Finish the autonomous arrangement and release rehearsal | Add bounded producer edits and revision checks to Second Shift (#62). Re-run the cross-cart matrix and reconcile remaining software evidence in #1 and #55. | Finish unattended with model on and off. Verify rollback, replay, input and audio under load. Publish exact ROM build instructions and emulator receipts. |
+
+Each wave ends with a bug hunt across reset, re-entry and boundary inputs, a security review of changed input, file and save boundaries, and a design critique of the player or developer workflow. Fix findings and rerun their negative controls. Profile changed hot paths against the preceding green revision with identical fixtures. Run the full local suite, merge the wave, and verify both GitHub CI jobs on the resulting main commit before beginning the next wave. Keep issues open for missing acceptance evidence.
+
+Physical NTSC proof (#3) and subjective listening or blind player preference can be collected later. They gate only the corresponding claims. Software delivery proceeds with labeled emulator, controller, pixel and audio-trace evidence.
+
+The [native game design guide](docs/model-game-design.md) and [music and benchmark research](docs/native-agent-research.md) describe the design controls. Measure prompt processing and generation separately, following the distinction in [llama-bench](https://github.com/ggml-org/llama.cpp/blob/master/tools/llama-bench/README.md). Constrain candidate actions before committing game state, then test whether the legal action actually helps the player. [PICARD](https://aclanthology.org/2021.emnlp-main.779/) provides the incremental decoding precedent.
+
+## Historical baseline and engineering envelope
 
 - At baseline `c84ea34`, a fresh pinned-toolchain run passed audit, converter repeatability, T0/T3 and dual-mapper T1/T2 (five presets × eight generated tokens per mapper). The headless C runner injects a preset ID; it does **not** prove controller flow or CRT output. Independent MesenCE 2.2.1 matched four greedy SXROM tokens and rejected a wrong checksum. Its MMC5 run timed out, including a follow-up waiting for first token or explicit self-test failure. The cause is not known; hardware is not tested. See [#3](https://github.com/pueo-labs/ricohlm/issues/3) and [#5](https://github.com/pueo-labs/ricohlm/issues/5).
 - Lead with SXROM for player acceptance while both targets keep existing parity. The [MMC1 driver](src/mapper_sxrom.inc) combines outer PRG selection and SRAM-bank bits; fixed banks 15 and 31 must remain mirrored, and NMI must never write mapper registers. EWROM has different RAM, CHR-ROM and mapper behavior; it is a distinct target, not a faster build assumed equivalent. Baseline ROM: 512 KiB PRG on both, 8 KiB CHR-RAM on SXROM, 8 KiB CHR-ROM on EWROM. A [NES 2.0 image](https://www.nesdev.org/wiki/NES_2.0) is not the board-specific raw payload. [MMC1](https://www.nesdev.org/wiki/INES_Mapper_001) · [MMC5/EWROM](https://www.nesdev.org/wiki/MMC5).
@@ -24,7 +48,7 @@ Midnight Signal also proves a second deliverable: a **reusable 6502 game-AI kit*
 
 ## Wave 8: finish the small game [DONE in headless NES-2.0 harness]
 
-[#9](https://github.com/pueo-labs/ricohlm/issues/9). Completed two-path adventure in Midnight Signal with Act 2 decision, 2 materially distinct earned endings, separate World Seed (0..3) and Narration Seed (LFSR-16), optional `SELECT`-toggled Model Inspector, and checksummed battery-backed `"MS01"` checkpoint save in `$6F80-$6FFF` (disjoint from the 32 KiB KV cache) with verified corrupt-SRAM recovery (`test/emu/test_midnight_signal.py`).
+[#9](https://github.com/pueo-labs/ricohlm/issues/9). Completed two-path adventure in Midnight Signal with Act 2 decision, 2 materially distinct earned endings, separate World Seed (0..3) and Narration Seed (LFSR-16), optional `SELECT`-toggled Model Inspector, and checksummed battery-backed `"MS01"` checkpoint save in `$6F80-$6FFF` (disjoint from the 32 KiB KV cache) with verified corrupt-SRAM recovery (`ricohlm-cli midnight`).
 
 ## Wave 9: package the claimed scope [DONE in headless NES-2.0 harness]
 
@@ -81,19 +105,19 @@ The float reference (`FloatTransformer`) and integer reference (`IntTransformer`
 
 - **6502 language-rule auditor** (`tools/audit/auditor.s`): hand-written pure 6502 assembly (zero cc65 runtime) run under `sim65` using verified `$FFF4-$FFF9` host file I/O. Rejects non-ca65 files in `src/`, cc65 runtime `.import` symbols, unauthorized `.incbin` paths, forbidden coprocessor/FPGA register accesses outside period NES/MMC1/MMC5 maps, and tracked weight/ROM binaries.
 - **Planted-violation test suite:** proves the 6502 auditor passes cleanly on `src/` and fails on at least 3 (target 5) planted violations.
-- **Weight & tokenizer converter** (`tools/convert/convert.py`): downloads `stories260K.bin` and `tok512.bin`, verifies SHA-256 of both, emits column-major offset-binary int8 weight banks, block-float row scales, MMC5 row sums, closed-form LUTs, packed `tok512` vocabulary, and a deterministic SHA-256 manifest.
+- **Weight & tokenizer converter** (`ricohlm-cli convert`): reads local `stories260K.bin` and `tok512.bin`, verifies SHA-256 of both, emits column-major offset-binary int8 weight banks, block-float row scales, MMC5 row sums, closed-form LUTs, packed `tok512` vocabulary, and a deterministic SHA-256 manifest.
 - **Blank NES 2.0 SXROM boot ROM:** boots to a phosphor-green/amber title screen with NES 2.0 header validation.
 
 **Exit:** auditor passes on the tree and catches all planted violations; blank SXROM ROM assembles with a valid NES 2.0 header; converter manifest is byte-for-byte reproducible across two runs.
 
 ## Wave 3 (Stages 2 and 3): T3 integer reference and T0 6502 kernels under sim65 [DONE]
 
-- **Float and integer host references** (`tools/reference/float_ref.py`, `tools/reference/int_ref.py`): run the full 5-layer model across the fixed receipt prompt corpus. Verify zero residual saturation and publish exact T3 fidelity metrics against the declared gate.
+- **Float and integer host references** (`tools/ricohlm-cli/src/ref_model.rs`, `ricohlm-cli t3`): run the full 5-layer model across the fixed receipt prompt corpus. Verify zero residual saturation and publish exact T3 fidelity metrics against the declared gate.
 - **Optimized 6502 kernels** (`src/kernels/`):
   - Even-symmetry biased quarter-squares matvec (`matvec_qsq.s`) with zero-column skipping and unrolling.
   - MMC5 hardware multiplier matvec (`matvec_mmc5.s`) with offset-binary row-sum correction.
   - RMSNorm, RoPE, Softmax, SiLU/SwiGLU, Argmax, deterministic LFSR Top-K/Temp sampler + repetition penalty, CRC-16/CCITT, and BPE tokenizer encode/decode.
-- **T0 kernel parity & cycle benchmark suite** (`test/sim65/`): pure 6502 harnesses under `sim65 -c` proving bit-for-bit parity on randomized + edge-case vectors and recording exact measured cycles/MAC in `docs/math.md`.
+- **T0 kernel parity & cycle benchmark suite** (`ricohlm-cli t0`): pure 6502 harnesses under `sim65 -c` proving bit-for-bit parity on randomized + edge-case vectors and recording exact measured cycles/MAC in `docs/math.md`.
 
 **Exit:** T3 passes its gate with zero saturation; T0 passes for every kernel under `sim65`; measured cycles/MAC replace estimates in `docs/math.md`.
 
@@ -106,7 +130,7 @@ The float reference (`FloatTransformer`) and integer reference (`IntTransformer`
   - Battery-backed PRG-RAM settings persistence and boot table CRC self-test.
 - **Dual-mapper builds:** `ricohlm_sxrom.nes` (Mapper 1, mirrored fixed banks 15 & 31, CHR-RAM) and `ricohlm_mmc5.nes` (Mapper 5, EWROM CHR-ROM, `$5205/$5206` multiplier, `$5C00-$5FFF` ExRAM).
 - **Emulator verification (`test/emu/`):**
-  - Fast cycle-accurate headless NES-2.0 runner (`nes_harness.c`, tooling only) executing the actual compiled SXROM and MMC5 `.nes` images end-to-end, verifying T1 layer parity and T2 token parity + CRC-16 on every receipt prompt, and measuring exact cycles/token and SXROM-vs-MMC5 speedup.
+  - Fast cycle-accurate headless NES-2.0 runner (`tools/ricohlm-cli/src/nes_emu.rs`, tooling only) executing the actual compiled SXROM and MMC5 `.nes` images end-to-end, verifying T1 layer parity and T2 token parity + CRC-16 on every receipt prompt, and measuring exact cycles/token and SXROM-vs-MMC5 speedup.
   - Mesen 2 headless Lua verification script (`mesen_verify.lua`) for cross-emulator checks.
 
 **Exit:** T1 and T2 pass on both `ricohlm_sxrom.nes` and `ricohlm_mmc5.nes`; measured cycles and seconds/token for both mappers are published with their parity tier and harness label.
@@ -116,4 +140,4 @@ The float reference (`FloatTransformer`) and integer reference (`IntTransformer`
 - GitHub Actions workflow (`.github/workflows/ci.yml` on `ubuntu-latest`) running audit, converter reproducibility, T0 `sim65` tests, T3 fidelity gate, dual-mapper ROM builds, and T1/T2 ROM parity checks on every push and PR.
 - Dedicated bug-hunt pass (NMI/MMC1 concurrency, bank boundaries, overflow/wraparound, stack depth, PPU VBlank budget).
 - Dedicated security and hygiene review (SHA-256 pins, input bounds, path safety, zero committed binaries, strict language-rule enforcement).
-- Unified build CLI (`tools/build.py`), clean docs with measured receipts, tracked CI workflow; a tagged release is a separate decision, not evidence from this baseline.
+- Unified build CLI (`ricohlm-cli build`), clean docs with measured receipts, tracked CI workflow; a tagged release is a separate decision, not evidence from this baseline.

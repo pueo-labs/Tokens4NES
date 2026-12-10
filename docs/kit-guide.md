@@ -75,7 +75,7 @@ Assuming you have `ca65`, `ld65`, `cargo`, and local `models/stories260K.bin` + 
      --model models/stories260K.bin --tokenizer models/tok512.bin \
      --out build/my_notice
    ```
-4. Run deep offline ROM preflight (`#29`) on the built ROM, linker map, and table manifest:
+4. Run deep offline ROM preflight (`#29`) on the built ROM and linker map:
    ```sh
    cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
      rom-check build/my_notice/notice_board_sxrom.nes --map build/my_notice/notice-board.map
@@ -83,7 +83,7 @@ Assuming you have `ca65`, `ld65`, `cargo`, and local `models/stories260K.bin` + 
 5. Optionally extract raw PRG/CHR chip payloads for flashcart or programmer workflows:
    ```sh
    cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
-     pack build/notice_board_sxrom.nes --out build/payloads --dry-run
+     pack build/my_notice/notice_board_sxrom.nes --out-dir build/payloads --dry-run
    ```
 
 ## 5. Additional Reference Games Using the Same Kit
