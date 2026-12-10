@@ -40,7 +40,14 @@ ZP_PI_BM_F_LO   = $BE   ; live 60 Hz benchmark frame counter lo
 ZP_PI_BM_F_HI   = $BF   ; live 60 Hz benchmark frame counter hi
 
 ; Consumer-owned CPU RAM ($0200-$02FF, sprites disabled)
-PI_PROMPT_TOKS  = $0200 ; 48B (up to 24 x 16-bit LE token IDs for rt_begin_job)
+PI_PROMPT_TOKS  = $0200 ; 40B (up to 20 x 16-bit LE token IDs for rt_begin_job)
+PI_CLOCK_FRAME  = $0228 ; modulo 60 NTSC frames
+PI_CLOCK_SEC    = $0229 ; uptime in seconds modulo 100
+PI_BENCH_ENV    = $022A ; operator label: 0=unset, 1=emulator, 2=console
+PI_HASH_BANK    = $022B ; 0..31 during scan, 32=ready
+PI_HASH_PAGE    = $022C ; 0..63 within a PRG bank
+PI_HASH_LO      = $022D
+PI_HASH_HI      = $022E
 PI_TOK_CNT      = $0230 ; encoded prompt token count
 PI_USER_BUF     = $0231 ; 16B user-typed ASCII prompt
 PI_USER_LEN     = $0241 ; 0..15
@@ -57,10 +64,10 @@ PI_EDIT_SYS     = $0279 ; 0=typing User Prompt, 1=editing Custom System Prompt
 PI_LAST_TOOL    = $027A ; 0=NONE, 1=DICE, 2=CLK, 3=CHIME, 4=MEM
 PI_TOOL_VAL     = $027B ; tool result byte (0..99)
 PI_BM_TOKS      = $027C ; benchmark tokens received (0..4)
-PI_BM_TTFT_LO   = $027D ; latched TTFT whole seconds (computed in main loop!)
-PI_BM_TTFT_HI   = $027E ; (reserved)
-PI_BM_TOT_LO    = $027F ; latched total 4-tok whole seconds (computed in main loop!)
-PI_BM_TOT_HI    = $0280 ; (reserved)
+PI_BM_TTFT_LO   = $027D ; first token frame, low byte
+PI_BM_TTFT_HI   = $027E ; frame count high byte
+PI_BM_TOT_LO    = $027F ; fourth token frame, low byte
+PI_BM_TOT_HI    = $0280 ; frame count high byte
 PI_VOICE_BUF    = $0281 ; 31B reply text buffer for $4011 DAC speech
 PI_VOICE_LEN    = $02A0 ; 0..30
 PI_BM_DONE      = $02A1 ; 1=benchmark results ready
@@ -105,6 +112,9 @@ reset_handler:
 @v2: bit PPUSTATUS
     bpl @v2
 
+    lda #$FF
+    sta PI_HASH_LO
+    sta PI_HASH_HI
     jsr rt_init
     jsr pi_sram_load
 
@@ -196,7 +206,16 @@ pi_main:
     jmp pi_step_live
 :
     lda ZP_PI_PAD_NEW
-    beq pi_main
+    bne @pad_ready
+    lda ZP_PI_TAB
+    cmp #2
+    bne pi_main
+    lda PI_HASH_BANK
+    cmp #32
+    bcs pi_main
+    jsr pi_hash_page
+    jmp pi_main
+@pad_ready:
     pha
     lda #0
     sta ZP_PI_PAD_NEW
@@ -655,6 +674,21 @@ pi_pad_agent:
 ; TAB 2: [BENCH] Live On-Cart 6502 LLM Benchmark Mode (STD / JOKE / POEM / TALE)
 ; -----------------------------------------------------------------------------
 pi_pad_bench:
+    txa
+    and #$40
+    beq @choose_mode
+    inc PI_BENCH_ENV
+    lda PI_BENCH_ENV
+    cmp #3
+    bcc :+
+    lda #0
+    sta PI_BENCH_ENV
+:
+    lda ZP_PI_DIRTY
+    ora #$10
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@choose_mode:
     ; DOWN/RIGHT ($05): next benchmark mode (STD -> JOKE -> POEM -> TALE)
     txa
     and #$05
@@ -886,11 +920,9 @@ pi_step_live:
     lda PI_BM_TOKS
     cmp #1
     bne @bm_f_upd
-    ; Latch exact NTSC 60 Hz TTFT seconds in main loop (ZERO division inside NMI!)
-    lda ZP_PI_BM_F_LO
-    ldx ZP_PI_BM_F_HI
-    jsr pi_frames_to_sec
+    jsr pi_read_frames
     sta PI_BM_TTFT_LO
+    stx PI_BM_TTFT_HI
 @bm_f_upd:
     lda ZP_PI_DIRTY
     ora #$20
@@ -926,10 +958,9 @@ pi_step_live:
 @bm_done:
     lda #4
     sta PI_BM_TOKS
-    lda ZP_PI_BM_F_LO
-    ldx ZP_PI_BM_F_HI
-    jsr pi_frames_to_sec
+    jsr pi_read_frames
     sta PI_BM_TOT_LO
+    stx PI_BM_TOT_HI
     lda #1
     sta PI_BM_DONE
     lda #0
@@ -991,15 +1022,19 @@ pi_dispatch_q9_tool:
     ; Tool 1: [DICE] deterministic d20 roll (1..20)
     lda ZP_CRC_LO
     eor PI_UPTIME_LO
-    and #$0F
+@roll:
+    cmp #20
+    bcc :+
+    sbc #20
+    jmp @roll
+:
     clc
     adc #1
     sta PI_TOOL_VAL
     rts
 @tl_clk:
     ; Tool 2: [CLK] capture uptime seconds mod 100
-    lda PI_UPTIME_HI
-    and #$3F
+    lda PI_CLOCK_SEC
     sta PI_TOOL_VAL
     rts
 @tl_chime:
@@ -1279,6 +1314,19 @@ nmi_handler:
     pha
 
     ; Free-running 60 Hz uptime + live benchmark frame timer!
+    inc PI_CLOCK_FRAME
+    lda PI_CLOCK_FRAME
+    cmp #60
+    bcc @clock_done
+    lda #0
+    sta PI_CLOCK_FRAME
+    inc PI_CLOCK_SEC
+    lda PI_CLOCK_SEC
+    cmp #100
+    bcc @clock_done
+    lda #0
+    sta PI_CLOCK_SEC
+@clock_done:
     inc PI_UPTIME_LO
     bne :+
     inc PI_UPTIME_HI
@@ -1589,6 +1637,36 @@ nmi_handler:
     bne :+
     jmp @draw_agent_bot
 :
+    cmp #2
+    bne @prompt_bar
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    ldx PI_BENCH_ENV
+    lda pi_env_lo,x
+    sta ZP_PI_PTR
+    lda pi_env_hi,x
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    lda PI_HASH_BANK
+    cmp #32
+    bcc @hash_busy
+    lda PI_HASH_HI
+    jsr pi_put_hex
+    lda PI_HASH_LO
+    jsr pi_put_hex
+    jmp @done
+@hash_busy:
+    lda #'.'
+    ldx #4
+@dots:
+    sta PPUDATA
+    dex
+    bne @dots
+    jmp @done
+@prompt_bar:
     ; Row 13 ($21A2): Active Input Bar (YOU: or SYS:) + TOKS:XX
     bit PPUSTATUS
     lda #$21
@@ -1760,18 +1838,21 @@ nmi_handler:
     lda #>str_bm_ttft
     sta ZP_PI_PTR+1
     jsr pi_puts
-    ; Read precomputed whole seconds (zero division in NMI -> < 1,050 cyc!)
+    lda PI_BM_TTFT_HI
+    jsr pi_put_hex
     lda PI_BM_TTFT_LO
-    jsr pi_put_2d
-    lda #'S'
+    jsr pi_put_hex
+    lda #'F'
     sta PPUDATA
     lda #<str_bm_tot
     sta ZP_PI_PTR
     lda #>str_bm_tot
     sta ZP_PI_PTR+1
     jsr pi_puts
+    lda PI_BM_TOT_HI
+    jsr pi_put_hex
     lda PI_BM_TOT_LO
-    jsr pi_put_2d
+    jsr pi_put_hex
     lda #<str_bm_pad1
     sta ZP_PI_PTR
     lda #>str_bm_pad1
@@ -1987,30 +2068,60 @@ pi_draw_frame:
     sta ZP_PI_PTR+1
     jmp pi_puts
 
-; Divide 16-bit frame count (A=lo, X=hi) by 60 -> whole seconds in A (0..99)
-pi_frames_to_sec:
-    sta ZP_NMI_TMP0
-    stx ZP_NMI_TMP1
-    ldy #0
-@div60:
-    lda ZP_NMI_TMP1
-    bne @sub60
-    lda ZP_NMI_TMP0
-    cmp #60
-    bcc @d_done
-@sub60:
-    lda ZP_NMI_TMP0
-    sec
-    sbc #60
-    sta ZP_NMI_TMP0
-    bcs :+
-    dec ZP_NMI_TMP1
-:
+; Read the NMI-owned frame counter consistently across a low-byte wrap.
+pi_read_frames:
+    ldx ZP_PI_BM_F_HI
+    lda ZP_PI_BM_F_LO
+    cpx ZP_PI_BM_F_HI
+    bne pi_read_frames
+    rts
+
+; CRC-16/CCITT over the entire immutable 512 KiB PRG payload. Scan one page
+; while Bench is idle. The next poll services input before another page.
+pi_hash_page:
+    lda ZP_CRC_LO
+    pha
+    lda ZP_CRC_HI
+    pha
+    lda PI_HASH_LO
+    sta ZP_CRC_LO
+    lda PI_HASH_HI
+    sta ZP_CRC_HI
+    lda PI_HASH_BANK
+    jsr mapper_set_prg_bank
+    lda PI_HASH_PAGE
+    ora #$80
+    sta ZP_XPTR+1
+    lda #0
+    sta ZP_XPTR
+    tay
+@byte:
+    lda (ZP_XPTR),y
+    jsr crc16_update_byte
     iny
-    cpy #99
-    bcc @div60
-@d_done:
-    tya
+    bne @byte
+    lda ZP_CRC_LO
+    sta PI_HASH_LO
+    lda ZP_CRC_HI
+    sta PI_HASH_HI
+    pla
+    sta ZP_CRC_HI
+    pla
+    sta ZP_CRC_LO
+    inc PI_HASH_PAGE
+    lda PI_HASH_PAGE
+    cmp #64
+    bcc @done
+    lda #0
+    sta PI_HASH_PAGE
+    inc PI_HASH_BANK
+    lda PI_HASH_BANK
+    cmp #32
+    bne @done
+    lda ZP_PI_DIRTY
+    ora #$10
+    sta ZP_PI_DIRTY
+@done:
     rts
 
 pi_draw_kbd_row:
@@ -2193,6 +2304,11 @@ str_ag_von:     .byte "READ ALOUD: $4011 DAC ON   ", 0
 str_ag_voff:    .byte "READ ALOUD: MUTED          ", 0
 str_ag_grd:     .byte "DECODE: GREEDY (A:TOP-4)   ", 0
 str_ag_top4:    .byte "DECODE: TOP-4  (A:GREEDY)  ", 0
+pi_env_lo: .byte <pi_unset,<pi_emu,<pi_console
+pi_env_hi: .byte >pi_unset,>pi_emu,>pi_console
+pi_unset:   .byte "B:UNSET    PRG CRC16:",0
+pi_emu:     .byte "B:EMULATOR PRG CRC16:",0
+pi_console: .byte "B:CONSOLE  PRG CRC16:",0
 str_bm_hdr:     .byte $1E," LIVE 6502 BENCH (U/D, A)   ", 0
 str_bm_s0:      .byte "MODE: STD  (BOS+Once) [GRD] ", 0
 str_bm_s1:      .byte "MODE: JOKE (The funny) [T4] ", 0
@@ -2203,8 +2319,8 @@ str_bm_x1:      .byte "[JOKE] The funny", 0
 str_bm_x2:      .byte "[POEM] The moon", 0
 str_bm_x3:      .byte "[TALE] One day a", 0
 str_bm_ttft:    .byte "TTFT:", 0
-str_bm_tot:     .byte "   4-TOK:", 0
-str_bm_pad1:    .byte "S        ", 0
+str_bm_tot:     .byte "  4-TOK:", 0
+str_bm_pad1:    .byte "F   ", 0
 str_bm_crc:     .byte "CRC:0x", 0
 str_bm_sat:     .byte "   RES SAT:", 0
 str_bm_pad2:    .byte "      ", 0

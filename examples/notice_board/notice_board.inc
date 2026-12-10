@@ -37,6 +37,8 @@ NB_ASK_BOARD    = $0201 ; authoritative board at request admission
 NB_PROPOSAL     = $0202 ; 0=abstain, 1=time, 2=person
 NB_SCORE_LO     = $0203
 NB_SCORE_HI     = $0204 ; signed high byte biased for comparison
+NB_GUIDE_ARMED  = $0205 ; survives completion until input and display commit in NMI
+NB_FACT_PENDING = $0206 ; 1..5 fixed passage, zero=none
 NB_RING = $0280         ; 64-byte ASCII ring buffer ($0280-$02BF)
 
 ; =============================================================================
@@ -181,7 +183,9 @@ reset_handler:
 ; =============================================================================
 nb_main_loop:
     lda ZP_NB_LIVE
-    bne @step_live
+    beq :+
+    jmp @step_live
+:
 
     ; Idle: consume controller edges
     lda ZP_NB_PAD_NEW
@@ -239,6 +243,11 @@ nb_main_loop:
 
 @chk_guide:
     txa
+    and #$40
+    beq :+
+    jmp nb_main_loop
+:
+    txa
     and #$03
     beq @chk_a
     cmp #3
@@ -253,6 +262,9 @@ nb_main_loop:
     jmp nb_main_loop
 
 @redraw:
+    lda #0
+    sta NB_GUIDE_ARMED
+    sta NB_FACT_PENDING
     lda ZP_NB_R_HEAD
     sta ZP_NB_R_TAIL
     lda ZP_NB_DIRTY
@@ -306,6 +318,8 @@ nb_main_loop:
 
 @live_cancel:
     lda #0
+    sta NB_GUIDE_ARMED
+    sta NB_FACT_PENDING
     sta ZP_NB_LIVE
     sta ZP_NB_R_HEAD
     sta ZP_NB_R_TAIL
@@ -319,6 +333,8 @@ nb_main_loop:
 ; -----------------------------------------------------------------------------
 nb_post_notice:
     lda #0
+    sta NB_GUIDE_ARMED
+    sta NB_FACT_PENDING
     sta ZP_NB_COL
     sta ZP_NB_ROW
     sta ZP_NB_R_HEAD
@@ -382,10 +398,21 @@ nb_post_notice:
 @fb_done:
     rts
 
- ; Read-only field guide. The model proposes a type. The board supplies
+; Read-only field guide. The model proposes a type. The board supplies
 ; the current fact, and owns every side effect of displaying a result.
 nb_query_guide:
     sta NB_ASK
+    lda #0
+    sta NB_FACT_PENDING
+    lda #1
+    sta NB_GUIDE_ARMED
+    lda ZP_NB_PAD_NEW
+    and #$6C
+    beq :+
+    lda #0
+    sta NB_GUIDE_ARMED
+    rts
+:
     lda ZP_NB_BOARD
     sta NB_ASK_BOARD
     lda ZP_NB_R_HEAD
@@ -415,6 +442,11 @@ nb_query_guide:
     sta ZP_NB_REQ_ID
     lda #2
     sta ZP_NB_LIVE
+    lda NB_GUIDE_ARMED
+    bne :+
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+:
     rts
 @authored:
     lda NB_ASK
@@ -493,19 +525,8 @@ nb_read_fact:
     tax
     dex
 nb_print_fact:
-    lda nb_fact_lo,x
-    sta ZP_XPTR
-    lda nb_fact_hi,x
-    sta ZP_XPTR+1
-    ldy #0
-@print:
-    lda (ZP_XPTR),y
-    beq @done
-    jsr nb_ring_push
-    iny
-    bne @print
-@done:
-    rts
+    inx
+    stx NB_FACT_PENDING
 nb_guide_discard:
     rts
 
@@ -588,15 +609,18 @@ nmi_handler:
     stx ZP_NB_PAD_OLD
     pha
     ; If B ($40) pressed while live job active, signal safe cancel immediately!
-    ldx ZP_NB_LIVE
-    cpx #2
-    bne :+
-    and #$6C                       ; guide is revoked by B, Select or a board change
-    jmp @test_cancel
+    ldx NB_GUIDE_ARMED
+    beq :+
+    and #$6C
+    beq @not_b_cancel
+    ldx #0
+    stx NB_GUIDE_ARMED
+    stx NB_FACT_PENDING
+    jmp @revoke_live
 :
     and #$40
-@test_cancel:
     beq @not_b_cancel
+@revoke_live:
     lda ZP_NB_LIVE
     beq @not_b_cancel
     lda #1
@@ -667,6 +691,28 @@ nmi_handler:
 
     ; Priority 3a: Title + Board 0 (<= 1,400 cyc)
 @chk_ui:
+    ; Commit a validated passage only after this frame's pad revocations.
+    ldx NB_FACT_PENDING
+    beq @normal_ui
+    lda #0
+    sta NB_FACT_PENDING
+    lda NB_GUIDE_ARMED
+    beq @normal_ui
+    lda #0
+    sta NB_GUIDE_ARMED
+    dex
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$E3
+    sta PPUADDR
+    lda nb_fact_lo,x
+    sta ZP_NB_PTR
+    lda nb_fact_hi,x
+    sta ZP_NB_PTR+1
+    jsr nmi_puts
+    jmp @nmi_done
+@normal_ui:
     lda ZP_NB_DIRTY
     and #$01
     bne :+

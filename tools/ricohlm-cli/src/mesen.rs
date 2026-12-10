@@ -461,6 +461,11 @@ fn run_midnight_mesen_case(
         .env("RICOHLM_RECEIPT_FILE", receipt_file)
         .env("RICOHLM_PROOF_FILE", receipt_file.with_extension("proof"))
         .env("RICOHLM_ROM_SHA256", &sha);
+    if exp_tokens > 0 {
+        cmd.env("RICOHLM_ANSWER_TRACE", receipt_file.with_file_name("answer-tokens.txt"));
+    } else {
+        cmd.env_remove("RICOHLM_ANSWER_TRACE");
+    }
     if let Some(cd) = cap_dir {
         cmd.env("RICOHLM_CAPTURE_DIR", cd);
     } else {
@@ -494,7 +499,11 @@ pub fn run_mesen_midnight_suite(
     let work = &scratch.0;
     let (sx_en, _) = stage_rom(work, &sx_en)?;
     let (m5_en, _) = stage_rom(work, &m5_en)?;
-    let (sx_ja, _) = stage_rom(work, &sx_ja)?;
+    let (sx_ja, ja_sha) = stage_rom(work, &sx_ja)?;
+    let mut oracle = crate::ref_model::IntTransformer::load(&repo_root.join("tables"))?;
+    let trace: String = oracle.expected_tuples(&[1, 338], 4).iter()
+        .map(|(pos, id, crc)| format!("{pos} {id} {crc}\n")).collect();
+    fs::write(work.join("answer-tokens.txt"), trace).map_err(|e| e.to_string())?;
     let cap_dir = work.join("caps");
     fs::create_dir(&cap_dir).map_err(|e| e.to_string())?;
 
@@ -560,7 +569,7 @@ pub fn run_mesen_midnight_suite(
     if r3.exit_code != 0 {
         return Err(format!("MesenCE Midnight SXROM MODEL ON live route failed (rc={}): {:?}", r3.exit_code, r3.receipt));
     }
-    println!("  [PASS] MesenCE 2.2.1 EN SXROM [MODEL ON -> Live 4/4 exact CRC=0xCA20 -> Ending 1]");
+    println!("  [PASS] EN SXROM live MesenCE 2.2.1 ROM {} {}", r3.rom_sha, r3.receipt.trim());
 
     // 4. EN SXROM MODEL ON -> Mid-inference B-cancel -> 0 stale tokens -> Ending 2
     let cfg4 = work.join("cfg_on_cancel");
@@ -685,9 +694,16 @@ pub fn run_mesen_midnight_suite(
     }
 
     if save_captures {
-        publish_captures(repo_root, &cap_dir, &[
-            "mesen_ms_e1_title.png", "mesen_ms_e1_ending.png", "mesen_ms_e2_ending.png",
-        ])?;
+        let mut names: Vec<String> = ["mesen_ms_e1_title.png", "mesen_ms_e1_ending.png", "mesen_ms_e2_ending.png"]
+            .into_iter().map(String::from).collect();
+        for case in ["ja_live", "ja_ending_1", "ja_ending_2"] {
+            let name = format!("mesence-2.2.1-{ja_sha}-{case}-ending.png");
+            fs::rename(cap_dir.join(format!("{case}_ending.png")), cap_dir.join(&name))
+                .map_err(|e| format!("{case} capture: {e}"))?;
+            names.push(name);
+        }
+        let names: Vec<_> = names.iter().map(String::as_str).collect();
+        publish_captures(repo_root, &cap_dir, &names)?;
     }
     println!("INDEPENDENT MESENCE 2.2.1 MIDNIGHT SIGNAL SUITE PASSED (including both Japanese endings and wrong-kana control)!");
     Ok(())
@@ -799,7 +815,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         let script = root.join("test/emu/mesen_guide.lua");
         for (mode, code, reason) in [
             ("guide", 0, "two current facts, revoked query, no match and authored lookup passed"),
-            ("guide-wrong-fact", 5, "wrong source passage at step 3"),
+            ("guide-wrong-fact", 5, "wrong source passage at step 4"),
         ] {
             let receipt = scratch.0.join(format!("{mode}.txt"));
             let run = run_mesen_case(binary, &rom, &script, mode, &receipt, None,

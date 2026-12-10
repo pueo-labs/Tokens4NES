@@ -51,6 +51,15 @@ local first_title_f  = -1
 local first_act1_f   = -1
 local first_listen_f = -1
 local first_tok_f    = -1
+local first_visible_f = -1
+local expected_trace = {}
+local trace_path = os.getenv("RICOHLM_ANSWER_TRACE")
+if trace_path then
+    for row in io.lines(trace_path) do
+        local pos,id,crc = row:match("^(%d+) (%d+) (%d+)$")
+        expected_trace[#expected_trace+1] = {tonumber(pos),tonumber(id),tonumber(crc)}
+    end
+end
 local first_cancel_f = -1
 local first_act2_f   = -1
 local first_end_f    = -1
@@ -117,7 +126,7 @@ local function write_receipt(status, reason)
     local f = io.open(receipt_file, "w")
     if not f then return end
     f:write(string.format(
-        '{"status":"%s","reason":"%s","frames":%d,"tokens":%d,"last_crc":"0x%04X","first_title_frame":%d,"first_act1_frame":%d,"first_listen_frame":%d,"first_tok_frame":%d,"first_cancel_frame":%d,"first_act2_frame":%d,"first_end_frame":%d,"saw_amber":%s,"game_state":%d,"game_ending":%d,"cancelled":%d}\n',
+        '{"status":"%s","reason":"%s","frames":%d,"tokens":%d,"last_crc":"0x%04X","first_title_frame":%d,"first_act1_frame":%d,"first_listen_frame":%d,"first_tok_frame":%d,"first_visible_frame":%d,"first_cancel_frame":%d,"first_act2_frame":%d,"first_end_frame":%d,"saw_amber":%s,"game_state":%d,"game_ending":%d,"cancelled":%d}\n',
         status,
         reason:gsub('"', "'"),
         frame_count,
@@ -127,6 +136,7 @@ local function write_receipt(status, reason)
         first_act1_f,
         first_listen_f,
         first_tok_f,
+        first_visible_f,
         first_cancel_f,
         first_act2_f,
         first_end_f,
@@ -214,6 +224,11 @@ local function on_diag_write(addr, value)
         tokens_seen = tokens_seen + 1
         if first_tok_f < 0 then first_tok_f = frame_count end
         last_crc = read_cpu(0x0035) + read_cpu(0x0036) * 256
+        local row = expected_trace[tokens_seen]
+        local id = read_cpu(0x4E) + 256*read_cpu(0x50)
+        if not row or row[1] ~= read_cpu(0x42) or row[2] ~= id or row[3] ~= last_crc then
+            fail(3, "unexpected position, token or CRC at emission " .. tokens_seen)
+        end
     end
 end
 
@@ -256,6 +271,8 @@ local function on_end_frame()
         elseif gs == 4 and first_end_f < 0 then
             first_end_f = frame_count
         end
+        if first_tok_f >= 0 and first_visible_f < 0 and gs == 2
+            and read_nt0_ascii():find("was",1,true) then first_visible_f = frame_count end
         if read_cpu(0x00B9) == 1 and first_cancel_f < 0 then
             first_cancel_f = frame_count
         end
@@ -297,6 +314,10 @@ local function on_end_frame()
                 fail(5, "stale tokens emitted after B-cancel: " .. tostring(tokens_seen))
                 return
             end
+        end
+        if exp_tokens > 0 and first_visible_f < 0 then
+            fail(4, "first generated fragment missing on listen screen")
+            return
         end
         if exp_tokens >= 0 and tokens_seen ~= exp_tokens then
             fail(3, string.format("token count mismatch: got %d expected %d", tokens_seen, exp_tokens))

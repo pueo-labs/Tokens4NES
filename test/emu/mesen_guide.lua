@@ -1,6 +1,7 @@
 -- A normal pad walk through two boards. The world owns the lookup results.
 local mode = os.getenv("RICOHLM_MODE")
 local routes = {
+    {"right+b", "POSTS: LIVE TOWN CRIER", 1, 0, false},
     {"right", "M1: MILL OPENS AT DAWN.", 1, 1, true},
     {"down", "HARBOR PIER", 2, 0, false},
     {"left", mode == "guide-wrong-fact" and "M2: ADA TENDS THE MILL." or "P2: JO MENDS THE NETS.", 2, 2, true},
@@ -26,7 +27,7 @@ local cb=(emu.memCallbackType and emu.memCallbackType.write) or emu.callbackType
 emu.addMemoryCallback(function(_,v) if v==0x80 then emits=emits+1 end end,cb,0x4F)
 emu.addEventCallback(function()
     local keys={}
-    for _,k in ipairs({"a","b","select","start","left","right","up","down"}) do keys[k]=tap==k end
+    for _,k in ipairs({"a","b","select","start","left","right","up","down"}) do keys[k]=tap==k or (tap=="right+b" and (k=="right" or k=="b")) end
     emu.setInput(keys,0)
 end,emu.eventType.inputPolled)
 emu.addEventCallback(function()
@@ -46,11 +47,12 @@ emu.addEventCallback(function()
     local chars={}
     for i=0,959 do chars[i+1]=string.char(emu.read(0x2000+i,emu.memType.nesPpuDebug)) end
     local screen=table.concat(chars)
-    if idx>=5 and idx<=6 and screen:find("P1: NETS DRY BY NOON.",1,true) then finish(4,"stale pier fact");return end
-    if r[5] and emits==baseline+1 and mode=="guide-wrong-fact" and idx==3 and screen:find("P2: JO MENDS THE NETS.",1,true) then
-        finish(5,"wrong source passage at step 3");return
+    if idx>=6 and idx<=7 and screen:find("P1: NETS DRY BY NOON.",1,true) then finish(4,"stale pier fact");return end
+    if r[5] and emits==baseline+1 and mode=="guide-wrong-fact" and idx==4 and screen:find("P2: JO MENDS THE NETS.",1,true) then
+        finish(5,"wrong source passage at step 4");return
     end
     if not screen:find(r[2],1,true) then return end
+    if idx==1 and (emu.read(0xB5,emu.memType.nesDebug)~=0 or emu.read(0x205,emu.memType.nesDebug)~=0) then finish(4,"admitted cancelled request");return end
     if r[4]~=0 and emu.read(0x202,emu.memType.nesDebug)~=r[4] then finish(4,"unexpected proposed action");return end
     if emits-baseline~=(r[5] and 1 or 0) then finish(4,"unexpected model emissions at step "..idx);return end
     delay=frame+10

@@ -1384,12 +1384,12 @@ pub fn verify_research_roms(
         );
     }
 
-    // Wave 30: PI-6502 Mini-Pi Agent Studio, On-Cart Keyboard + tok512 Encoder, $4011 Voice & Live Bench
+    // Wave 30: Ricoh Agent Studio, On-Cart Keyboard + tok512 Encoder, $4011 Voice & Live Bench
     let pi_rom = repo_root.join("build/pi_harness_sxrom.nes");
     if pi_rom.exists() {
-        println!("=== Wave 30: PI-6502 Mini-Pi Agent Studio, Keyboard, $4011 Voice & Benchmark ===");
+        println!("=== Wave 30: Ricoh Agent Studio, Keyboard, $4011 Voice & Benchmark ===");
         // 1. [CHAT]: type 'a' on keyboard -> backspace (B) back to "Once" -> START send ->
-        //    real on-cart 6502 tok512 encoder + live 4/4 tokens + Mini-Pi Q9 tool + click-free $4011 DAC speech!
+        //    real on-cart 6502 tok512 encoder + live 4/4 tokens + token-ID tool dispatch + click-free $4011 DAC speech!
         let exp_pi = iref.expected_tuples(&[1, 403], 4);
         let mut caps_pi = Vec::new();
         if save_captures {
@@ -1454,16 +1454,17 @@ pub fn verify_research_roms(
         // 3. [BENCH]: SELECT x 2 -> BENCH tab -> A run live timed 4-token benchmark!
         let mut caps_bm = Vec::new();
         if save_captures {
-            caps_bm.push((6150, cap_dir.join("pi_harness_bench.png")));
+            caps_bm.push((9700, cap_dir.join("pi_harness_bench.png")));
         }
         let r_bm = run_nes_rom(
             &pi_rom,
             RunConfig {
-                max_frames: 6400,
+                max_frames: 10000,
                 pad_events: vec![
                     (215, 0x20), (217, 0x00), // SELECT -> AGENT
                     (230, 0x20), (232, 0x00), // SELECT -> BENCH
-                    (245, 0x80), (247, 0x00), // A -> RUN LIVE BENCHMARK!
+                    (250, 0x40), (252, 0x00), // B explicitly labels this run as emulated.
+                    (3800, 0x80), (3802, 0x00), // A starts after the idle PRG scan.
                 ],
                 expect: exp_pi,
                 capture_pngs: caps_bm,
@@ -1471,9 +1472,21 @@ pub fn verify_research_roms(
             },
         )?;
         let nt_b = String::from_utf8_lossy(&r_bm.nametable[0..960]);
-        if !nt_b.contains("TTFT:") || !nt_b.contains("4-TOK:") || !nt_b.contains("RES SAT:00") || nt_b.contains("TTFT:00S") {
-            return Err("PI-6502 BENCH live TTFT/4-TOK/SAT readout check failed".to_string());
+        let bytes = std::fs::read(&pi_rom).map_err(|e| e.to_string())?;
+        let fingerprint = crc16_ccitt(&bytes[16..], 0xffff);
+        let label_matches = |env: &str| nt_b.contains(&format!("B:{env} PRG CRC16:{fingerprint:04X}"));
+        let frame_value = |label: &str| nt_b.split_once(label).and_then(|(_, tail)| tail.get(..5))
+            .and_then(|value| value.strip_suffix('F')).and_then(|hex| u32::from_str_radix(hex, 16).ok());
+        let first = frame_value("TTFT:").ok_or("missing first token frame count")?;
+        let total = frame_value("4-TOK:").ok_or("missing full frame count")?;
+        if !label_matches("EMULATOR") || label_matches("CONSOLE ") || !nt_b.contains("RES SAT:00")
+            || r_bm.tokens.len() != 4 || first == 0 || total <= first
+            || (total - first).abs_diff(r_bm.tokens[3].frame - r_bm.tokens[0].frame) > 1
+        {
+            return Err(format!("Studio bench identity or frame timing failed: expected PRG {fingerprint:04X}, panel {nt_b}"));
         }
+        println!("  [PASS] Studio emulator bench PRG CRC16 {fingerprint:04X}, T2 4/4: first {first} frames, total {total} frames");
+
         // 4. [BENCH JOKE]: SELECT x 2 -> DOWN -> JOKE mode -> A run live Top-4 joke + $4011 voice!
         let r_joke = run_nes_rom(
             &pi_rom,
@@ -1508,7 +1521,7 @@ pub fn verify_research_roms(
             return Err(format!("PI-6502 NMI VBlank overrun: {} cyc", worst_pi));
         }
         println!(
-            "  [PASS] PI-6502: on-cart keyboard + tok512 encode + 4/4 live + Mini-Pi Q9 tool + {} $4011 DAC writes + PI01 SRAM + live STD/JOKE BENCH (worst_nmi={} cyc)",
+            "  [PASS] PI-6502: on-cart keyboard + tok512 encode + 4/4 live + token-ID tool dispatch + {} $4011 DAC writes + PI01 SRAM + live STD/JOKE BENCH (worst_nmi={} cyc)",
             dac_vals.len(), worst_pi
         );
     }
