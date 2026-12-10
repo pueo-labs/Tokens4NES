@@ -145,7 +145,7 @@ fn pad_fixed(s: &str, width: usize) -> String {
     format!("{:<width$}", clean, width = width)
 }
 
-fn default_spec(slug: &str, title: Option<&str>, genre: Genre, amber: bool, voice: bool, sram: bool) -> GameSpec {
+pub(crate) fn default_spec(slug: &str, title: Option<&str>, genre: Genre, amber: bool, voice: bool, sram: bool) -> GameSpec {
     let (def_title, sub, s0, s1, s2) = match genre {
         Genre::Mystery => (
             "HARBOR LOG 1985",
@@ -774,6 +774,7 @@ gm_push_str:
     rts
 
 gm_ring_push:
+    pha                             ; the caller also queues this character for speech
     ldx ZP_GM_R_HEAD
     sta GM_RING,x
     inx
@@ -783,6 +784,7 @@ gm_ring_push:
     beq @full
     sta ZP_GM_R_HEAD
 @full:
+    pla
     rts
 
 gm_sram_load:
@@ -1217,14 +1219,13 @@ gm_ctrl_str:    .byte \"A:RUN B:STOP SEL:AI ST:PAL  \", 0
 pub fn scaffold_game(
     spec: &GameSpec,
     out_dir: &Path,
-    repo_root: &Path,
     tok: Option<&Tokenizer>,
     force: bool,
 ) -> Result<(PathBuf, PathBuf), String> {
     let rom_s = out_dir.join(format!("rom_{}_sxrom.s", spec.slug));
     let game_inc = out_dir.join(format!("{}.inc", spec.slug));
     let meta_json = out_dir.join("game_maker.json");
-    if !force && (rom_s.exists() || game_inc.exists()) {
+    if !force && (rom_s.exists() || game_inc.exists() || meta_json.exists()) {
         return Err(format!(
             "refusing to overwrite existing game in {} (pass --force or pick a fresh --out)",
             out_dir.display()
@@ -1233,14 +1234,14 @@ pub fn scaffold_game(
     fs::create_dir_all(out_dir)
         .map_err(|e| format!("failed to create {}: {}", out_dir.display(), e))?;
 
-    // Compute clean include path for ca65 relative to out_dir or repo_root
-    let inc_rel = match game_inc.strip_prefix(repo_root) {
-        Ok(rel) => rel.to_string_lossy().replace('\\', "/"),
-        Err(_) => format!("{}.inc", spec.slug),
-    };
-    fs::write(&rom_s, render_rom_s(&spec.slug, &inc_rel))
+    let inc_rel = format!("{}.inc", spec.slug);
+    let stage = crate::run_directory::RunDirectory::create(out_dir)?;
+    let entry = stage.0.join("entry");
+    let code = stage.0.join("code");
+    let description = stage.0.join("meta");
+    fs::write(&entry, render_rom_s(&spec.slug, &inc_rel))
         .map_err(|e| format!("failed to write {}: {}", rom_s.display(), e))?;
-    fs::write(&game_inc, render_game_inc(spec, tok))
+    fs::write(&code, render_game_inc(spec, tok))
         .map_err(|e| format!("failed to write {}: {}", game_inc.display(), e))?;
     let meta = format!(
         "{{\n  \"slug\": \"{}\",\n  \"title\": \"{}\",\n  \"genre\": \"{}\",\n  \"voice\": {},\n  \"sram\": {},\n  \"rom_src\": \"rom_{}_sxrom.s\",\n  \"inc_src\": \"{}.inc\"\n}}\n",
@@ -1252,14 +1253,15 @@ pub fn scaffold_game(
         json_escape(&spec.slug),
         json_escape(&spec.slug),
     );
-    fs::write(&meta_json, meta)
+    fs::write(&description, meta)
         .map_err(|e| format!("failed to write {}: {}", meta_json.display(), e))?;
+    crate::run_directory::publish(&[(&entry,&rom_s),(&code,&game_inc),(&description,&meta_json)],force,None)?;
     Ok((rom_s, game_inc))
 }
 
 fn static_6502_check(source_dir: &Path) -> Result<(PathBuf, PathBuf, bool), String> {
     let mut rom_s: Option<PathBuf> = None;
-    let mut inc_f: Option<PathBuf> = None;
+    let mut includes = Vec::new();
     let mut voice_expected = false;
 
     let entries = fs::read_dir(source_dir)
@@ -1267,6 +1269,9 @@ fn static_6502_check(source_dir: &Path) -> Result<(PathBuf, PathBuf, bool), Stri
     for ent in entries {
         let ent = ent.map_err(|e| format!("dir read error: {}", e))?;
         let p = ent.path();
+        if ent.file_type().map_err(|e| e.to_string())?.is_symlink() {
+            return Err(format!("symlink in source: {}", p.display()));
+        }
         if !p.is_file() {
             continue;
         }
@@ -1282,12 +1287,14 @@ fn static_6502_check(source_dir: &Path) -> Result<(PathBuf, PathBuf, bool), Stri
             .to_ascii_lowercase();
         match ext.as_str() {
             "s" => {
-                if name.starts_with("rom_") {
-                    rom_s = Some(p.clone());
+                if name.starts_with("rom_") && name.ends_with("_sxrom.s") {
+                    if rom_s.replace(p.clone()).is_some() {
+                        return Err("multiple cartridge entry points in source directory".into());
+                    }
                 }
             }
             "inc" => {
-                inc_f = Some(p.clone());
+                includes.push(p.clone());
             }
             "json" | "md" => continue,
             other => {
@@ -1297,14 +1304,22 @@ fn static_6502_check(source_dir: &Path) -> Result<(PathBuf, PathBuf, bool), Stri
                 ));
             }
         }
-        let content = fs::read_to_string(&p)
-            .map_err(|e| format!("failed to read {}: {}", p.display(), e))?;
+        let content =
+            fs::read_to_string(&p).map_err(|e| format!("failed to read {}: {}", p.display(), e))?;
         if content.contains("dac_speech.inc") {
             voice_expected = true;
         }
         // Enforce core language and period-hardware gates on generated assembly
         let lower = content.to_ascii_lowercase();
-        for bad in ["cc65", ".import sp", "pushax", "popax", "$5020", "$4200", "$4800"] {
+        for bad in [
+            "cc65",
+            ".import sp",
+            "pushax",
+            "popax",
+            "$5020",
+            "$4200",
+            "$4800",
+        ] {
             if lower.contains(bad) {
                 return Err(format!(
                     "[R2/R4] forbidden symbol or non-period hardware register '{}' in {}",
@@ -1320,8 +1335,208 @@ fn static_6502_check(source_dir: &Path) -> Result<(PathBuf, PathBuf, bool), Stri
             source_dir.display()
         )
     })?;
-    let inc_f = inc_f.ok_or_else(|| format!("no .inc source found in {}", source_dir.display()))?;
+    let name = rom_s.file_name().and_then(|s| s.to_str()).unwrap();
+    let slug = name
+        .strip_prefix("rom_")
+        .and_then(|s| s.strip_suffix("_sxrom.s"))
+        .filter(|s| !s.is_empty())
+        .ok_or("invalid cartridge entry filename")?;
+    let primary = format!("{slug}.inc");
+    let inc_f = source_dir.join(&primary);
+    if !includes.contains(&inc_f)
+        || fs::symlink_metadata(&inc_f)
+            .map_err(|e| e.to_string())?
+            .is_symlink()
+    {
+        return Err(format!("missing primary cartridge source {primary}"));
+    }
+    let entry = fs::read_to_string(&rom_s).map_err(|e| e.to_string())?;
+    let mut bound = false;
+    for line in entry.lines() {
+        if let Some(path) = line
+            .trim()
+            .strip_prefix(".include")
+            .and_then(|v| v.trim().split('"').nth(1))
+        {
+            let path = Path::new(path);
+            if path.file_name() == inc_f.file_name() {
+                let actual = [source_dir.join(path), path.to_owned()]
+                    .into_iter()
+                    .find(|p| p.is_file());
+                if actual.and_then(|p| p.canonicalize().ok()) != inc_f.canonicalize().ok() {
+                    return Err(format!(
+                        "entry uses a different copy of {primary}; use a sibling include"
+                    ));
+                }
+                bound = true;
+            }
+        }
+    }
+    if !bound {
+        return Err(format!("entry does not include {primary}"));
+    }
     Ok((rom_s, inc_f, voice_expected))
+}
+
+// ca65 writes make-escaped paths and separates the target from the active
+// dependency list with a colon and tab. Conditional inactive includes are absent.
+fn verify_dependencies(
+    path: &Path,
+    cwd: &Path,
+    root: &Path,
+    primary: &Path,
+    entry: &Path,
+    tables: &Path,
+) -> Result<(), String> {
+    let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let (_, inputs) = text
+        .lines()
+        .next()
+        .and_then(|line| line.split_once(":\t"))
+        .ok_or("missing assembler input list")?;
+    let mut names = Vec::new();
+    let mut word = String::new();
+    let mut escaped = false;
+    for ch in inputs.chars().chain(std::iter::once(' ')) {
+        if escaped {
+            word.push(ch);
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch.is_whitespace() {
+            if !word.is_empty() {
+                names.push(std::mem::take(&mut word));
+            }
+        } else {
+            word.push(ch);
+        }
+    }
+    let primary = primary.canonicalize().map_err(|e| e.to_string())?;
+    let entry = entry.canonicalize().map_err(|e| e.to_string())?;
+    let runtime = root.join("src").canonicalize().map_err(|e| e.to_string())?;
+    let tables = tables.canonicalize().map_err(|e| e.to_string())?;
+    let mut saw_primary = false;
+    for name in names {
+        let dep = cwd.join(name).canonicalize().map_err(|e| e.to_string())?;
+        saw_primary |= dep == primary;
+        let ext = dep.extension().and_then(|x| x.to_str());
+        let table = dep.parent() == Some(&tables)
+            && (ext == Some("bin") || dep.file_name().is_some_and(|n| n == "table_defs.inc"));
+        let sibling = dep.parent() == primary.parent() && ext == Some("inc");
+        if !(dep == entry || sibling || table || (dep.starts_with(&runtime) && ext == Some("inc")))
+        {
+            return Err(format!("unapproved assembled input {}", dep.display()));
+        }
+    }
+    if !saw_primary {
+        return Err("assembler did not consume the audited primary source".into());
+    }
+    Ok(())
+}
+
+fn check_maker_routes(
+    rom: &Path,
+    source: &Path,
+    tables: &Path,
+    live: &crate::nes_emu::RunResult,
+) -> Result<(), String> {
+    let assembly = fs::read_to_string(source).map_err(|e| e.to_string())?;
+    let declaration = |label: &str| {
+        assembly
+            .lines()
+            .filter_map(|line| {
+                line.trim()
+                    .strip_prefix(label)
+                    .and_then(|tail| tail.strip_prefix(':'))
+            })
+            .next()
+            .ok_or_else(|| format!("missing scenario declaration {label}"))
+    };
+    let prompt: Vec<usize> = declaration("gm_p1")?
+        .trim()
+        .strip_prefix(".word")
+        .ok_or("scene 2 prompt requires a token list")?
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .split(',')
+        .map(|id| {
+            id.trim()
+                .parse()
+                .map_err(|_| format!("invalid scene token {id}"))
+        })
+        .collect::<Result<_, _>>()?;
+    if prompt.is_empty()
+        || prompt.len() + 4 > crate::ref_model::MAX_POS
+        || prompt.iter().any(|&id| id >= 512)
+    {
+        return Err("invalid scene 2 prompt bounds".into());
+    }
+    let mut oracle = crate::ref_model::IntTransformer::load(tables)?;
+    let expected = oracle.expected_tuples(&prompt, 4);
+    if !live
+        .tokens
+        .iter()
+        .map(|t| (t.pos, t.id, t.crc))
+        .eq(expected)
+        || live.cpu_ram[0xB0] != 1
+        || live.cpu_ram[0xBE] != 1
+        || live.cpu_ram[0xB3] != 0
+        || live.nametable[0x1C2] != 0x1E
+    {
+        return Err(
+            "live scene 2 changed the player selection, visits, cursor or exact token stream"
+                .into(),
+        );
+    }
+    let fallback = declaration("gm_fb2")?
+        .split('"')
+        .nth(1)
+        .ok_or("missing authored scene 3 line")?
+        .trim_end();
+    if fallback.is_empty() {
+        return Err("empty authored scene 3".into());
+    }
+    // Open scene 2, then navigate to scene 3 and read its authored text. Run
+    // twice, once after cancelling a live request and once entirely model-off.
+    for cancel in [false, true] {
+        let mut taps = vec![(220, 0x04), (222, 0)];
+        if !cancel {
+            taps.extend([(230, 0x20), (232, 0)]);
+        }
+        taps.extend([(240, 0x80), (242, 0)]);
+        if cancel {
+            taps.extend([(420, 0x40), (422, 0), (1100, 0x20), (1102, 0)]);
+        }
+        taps.extend([(1140, 0x04), (1142, 0), (1180, 0x80), (1182, 0)]);
+        let run = run_nes_rom(
+            rom,
+            RunConfig {
+                pad_events: taps,
+                max_frames: 1350,
+                ..Default::default()
+            },
+        )?;
+        if run.saw_cancel != cancel
+            || run.saw_busy != cancel
+            || run.cpu_ram[0xB0] != 2
+            || run.cpu_ram[0xB1] != 0
+            || run.cpu_ram[0xB3] != 0
+            || run.cpu_ram[0xBE] != 2
+            || run.nametable[0x202] != 0x1E
+            || !run.tokens.is_empty()
+            || !run.nametable[0x262..0x27C].starts_with(fallback.as_bytes())
+            || run.max_nmi_cyc > NTSC_VBLANK_BUDGET
+        {
+            return Err(format!(
+                "authored progression failed after {}: scene {}, visits {}, expected {fallback:?}",
+                if cancel { "cancel" } else { "model-off start" },
+                run.cpu_ram[0xB0],
+                run.cpu_ram[0xBE]
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub fn verify_game(
@@ -1344,7 +1559,7 @@ pub fn verify_game(
         diagnostics: msg,
     };
 
-    let (rom_s, _inc_f, voice_expected) = match static_6502_check(source_dir) {
+    let (rom_s, inc_f, _) = match static_6502_check(source_dir) {
         Ok(v) => v,
         Err(e) => return fail("static_audit", e),
     };
@@ -1359,26 +1574,24 @@ pub fn verify_game(
     } else {
         repo_root.join(out_dir)
     };
-    let stage_dir = abs_out.join(format!(".gm_stage_{}_{}", stem, std::process::id()));
+    if let Err(e) = fs::create_dir_all(&abs_out) {
+        return fail("stage", format!("cannot create output directory: {e}"));
+    }
+    let stage = match crate::run_directory::RunDirectory::create(&abs_out) {
+        Ok(stage) => stage,
+        Err(e) => return fail("stage", e),
+    };
+    let stage_dir = &stage.0;
     let stage_obj = stage_dir.join(format!("{}.o", stem));
     let stage_rom = stage_dir.join(format!("{}.nes", stem));
     let stage_map = stage_dir.join(format!("{}.map", stem));
     let final_rom = abs_out.join(format!("{}.nes", stem));
     let final_map = abs_out.join(format!("{}.map", stem));
 
-    if let Err(e) = fs::create_dir_all(&stage_dir) {
-        return fail("stage", format!("cannot create staging dir: {}", e));
-    }
 
-    // Reuse repo tables/ if present, otherwise convert stock checkpoint into stage_dir/tables
-    let mut table_inc_root = repo_root.to_path_buf();
-    if !repo_root.join("tables/bank_00.bin").exists() {
-        let stage_tables = stage_dir.join("tables");
-        if let Err(e) = convert::convert_stock_checkpoint(model_path, tok_path, &stage_tables, false, false) {
-            let _ = fs::remove_dir_all(&stage_dir);
-            return fail("convert", e);
-        }
-        table_inc_root = stage_dir.clone();
+    let table_inc_root=stage_dir.to_path_buf();
+    if let Err(e)=convert::convert_stock_checkpoint(model_path,tok_path,&stage_dir.join("tables"),false,false) {
+        return fail("convert",e);
     }
 
     let abs_src_dir = if source_dir.is_absolute() {
@@ -1386,18 +1599,38 @@ pub fn verify_game(
     } else {
         repo_root.join(source_dir)
     };
-    let abs_rom_s = if rom_s.is_absolute() {
-        rom_s.clone()
-    } else {
-        repo_root.join(&rom_s)
-    };
-
+    let snapshot=stage_dir.join("source");
+    let copy = (|| -> Result<(PathBuf,PathBuf,bool),String> {
+        fs::create_dir(&snapshot).map_err(|e|e.to_string())?;
+        for entry in fs::read_dir(&abs_src_dir).map_err(|e|e.to_string())? {
+            let entry=entry.map_err(|e|e.to_string())?;
+            if entry.file_type().map_err(|e|e.to_string())?.is_file()
+                && matches!(entry.path().extension().and_then(|v|v.to_str()),Some("s"|"inc")) {
+                fs::copy(entry.path(),snapshot.join(entry.file_name())).map_err(|e|e.to_string())?;
+            }
+        }
+        let file=snapshot.join(rom_s.file_name().ok_or("missing source filename")?);
+        let code=fs::read_to_string(&file).map_err(|e|e.to_string())?;
+        let mut normalized=String::new();
+        for line in code.lines() {
+            let path=line.trim().strip_prefix(".include").and_then(|tail|tail.trim().split('"').nth(1));
+            if let Some(path)=path.filter(|v|Path::new(v).file_name()==inc_f.file_name()) {
+                let sibling=inc_f.file_name().unwrap().to_str().ok_or("non-UTF8 include")?;
+                normalized.push_str(&line.replacen(&format!("\"{path}\""),&format!("\"{sibling}\""),1));
+            } else { normalized.push_str(line); }
+            normalized.push('\n');
+        }
+        fs::write(file,normalized).map_err(|e|e.to_string())?;
+        static_6502_check(&snapshot)
+    })();
+    let (abs_rom_s,inc_f,voice_expected)=match copy {Ok(v)=>v,Err(e)=>return fail("static_audit",e)};
+    let deps=stage_dir.join("inputs.mk");
     let ca = Command::new("ca65")
-        .current_dir(repo_root)
+        .current_dir(stage_dir)
         .arg("-t")
         .arg("none")
         .arg("-I")
-        .arg(&abs_src_dir)
+        .arg(&snapshot)
         .arg("-I")
         .arg(&table_inc_root)
         .arg("--bin-include-dir")
@@ -1406,6 +1639,7 @@ pub fn verify_game(
         .arg(repo_root)
         .arg("--bin-include-dir")
         .arg(repo_root)
+        .arg("--create-full-dep").arg(&deps)
         .arg(&abs_rom_s)
         .arg("-o")
         .arg(&stage_obj)
@@ -1414,15 +1648,14 @@ pub fn verify_game(
         Ok(out) if out.status.success() => {}
         Ok(out) => {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            let _ = fs::remove_dir_all(&stage_dir);
             return fail("ca65", err);
         }
         Err(e) => {
-            let _ = fs::remove_dir_all(&stage_dir);
             return fail("ca65", format!("failed to invoke ca65: {}", e));
         }
     }
 
+    if let Err(e) = verify_dependencies(&deps, stage_dir, repo_root, &inc_f, &abs_rom_s, &table_inc_root.join("tables")) { return fail("source_binding", e); }
     let ld = Command::new("ld65")
         .current_dir(repo_root)
         .arg("-C")
@@ -1437,11 +1670,9 @@ pub fn verify_game(
         Ok(out) if out.status.success() => {}
         Ok(out) => {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            let _ = fs::remove_dir_all(&stage_dir);
             return fail("ld65", err);
         }
         Err(e) => {
-            let _ = fs::remove_dir_all(&stage_dir);
             return fail("ld65", format!("failed to invoke ld65: {}", e));
         }
     }
@@ -1449,7 +1680,6 @@ pub fn verify_game(
     let rep = match nes2::verify_nes2_file(&stage_rom) {
         Ok(r) => r,
         Err(e) => {
-            let _ = fs::remove_dir_all(&stage_dir);
             return fail("nes2_header", e);
         }
     };
@@ -1463,11 +1693,9 @@ pub fn verify_game(
                 .filter(|c| c.status == preflight::RuleStatus::Fail)
                 .map(|c| format!("{}: {}", c.rule_id, c.message))
                 .collect();
-            let _ = fs::remove_dir_all(&stage_dir);
             return fail("preflight", msgs.join("; "));
         }
         Err(e) => {
-            let _ = fs::remove_dir_all(&stage_dir);
             return fail("preflight", e);
         }
     }
@@ -1494,7 +1722,6 @@ pub fn verify_game(
     let emu = match emu_res {
         Ok(r) => r,
         Err(e) => {
-            let _ = fs::remove_dir_all(&stage_dir);
             return fail("emulate", e);
         }
     };
@@ -1506,7 +1733,6 @@ pub fn verify_game(
         .count();
 
     if emu.max_nmi_cyc > NTSC_VBLANK_BUDGET {
-        let _ = fs::remove_dir_all(&stage_dir);
         return VerifyReport {
             ok: false,
             stage: "nmi_budget".to_string(),
@@ -1524,7 +1750,6 @@ pub fn verify_game(
     }
 
     if emu.tokens.len() < 4 {
-        let _ = fs::remove_dir_all(&stage_dir);
         return VerifyReport {
             ok: false,
             stage: "live_llm".to_string(),
@@ -1542,7 +1767,6 @@ pub fn verify_game(
     }
 
     if voice_expected && dac_writes == 0 {
-        let _ = fs::remove_dir_all(&stage_dir);
         return VerifyReport {
             ok: false,
             stage: "dac_voice".to_string(),
@@ -1556,26 +1780,23 @@ pub fn verify_game(
         };
     }
 
-    let _ = fs::create_dir_all(&abs_out);
-    if let Err(e) = fs::copy(&stage_rom, &final_rom) {
-        let _ = fs::remove_dir_all(&stage_dir);
-        return fail("publish", format!("failed to publish ROM: {}", e));
+    if let Err(reason) = check_maker_routes(&stage_rom, &inc_f, &table_inc_root.join("tables"), &emu) {
+        return fail("controller_routes", reason);
     }
-    let _ = fs::copy(&stage_map, &final_map);
-
-    let mut saved_cap: Option<PathBuf> = None;
-    if let (Some(cp), Some(rgb)) = (capture_path, emu.captured_fb.as_ref()) {
-        if let Some(parent) = cp.parent() {
-            let _ = fs::create_dir_all(parent);
+    let staged_capture = stage_dir.join("preview.png");
+    let mut files = vec![(stage_rom.as_path(), final_rom.as_path()), (stage_map.as_path(), final_map.as_path())];
+    if let Some(cp) = capture_path {
+        let Some(rgb) = emu.captured_fb.as_ref() else {
+            return fail("capture", "no framebuffer was captured".into());
+        };
+        if let Err(e) = write_png_rgb24(&staged_capture, rgb) {
+            return fail("capture", e);
         }
-        if let Err(e) = write_png_rgb24(cp, rgb) {
-            let _ = fs::remove_dir_all(&stage_dir);
-            return fail("capture", format!("failed to write PNG: {}", e));
-        }
-        saved_cap = Some(cp.to_path_buf());
+        files.push((&staged_capture, cp));
     }
-
-    let _ = fs::remove_dir_all(&stage_dir);
+    if let Err(e) = crate::run_directory::publish(&files, true, Some(&abs_src_dir)) {
+        return fail("publish", e);
+    }
 
     VerifyReport {
         ok: true,
@@ -1585,7 +1806,7 @@ pub fn verify_game(
         worst_nmi_cyc: emu.max_nmi_cyc,
         live_tokens: emu.tokens.len(),
         dac_writes,
-        capture_path: saved_cap,
+        capture_path: capture_path.map(Path::to_path_buf),
         diagnostics: format!(
             "PASS: {}/4 live tokens, worst_nmi={} cyc (<={}), dac_writes={}",
             emu.tokens.len(),
@@ -1990,7 +2211,7 @@ fn cmd_scaffold(args: &[String], repo_root: &Path) -> Result<(), String> {
     let out = out_dir.unwrap_or_else(|| repo_root.join("build").join(&slug));
     let tok = Tokenizer::load(&tok_path).ok();
     let spec = default_spec(&slug, title.as_deref(), genre, amber, voice, sram);
-    let (rom_s, game_inc) = scaffold_game(&spec, &out, repo_root, tok.as_ref(), force)?;
+    let (rom_s, game_inc) = scaffold_game(&spec, &out, tok.as_ref(), force)?;
 
     if json {
         println!(
@@ -2255,7 +2476,7 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
     let work_dir = out_dir.unwrap_or_else(|| repo_root.join("build").join(&slug));
     let tok = Tokenizer::load(&stock_tok).ok();
     let base_spec = default_spec(&slug, None, genre, amber, voice, sram);
-    let (_rom_s, game_inc) = scaffold_game(&base_spec, &work_dir, repo_root, tok.as_ref(), force)?;
+    let (_rom_s, game_inc) = scaffold_game(&base_spec, &work_dir, tok.as_ref(), force)?;
 
     let (sys_prompt, usr_prompt) = build_prompt_bundle(&idea_str, genre, full_asm);
     let mut messages = vec![("system".to_string(), sys_prompt), ("user".to_string(), usr_prompt)];
@@ -2293,7 +2514,7 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
             repo_root,
             &stock_model,
             &stock_tok,
-            &work_dir,
+            &work_dir.join("output"),
             capture.as_deref(),
         );
         if !json {

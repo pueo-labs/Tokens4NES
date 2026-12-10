@@ -57,6 +57,95 @@ fn spans_to_events(spans: &[PadSpan]) -> (Vec<(u32, u8)>, u32) {
     (ev, f)
 }
 
+fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
+    use std::collections::BTreeMap;
+    let mut totals = BTreeMap::new();
+    let mut failed = Vec::new();
+    for row in include_str!("../../../test/emu/kit-routes.txt")
+        .lines()
+        .filter(|row| !row.is_empty() && !row.starts_with('#'))
+    {
+        let fields: Vec<_> = row.split('|').collect();
+        let [cart, route, frames, _, controls, screen] = fields.as_slice() else {
+            return Err(format!("invalid kit route {row}"));
+        };
+        if *route == "live" {
+            continue;
+        } // Exact live paths have independent Mesen receipts.
+        let rom = root.join(format!("build/{cart}_sxrom.nes"));
+        let frames: u32 = frames
+            .parse()
+            .map_err(|_| format!("invalid frame limit {frames}"))?;
+        let taps: Vec<(u32, u8)> = controls
+            .split_whitespace()
+            .map(|tap| {
+                let (frame, mask) = tap.split_once(':').ok_or("missing input separator")?;
+                Ok((
+                    frame.parse().map_err(|_| "invalid input frame")?,
+                    u8::from_str_radix(mask, 16).map_err(|_| "invalid input mask")?,
+                ))
+            })
+            .collect::<Result<_, String>>()?;
+        for phase in 0..if *route == "cancel" { 4 } else { 3 } {
+            let mut events = vec![(1, 0x40), (196, 0)];
+            for &(frame, mask) in &taps {
+                let start = frame + phase;
+                events.extend([(start, mask), (start + 1 + phase, 0)]);
+            }
+            if phase == 3 {
+                let cancel_frame = taps.last().ok_or("missing cancel tap")?.0;
+                events.extend([(cancel_frame - 32, 0x20), (cancel_frame - 30, 0)]);
+            }
+            events.sort_by_key(|tap| tap.0);
+            let result = run_nes_rom(
+                &rom,
+                RunConfig {
+                    pad_events: events,
+                    max_frames: frames + phase,
+                    ..Default::default()
+                },
+            )?;
+            let visible = String::from_utf8_lossy(&result.nametable[..960]);
+            let screen = match (*cart, phase) {
+                ("notice_board", 3) => "POSTS: ARCHIVE BOARD",
+                ("museum", 3) => "CURATOR: OFF (AUTHORED NOTE)",
+                ("signal_chat", 3) => "MARA: SCRIPTED MODE",
+                _ => screen,
+            };
+            let lifecycle = if *route == "cancel" {
+                result.saw_cancel
+            } else {
+                !result.saw_busy
+            };
+            if !lifecycle
+                || !visible.contains(screen)
+                || !result.tokens.is_empty()
+                || result.max_nmi_cyc > NTSC_VBLANK_BUDGET
+            {
+                failed.push(format!("{cart} {route}, pad phase {phase}: expected {screen}, observed {} tokens, NMI {} cycles; {visible}", result.tokens.len(), result.max_nmi_cyc));
+            }
+            let entry = totals.entry(*cart).or_insert((0, 0));
+            entry.0 += 1;
+            entry.1 = entry.1.max(result.max_nmi_cyc);
+        }
+    }
+    if !failed.is_empty() {
+        return Err(failed.join("\n"));
+    }
+    if totals.len() != 12 {
+        return Err(format!(
+            "expected twelve cartridge graphs, observed {}",
+            totals.len()
+        ));
+    }
+    if !json {
+        for (name, (cases, nmi)) in &totals {
+            println!("  [PASS] {name}: {cases} controller variations, worst NMI {nmi} cycles");
+        }
+    }
+    Ok(totals.values().map(|(cases, _)| *cases).sum())
+}
+
 pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
     let ms_rom = repo_root.join("build/midnight_signal_sxrom.nes");
     if !ms_rom.exists() {
@@ -175,6 +264,7 @@ pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
     if nt_p.contains("CORRECTION FILED") || nt_p.contains("RAW ENTRY KEPT") {
         return Err("Planted missed-confirm control unexpectedly reached an ending!".to_string());
     }
+    let kit_cases = fuzz_kit_routes(repo_root, json)?;
     if !json {
         println!("  [PASS] Planted-Failure Control (omitted Act-2 confirm): accurately rejected as incomplete");
         println!(
@@ -183,7 +273,7 @@ pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
         );
     } else {
         println!(
-            "{{\"schema_version\":\"1.0\",\"command\":\"playtest\",\"status\":\"pass\",\"rom_sha256\":\"{}\",\"routes_verified\":4,\"tap_phases_verified\":{},\"dropped_edges\":0,\"planted_failure_caught\":true,\"worst_nmi_cyc\":{},\"host_sec\":{:.3}}}",
+            "{{\"schema_version\":\"1.0\",\"command\":\"playtest\",\"status\":\"pass\",\"rom_sha256\":\"{}\",\"routes_verified\":4,\"kit_pad_variations\":{kit_cases},\"tap_phases_verified\":{},\"dropped_edges\":0,\"planted_failure_caught\":true,\"worst_nmi_cyc\":{},\"host_sec\":{:.3}}}",
             rom_sha,
             taps_ok,
             worst_nmi,

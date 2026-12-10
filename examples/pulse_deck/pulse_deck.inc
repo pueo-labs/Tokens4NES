@@ -170,6 +170,8 @@ reset_handler:
 
     lda #$1B                        ; hdr/genre($01) + pal($02) + vu/leds($08) + status($10)
     sta ZP_PD_DIRTY
+    lda #$FF                        ; first pad sample seeds levels without firing held controls
+    sta ZP_PD_PAD_OLD
 
     bit PPUSTATUS
 @vw: bit PPUSTATUS

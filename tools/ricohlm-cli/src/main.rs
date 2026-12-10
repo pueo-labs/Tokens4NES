@@ -9,11 +9,13 @@ mod evals;
 mod foundry;
 mod game_maker;
 mod mesen;
+mod run_directory;
 mod nes2;
 mod nes_emu;
 mod playtest;
 mod preflight;
 mod ref_model;
+mod starter_checks;
 mod t0;
 mod verify;
 
@@ -536,7 +538,13 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
 
     // Isolated per-build staging directory (#23): never mutates shared repo tables/
     // and validates ROM + preflight BEFORE publishing into out_dir!
-    let stage_dir = abs_out_dir.join(format!(".stage_{}_{}", target, std::process::id()));
+    let stage = if dry_run {
+        None
+    } else {
+        fs::create_dir_all(&abs_out_dir).map_err(|e| e.to_string())?;
+        Some(run_directory::RunDirectory::create(&abs_out_dir)?)
+    };
+    let stage_dir = stage.as_ref().map(|dir| dir.0.clone()).unwrap_or_else(||abs_out_dir.join("dry-run"));
     let stage_tables = stage_dir.join("tables");
     let stage_obj = stage_dir.join(format!("{}.o", target));
     let stage_rom = stage_dir.join(rom_name);
@@ -610,15 +618,10 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             return Err("staged ROM failed deep preflight; destination untouched".to_string());
         }
 
-        fs::create_dir_all(&abs_out_dir)
-            .map_err(|e| format!("failed to create {}: {}", abs_out_dir.display(), e))?;
-        fs::copy(&stage_rom, &out_rom)
-            .map_err(|e| format!("failed to publish {}: {}", out_rom.display(), e))?;
-        let _ = fs::copy(&stage_map, &out_map);
+        run_directory::publish(&[(&stage_rom,&out_rom),(&stage_map,&out_map)], force, None)?;
         Ok(rep)
     })();
 
-    let _ = fs::remove_dir_all(&stage_dir);
     let rep = build_res?;
 
     if json {
@@ -1083,6 +1086,10 @@ fn main() -> ExitCode {
             }
             agent::run_constrained_agent(&tok, &root.join("tables"), &goal, max_turns, json)
         }
+        "starter-check" => {
+            let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
+            starter_checks::run(&root, &model, &tok)
+        }
         "game-maker" => game_maker::cmd_game_maker(&args[1..]),
         "hygiene" => {
             let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
@@ -1100,6 +1107,7 @@ fn main() -> ExitCode {
                 verify::verify_replay_controls(&root, &tables)?;
                 verify::verify_midnight_signal(&root, &tables, caps)?;
                 verify::verify_kit_games(&root, &tables, caps)?;
+                starter_checks::run(&root, &model, &tok)?;
                 verify::verify_research_roms(&root, &tables, caps)?;
                 // Deep ROM preflight (#29) across all built ROMs + zero-cost playtest & speedrun (#25)
                 let mut pf_count = 0usize;

@@ -39,6 +39,7 @@ NB_SCORE_LO     = $0203
 NB_SCORE_HI     = $0204 ; signed high byte biased for comparison
 NB_GUIDE_ARMED  = $0205 ; survives completion until input and display commit in NMI
 NB_FACT_PENDING = $0206 ; 1..5 fixed passage, zero=none
+NB_TIDE_CLOCK   = $0207 ; one optional water tile updated on otherwise idle frames
 NB_RING = $0280         ; 64-byte ASCII ring buffer ($0280-$02BF)
 
 ; =============================================================================
@@ -77,7 +78,7 @@ reset_handler:
     ; Initialize reusable 6502 transformer runtime (mapper + matvec + ROM CRC)
     jsr rt_init
 
-    ; Upload 8x8 ASCII font from Bank 21 to CHR-RAM ($0000-$07FF)
+    ; Upload the 4 KiB common font and original village artwork from Bank 21
     lda #21
     jsr mapper_set_prg_bank
     lda #$00
@@ -153,6 +154,19 @@ reset_handler:
     inx
     jmp @nb_fb
 @nb_fd:
+    ; Place the village along the lower shore with rendering disabled.
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$00
+    sta PPUADDR
+    ldx #0
+@shore:
+    lda nb_shore,x
+    sta PPUDATA
+    inx
+    cpx #96
+    bne @shore
 
     ; Default game state
     lda #0
@@ -539,7 +553,6 @@ nb_ask_hi: .byte >nb_when,>nb_who
 nb_ask_len: .byte 5,4
 nb_fact_lo: .byte <nb_mill_when,<nb_mill_who,<nb_pier_when,<nb_pier_who,<nb_unknown
 nb_fact_hi: .byte >nb_mill_when,>nb_mill_who,>nb_pier_when,>nb_pier_who,>nb_unknown
-nb_mill_when: .byte "M1: MILL OPENS AT DAWN.",0
 nb_mill_who:  .byte "M2: ADA TENDS THE MILL.",0
 nb_pier_when: .byte "P1: NETS DRY BY NOON.",0
 nb_pier_who:  .byte "P2: JO MENDS THE NETS.",0
@@ -813,7 +826,7 @@ nmi_handler:
 @dr_lp:
     lda ZP_NB_R_TAIL
     cmp ZP_NB_R_HEAD
-    beq @nmi_done
+    beq @tide
     tay
     lda NB_RING,y
     pha
@@ -854,6 +867,26 @@ nmi_handler:
     dex
     bne @dr_lp
 
+    jmp @nmi_done
+@tide:
+    inc NB_TIDE_CLOCK
+    lda NB_TIDE_CLOCK
+    and #$1F
+    bne @nmi_done
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$53
+    sta PPUADDR
+    lda NB_TIDE_CLOCK
+    and #$20
+    beq :+
+    lda #$0B
+    bne @wave
+:
+    lda #$0A
+@wave:
+    sta PPUDATA
 @nmi_done:
     bit PPUSTATUS
     lda #0
@@ -913,7 +946,8 @@ str_nb_title:  .byte $FE," VILLAGE NOTICE BOARD     ", 0
 str_b0:        .byte "MILL SQUARE  (BOARD 1)  ", 0
 str_b1:        .byte "HARBOR PIER  (BOARD 2)  ", 0
 str_b2:        .byte "PINE TRAIL   (BOARD 3)  ", 0
-str_fb0:       .byte "FLOUR MILL OPENS AT DAWN.", 0
+nb_mill_when:  .byte "M1: "
+str_fb0:       .byte "MILL OPENS AT DAWN.", 0
 str_fb1:       .byte "TIDE HIGH. NETS DRY BY NOON.", 0
 str_fb2:       .byte "SOUTH BRIDGE REPAIRED TODAY.", 0
 ; 2-token prompts (BOS=1 + tok512 ID; budget = 2 prompt + 4 gen = 6/84 slots)
@@ -926,6 +960,11 @@ str_pfx2:      .byte "Once", 0
 ; =============================================================================
 ; END EDITABLE SCENE DATA
 ; =============================================================================
+
+nb_shore:
+    .byte $20,$20,$20,$DF,$20,$20,$20,$DD,$20,$20,$20,$20,$D9,$20,$20,$20,$20,$C4,$C5,$20,$20,$20,$20,$20,$D3,$D4,$D5,$20,$20,$20,$20,$20
+    .byte $20,$20,$D3,$D4,$D5,$20,$20,$DE,$20,$20,$20,$20,$DA,$20,$20,$20,$20,$C6,$C7,$20,$20,$20,$20,$20,$D6,$D7,$D8,$20,$20,$20,$20,$20
+    .byte $20,$20,$D6,$D7,$D8,$DB,$DB,$DB,$DC,$DC,$DC,$DC,$DC,$C8,$0B,$0A,$0B,$0A,$0B,$0A,$0B,$0A,$DC,$DC,$DB,$DB,$DB,$20,$20,$20,$20,$20
 
 nb_pal_green: .byte $0F, $1A, $2A, $3A
 nb_pal_amber: .byte $0F, $17, $27, $37

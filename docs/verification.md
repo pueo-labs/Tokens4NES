@@ -122,3 +122,26 @@ A starts the selected benchmark. TTFT and 4-TOK show elapsed NTSC frames in hexa
 For the shared Midnight Signal Answer route on SXROM, English and Japanese both emitted the first T2-matching token at frame 2026 and displayed its complete text at frame 2029. Confirm was frame 240. All four positions, IDs and rolling CRCs matched the oracle in both editions. With `mesen-midnight --save-captures`, Japanese ending filenames include the MesenCE version, full ROM SHA-256 and route.
 
 The Japanese SXROM build reserves pattern slots $00 through $7F for the common font and $80 through $FF for kana. The linker checks both halves. At the two endings MesenCE reads the nametable and both pattern bitplanes for the Mi and Shi glyphs in CHR-RAM. A damaged pattern must fail even when all nametable IDs and controller events are correct. An earlier image at db47738e passed the nametable check while drawing scenery in those slots.
+
+### Starter and controller timing variations
+
+`starter-check` builds the documented Mill Square edit in two fresh directories. On the original build the authored notice and M1 read DAWN. On the edited build both read NOON. Both live rumor routes emitted the same four expected token IDs and CRCs. The harbor strip is drawn before rendering starts, with a single water tile updated on idle display frames. The in-game guide and the authored posting still share their opening time.
+
+`playtest` uses the transitions in `test/emu/kit-routes.txt` for the twelve SXROM cartridges. It holds B during boot, varies pad edges and hold durations, and tests Select during inference followed by B on each cancel route. A passing cancel requires a runtime BUSY followed by CANCEL and zero generated tokens. An authored path must remain outside BUSY. The independent Mesen suite runs the unmodified controller routes as a separate control.
+
+| Cartridge | Timing variations | Worst NMI cycles in these replays |
+| --- | ---: | ---: |
+| Comet Dispatch | 7 | 1363 |
+| Intermission Club | 7 | 1385 |
+| Low Water | 7 | 1330 |
+| Museum | 7 | 1982 |
+| Notice Board | 7 | 1407 |
+| Nowhere AM | 7 | 1557 |
+| Agent Studio | 4 | 1398 |
+| Prompt Painter | 7 | 1799 |
+| PULSE DECK | 4 | 1383 |
+| Midnight Desk | 7 | 1817 |
+| Signal Voice | 7 | 1838 |
+| TURTLE | 7 | 1791 |
+
+Agent Studio and PULSE DECK cover live and cancelled inference. The remaining ten carts also expose authored routes in this matrix. A held B at PULSE DECK boot formerly toggled Auto-Jam. The first sampled pad level now establishes the edge detector's baseline.

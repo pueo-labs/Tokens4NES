@@ -48,4 +48,4 @@ These silent 256 by 240 recordings sample every fourth MesenCE 2.2.1 frame at 15
 | --- | --- |
 | [Midnight Signal, English](captures/midnight_signal_sxrom-890fd862bc64e816a7d3e057cc976e9686bd7c4227f6292df8c2dd197b402601.mp4) | Answer the carrier, receive four matching tokens, file the correction. |
 | [Midnight Signal, Japanese](captures/midnight_signal_ja_sxrom-7ce674cb64ff9f750ebc87edf2f0ce79d60a135d9a036deb7deb1e0dea3bda1f.mp4) | The same four matching English model tokens accompany the localized story. The ending uses the kana pattern table. |
-| [Village Notice Board](captures/notice_board_sxrom-fdd4bc396ee5b60b7008944269f42f2e252358dc9ff341a66ea7b08b704fd61c.mp4) | Ask the mill opening time and the pier contact, leave during a pending lookup, then read the archive. |
+| [Village Notice Board](captures/notice_board_sxrom-0de3778668b6a49784ee0ef8ce246f68841882867ec8a09fc2781bd8b4ed63df.mp4) | Ask the mill opening time and the pier contact, leave during a pending lookup, then read the archive. |

@@ -10,41 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// A directory claimed atomically for this invocation. Drop only removes the
-/// directory we successfully created, including after a child fails to start.
-struct RunDirectory(PathBuf);
-
-impl RunDirectory {
-    fn create(parent: &Path) -> Result<Self, String> {
-        let parent = parent.canonicalize().map_err(|e| format!(
-            "Cannot establish Mesen scratch in {}: {e}. Build the ROMs first and use a writable build directory.",
-            parent.display()
-        ))?;
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        for sequence in 0..1024 {
-            let path = parent.join(format!("mesen-run-{}-{sequence}", std::process::id()));
-            match builder.create(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(err) => return Err(format!("Cannot create private Mesen scratch in {}: {err}", parent.display())),
-            }
-        }
-        Err(format!("No private Mesen scratch slot available in {}", parent.display()))
-    }
-}
-
-impl Drop for RunDirectory {
-    fn drop(&mut self) {
-        if let Err(err) = fs::remove_dir_all(&self.0) {
-            eprintln!("Could not clean private Mesen scratch {}: {err}", self.0.display());
-        }
-    }
-}
+use crate::run_directory::RunDirectory;
 
 fn prepare_disposable_cfg(cfg: &Path, source: &Path) -> Result<(), String> {
     fs::create_dir(cfg).map_err(|e| format!("create {}: {e}", cfg.display()))?;

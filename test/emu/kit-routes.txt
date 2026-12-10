@@ -1,7 +1,7 @@
 # cartridge|route|final frame|prompt token after BOS|button taps (frame:hex)|required NT0 text
 notice_board|live|6500|385|220:80|MILL SQUARE
 notice_board|cancel|900|-|220:80 450:40|POSTS: LIVE TOWN CRIER
-notice_board|authored|350|-|220:20 240:80|FLOUR MILL OPENS AT DAWN
+notice_board|authored|350|-|220:20 240:80|MILL OPENS AT DAWN
 museum|live|6500|385|220:04 235:80 250:01 265:10|SOLVED! CASE CLOSED
 museum|cancel|900|-|220:10 450:40|CURATOR: ON
 museum|authored|350|-|215:20 225:04 240:80 255:01 270:10|SOLVED! CASE CLOSED

@@ -69,7 +69,7 @@ Assuming you have `ca65`, `ld65`, `cargo`, and local `models/stories260K.bin` + 
    cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
      doctor --model models/stories260K.bin --tokenizer models/tok512.bin
    ```
-2. Edit one authored fallback line or prompt token ID inside the clearly marked `BEGIN / END EDITABLE SCENE DATA` block in [examples/notice_board/notice_board.inc](../examples/notice_board/notice_board.inc) (for example `str_fb0` or `nb_p0`).
+2. Edit one authored fallback line or prompt token ID inside the clearly marked `BEGIN / END EDITABLE SCENE DATA` block in [examples/notice_board/notice_board.inc](../examples/notice_board/notice_board.inc) (for example `str_fb0` or `nb_p0`). The tested edit replaces `MILL OPENS AT DAWN.` with `MILL OPENS AT NOON.` in `str_fb0`. Select then A shows the new posting. Right cites the same revised time with source M1.
 3. Rebuild the ROM completely Python-free into a fresh directory (non-clobber default, staged atomically before publish, safe with spaces in paths):
    ```sh
    cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
@@ -87,6 +87,8 @@ Assuming you have `ca65`, `ld65`, `cargo`, and local `models/stories260K.bin` + 
    cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
      pack build/my_notice/notice_board_sxrom.nes --out-dir build/payloads --dry-run
    ```
+
+Run `ricohlm-cli starter-check` after `build-all` to repeat the edit in an isolated checkout with spaces in its paths. It rebuilds both versions, reads both postings and cited times using controller input, and compares four live tokens with the integer reference. Notice Board has seven direct runtime calls in its consumer source: one initialization, two admissions, one step and three read-once fragment reads. Cancellation writes the runtime request flag at the input boundary. The screen, queue and artwork are consumer code.
 
 ## 5. Additional Reference Games Using the Same Kit
 
@@ -110,7 +112,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
   game-maker scaffold --name moon_garden --title "MOON GARDEN" --genre cozy --voice --sram --out build/moon_garden
 
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
-  game-maker verify --source build/moon_garden --capture build/moon_garden/preview.png --json
+  game-maker verify --source build/moon_garden --capture build/moon_garden-output/preview.png --json
 
 # 2. Automated self-healing loop with local Ollama (zero cloud spend)
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
@@ -118,7 +120,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
   --idea "A nocturnal botanical radio station on a quiet island" \
   --name moon_garden --genre cozy --voice --sram \
   --provider ollama --model qwen2.5-coder:14b \
-  --out build/moon_garden --capture build/moon_garden/preview.png
+  --out build/moon_garden --capture build/moon_garden-output/preview.png
 
 # 3. Or with OpenRouter (reads OPENROUTER_API_KEY via curl stdin config, never in argv)
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
@@ -126,13 +128,13 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
   --idea "A noir detective switchboard with live 6502 clues" \
   --name switchboard --genre mystery --palette amber --sram \
   --provider openrouter --model qwen/qwen-2.5-coder-32b-instruct \
-  --out build/switchboard --capture build/switchboard/preview.png
+  --out build/switchboard --capture build/switchboard-output/preview.png
 ```
 
-`game-maker verify` runs a strict closed-loop judge (6502-only static audit, `ca65`/`ld65`, deep `rom-check`, cycle-accurate NES 2.0 boot + pad input + live 4-token `stories260K` check + `< 2,273` cycle NMI gate + `768x720` PNG capture) and feeds exact compiler/emulator diagnostics back into the coding model for up to `--max-iters` repair rounds.
+`game-maker verify` compares the four live tokens for scene two with the integer reference, checks the selected scene and visible cursor, and reaches the third authored posting both after cancellation and with the model disabled. The tool audits the assembler inputs and checks the NMI budget. Keep the preview outside the source directory. `game-maker create` puts the verified ROM and map in its output subdirectory. A failed route or capture preserves the preceding output set.
 
 ### A read-only skill on Notice Board
 
 Left asks for a person. Right asks for a time. Use either twice across different boards. With the model enabled, the cartridge runs the tokenized question through the normal integer classifier and reads three signed logits from bank-zero RAM. It binds the pending request ID to the current board and renders only a matching, game-owned passage. A board change or Select during the request revokes it. The archive lookup uses the same factual passages immediately.
 
-To change a fact, edit `nb_mill_when` in `examples/notice_board/notice_board.inc`, build the Notice Board target and use Right at Mill Square. Keep the source label M1 for a revision to that passage. Change the expected words in the ordinary pad replay when revising its content. The wrong-source control should still reject a previous board's passage.
+To change the opening time, edit `str_fb0` in `examples/notice_board/notice_board.inc`, build the Notice Board target and use Right at Mill Square. Keep the source label M1 for a revision to that passage. Change the expected words in the ordinary pad replay when revising its content. The wrong-source control should still reject a previous board's passage.

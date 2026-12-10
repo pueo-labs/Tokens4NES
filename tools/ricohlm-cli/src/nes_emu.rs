@@ -95,6 +95,9 @@ pub struct RunResult {
     pub selftest: u8,
     pub nt_index: u8,
     pub pal1: u8,
+    pub saw_busy: bool,
+    pub saw_cancel: bool,
+    pub cpu_ram: [u8; 2048],
     pub prg_ram: Vec<u8>,
     pub nametable: [u8; 2048],
     pub t1_layers: Vec<(u8, u8, Vec<i16>)>,
@@ -273,6 +276,8 @@ struct NesState {
     p: u8,
     pc: u16,
     cycles: u64,
+    saw_busy: bool,
+    saw_cancel: bool,
     ram: [u8; 2048],
     oam: [u8; 256],
     prg_rom: Vec<u8>,
@@ -383,6 +388,8 @@ impl NesState {
             p: F_I | F_U,
             pc: 0,
             cycles: 0,
+            saw_busy: false,
+            saw_cancel: false,
             ram: [0; 2048],
             oam: [0; 256],
             prg_rom,
@@ -770,7 +777,10 @@ impl NesState {
         if addr < 0x2000 {
             let zp = (addr & 0x07FF) as usize;
             self.ram[zp] = val;
-            if zp == 0x004F {
+            if zp == 0xA0 {
+                self.saw_busy |= val == 2;
+                self.saw_cancel |= self.saw_busy && val == 5;
+            } else if zp == 0x004F {
                 self.on_diag_signal(val);
             } else if zp == 0x004B && val == 1 && !self.preset_injected {
                 if let Some(p) = self.cfg.target_preset {
@@ -1308,6 +1318,9 @@ pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String>
         selftest: s.ram[0x51],
         nt_index: if (s.ppuctrl & 0x02) != 0 { 2 } else { 0 },
         pal1: s.palette[1],
+        saw_busy: s.saw_busy,
+        saw_cancel: s.saw_cancel,
+        cpu_ram: s.ram,
         prg_ram: s.prg_ram,
         nametable: s.nametable,
         t1_layers: s.t1_layers,

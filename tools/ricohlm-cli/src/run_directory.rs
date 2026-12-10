@@ -1,0 +1,164 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// A directory claimed atomically for this invocation. Drop only removes the
+/// directory we successfully created, including after a child fails to start.
+pub(crate) struct RunDirectory(pub(crate) PathBuf);
+
+impl RunDirectory {
+    pub(crate) fn create(parent: &Path) -> Result<Self, String> {
+        let parent = parent.canonicalize().map_err(|e| format!(
+            "Cannot establish run directory in {}: {e}. Build the ROMs first and use a writable build directory.",
+            parent.display()
+        ))?;
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        for sequence in 0..1024 {
+            let path = parent.join(format!("private-run-{}-{sequence}", std::process::id()));
+            match builder.create(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(err) => {
+                    return Err(format!(
+                        "Cannot create private run directory in {}: {err}",
+                        parent.display()
+                    ));
+                }
+            }
+        }
+        Err(format!(
+            "No private run directory slot available in {}",
+            parent.display()
+        ))
+    }
+}
+
+impl Drop for RunDirectory {
+    fn drop(&mut self) {
+        if let Err(err) = fs::remove_dir_all(&self.0) {
+            eprintln!(
+                "Could not clean private run directory {}: {err}",
+                self.0.display()
+            );
+        }
+    }
+}
+
+// Stage each output on its destination filesystem. Preserve the previous set
+// on a publish error, including errors encountered while preparing a preview.
+pub(crate) fn publish(
+    files: &[(&Path, &Path)],
+    replace: bool,
+    source: Option<&Path>,
+) -> Result<(), String> {
+    use std::collections::BTreeSet;
+
+    let source = source
+        .map(Path::canonicalize)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let mut destinations = BTreeSet::new();
+    let mut staged = Vec::new();
+    let mut parents = BTreeSet::new();
+    for &(input, output) in files {
+        let name = output.file_name().ok_or("output requires a filename")?;
+        let parent = output
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let parent = parent.canonicalize().map_err(|e| e.to_string())?;
+        let destination = parent.join(name);
+        if source.as_ref() == Some(&parent) || !destinations.insert(destination.clone()) {
+            return Err(format!(
+                "choose distinct outputs outside the cartridge source directory: {}",
+                output.display()
+            ));
+        }
+        let temp = RunDirectory::create(&parent)?;
+        fs::copy(input, temp.0.join("new"))
+            .map_err(|e| format!("stage {}: {e}", output.display()))?;
+        parents.insert(parent);
+        staged.push((temp, destination));
+    }
+    // Competing verifiers may publish to the same directory. Acquire directory
+    // locks in path order, including when the capture lives on another volume.
+    let mut locks = Vec::new();
+    for parent in parents {
+        let lock = fs::File::open(&parent).map_err(|e| e.to_string())?;
+        lock.lock()
+            .map_err(|e| format!("lock {}: {e}", parent.display()))?;
+        locks.push(lock);
+    }
+    for (temp, dest) in &staged {
+        match fs::symlink_metadata(dest) {
+            Ok(_) if !replace => return Err(format!("refusing to overwrite {}", dest.display())),
+            Ok(meta) if meta.is_file() => {
+                fs::hard_link(dest, temp.0.join("previous"))
+                    .map_err(|e| format!("preserve {}: {e}", dest.display()))?;
+            }
+            Ok(_) => return Err(format!("output is not a regular file: {}", dest.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    for index in 0..staged.len() {
+        let (temp, dest) = &staged[index];
+        if let Err(err) = fs::rename(temp.0.join("new"), dest) {
+            let mut message = format!("publish {}: {err}", dest.display());
+            for (previous, published) in staged.drain(..index).rev() {
+                let backup = previous.0.join("previous");
+                let result = if backup.exists() {
+                    fs::rename(&backup, &published)
+                } else {
+                    fs::remove_file(&published)
+                };
+                if let Err(e) = result {
+                    message.push_str(&format!(
+                        "; restore {}: {e}, retained {}",
+                        published.display(),
+                        previous.0.display()
+                    ));
+                    std::mem::forget(previous);
+                }
+            }
+            return Err(message);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_publication_preserves_the_previous_set() {
+        let scratch = RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let root = &scratch.0;
+        let input = root.join("new");
+        let rom = root.join("rom");
+        let map = root.join("map");
+        fs::write(&input, "updated").unwrap();
+        fs::write(&rom, "previous ROM").unwrap();
+        fs::create_dir(&map).unwrap();
+        let files = [
+            (input.as_path(), rom.as_path()),
+            (input.as_path(), map.as_path()),
+        ];
+        assert!(publish(&files, true, None).is_err());
+        assert_eq!(fs::read(&rom).unwrap(), b"previous ROM");
+        fs::remove_dir(&map).unwrap();
+        fs::write(&map, "previous map").unwrap();
+        assert!(publish(&files, false, None).is_err());
+        assert_eq!(fs::read(&rom).unwrap(), b"previous ROM");
+        assert_eq!(fs::read(&map).unwrap(), b"previous map");
+        publish(&files, true, None).unwrap();
+        assert_eq!(fs::read(&rom).unwrap(), b"updated");
+        assert_eq!(fs::read(&map).unwrap(), b"updated");
+    }
+}
