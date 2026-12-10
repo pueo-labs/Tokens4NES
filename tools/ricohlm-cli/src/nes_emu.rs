@@ -44,6 +44,7 @@ const NES_PAL_RGB: [[u8; 3]; 64] = [
 #[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct EmittedToken {
+    pub head_scratch: [i16; 4],
     pub pos: usize,
     pub id: u16,
     pub crc: u16,
@@ -725,7 +726,12 @@ impl NesState {
             let dt = self.cycles.saturating_sub(self.prev_token_cycles);
             self.prev_token_cycles = self.cycles;
             let st = self.ram[0x51];
+            let head_scratch = std::array::from_fn(|i| {
+                let offset = 0x3c0 + 2 * i;
+                i16::from_le_bytes([self.prg_ram[offset], self.prg_ram[offset + 1]])
+            });
             self.tokens.push(EmittedToken {
+                head_scratch,
                 pos,
                 id: tok,
                 crc,

@@ -36,6 +36,19 @@ Wave 43 gives Pulse Deck one editable offbeat harmony lane, a four-seed replay c
 
 Wave 42 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48624525521). Wave 44 adds a reproducible Rust trainer and an opt-in Low Water student on SXROM and MMC5. The selected student reproduced 138/160 held-out lines. The authored control achieved 160/160 and has the lower interaction latency. The [student experiment](docs/nes-student.md) records the missed ferry decision, the native abstention and both mapper receipts.
 
+### Remaining production work after the first playable takes
+
+The open issues also describe player journeys beyond their original checkboxes. The following order reuses the runtime, controller, memory and audio measurements above. Each row has its own main CI run.
+
+| Wave | Dependency and work | Observable finish |
+| --- | --- | --- |
+| 46. Creative terminal and bench | Use the keyboard, preserved SYS draft and calibrated student from 37 and 44. Add scene and twist choice, keep/continue and a separate Studio lookup with a visible source (#32, #45, #1). | Cold controller runs on both mappers retain text across cancel, distinguish the two settings, show first whole phrase and reject a wrong fact or timing label. |
+| 47. Save and recall | Use the two-slot saves and teacher abstention controls for Midnight Signal, Desk and Low Water (#33, #37, #41). | A changed transmission, corrected place and two witnesses produce the right optional line after reset. Uncertain, evicted and torn records take their authored paths. |
+| 48. Edit, dispatch and paint | Build on the clean starter and native game replays (#34, #36, #38). | Edit and reopen a posting, route an emergency under inference, and reopen a postcard after a horizon edit. Compare on/off results, input counts and visible tile changes. |
+| 49. Voice and performance | Reuse the score traces, recordings and callback timers (#39, #40, #42, #43, #62). | Record three contrasting voiced phrases, an authored timeout, a replayed station edition and turtle movement through an idle cue. Compare held-out musical motifs and rejected producer choices with the rules take. |
+| 50. Kit and scene budgets | Freeze the preceding effects and exercise the shared lifecycle cases, complete cart route graph, generated projects and busiest frames (#46, #50, #51, #57). | Verify both game consumers, replay each generated route from clean input, reject unreachable actions and wrong images, and record peak queue and vblank costs on the exact ROM. |
+| 51. Cross-console and Story Lab receipts | Reconcile the held-out evidence and device-specific kernels (#54, #56), then index exact builds, captures and remaining experiments for #1. | Publish corpus and checkpoint identities, matched numeric and latency comparisons and known misses. Track unavailable historical baseline inputs explicitly. Physical proof is a separate follow-up under #3. |
+
 ### Native inference and agent work across the waves
 
 Each Tokens4 project should own its device implementation. Share scenario descriptions, action semantics and expected observations across projects. For NES, keep inference, action scoring, validation, cancellation and game effects in ca65. Reserve the Rust host for the oracle, packing, training and replay. Preserve separate results for SXROM and EWROM.

@@ -77,3 +77,14 @@ All four videos contain Nestopia audio and play at the original NTSC pace. The t
 - [Second Shift, complete 16-bar rules take](captures/second-shift-rules-28f7d8b3e113bb2619818d5f8b4ea5fea745a9c6be1405cb4e8930b5e267b110.mp4)
 
 The [score and register receipts](music-replay.md) give the token, editable step and downbeat for every live change. Blind listener preference is unmeasured.
+
+### Second Shift producer comparison
+
+These four Nestopia captures use the same SXROM build, stock checkpoint, synthetic NES voices, starting motif, tempo and gain. The full wait is included. Each filename ends in the cartridge SHA-256.
+
+- [Written rules arrangement](captures/second-shift-rules-0b0f6721dfd7b55ec7bcd28a9ecf5057b2e2399f33b7e73a7744bd01760b03e2.mp4)
+- [Left requests space](captures/second-shift-space-0b0f6721dfd7b55ec7bcd28a9ecf5057b2e2399f33b7e73a7744bd01760b03e2.mp4)
+- [Right requests lift](captures/second-shift-lift-0b0f6721dfd7b55ec7bcd28a9ecf5057b2e2399f33b7e73a7744bd01760b03e2.mp4)
+- [Right requests lift, then B restores the written answer](captures/second-shift-revert-0b0f6721dfd7b55ec7bcd28a9ecf5057b2e2399f33b7e73a7744bd01760b03e2.mp4)
+
+The written take starts near 3 seconds. The model-directed takes start near 61 seconds and change the answer at bar nine, near 76 seconds. Across matched 29.7-second performance windows each measured -15.5 LUFS integrated. Compare the second pulse against the returning lead. The event trace and pitch checks are in the [music replay](music-replay.md).

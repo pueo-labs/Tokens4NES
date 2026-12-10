@@ -62,3 +62,14 @@ First diagnostic token took 4334 to 4340 SXROM frames and 3052 to 3057 MMC5 fram
 Exact ROM SHA-256 for the table is `a00deacb746f6eefa13db58038051a75ab2eddc0439fb13511202d41be600e64` on SXROM and `9997bc32e502850e7c3c3051700f6501c4c8243da62cfef2b80bec9350c96a5c` on MMC5. Build staging checks the linked weight banks against the qualifying conversion before publishing a ROM. This caught a real assembly search-path error when stock tables were already present in the checkout.
 
 The two normal-speed Nestopia recordings start at cold boot and use the same lamp placement and inputs apart from the gate choice. The ferry route displays the accepted line. The beds route shows the native abstention while preserving the correct gate state. [Ferry route](captures/low-water-student-ferry-a00deacb746f6eefa13db58038051a75ab2eddc0439fb13511202d41be600e64.mp4) and [seed beds route](captures/low-water-student-beds-a00deacb746f6eefa13db58038051a75ab2eddc0439fb13511202d41be600e64.mp4).
+
+## Local teacher calibration
+
+The frozen panel used eight training-only fact combinations from Dock, Pier, Mill and Well. Each prompt requested one line of two or three simple English words with only the supplied facts. The resident Qwen4-35B-A3B BF16 teacher ran under llama.cpp build b12977-1579b0254. The chat template SHA-256 was `32f281fe8dda4d01939d4e09d77804c507b5217f341525ec1b1e495638e9c64b`. The local verification record did not identify an upstream weight revision. The published model card identifies the model and its license. [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)
+
+| Arm | Attempts | Stopped replies outside the cartridge token budget | Missing reply | Admitted |
+| --- | ---: | ---: | ---: | ---: |
+| Greedy, temperature zero | 8 | 7 | 1 | 0 |
+| Sample, temperature 0.7 | 8 | 8 | 0 | 0 |
+
+Both arms used seed 1337, disabled reasoning and a 32-teacher-token completion limit. The sample arm used top-p 0.8, top-k 20, presence penalty 1.5 and repetition penalty 1.0. The first greedy request timed out. All fifteen completed replies failed the four-to-eight visible tok512-token check before semantic grading. The grading receipt SHA-256 was `1c21aac4bbdab7d926a637ad5eb9387d5be6bdb598cb146d3ef9da9fbf100f49`. Zero admitted rows ended the teacher experiment before scale-up. The paired scratch and warm-start experiments above used only the original controlled corpus.

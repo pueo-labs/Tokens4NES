@@ -326,3 +326,9 @@ Notice Board's SXROM guide repacks three stock classifier rows from the same con
 ## Optional supervised student
 
 The Low Water foundry uses the existing 64-wide, five-layer tied transformer and the same converter and assembly arithmetic. Its host objective sums cross-entropy only for shifted completion IDs and EOS. The prompt is at most eight tokens including BOS. The supervised tail has four to eight visible tokens plus EOS, so an input contains at most 17 tokens. Global gradient clipping is applied after division by the number of eligible targets across the entire batch. The CPU derivative check compares the existing float reference and all eleven parameter groups, including the shared embedding/classifier. The [student measurements](nes-student.md) give float-to-integer KL and top-1 agreement separately from integer-to-cartridge T2.
+
+## Second Shift constrained head
+
+The stock tied classifier has 512 outputs. While a producer request is active, the cartridge packs the four selected rows in the fixed bank, in stop, rise, hold and pickup order (IDs 426, 350, 353 and 269). The table contains 4 x 64 signed weight bytes and two multiplier bytes per row, 264 bytes total. Each output uses the stock 64-input integer dot product, row multiplier, scaling, saturation bounds and signed Q9 output. Strict signed comparison retains the first row on a tie. During all other jobs the standard classifier remains available.
+
+The music replay checks all eight signed scores from each two-decision take against the matching rows of the full Rust integer classifier at the same positions. It also checks the emitted IDs and running token CRC. The score chooses an operation on the harmony lane. Note bounds, allowed onsets, tempo and the commit bar are owned by the sequencer.

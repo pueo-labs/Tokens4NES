@@ -1,5 +1,5 @@
+use crate::nes_emu::{NTSC_VBLANK_BUDGET, RunConfig, RunResult, run_nes_rom};
 use crate::nes2::sha256_hex;
-use crate::nes_emu::{run_nes_rom, RunConfig, RunResult, NTSC_VBLANK_BUDGET};
 use crate::ref_model::IntTransformer;
 use std::{fmt::Write, fs, path::Path};
 
@@ -9,7 +9,7 @@ fn play(rom: &Path, frames: u32, taps: &[(u32, u8)]) -> Result<RunResult, String
         RunConfig {
             max_frames: frames,
             record_apu: true,
-            watch_ram: Some((0x200, 0x26b)),
+            watch_ram: Some((0x200, 0x279)),
             pad_events: taps
                 .iter()
                 .flat_map(|&(f, b)| [(f, b), (f + 2, 0)])
@@ -95,6 +95,138 @@ fn check_song(rom: &Path, doc: &mut String) -> Result<(), String> {
     Ok(())
 }
 
+fn check_model_songs(
+    rom: &Path,
+    oracle: &mut IntTransformer,
+    doc: &mut String,
+) -> Result<(), String> {
+    let rules = play(rom, 2300, &[])?;
+    let downbeat = |result: &RunResult| result.ram_writes.iter()
+        .find(|&&(_, address, value)| address == 0x264 && value == 1)
+        .map(|event| event.0).ok_or("missing first downbeat");
+    let rules_start = downbeat(&rules)?;
+    let mut tracks = vec![rules.apu_writes.iter()
+        .filter(|e| e.0 >= rules_start && e.0 <= rules_start + 1792)
+        .map(|e| (e.0 - rules_start, e.1, e.2)).collect()];
+    for (label, button, brief) in [("space", 2, 353), ("lift", 1, 350)] {
+        let mut history = vec![1, 399, brief];
+        let mut expected = Vec::new();
+        let mut crc = 0xffff;
+        oracle.reset_cache();
+        for pos in 0..4 {
+            let logits = oracle.forward(history[pos], pos, None);
+            if pos < 2 {
+                continue;
+            }
+            let mut best = 426;
+            for id in [350, 353, 269] {
+                if logits[id] > logits[best] {
+                    best = id;
+                }
+            }
+            crc = crate::ref_model::crc16_update_token(crc, best as u16);
+            expected.push((pos, best as u16, crc, [426, 350, 353, 269].map(|id| logits[id])));
+            history.push(best);
+        }
+        let take = play(rom, 7800, &[(230, button)])?;
+        let got: Vec<_> = take.tokens.iter().map(|t| (t.pos, t.id, t.crc, t.head_scratch)).collect();
+        let returns: Vec<_> = take
+            .ram_writes
+            .iter()
+            .filter(|&&(_, a, v)| a == 0x279 && v == 1)
+            .collect();
+        let ends: Vec<_> = take
+            .ram_writes
+            .iter()
+            .filter(|&&(_, a, v)| a == 0x265 && v == 1)
+            .collect();
+        if got != expected || ends.len() != 2 || returns.len() != 1 || take.cpu_ram[0x271] != 1 {
+            return Err(format!(
+                "{label} expected {expected:?}, got {got:?} ends={ends:?} returns={returns:?} state={:?}",
+                &take.cpu_ram[0x26e..0x27a]
+            ));
+        }
+        let start = take
+            .ram_writes
+            .iter()
+            .find(|&&(f, a, v)| f > ends[0].0 && a == 0x264 && v == 1)
+            .ok_or("model song never started")?
+            .0;
+        let end = ends[1].0;
+        let audio: Vec<_> = take
+            .apu_writes
+            .iter()
+            .filter(|e| e.0 >= start && e.0 <= end)
+            .map(|&(f, a, v)| (f - start, a, v))
+            .collect();
+        if end - start != 1792 || take.apu_writes.iter().any(|e| e.0 > end) {
+            return Err("model take did not finish sixteen bars in silence".into());
+        }
+        writeln!(doc,"The {label} draft scored {:?} against the stock full head at T2. A new take started at frame {start}, applied both operations at frame {} and finished at {end}. Peak NMI was {} cycles. Relative APU hash: `{}`.",history[3..].to_vec(),returns[0].0,take.max_nmi_cyc,digest(&audio)).unwrap();
+        tracks.push(audio);
+    }
+    let locked = |events: &Vec<(u32, u16, u8)>| {
+        events
+            .iter()
+            .copied()
+            .filter(|e| !(0x4004..=0x4007).contains(&e.1))
+            .collect::<Vec<_>>()
+    };
+    if tracks[1] == tracks[2] || tracks[1..].iter().any(|t| locked(t) != locked(&tracks[0])) {
+        return Err("intent failed to change only the answer lane".into());
+    }
+    let changed = play(rom, 7500, &[(230, 1), (750, 2)])?;
+    let changed_ids: Vec<_> = changed.tokens.iter().map(|t| t.id).collect();
+    if changed_ids != [353, 353] || changed.cpu_ram[0x279] != 1 || !changed.saw_cancel {
+        return Err(format!(
+            "replacement brief leaked old work: {changed_ids:?}"
+        ));
+    }
+    let pinned = play(rom, 7500, &[(230, 1), (750, 0x28), (950, 0x28)])?;
+    if !pinned.saw_cancel || pinned.cpu_ram[0x279] != 0 || !pinned.tokens.is_empty() {
+        return Err("unpin resurrected a revoked draft".into());
+    }
+    let baseline = play(rom, 7800, &[(230, 1)])?;
+    let commit = baseline
+        .ram_writes
+        .iter()
+        .find(|(_, a, v)| *a == 0x279 && *v == 1)
+        .ok_or("missing accepted edit")?
+        .0;
+    let before = play(rom, commit - 1, &[(230, 1)])?;
+    let undone = play(rom, commit + 114, &[(230, 1), (commit + 10, 64), (commit + 16, 64)])?;
+    // The authored return restores 11 and 15 to notes 5 and 8 before the draft is applied.
+    if undone.cpu_ram[0x279] != 0
+        || undone.cpu_ram[0x219] != before.cpu_ram[0x219]
+        || undone.cpu_ram[0x21b] != 5
+        || undone.cpu_ram[0x21d] != before.cpu_ram[0x21d]
+        || undone.cpu_ram[0x21f] != 8
+    {
+        return Err("revert failed to restore the four pre-edit offbeats".into());
+    }
+    let draft_ready = baseline.ram_writes.iter()
+        .find(|&&(_, a, v)| a == 0x270 && v == 1)
+        .ok_or("missing publication of draft")?.0;
+    for button in [0x40, 0x28] {
+        let denied = play(rom, 6400, &[(230, 1), (draft_ready, button)])?;
+        let starts = denied.ram_writes.iter().filter(|&&(_, a, v)| a == 0x264 && v == 1).count();
+        if starts != 1 || denied.cpu_ram[0x271] != 0 || denied.cpu_ram[0x279] != 0 {
+            return Err(format!("control {button} at publication admitted an obsolete take"));
+        }
+    }
+    let late_bar = commit + 5 * 112;
+    let reference = play(rom, rules_start + 14 * 112 + 4, &[])?;
+    let restored = play(rom, late_bar + 116, &[(230, 1), (late_bar + 5, 64)])?;
+    if restored.cpu_ram[0x210..0x220] != reference.cpu_ram[0x210..0x220] {
+        return Err(format!("late revert at {}: {:?} versus {:?}, bars {}, {}, accepted {}", late_bar, &restored.cpu_ram[0x210..0x220], &reference.cpu_ram[0x210..0x220], restored.cpu_ram[0x264],reference.cpu_ram[0x264],restored.cpu_ram[0x279]));
+    }
+    let cancel = play(rom, 7000, &[(230, 1), (800, 64)])?;
+    if !cancel.saw_cancel || cancel.cpu_ram[0x279] != 0 || cancel.cpu_ram[0x271] != 0 {
+        return Err("cancel kept an obsolete draft".into());
+    }
+    Ok(())
+}
+
 pub fn verify(root: &Path, write: bool) -> Result<(), String> {
     let rom = root.join("build/pulse_deck_sxrom.nes");
     let mut reference = IntTransformer::load(&root.join("tables"))?;
@@ -132,8 +264,10 @@ pub fn verify(root: &Path, write: bool) -> Result<(), String> {
     if locked(&stock) != locked(&pinned) {
         return Err("harmony proposal changed a locked channel event".into());
     }
-    let mut doc=String::from("# NES music replay\n\nT2 covers all four emitted token IDs and CRCs against the integer reference. The Rust NES emulator records the frame, register and value of every APU write. SHA-256 covers little-endian u32 frame, u16 address and u8 value in order. The trace includes boot.\n\n| Token ID | Emitted frame | Applied bar | Applied frame | Arp step (0-15) | Previous | Accepted |\n| ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
-    let mut state = [0u8; 0x6c];
+    let mut doc = String::from(
+        "# NES music replay\n\nT2 covers all four emitted token IDs and CRCs against the integer reference. The Rust NES emulator records the frame, register and value of every APU write. SHA-256 covers little-endian u32 frame, u16 address and u8 value in order. The trace includes boot.\n\n| Token ID | Emitted frame | Applied bar | Applied frame | Arp step (0-15) | Previous | Accepted |\n| ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n",
+    );
+    let mut state = [0u8; 0x7a];
     let mut bar_frame = 0;
     let mut index = 0;
     for &(frame, addr, value) in &stock.ram_writes {
@@ -213,6 +347,11 @@ pub fn verify(root: &Path, write: bool) -> Result<(), String> {
     }
     writeln!(doc,"\nThe default run used {} register writes, SHA-256 `{}`, and peaked at {} NMI cycles. Pinning the harmony preserved all lead, triangle and noise events with identical frame numbers. Cancel and seed restart preserved the bar clock. Undo restored the original harmony.\n",stock.apu_writes.len(),digest(&stock.apu_writes),stock.max_nmi_cyc).unwrap();
     check_song(&root.join("build/second_shift_sxrom.nes"), &mut doc)?;
+    check_model_songs(
+        &root.join("build/second_shift_sxrom.nes"),
+        &mut reference,
+        &mut doc,
+    )?;
     let path = root.join("docs/music-replay.md");
     if write {
         fs::write(path, &doc).map_err(|e| e.to_string())?;

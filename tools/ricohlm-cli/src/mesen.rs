@@ -950,6 +950,23 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             writeln!(special,"- {mode} on `{}`: {}",run.rom_sha,run.receipt.trim()).unwrap();
         }
     }
+    if cart.is_none_or(|name|name=="second_shift"){
+        for (mode,code,reason) in [
+            ("producer-space",0,"two exact operations and a finished model take"),
+            ("producer-lift",0,"two exact operations and a finished model take"),
+            ("producer-bad-note",5,"producer return score mismatch"),
+            ("producer-cancel",0,"cancel returned only the rules take"),
+            ("producer-missing-cancel",5,"admitted request never canceled"),
+        ]{
+            let receipt=scratch.0.join(format!("{mode}.txt"));
+            let run=run_mesen_case(binary,&roms["second_shift"],&root.join("test/emu/mesen_producer.lua"),mode,&receipt,None,6500,120,None,mode,&receipt)?;
+            if run.exit_code!=code || run.receipt.trim()!=reason {
+                return Err(format!("{mode}: unexpected ({}): {}",run.exit_code,run.receipt.trim()));
+            }
+            writeln!(special,"- {mode} on `{}`: {}",run.rom_sha,run.receipt.trim()).unwrap();
+            println!("  [PASS] {mode} {}",run.rom_sha);
+        }
+    }
     let script = root.join("test/emu/mesen_scenarios.lua");
     let mut battery = None;
     for (cart_name, mode, prompt, code, reason) in [

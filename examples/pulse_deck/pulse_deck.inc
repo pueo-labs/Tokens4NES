@@ -85,6 +85,28 @@ PD_NEW_SEED     = $026C
 PD_UNDO_REQ     = $026D
 PD_RING         = $0280 ; 64B ASCII ticker ring ($0280-$02BF)
 
+.ifdef SECOND_SHIFT
+MODEL_HAS_ACTION_HEAD = 1
+SS_REQUEST = $026E              ; 1 space, 2 lift
+SS_ACTIVE = $026F
+SS_ARMED = $0270
+SS_MODEL_TAKE = $0271
+SS_BRIEF = $0272
+SS_REV = $0273
+SS_COUNT = $0274
+SS_CHOICE = $0275
+SS_BEST_HI = $0276
+SS_OPS = $0277                  ; staged pair
+SS_ACCEPTED = $0279
+SS_PROMPT = $02C0               ; three 16-bit IDs
+SS_TAKE_OPS = $02C6             ; immutable pair for the playing take
+SS_CLEAR_PROGRESS = $02CF       ; erase completed progress on its own vblank
+SS_ARMED_REV = $02CE             ; immutable revision of the published draft
+SS_CONSUMED = $02CD             ; last request revision acknowledged by main
+SS_REVERT = $02C8
+SS_SAVED_LANE = $02C9           ; four offbeats before the return edit
+.endif
+
 reset_handler:
     sei
     cld
@@ -199,12 +221,6 @@ reset_handler:
     lda #0
     sta PPUSCROLL
     sta PPUSCROLL
-    lda #$80
-    sta PPUCTRL
-    lda #$0A
-    sta PPUMASK
-
-    ; Immediately kick off first live stories260K jam phrase while 60 Hz beat pumps!
 .ifdef SECOND_SHIFT
     lda #1
     sta PD_RULES
@@ -213,11 +229,19 @@ reset_handler:
     jsr pd_load_genre_preset
     lda #0
     sta PD_AUTO_JAM
-.else
+.endif
+    lda #$80
+    sta PPUCTRL
+    lda #$0A
+    sta PPUMASK
+.ifndef SECOND_SHIFT
     jsr pd_begin_ai_phrase
 .endif
 
 pd_main:
+.ifdef SECOND_SHIFT
+    jsr ss_service
+.endif
     lda PD_NEW_SEED
     beq :+
     lda #0
@@ -262,7 +286,11 @@ pd_main:
     lda ZP_PD_REQ_ID
     jsr rt_get_fragment
     beq :+
+.ifdef SECOND_SHIFT
+    jsr ss_capture_action
+.else
     jsr pd_apply_live_token
+.endif
 :
     jmp pd_main
 
@@ -270,10 +298,17 @@ pd_main:
     lda ZP_PD_REQ_ID
     jsr rt_get_fragment
     beq :+
+.ifdef SECOND_SHIFT
+    jsr ss_capture_action
+.else
     jsr pd_apply_live_token
+.endif
 :
     lda #0
     sta ZP_PD_LIVE
+.ifdef SECOND_SHIFT
+    jsr ss_finish_draft
+.endif
     inc PD_PHRASE
     lda PD_PHRASE
     and #$03
@@ -285,6 +320,9 @@ pd_main:
 
 @cancel:
     lda #0
+.ifdef SECOND_SHIFT
+    sta SS_ACTIVE
+.endif
     sta ZP_PD_LIVE
     sta ZP_PD_R_HEAD
     sta ZP_PD_R_TAIL
@@ -304,18 +342,23 @@ pd_main:
 pd_handle_pad:
 .ifdef SECOND_SHIFT
     lda PD_FINISHED
-    beq @playing
+    bne @ignore
     txa
-    and #$80
+    and #$10
     beq @ignore
+    jmp pd_toggle_mute
+@ignore:
+    rts
+ss_restart:
     lda #0
     sta PD_BARS
+    sta SS_ACCEPTED
+    sta SS_REVERT
     sta ZP_PD_STEP
     sta ZP_PD_BAR
     sta PD_EVOLVES
     sta PD_SCORE_REV
     sta PD_UNDO_REQ
-    sta PD_PIN
     sta ZP_PD_MUTED
     sta PD_P1_VOL
     sta PD_P2_VOL
@@ -335,15 +378,7 @@ pd_handle_pad:
     sta ZP_PD_DIRTY
     lda #0
     sta PD_FINISHED
-@ignore:
     rts
-@playing:
-    txa
-    and #$10
-    bne :+
-    rts
-:
-    jmp @chk_st
 .endif
 @ordinary:
     ; RIGHT ($01): next electronica genre
@@ -420,6 +455,7 @@ pd_handle_pad:
     rts
 
 @chk_st:
+pd_toggle_mute = *
     ; START ($10): Mute / Unmute 2A03 audio
     txa
     and #$10
@@ -659,6 +695,12 @@ pd_pad_chords:
     sta PD_PIN
     lda #0
     sta PD_PENDING
+.ifdef SECOND_SHIFT
+    jsr pd_revoke
+    lda #0
+    sta SS_REQUEST
+    sta SS_ARMED
+.endif
     jmp @handled
 @try_rules:
 .ifndef SECOND_SHIFT
@@ -747,7 +789,9 @@ pd_bar_boundary:
     sta PD_ARP+11
     lda #8
     sta PD_ARP+15
+    jsr ss_commit_return
 :
+    jsr ss_undo_return
 .endif
     lda PD_UNDO_REQ
     beq @rules_producer
@@ -786,6 +830,27 @@ pd_bar_boundary:
     clc
     adc #2
     and #7
+.ifdef SECOND_SHIFT
+    ldy SS_ACCEPTED
+    beq @original_lane
+    ; Advance the rules-only shadow as well. A late revert must retain
+    ; the rules producer's later bar edits, including its equal-note toggle.
+    pha
+    txa
+    sec
+    sbc #9
+    lsr a
+    tay
+    pla
+    pha
+    cmp SS_SAVED_LANE,y
+    bne :+
+    eor #1
+:
+    sta SS_SAVED_LANE,y
+    pla
+@original_lane:
+.endif
     cmp PD_ARP,x
     bne :+
     eor #1
@@ -910,6 +975,13 @@ nmi_handler:
 
     ; B ($40) while live cancels inference cleanly & toggles AUTO-JAM off!
     jsr pd_pad_chords
+.ifdef SECOND_SHIFT
+    jsr ss_request_pad
+    jsr ss_transport
+    bcc :+
+    jmp @done
+:
+.endif
     lda ZP_NMI_TMP1
     and #$03
     beq @try_cancel
@@ -1129,6 +1201,23 @@ nmi_handler:
     sta PPUADDR
     lda ZP_PD_MUTED
     bne @st_mut
+.ifdef SECOND_SHIFT
+    ldx #0
+    lda SS_ACTIVE
+    bne @draft_label
+    lda SS_MODEL_TAKE
+    beq @transport_label
+    inx
+    bne @transport_label
+@draft_label:
+    ldx #2
+@transport_label:
+    lda ss_status_lo,x
+    sta ZP_PD_PTR
+    lda ss_status_hi,x
+    sta ZP_PD_PTR+1
+    jmp @st_p
+.endif
     lda PD_RULES
     beq :+
     lda #<pd_rules_mode
@@ -1185,9 +1274,26 @@ nmi_handler:
     bcc @section
     inx
 @section:
+    lda SS_ACTIVE
+    beq @mode
+    lda #<ss_drafting
+    sta ZP_PD_PTR
+    lda #>ss_drafting
+    jmp @section_ptr
+@mode:
+    lda SS_MODEL_TAKE
+    beq @base_section
+    cpx #4
+    beq @base_section
+    lda ss_sections_lo,x
+    sta ZP_PD_PTR
+    lda ss_sections_hi,x
+    jmp @section_ptr
+@base_section:
     lda pd_sections_lo,x
     sta ZP_PD_PTR
     lda pd_sections_hi,x
+@section_ptr:
     sta ZP_PD_PTR+1
     jsr pd_puts
     lda PD_PIN
@@ -1237,6 +1343,30 @@ nmi_handler:
     jmp @done
 
 @p5_live:
+.ifdef SECOND_SHIFT
+    lda SS_ACTIVE
+    bne @layer
+    lda SS_CLEAR_PROGRESS
+    bne :+
+    jmp @drain
+:
+    lda #0
+    sta SS_CLEAR_PROGRESS
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    sta PPUADDR
+    lda #' '
+    ldx #27
+@clear_progress:
+    sta PPUDATA
+    dex
+    bne @clear_progress
+    jmp @done
+@layer:
+    lda #1
+    sta SS_CLEAR_PROGRESS
+.endif
     ; Live 60 Hz LLM Evolution Progress Bar on Row 17 ($2222) while AUTO-JAM is active!
     lda ZP_PD_LIVE
     beq @drain
@@ -1723,6 +1853,20 @@ pd_hex_digits: .byte "0123456789ABCDEF"
 pd_rules_mode: .byte "  RULES ARRANGER   EDIT:",0
 pd_answer: .byte "ARP STEP ",0
 .ifdef SECOND_SHIFT
+.include "examples/second_shift/producer.inc"
+.include "examples/second_shift/producer_head.inc"
+ss_status_lo: .byte <ss_rules,<ss_auto,<ss_draft
+ss_status_hi: .byte >ss_rules,>ss_auto,>ss_draft
+ss_rules: .byte "  RULES TAKE       EDIT:",0
+ss_auto:  .byte "  AUTO TAKE        EDIT:",0
+ss_draft: .byte "  PRODUCER DRAFT   EDIT:",0
+ss_drafting: .byte "DRAFTING / B TO CANCEL  ",0
+ss_sections_lo: .byte <ss_intro,<ss_break,<ss_return,<ss_outro
+ss_sections_hi: .byte >ss_intro,>ss_break,>ss_return,>ss_outro
+ss_intro: .byte "AUTO / 01 NIGHT GROOVE  ",0
+ss_break: .byte "AUTO / 02 LIGHTS DOWN   ",0
+ss_return: .byte "AUTO / 03 TWO-NOTE REPLY",0
+ss_outro: .byte "AUTO / 04 LAST TRAIN    ",0
 pd_sections_lo: .byte <pd_intro,<pd_break,<pd_return,<pd_outro,<pd_ending
 pd_sections_hi: .byte >pd_intro,>pd_break,>pd_return,>pd_outro,>pd_ending
 pd_intro:  .byte "RULES / 01 NIGHT GROOVE ",0
@@ -1881,15 +2025,23 @@ str_pd_title:   .byte $FC,$FA,$FD," PULSE DECK: 6502 EDM ",$FE,$20,$20, 0
 .endif
 str_pd_seq:     .byte "SEQ: [                ]     ", 0
 str_pd_ai_pfx:  .byte "[AI JAM] ", 0
+.ifdef SECOND_SHIFT
+str_pd_thk:     .byte " DRAFT / LAYER ",0
+.else
 str_pd_thk:     .byte " NEXT MUTATION L", 0
+.endif
 str_pd_thk2:    .byte "/5 [", 0
+.ifdef SECOND_SHIFT
+str_pd_paused:  .byte "DRAFT CANCELED            ",0
+.else
 str_pd_paused:  .byte "[AI PAUSED - BEAT LIVE!]  ", 0
+.endif
 str_pd_jon:     .byte $1B," AUTO-JAM: ON   EVOLVE:", 0
 str_pd_joff:    .byte $1B," AUTO-JAM: OFF  EVOLVE:", 0
 str_pd_mute:    .byte "  AUDIO MUTED    EVOLVE:", 0
 .ifdef SECOND_SHIFT
-str_pd_ctrl1: .byte "START:MONITOR  SEL+UP:PIN",0
-str_pd_ctrl2: .byte "A:REPLAY AFTER THE LAST BAR",0
+str_pd_ctrl1: .byte "L:SPACE R:LIFT SEL+UP:PIN",0
+str_pd_ctrl2: .byte "B:REVERT A:REPLAY ST:MUTE",0
 .else
 str_pd_ctrl1:   .byte "L/R:VIBE U/D:BPM A:DROP     ", 0
 str_pd_ctrl2:   .byte "SEL+A:UNDO SEL+UP:PIN       ", 0
