@@ -179,7 +179,7 @@ fn has_emoji(s: &str) -> bool {
 
 // Match repository-root tool paths in prose, code samples and Markdown links.
 // A slash inside a URL remains part of the token, so remote paths stay remote.
-fn missing_tool_paths(root: &Path, markdown: &str) -> Vec<String> {
+fn missing_tool_paths(tracked: &[String], markdown: &str) -> Vec<String> {
     let mut missing = Vec::new();
     let mut history_level = None;
     for (i, line) in markdown.lines().enumerate() {
@@ -201,9 +201,11 @@ fn missing_tool_paths(root: &Path, markdown: &str) -> Vec<String> {
         }
         for token in line.split(|c: char| !(c.is_ascii_alphanumeric() || "/._-".contains(c))) {
             let path = token.trim_end_matches('.');
-            if (path.starts_with("tools/") || path.starts_with("test/"))
-                && !root.join(path).exists()
-            {
+            if !(path.starts_with("tools/") || path.starts_with("test/")) {
+                continue;
+            }
+            let directory = format!("{}/", path.trim_end_matches('/'));
+            if !tracked.iter().any(|file| file == path || file.starts_with(&directory)) {
                 missing.push(format!("line {} references missing {}", i + 1, path));
             }
         }
@@ -217,11 +219,19 @@ mod tests {
 
     #[test]
     fn reports_missing_current_tool_paths() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let tracked = vec!["tools/ricohlm-cli/Cargo.toml".to_string()];
         let doc = "Use `tools/ricohlm-cli/Cargo.toml`.\n## Historical tooling\n`tools/old/tool`\n## Commands\nrun tools/missing.py.";
         assert_eq!(
-            missing_tool_paths(&root, doc),
+            missing_tool_paths(&tracked, doc),
             ["line 5 references missing tools/missing.py"]
+        );
+        assert!(missing_tool_paths(&tracked, "Use `tools/ricohlm-cli/`.").is_empty());
+        assert_eq!(
+            missing_tool_paths(&tracked, "tools/../README.md tools/ricohlm-cli/target/local"),
+            [
+                "line 1 references missing tools/../README.md",
+                "line 1 references missing tools/ricohlm-cli/target/local"
+            ]
         );
     }
 }
@@ -268,7 +278,7 @@ pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
         let content = fs::read_to_string(&full).map_err(|e| format!("{}: {}", rel, e))?;
         if ext == "md" {
             errors.extend(
-                missing_tool_paths(repo_root, &content)
+                missing_tool_paths(&tracked, &content)
                     .into_iter()
                     .map(|msg| format!("{}: {}", rel, msg)),
             );
