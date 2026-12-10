@@ -34,6 +34,7 @@ ZP_SV_PAD_NEW   = $BC
 ZP_SV_PAD_OLD   = $BD
 ZP_SV_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 
+SV_COMPLETE     = $02B0 ; exact complete utterance is eligible for replay
 SV_RING         = $0200 ; 64-byte PPU caption ring ($0200-$023F)
 SV_SPEECH_BUF   = $0280 ; 48-byte exact generated ASCII speech buffer ($0280-$02AF)
 
@@ -183,6 +184,25 @@ sv_main:
     pla
     tax
 
+    ; RIGHT repeats the exact finished line from the speech buffer.
+    and #1
+    beq @nav
+    lda SV_COMPLETE
+    beq @no_repeat
+    lda ZP_SV_AUDIO
+    beq @no_repeat
+    lda #0
+    sta ZP_SV_SPEAK_IDX
+    lda #1
+    sta ZP_SV_SPEAK_TMR
+    sta ZP_SV_SPEAKING
+    lda ZP_SV_DIRTY
+    ora #8
+    sta ZP_SV_DIRTY
+@no_repeat:
+    jmp sv_main
+@nav:
+    txa
     ; UP/DOWN: toggle line 0 vs 1
     and #$0C
     beq @chk_sel
@@ -240,7 +260,9 @@ sv_main:
 @chk_a:
     txa
     and #$80
-    beq sv_main
+    bne :+
+    jmp sv_main
+:
     jsr sv_begin_live_line
     jmp sv_main
 
@@ -274,6 +296,8 @@ sv_step_live:
 :
     lda #0
     sta ZP_SV_LIVE
+    lda #1
+    sta SV_COMPLETE
     ; Trigger Stage B serialized 6502 phoneme synth over SV_SPEECH_BUF!
     lda #0
     sta ZP_SV_SPEAK_IDX
@@ -288,6 +312,7 @@ sv_step_live:
 
 @cancel:
     lda #0
+    sta SV_COMPLETE
     sta ZP_SV_LIVE
     sta ZP_SV_SPEAKING
     sta ZP_SV_R_HEAD
@@ -300,6 +325,7 @@ sv_step_live:
 
 sv_begin_live_line:
     lda #0
+    sta SV_COMPLETE
     sta ZP_SV_SPEAKING
     sta ZP_SV_SPEAK_LEN
     sta ZP_SV_SPEAK_IDX
@@ -789,6 +815,7 @@ sv_puts:
 ; =============================================================================
 ; sv_noise_p: $FF = voiced (Pulse1+Triangle); $00..$0F = 2A03 Noise period
 ;             A    B    C    D    E    F    G    H    I    J    K    L    M
+    .byte "SVP1"
 sv_noise_p:
     .byte   $FF, $0C, $04, $0B, $FF, $05, $0D, $07, $FF, $09, $0A, $FF, $FF
 ;             N    O    P    Q    R    S    T    U    V    W    X    Y    Z
@@ -835,6 +862,6 @@ str_sv_thk:     .byte $FE," TUNING VOICE...  (B:STOP)", 0
 str_sv_spk:     .byte $1B," ON AIR: SPEAKING LIVE... ", 0
 str_sv_cue:     .byte $1B," RADIO CHIME CUE PLAYING  ", 0
 str_sv_mut:     .byte "  VOICE: MUTED (CAPTIONS)   ", 0
-str_sv_ctrl:    .byte "U/D:VOICE A:SAY SEL:MUTE    ", 0
+str_sv_ctrl:    .byte "U/D:LINE R:ECHO SELECT:MUTE", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

@@ -20,9 +20,12 @@ prompt_painter|authored|350|-|220:20 240:80|STYLE: CLASSIC GRAMMAR
 signal_voice|live|6500|338|220:80|VOICE A: HARBOR LOG
 signal_voice|cancel|900|-|220:80 450:40|VOICE A: HARBOR LOG
 signal_voice|authored|225|-|220:10|RADIO CHIME CUE
-intermission_club|live|6500|385|220:80|CALLBACK: STILL TOO LOUD
+intermission_club|live|6500|385|220:80|CALLBACK: WHAT A DAY.
 intermission_club|cancel|900|-|220:80 450:40|COMIC: [BACKSTAGE CUE!]
 intermission_club|authored|350|-|220:10 240:80|CROWD CHEERS WARMLY
+intermission_club_mmc5|live|6500|385|220:80|CALLBACK: WHAT A DAY.
+intermission_club_mmc5|cancel|900|-|220:80 450:40|COMIC: [BACKSTAGE CUE!]
+intermission_club_mmc5|authored|350|-|220:10 240:80|CROWD CHEERS WARMLY
 low_water|live|6500|403|215:02 235:80|INN BOARD
 low_water|cancel|900|-|215:02 235:80 450:40|INN: [QUIET NIGHT TONIGHT]
 low_water|authored|350|-|210:20 225:02 240:80|TIDE STILL RISING

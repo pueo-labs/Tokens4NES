@@ -156,13 +156,14 @@ lw_main:
     ; RIGHT ($01): walk right on village map
     and #$01
     beq @chk_l
-    inc ZP_LW_LOC
     lda ZP_LW_LOC
+    clc
+    adc #1
     cmp #4
     bcc :+
     lda #0
-    sta ZP_LW_LOC
 :
+    sta ZP_LW_LOC
     lda ZP_LW_DIRTY
     ora #$0D                        ; map + clear dlg + auth dlg
     sta ZP_LW_DIRTY
@@ -221,9 +222,22 @@ lw_main:
     beq @chk_a
     lda ZP_LW_LOC
     cmp #2
-    beq :+
+    beq @gate_b
+    bcs @outside
+    ; Carry the storm lamp to the dock or beds. Preserve both witness bits.
+    tax
+    lda ZP_LW_SPOKE
+    and #3
+    ora lw_lamp_flags,x
+    sta ZP_LW_SPOKE
+    jsr lw_sram_save
+    jsr lw_sfx_talk
+    lda ZP_LW_DIRTY
+    ora #$3D
+    sta ZP_LW_DIRTY
+@outside:
     jmp lw_main
-:
+@gate_b:
     lda #2
     sta ZP_LW_DECISION
     jsr lw_sfx_gate
@@ -303,6 +317,24 @@ lw_sfx_gate:
     sta APU_SQ1_HI
     rts
 
+lw_history_index:
+    ldx ZP_LW_DECISION
+    beq @ready
+    lda ZP_LW_SPOKE
+    and #$C0
+    beq @ready                      ; compatible with LW01 villages before the lamp
+    bmi @garden
+    inx
+    inx
+    rts
+@garden:
+    txa
+    clc
+    adc #4
+    tax
+@ready:
+    rts
+
 lw_start_inn_rumor:
     lda #0
     sta ZP_LW_COL
@@ -319,13 +351,13 @@ lw_start_inn_rumor:
     bne @auth_rumor
 
     ; History-conditioned prompt: Ferry(1)->[1,338] "She", Gardens(2)->[1,346] "He", Jammed(0)->[1,403] "Once"
-    ldx ZP_LW_DECISION
+    jsr lw_history_index
     lda lw_px_lo,x
     sta ZP_XPTR
     lda lw_px_hi,x
     sta ZP_XPTR+1
     jsr lw_push_str
-    ldx ZP_LW_DECISION
+    jsr lw_history_index
     lda lw_pr_lo,x
     sta ZP_RT_PROMPT_PTR
     lda lw_pr_hi,x
@@ -342,7 +374,7 @@ lw_start_inn_rumor:
     rts
 
 @auth_rumor:
-    ldx ZP_LW_DECISION
+    jsr lw_history_index
     lda lw_rm_lo,x
     sta ZP_XPTR
     lda lw_rm_hi,x
@@ -466,12 +498,23 @@ lw_sram_load:
     lda ZP_CRC_HI
     cmp PRG_SAVE_HDR+9
     bne @def
+    lda PRG_SAVE_HDR+7
+    cmp #RICOHLM_ABI_VER
+    bne @def
+    lda PRG_SAVE_HDR+6
+    and #$3C
+    bne @def
+    lda PRG_SAVE_HDR+6
+    and #$C0
+    cmp #$80
+    beq @def                        ; valid lamp encodings: 00, 40, C0
     lda PRG_SAVE_HDR+4
     cmp #3
     bcs @def
     sta ZP_LW_DECISION
     lda PRG_SAVE_HDR+5
-    and #1
+    cmp #2
+    bcs @def
     sta ZP_LW_MODEL_ON
     lda PRG_SAVE_HDR+6
     sta ZP_LW_SPOKE
@@ -619,6 +662,28 @@ nmi_handler:
     lda ZP_LW_DIRTY
     and #$DF
     sta ZP_LW_DIRTY
+    ; Refresh both lamp anchors, including the roof tile the lamp just left.
+    ldx #0
+@lamp:
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda lw_lamp_col,x
+    sta PPUADDR
+    lda ZP_LW_SPOKE
+    and #$C0
+    cmp lw_lamp_flags,x
+    beq @lit
+    ldy lw_lamp_offset,x
+    lda lw_bg_roofs,y
+    jmp @write_lamp
+@lit:
+    lda #$1F
+@write_lamp:
+    sta PPUDATA
+    inx
+    cpx #2
+    bne @lamp
     bit PPUSTATUS
     lda #$20
     sta PPUADDR
@@ -729,7 +794,9 @@ nmi_handler:
 @p4:
     lda ZP_LW_DIRTY
     and #$08
-    beq @p5
+    bne :+
+    jmp @p5
+:
     lda ZP_LW_DIRTY
     and #$F7
     sta ZP_LW_DIRTY
@@ -738,6 +805,23 @@ nmi_handler:
     sta PPUADDR
     lda #$A2
     sta PPUADDR
+    lda ZP_LW_LOC
+    cmp #2
+    bcs @base
+    tax
+    lda ZP_LW_SPOKE
+    and #$C0
+    beq @base
+    bpl @lamp_line
+    inx
+    inx
+@lamp_line:
+    lda lw_lamp_lo,x
+    sta ZP_LW_PTR
+    lda lw_lamp_hi,x
+    sta ZP_LW_PTR+1
+    jmp @put_dlg
+@base:
     ; Witness-memory special reactions (#28): same NPC remembers if you talked BEFORE throwing the gate!
     lda ZP_LW_LOC
     bne @chk_keep_wit
@@ -936,10 +1020,19 @@ lw_puts:
 ; Village Map & Memory-Reactive Dialogue Tables (Issue #28)
 ; =============================================================================
 lw_pal:         .byte $0F, $1A, $2A, $3A
+lw_lamp_col: .byte $A7,$AD
+lw_lamp_offset: .byte 5,11
+lw_lamp_flags: .byte $40,$C0
+lw_lamp_lo: .byte <dock_lit,<beds_dark,<dock_dark,<beds_lit
+lw_lamp_hi: .byte >dock_lit,>beds_dark,>dock_dark,>beds_lit
+dock_lit:  .byte "A LAMP GUIDES THE FERRY.    ",0
+beds_dark: .byte "KEEPER: BY MOONLIGHT THEN.  ",0
+dock_dark: .byte "BOATMAN: ROW BY MOONLIGHT.  ",0
+beds_lit:  .byte "A LAMP WARMS THE SEEDLINGS. ",0
 lw_bit_tbl:     .byte $01, $02
 
-lw_pr_lo:       .byte <lw_p0, <lw_p1, <lw_p2
-lw_pr_hi:       .byte >lw_p0, >lw_p1, >lw_p2
+lw_pr_lo:       .byte <lw_p0, <lw_p1, <lw_p2, <lw_p3, <lw_p4, <lw_p5, <lw_p6
+lw_pr_hi:       .byte >lw_p0, >lw_p1, >lw_p2, >lw_p3, >lw_p4, >lw_p5, >lw_p6
 lw_p0:          .word 1, 403        ; Jammed -> "Once"
 lw_p1:          .word 1, 338        ; Ferry saved -> "She"
 lw_p2:          .word 1, 346        ; Seed beds saved -> "He"
@@ -994,22 +1087,34 @@ d_in0: .byte "INN BOARD: A:HEAR RUMOR     ", 0
 d_in1: .byte "INN: FERRY SAVED! (A:RUMOR) ", 0
 d_in2: .byte "INN: SEEDS SAVED! (A:RUMOR) ", 0
 
-lw_rm_lo:       .byte <rm0, <rm1, <rm2
-lw_rm_hi:       .byte >rm0, >rm1, >rm2
+lw_rm_lo:       .byte <rm0, <rm1, <rm2, <lw_rm3, <lw_rm4, <lw_rm5, <lw_rm6
+lw_rm_hi:       .byte >rm0, >rm1, >rm2, >lw_rm3, >lw_rm4, >lw_rm5, >lw_rm6
 rm0:            .byte "[AUTH] TIDE STILL RISING. ", 0
 rm1:            .byte "[AUTH] FERRY BELLS RING!  ", 0
 rm2:            .byte "[AUTH] GREEN SHOOTS SPROUT", 0
 
-lw_px_lo:        .byte <lw_px0, <lw_px1, <lw_px2
-lw_px_hi:        .byte >lw_px0, >lw_px1, >lw_px2
+lw_px_lo:        .byte <lw_px0, <lw_px1, <lw_px2, <lw_px3, <lw_px4, <lw_px5, <lw_px6
+lw_px_hi:        .byte >lw_px0, >lw_px1, >lw_px2, >lw_px3, >lw_px4, >lw_px5, >lw_px6
 lw_px0:          .byte "INN: Once", 0
 lw_px1:          .byte "INN: She", 0
 lw_px2:          .byte "INN: He", 0
 
+lw_rm3: .byte "[AUTH] FERRY BY LAMPLIGHT.",0
+lw_px3: .byte "DOCK LIT: One",0
+lw_p3: .word 1,385
+lw_rm4: .byte "[AUTH] DOCK LIT. BEDS SAFE.",0
+lw_px4: .byte "DOCK SAFE: Tim",0
+lw_p4: .word 1,326
+lw_rm5: .byte "[AUTH] FERRY UP. BEDS LIT.",0
+lw_px5: .byte "BEDS LIT: Once",0
+lw_p5: .word 1,403
+lw_rm6: .byte "[AUTH] GREEN BEDS GLOW.",0
+lw_px6: .byte "BEDS GLOW: The",0
+lw_p6: .word 1,291
 str_lw_title:    .byte "    LOW WATER VILLAGE   ",$1F,"   ", 0
 str_lw_skip:     .byte "INN: [QUIET NIGHT TONIGHT]", 0
 str_lw_mon:      .byte "GOSSIP: LIVE (SEL:QUIET)    ", 0
 str_lw_moff:     .byte "GOSSIP: QUIET (SEL:LIVE)    ", 0
-str_lw_ctrl:     .byte "L/R:WALK A/B:ACT ST:RESET   ", 0
+str_lw_ctrl:     .byte "L/R:WALK A:TALK B:LAMP/GATE ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

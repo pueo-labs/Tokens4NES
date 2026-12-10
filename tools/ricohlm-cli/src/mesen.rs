@@ -127,12 +127,36 @@ fn run_mesen_case(
     cap_pfx: &str,
     receipt_file: &Path,
 ) -> Result<MesenRun, String> {
+    run_mesen_case_with_battery(source, rom_path, lua_path, mode, expect_file, input_file,
+        max_frames, timeout_sec, cap_dir, cap_pfx, receipt_file, None)
+}
+
+fn run_mesen_case_with_battery(
+    source: &Path,
+    rom_path: &Path,
+    lua_path: &Path,
+    mode: &str,
+    expect_file: &Path,
+    input_file: Option<&Path>,
+    max_frames: u32,
+    timeout_sec: u32,
+    cap_dir: Option<&Path>,
+    cap_pfx: &str,
+    receipt_file: &Path,
+    battery: Option<&[u8]>,
+) -> Result<MesenRun, String> {
     let cfg_dir = receipt_file.with_extension("profile");
     prepare_disposable_cfg(&cfg_dir, source)?;
     if receipt_file.exists() {
         return Err(format!("Case receipt path already occupied: {}", receipt_file.display()));
     }
     let (abs_rom, sha) = stage_rom(&cfg_dir, rom_path)?;
+    if let Some(bytes) = battery {
+        if bytes.len() != 32768 { return Err("invalid SXROM battery length".into()); }
+        let saves = cfg_dir.join("Saves");
+        fs::create_dir_all(&saves).map_err(|e| e.to_string())?;
+        fs::write(saves.join(format!("{sha}.sav")), bytes).map_err(|e| e.to_string())?;
+    }
     let abs_lua = fs::canonicalize(lua_path)
         .map_err(|e| format!("canonicalize {}: {}", lua_path.display(), e))?;
 
@@ -903,6 +927,42 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             writeln!(special,"- {mode} on `{}`: {}", run.rom_sha,run.receipt.trim()).unwrap();
         println!("  [PASS] {mode} {}", run.rom_sha);
         }
+    }
+    let script = root.join("test/emu/mesen_scenarios.lua");
+    let mut battery = None;
+    for (cart_name, mode, prompt, code, reason) in [
+        ("turtle", "turtle-walk", 403, 0, "all six live inputs and four journal tokens observed"),
+        ("turtle", "turtle-dropped", 403, 5, "motion mismatch at frame 505"),
+        ("turtle", "turtle-untucked", 403, 5, "motion mismatch at frame 655"),
+        ("intermission_club", "club-live-switch", 385, 0, "live room switch cancelled before emission and cleared the stage"),
+        ("intermission_club", "club-isolation", 385, 0, "after-hours setup and tag cleared in all-ages room"),
+        ("intermission_club", "club-stale", 385, 5, "previous room tag survived"),
+        ("nowhere_am", "radio-boot-1", 338, 0, "cold edition 1"),
+        ("nowhere_am", "radio-boot-18", 338, 0, "cold edition 18 with four tokens and zero DAC writes"),
+        ("nowhere_am", "radio-boot-35", 338, 0, "cold edition 35"),
+        ("nowhere_am", "radio-code", 338, 0, "entered edition 18 with four tokens and zero DAC writes"),
+    ] {
+        if cart.is_some_and(|name| name != cart_name) { continue; }
+        let receipt = scratch.0.join(format!("{mode}.txt"));
+        let expected = scratch.0.join(format!("{mode}-tokens.txt"));
+        let ids = reference.expected_tuples(&[1, prompt], 4).iter()
+            .map(|(_, id, _)| id.to_string()).collect::<Vec<_>>().join(",");
+        fs::write(&expected, ids).map_err(|e| e.to_string())?;
+        let cold_boot = mode.starts_with("radio-boot-");
+        let initial = if cold_boot { battery.as_deref() } else { None };
+        let run = run_mesen_case_with_battery(binary, &roms[cart_name], &script, mode, &expected,
+            None, 7000, 120, None, mode, &receipt, initial)?;
+        if run.exit_code != code || run.receipt.trim() != reason {
+            return Err(format!("{mode}: unexpected receipt ({}): {}", run.exit_code, run.receipt));
+        }
+        if cold_boot {
+            let path = receipt.with_extension("profile").join("Saves").join(format!("{}.sav",run.rom_sha));
+            let saved = fs::read(path).map_err(|e| format!("{mode} battery: {e}"))?;
+            if saved.len() != 32768 { return Err(format!("{mode}: incomplete SXROM battery")); }
+            battery = Some(saved);
+        }
+        writeln!(special, "- {mode} on `{}`: {}",run.rom_sha,run.receipt.trim()).unwrap();
+        println!("  [PASS] {mode} {}",run.rom_sha);
     }
     if passed == 0 { return Err("no matching kit replay".into()); }
     let name = cart.map(|c| format!("mesen-kit-{c}.md")).unwrap_or_else(|| "mesen-kit.md".into());

@@ -1121,6 +1121,7 @@ pub fn verify_research_roms(
     // Wave 15: On-Cart 6502 Speech / Phoneme Synth (#7)
     let voice_rom = repo_root.join("build/signal_voice_sxrom.nes");
     if voice_rom.exists() {
+        crate::voice_checks::verify(repo_root, false)?;
         println!("=== Wave 15: On-Cart 6502 Phoneme Synth (Issue #7, pure Rust) ===");
         let exp_v0 = iref.expected_tuples(&[1, 338], 4);
         let exp_v1 = iref.expected_tuples(&[1, 346], 4);
@@ -1191,6 +1192,7 @@ pub fn verify_research_roms(
     // Wave 24a: Intermission Club (#27)
     let club_rom = repo_root.join("build/intermission_club_sxrom.nes");
     if club_rom.exists() {
+        crate::game_checks::check_club(repo_root, &mut iref)?;
         println!("=== Wave 24a: Intermission Club Comedy/Storytelling Prototype (Issue #27) ===");
         let exp_club = iref.expected_tuples(&[1, 385], 4);
         let mut caps_ic = Vec::new();
@@ -1208,7 +1210,7 @@ pub fn verify_research_roms(
             },
         )?;
         let nt_fam = String::from_utf8_lossy(&r_fam.nametable[0..960]);
-        if !nt_fam.contains("ALL-AGES") || !nt_fam.contains("CALLBACK: STILL TOO LOUD") {
+        if !nt_fam.contains("ALL-AGES") || !nt_fam.contains("CALLBACK: WHAT A DAY.") {
             return Err("Intermission Club All-Ages room/callback missing".to_string());
         }
         // Switch to AFTER HOURS (SELECT), toggle AUTH (START), perform, then switch back to ALL-AGES -> prove isolation!
@@ -1277,6 +1279,7 @@ pub fn verify_research_roms(
     // Wave 24b: Low Water RPG Village (#28)
     let lw_rom = repo_root.join("build/low_water_sxrom.nes");
     if lw_rom.exists() {
+        crate::game_checks::check_village(repo_root, &mut iref)?;
         println!("=== Wave 24b: Low Water RPG Village Prototype (Issue #28) ===");
         // Route 1: Walk to Tide Gate (R, R) -> A (Divert for Ferry) -> walk to Dock (R, R) -> verify Ferryman reacts + LW01 SRAM!
         let r_ferry = run_nes_rom(
@@ -1367,6 +1370,7 @@ pub fn verify_research_roms(
     // Wave 24c: Nowhere AM Procedural Radio (#31)
     let na_rom = repo_root.join("build/nowhere_am_sxrom.nes");
     if na_rom.exists() {
+        crate::game_checks::check_radio(repo_root)?;
         println!("=== Wave 24c: Nowhere AM Procedural & Spoken Radio Prototype (Issue #31) ===");
         // 3 consecutive healthy SRAM cold boots MUST produce 3 strictly distinct non-repeating Edition Cards!
         let r_b1 = run_nes_rom(&na_rom, RunConfig { max_frames: 240, ..Default::default() })?;
@@ -1454,6 +1458,7 @@ pub fn verify_research_roms(
     // Wave 24d: TURTLE Cozy Slow-LLM Multi-Day Journey Cart
     let tr_rom = repo_root.join("build/turtle_sxrom.nes");
     if tr_rom.exists() {
+        crate::game_checks::check_pond(repo_root, &mut iref)?;
         println!("=== Wave 24d: TURTLE Slow-LLM Multi-Day Journey Cartridge ===");
         let r_day1 = run_nes_rom(
             &tr_rom,

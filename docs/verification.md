@@ -10,7 +10,7 @@ For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM 
 | --- | --- | --- | --- |
 | Language-rule audit | Pure 6502 `tools/audit/auditor.s` under `sim65` | **PASS** | 0 violations across all 57 `src/` and `examples/` files; 5/5 planted violations caught (`R1`..`R5`) |
 | Converter reproducibility | Rust `ricohlm-cli convert` (`stories260K.bin` + `tok512.bin`) | **PASS** | SHA-256 verified (`b0a507e7...` / `037cb335...`); 2 runs byte-identical; 20 PRG banks, master CRC-16 `0x7432`, mean Frobenius err `0.610%` |
-| Deep ROM Preflight (#29) | `ricohlm-cli rom-check` across all 18 built NES 2.0 ROMs | **PASS** | **18/18 ROMs passed** (`PF01`..`PF05`: NES 2.0 header, SXROM mirror & MMC5 Mode 3 `$E000-$FFFF` boot vectors, map residency, manifest digests, honest `not_checked` boundaries) |
+| Deep ROM Preflight (#29) | `ricohlm-cli rom-check` across all 19 built NES 2.0 ROMs | **PASS** | **19/19 ROMs passed** (`PF01`..`PF05`: NES 2.0 header, SXROM mirror & MMC5 Mode 3 `$E000-$FFFF` boot vectors, map residency, manifest digests, honest `not_checked` boundaries) |
 | **T0** kernel + Kit ABI (#22) | All 6502 kernels (`src/kernels/`) + `ricohlm_rt.inc` under `sim65 -c` | **PASS** | Bit-for-bit exact vs pure-Rust `IntTransformer`; `matvec_qsq` = **64.45 cycles/MAC**; `#22` ABI lifecycle exact (`not-ready`, `badarg`, `ctx-full`, `busy-preserve`, `read-once`, `cancel`, `256-wrap`) |
 | **T3** model fidelity | Pure-Rust `IntTransformer` vs `FloatTransformer` (240 pos, 5 prompts) | **PASS** | **96.67% top-1** (`232/240`), **0.004820 nats mean KL**, **0.039468 max KL**, **0 residual saturations** |
 | **T1 + T2** Stock SXROM | `ricohlm_sxrom.nes` (Mapper 1, mirrored banks 15 & 31) | **PASS** | 285/285 layers & 40/40 tokens exact across 5 presets; **17.17 s/tok** (`bos_only`) / **24.24 s/tok** mean; worst NMI **2,180 cyc** `[Rust NES 2.0 emu]` |
@@ -77,6 +77,7 @@ The internal Rust emulator also exercises each kit cartridge. CI compares this t
 | prompt_painter | live, cancel, authored |
 | signal_voice | live, cancel, authored |
 | intermission_club | live, cancel, authored |
+| intermission_club_mmc5 | live, cancel, authored |
 | low_water | live, cancel, authored |
 | nowhere_am | live, cancel, authored |
 | turtle | live, cancel, authored |
@@ -128,7 +129,7 @@ The Japanese SXROM build reserves pattern slots $00 through $7F for the common f
 
 `starter-check` builds the documented Mill Square edit in two fresh directories. On the original build the authored notice and M1 read DAWN. On the edited build both read NOON. Both live rumor routes emitted the same four expected token IDs and CRCs. The harbor strip is drawn before rendering starts, with a single water tile updated on idle display frames. The in-game guide and the authored posting still share their opening time.
 
-`playtest` uses the transitions in `test/emu/kit-routes.txt` for the twelve SXROM cartridges. It holds B during boot, varies pad edges and hold durations, and tests Select during inference followed by B on each cancel route. A passing cancel requires a runtime BUSY followed by CANCEL and zero generated tokens. An authored path must remain outside BUSY. The independent Mesen suite runs the unmodified controller routes as a separate control.
+`playtest` uses the transitions in `test/emu/kit-routes.txt` for twelve SXROM cartridges and the MMC5 editions of Desk and Club. It holds B during boot, varies pad edges and hold durations, and tests Select during inference followed by B on each cancel route. A passing cancel requires a runtime BUSY followed by CANCEL and zero generated tokens. An authored path must remain outside BUSY. The independent Mesen suite runs the unmodified controller routes as a separate control.
 
 | Cartridge | Timing variations | Worst NMI cycles in these replays |
 | --- | ---: | ---: |
@@ -196,3 +197,26 @@ Run `ricohlm-cli kit`, `research` and `mesen-kit --mesen /path/to/Mesen`. The in
 | MMC5 | 2440 NTSC frames | 679 NTSC frames | 8/8 exact |
 
 The Museum draws the gallery divider at boot with rendering disabled. Runtime case changes use the NMI display queue. The wrap after the sixth case also runs through the independent replay. [NESdev PPU programmer reference](https://www.nesdev.org/wiki/PPU_programmer_reference)
+
+## Wave 42 cartridge interactions
+
+**Intermission Club.** The following T2 measurements use the Rust NES emulator. Each column is a separate play from boot. Timing starts when the first setup tile reaches the nametable and ends when the first nonblank generated character reaches the tag row. The prewritten tag prefix is excluded. The oracle checks all four token IDs and CRCs per performance.
+
+| Mapper | Prop | Noise complaint (frames) | Late fee (frames) | Stuck on repeat (frames) |
+| --- | --- | ---: | ---: | ---: |
+| SXROM | Toaster | 1738 | 1738 | 1738 |
+| SXROM | Umbrella | 1739 | 1739 | 1739 |
+| SXROM | Metronome | 1738 | 1738 | 1738 |
+| MMC5 | Toaster | 1219 | 1219 | 1219 |
+| MMC5 | Umbrella | 1219 | 1219 | 1219 |
+| MMC5 | Metronome | 1219 | 1219 | 1219 |
+
+The emcee sips coffee while the tag is pending. The cartridge recognizes complete words across generated fragments. A match for day, time or Lily selects a written callback. The grievance selects the fallback. Changing rooms clears the stage and cancels an unfinished request.
+
+**Low Water.** The original gate choice remains in the battery record. Two previously unused witness bits now record where the player brought the lamp. Each of the four combinations has its own map, authored rumor and live prompt. On a cold start the cartridge validates the format, field ranges and CRC before restoring the village. B delivers the lamp at the dock or seed beds.
+
+**Nowhere AM.** The broadcast displays its decimal edition and two-digit octal replay code. B opens the code editor. Up/down changes the first digit, left/right the second, A tunes and B cancels. The independent suite boots three fresh emulator processes and transfers only the battery bytes. It compares edition 18 with manual entry of R22 and checks the same four generated IDs with the voice muted. An invalid newer record falls back to the older healthy slot.
+
+**TURTLE.** Movement, feeding and tucking are serviced from NMI while the foreground runs inference. The four journal tokens still match the integer oracle under T2. Finishing or cancelling the job saves the movements completed during that request. The emulator checks each input edge and the persisted counters. The six-action T2 run peaked at 1,828 CPU cycles in NMI against the 2,273-cycle NTSC vblank budget. Dropping either a nibble or the final tuck fails at its own observation frame.
+
+**Signal Voice.** Right repeats the last completed caption. Starting another request clears replay eligibility until its final token. The host derives the sound table from both fixed-bank copies in the assembled cartridge, checks both generated captions, compares replay timing and verifies the silent route. Regenerate the checked table after an intentional sound change with `ricohlm-cli voice-check --write`. [Speech table and golden traces](voice-coverage.md)

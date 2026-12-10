@@ -32,6 +32,9 @@ ZP_IC_PTR       = $BD   ; 2B ($BD-$BE)
 ZP_IC_PERFORMED = $BF   ; 1=set performed
 
 IC_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
+IC_MATCH        = $02C1 ; allowed callback index, or zero
+IC_WORD_LEN     = $02C2 ; saturates at five for non-matching long words
+IC_WORD         = $02C3 ; four ASCII letters
 IC_WARM_IDX     = $02C0 ; Backstage warm-up terrible house joke index (0..2)
 
 reset_handler:
@@ -65,6 +68,7 @@ reset_handler:
 
     jsr rt_init
 
+.ifndef USE_MMC5
     ; Upload 8x8 ASCII font from Bank 21 -> CHR-RAM
     lda #21
     jsr mapper_set_prg_bank
@@ -87,6 +91,7 @@ reset_handler:
     dex
     bne @chr
 
+.endif
     ; Clear NT0 + attribute table
     bit PPUSTATUS
     lda #$20
@@ -157,13 +162,14 @@ ic_main:
     ; LEFT/RIGHT ($02/$01): cycle Prop (0..3, where 3=CLASSIFIED MEMO refusal!)
     and #$03
     beq @chk_ud
-    inc ZP_IC_PROP
     lda ZP_IC_PROP
+    clc
+    adc #1
     cmp #4
     bcc :+
     lda #0
-    sta ZP_IC_PROP
 :
+    sta ZP_IC_PROP
     lda ZP_IC_DIRTY
     ora #$08                        ; redraw Prop & Grievance selectors!
     sta ZP_IC_DIRTY
@@ -173,13 +179,14 @@ ic_main:
     txa
     and #$0C
     beq @chk_b_idle
-    inc ZP_IC_GRIEV
     lda ZP_IC_GRIEV
+    clc
+    adc #1
     cmp #3
     bcc :+
     lda #0
-    sta ZP_IC_GRIEV
 :
+    sta ZP_IC_GRIEV
     lda ZP_IC_DIRTY
     ora #$08                        ; redraw Prop & Grievance selectors!
     sta ZP_IC_DIRTY
@@ -228,10 +235,12 @@ ic_main:
     sta ZP_IC_ROOM
     lda #0
     sta ZP_IC_PERFORMED
+    sta IC_MATCH
+    sta IC_WORD_LEN
     sta ZP_IC_R_HEAD
     sta ZP_IC_R_TAIL
     lda ZP_IC_DIRTY
-    ora #$07                        ; redraw hdr + palette (green/amber) + clear stage!
+    ora #$17                        ; clear setup, tag and callback when changing rooms
     sta ZP_IC_DIRTY
     jmp ic_main
 
@@ -289,6 +298,7 @@ ic_step_live:
     sta ZP_IC_LIVE
     lda #1
     sta ZP_IC_PERFORMED
+    jsr ic_close_word
     ; Play brief original 2A03 rimshot noise tap on payoff
     lda #$34
     sta APU_NOI_VOL
@@ -303,6 +313,8 @@ ic_step_live:
 
 @cancel:
     lda #0
+    sta IC_MATCH
+    sta IC_WORD_LEN
     sta ZP_IC_LIVE
     lda ZP_IC_R_HEAD
     sta ZP_IC_R_TAIL
@@ -325,6 +337,8 @@ ic_perform_set:
     sta ZP_IC_R_HEAD
     sta ZP_IC_R_TAIL
     sta ZP_IC_PERFORMED
+    sta IC_MATCH
+    sta IC_WORD_LEN
     ; Brief mic-tap pulse cue
     lda #$86
     sta APU_SQ1_VOL
@@ -399,11 +413,71 @@ ic_emit_tok:
     ldy #0
 @lp:
     lda PRG_TOK_BUF,y
+    pha
+    tya
+    pha
+    lda PRG_TOK_BUF,y
+    jsr ic_match_char
+    pla
+    tay
+    pla
     jsr ic_ring_push
     iny
     cpy ZP_CNT
     bne @lp
     rts
+
+ic_match_char:
+    ora #$20
+    cmp #'a'
+    bcc ic_close_word
+    cmp #('z'+1)
+    bcs ic_close_word
+    ldx IC_WORD_LEN
+    cpx #4
+    bcs @long
+    sta IC_WORD,x
+    inc IC_WORD_LEN
+    rts
+@long:
+    lda #5
+    sta IC_WORD_LEN
+    rts
+ic_close_word:
+    ldx #2
+@candidate:
+    lda ic_word_size,x
+    cmp IC_WORD_LEN
+    bne @next
+    txa
+    asl a
+    asl a
+    tay
+    stx ZP_T2
+    ldx #0
+@letter:
+    lda ic_words,y
+    cmp IC_WORD,x
+    bne @miss
+    iny
+    inx
+    cpx IC_WORD_LEN
+    bcc @letter
+    ldx ZP_T2
+    inx
+    stx IC_MATCH
+    jmp @clear
+@miss:
+    ldx ZP_T2
+@next:
+    dex
+    bpl @candidate
+@clear:
+    lda #0
+    sta IC_WORD_LEN
+    rts
+ic_word_size: .byte 3,4,4
+ic_words: .byte "day ","time","lily"
 
 ic_push_str:
     ldy #0
@@ -461,7 +535,13 @@ nmi_handler:
     lda ZP_IC_LIVE
     beq @not_live
     lda ZP_NMI_TMP1
-    and #$40                        ; B cancels live tag!
+    and #$20
+    beq :+
+    ora ZP_IC_PAD_NEW               ; apply the requested room after cancellation
+    sta ZP_IC_PAD_NEW
+:
+    lda ZP_NMI_TMP1
+    and #$60
     beq @no_pad
     lda #1
     sta ZP_RT_CANCEL_REQ
@@ -664,7 +744,9 @@ nmi_handler:
 @p5:
     lda ZP_IC_DIRTY
     and #$10
-    beq @drain
+    bne :+
+    jmp @drain
+:
     lda ZP_IC_DIRTY
     and #$EF
     sta ZP_IC_DIRTY
@@ -673,6 +755,15 @@ nmi_handler:
     sta PPUADDR
     lda #$A2
     sta PPUADDR
+    lda ZP_IC_LIVE
+    ora ZP_IC_PERFORMED
+    bne :+
+    lda #<ic_blank
+    sta ZP_IC_PTR
+    lda #>ic_blank
+    sta ZP_IC_PTR+1
+    jmp @s_dr
+:
     lda ZP_IC_ROOM
     bne @s_ah
     ldx ZP_IC_PROP
@@ -694,10 +785,32 @@ nmi_handler:
     sta PPUADDR
     lda #$A2
     sta PPUADDR
+    lda ZP_IC_LIVE
+    beq @payoff
+    lda #<ic_business
+    sta ZP_IC_PTR
+    lda #>ic_business
+    bne @callback_hi
+@payoff:
+    lda ZP_IC_PERFORMED
+    bne :+
+    lda #<ic_blank
+    sta ZP_IC_PTR
+    lda #>ic_blank
+    bne @callback_hi
+:
+    ldx IC_MATCH
+    beq @fallback_cb
+    lda ic_echo_lo-1,x
+    sta ZP_IC_PTR
+    lda ic_echo_hi-1,x
+    bne @callback_hi
+@fallback_cb:
     ldx ZP_IC_GRIEV
     lda ic_cb_lo,x
     sta ZP_IC_PTR
     lda ic_cb_hi,x
+@callback_hi:
     sta ZP_IC_PTR+1
     jsr ic_puts
     jmp @done
@@ -811,6 +924,13 @@ sa1:            .byte "LATE: UMBRELLA QUIT IN SUN! ", 0
 sa2:            .byte "LATE: METRONOME JUDGED US!  ", 0
 sa3:            .byte "LATE: REDACTED! NEXT PROP!  ", 0
 
+ic_echo_lo: .byte <ic_day,<ic_time,<ic_lily
+ic_echo_hi: .byte >ic_day,>ic_time,>ic_lily
+ic_day:  .byte "CALLBACK: WHAT A DAY.       ",0
+ic_time: .byte "CALLBACK: RIGHT ON TIME.    ",0
+ic_lily: .byte "CALLBACK: TAKE A BOW, LILY. ",0
+ic_blank: .byte "                            ",0
+ic_business: .byte "THE EMCEE SIPS COLD COFFEE. ",0
 ic_cb_lo:       .byte <cb0, <cb1, <cb2
 ic_cb_hi:       .byte >cb0, >cb1, >cb2
 cb0:            .byte "CALLBACK: STILL TOO LOUD ",$1B,$1B,$1B, 0

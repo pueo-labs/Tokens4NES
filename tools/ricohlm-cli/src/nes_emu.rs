@@ -66,6 +66,7 @@ pub struct RunConfig {
     pub sram_in: Option<Vec<u8>>,
     pub record_t1: bool,
     pub record_apu: bool,
+    pub watch_nametable: Vec<u16>,
 }
 
 impl Default for RunConfig {
@@ -81,6 +82,7 @@ impl Default for RunConfig {
             sram_in: None,
             record_t1: false,
             record_apu: false,
+            watch_nametable: Vec::new(),
         }
     }
 }
@@ -104,6 +106,7 @@ pub struct RunResult {
     pub prg_ram: Vec<u8>,
     pub nametable: [u8; 2048],
     pub t1_layers: Vec<(u8, u8, Vec<i16>)>,
+    pub tile_writes: Vec<(u32, u16, u8)>,
     pub apu_writes: Vec<(u32, u16, u8)>,
     pub captured_fb: Option<Vec<u8>>,
     pub phase_cycles: [u64; 32],
@@ -335,6 +338,7 @@ struct NesState {
     preset_injected: bool,
     prev_token_cycles: u64,
     t1_layers: Vec<(u8, u8, Vec<i16>)>,
+    tile_writes: Vec<(u32, u16, u8)>,
     apu_writes: Vec<(u32, u16, u8)>,
     captured_fb: Option<Vec<u8>>,
     phase_cycles: [u64; 32],
@@ -444,6 +448,7 @@ impl NesState {
             preset_injected: false,
             prev_token_cycles: 0,
             t1_layers: Vec::new(),
+            tile_writes: Vec::new(),
             apu_writes: Vec::new(),
             captured_fb: None,
             phase_cycles: [0u64; 32],
@@ -486,6 +491,9 @@ impl NesState {
                 self.chr_mem[a as usize] = val;
             }
         } else if a < 0x3F00 {
+            if self.cfg.watch_nametable.contains(&a) {
+                self.tile_writes.push((self.frame_count, a, val));
+            }
             self.nametable[Self::nt_mirror_offset(a)] = val;
         } else {
             let mut pidx = (a & 0x1F) as usize;
@@ -1343,6 +1351,7 @@ pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String>
         prg_ram: s.prg_ram,
         nametable: s.nametable,
         t1_layers: s.t1_layers,
+        tile_writes: s.tile_writes,
         apu_writes: s.apu_writes,
         captured_fb: s.captured_fb,
         phase_cycles: s.phase_cycles,

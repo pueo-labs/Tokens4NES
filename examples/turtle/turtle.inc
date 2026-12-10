@@ -153,100 +153,9 @@ tr_main:
     pla
     tax
 
-    ; RIGHT ($01): one unhurried turtle step east!
-    and #$01
-    beq @chk_l
-    lda #0
-    sta ZP_TR_TUCKED
-    lda ZP_TR_X
-    cmp #18
-    bcs @step_wrap
-    inc ZP_TR_X
-    jmp @step_done
-@step_wrap:
-    lda #0
-    sta ZP_TR_X
-    inc ZP_TR_DAY
-    lda ZP_TR_DAY
-    cmp #100
-    bcc @step_done
-    lda #1
-    sta ZP_TR_DAY
-@step_done:
-    inc ZP_TR_STEPS
-    lda ZP_TR_STEPS
-    cmp #100
-    bcc :+
-    lda #0
-    sta ZP_TR_STEPS
-:
-    jsr tr_sfx_step
+    jsr tr_apply_motion
+    bcc @chk_start
     jsr tr_sram_save
-    lda ZP_TR_DIRTY
-    ora #$38                        ; redraw pond+turtle + status + zone
-    sta ZP_TR_DIRTY
-    jmp tr_main
-
-@chk_l:
-    txa
-    and #$02
-    beq @chk_up
-    lda #0
-    sta ZP_TR_TUCKED
-    lda ZP_TR_X
-    beq :+
-    dec ZP_TR_X
-:
-    jsr tr_sfx_step
-    jsr tr_sram_save
-    lda ZP_TR_DIRTY
-    ora #$38
-    sta ZP_TR_DIRTY
-    jmp tr_main
-
-@chk_up:
-    ; UP ($08): nibble a clover (+1 clover, happy chirp!)
-    txa
-    and #$08
-    beq @chk_dn
-    lda #0
-    sta ZP_TR_TUCKED
-    inc ZP_TR_CLOVER
-    lda ZP_TR_CLOVER
-    cmp #100
-    bcc :+
-    lda #0
-    sta ZP_TR_CLOVER
-:
-    lda #$85
-    sta APU_SQ1_VOL
-    lda #$55
-    sta APU_SQ1_LO
-    lda #$19
-    sta APU_SQ1_HI
-    jsr tr_sram_save
-    lda ZP_TR_DIRTY
-    ora #$18
-    sta ZP_TR_DIRTY
-    jmp tr_main
-
-@chk_dn:
-    ; DOWN ($04): cozy shell tuck toggle!
-    txa
-    and #$04
-    beq @chk_start
-    lda ZP_TR_TUCKED
-    eor #1
-    sta ZP_TR_TUCKED
-    lda #$44
-    sta APU_SQ1_VOL
-    lda #$D0
-    sta APU_SQ1_LO
-    lda #$19
-    sta APU_SQ1_HI
-    lda ZP_TR_DIRTY
-    ora #$08
-    sta ZP_TR_DIRTY
     jmp tr_main
 
 @chk_start:
@@ -309,6 +218,111 @@ tr_main:
 :
     jsr tr_ponder_pond
     jmp tr_main
+
+; Pure game state, APU and draw flags only. X holds current input edges.
+; The live NMI and idle foreground share the same movement rules.
+tr_apply_motion:
+    txa
+    ; RIGHT ($01): one unhurried turtle step east!
+    and #$01
+    beq @chk_l
+    lda #0
+    sta ZP_TR_TUCKED
+    lda ZP_TR_X
+    cmp #18
+    bcs @step_wrap
+    inc ZP_TR_X
+    jmp @step_done
+@step_wrap:
+    lda #0
+    sta ZP_TR_X
+    inc ZP_TR_DAY
+    lda ZP_TR_DAY
+    cmp #100
+    bcc @step_done
+    lda #1
+    sta ZP_TR_DAY
+@step_done:
+    inc ZP_TR_STEPS
+    lda ZP_TR_STEPS
+    cmp #100
+    bcc :+
+    lda #0
+    sta ZP_TR_STEPS
+:
+    jsr tr_sfx_step
+    lda ZP_TR_DIRTY
+    ora #$38                        ; redraw pond+turtle + status + zone
+    sta ZP_TR_DIRTY
+    sec
+    rts
+
+@chk_l:
+    txa
+    and #$02
+    beq @chk_up
+    lda #0
+    sta ZP_TR_TUCKED
+    lda ZP_TR_X
+    beq :+
+    dec ZP_TR_X
+:
+    jsr tr_sfx_step
+    lda ZP_TR_DIRTY
+    ora #$38
+    sta ZP_TR_DIRTY
+    sec
+    rts
+
+@chk_up:
+    ; UP ($08): nibble a clover (+1 clover, happy chirp!)
+    txa
+    and #$08
+    beq @chk_dn
+    lda #0
+    sta ZP_TR_TUCKED
+    inc ZP_TR_CLOVER
+    lda ZP_TR_CLOVER
+    cmp #100
+    bcc :+
+    lda #0
+    sta ZP_TR_CLOVER
+:
+    lda #$85
+    sta APU_SQ1_VOL
+    lda #$55
+    sta APU_SQ1_LO
+    lda #$19
+    sta APU_SQ1_HI
+    lda ZP_TR_DIRTY
+    ora #$18
+    sta ZP_TR_DIRTY
+    sec
+    rts
+
+@chk_dn:
+    ; DOWN ($04): cozy shell tuck toggle!
+    txa
+    and #$04
+    beq @no_motion
+    lda ZP_TR_TUCKED
+    eor #1
+    sta ZP_TR_TUCKED
+    lda #$44
+    sta APU_SQ1_VOL
+    lda #$D0
+    sta APU_SQ1_LO
+    lda #$19
+    sta APU_SQ1_HI
+    lda ZP_TR_DIRTY
+    ora #$08
+    sta ZP_TR_DIRTY
+    sec
+    rts
+
+@no_motion:
+    clc
+    rts
 
 tr_ponder_pond:
     lda #0
@@ -433,6 +447,7 @@ tr_step_live:
     sta ZP_TR_LIVE
     sta ZP_TR_R_HEAD
     sta ZP_TR_R_TAIL
+    jsr tr_sram_save
     lda ZP_TR_DIRTY
     ora #$14                        ; schedule clear-row BEFORE pushing cancel string!
     sta ZP_TR_DIRTY
@@ -509,20 +524,29 @@ tr_sram_load:
     lda ZP_CRC_HI
     cmp PRG_SAVE_HDR+11
     bne @def
+    lda PRG_SAVE_HDR+9
+    cmp #RICOHLM_ABI_VER
+    bne @def
     lda PRG_SAVE_HDR+4
+    beq @def
+    cmp #100
+    bcs @def
     sta ZP_TR_DAY
     lda PRG_SAVE_HDR+5
     cmp #19
-    bcc :+
-    lda #0
-:
+    bcs @def
     sta ZP_TR_X
     lda PRG_SAVE_HDR+6
+    cmp #100
+    bcs @def
     sta ZP_TR_STEPS
     lda PRG_SAVE_HDR+7
+    cmp #100
+    bcs @def
     sta ZP_TR_CLOVER
     lda PRG_SAVE_HDR+8
-    and #1
+    cmp #2
+    bcs @def
     sta ZP_TR_MODEL_ON
     ; Each cold power-on advances Day +1 for multi-day slow play!
     inc ZP_TR_DAY
@@ -588,7 +612,7 @@ tr_sram_save:
     rts
 
 ; =============================================================================
-; Bounded 60 Hz NMI Handler (Zero Mapper Writes, < 1,400 Cycles)
+; Bounded 60 Hz NMI handler. Mapper selection stays on the main thread.
 ; =============================================================================
 nmi_handler:
     pha
@@ -619,6 +643,8 @@ nmi_handler:
 
     lda ZP_TR_LIVE
     beq @nl
+    ldx ZP_NMI_TMP1
+    jsr tr_apply_motion
     lda ZP_NMI_TMP1
     and #$40
     beq @np

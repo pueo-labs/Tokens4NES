@@ -132,7 +132,7 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
     if !failed.is_empty() {
         return Err(failed.join("\n"));
     }
-    if totals.len() != 13 {
+    if totals.len() != 14 {
         return Err(format!(
             "expected thirteen cartridge-build graphs, observed {}",
             totals.len()

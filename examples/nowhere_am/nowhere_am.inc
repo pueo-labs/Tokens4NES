@@ -41,6 +41,8 @@ NA_BOOT_GEN_LO  = $02E1 ; monotonic boot counter lo
 NA_BOOT_GEN_HI  = $02E2 ; monotonic boot counter hi
 NA_MUTED        = $02E3 ; 0=SFX+$4011 DAC ON, 1=CAPTIONS ONLY (muted!)
 
+NA_CODE_EDIT    = $02E4
+NA_CODE_VALUE   = $02E5 ; two octal digits, six bits total
 NA_SLOT_A       = PRG_SAVE_HDR
 NA_SLOT_B       = PRG_SAVE_HDR + 64
 NA_COMMIT       = $A5
@@ -179,6 +181,75 @@ na_main:
     pla
     tax
 
+    lda NA_CODE_EDIT
+    beq @idle
+    txa
+    and #$C0
+    beq @adjust
+    txa
+    and #$80
+    beq @close
+    lda NA_CODE_VALUE
+    jsr na_set_edition
+@close:
+    lda #0
+    sta NA_CODE_EDIT
+    jmp @repaint
+@adjust:
+    ldy #0
+    txa
+    and #$08
+    beq :+
+    ldy #8
+:
+    txa
+    and #$04
+    beq :+
+    ldy #56
+:
+    tya
+    bne @high
+    txa
+    and #3
+    beq @wait
+    tax
+    lda NA_CODE_VALUE
+    and #$38
+    sta ZP_T0
+    lda NA_CODE_VALUE
+    cpx #1
+    beq :+
+    sec
+    sbc #2
+:
+    clc
+    adc #1
+    and #7
+    ora ZP_T0
+    jmp @set_code
+@high:
+    clc
+    adc NA_CODE_VALUE
+    and #$3F
+@set_code:
+    sta NA_CODE_VALUE
+@repaint:
+    lda ZP_NA_DIRTY
+    ora #$3D
+    sta ZP_NA_DIRTY
+@wait:
+    jmp na_main
+@idle:
+    txa
+    and #$40
+    beq :+
+    lda ZP_NA_ED_ID
+    sta NA_CODE_VALUE
+    lda #1
+    sta NA_CODE_EDIT
+    bne @repaint
+:
+    txa
     ; RIGHT ($01): tune forward to next fresh station edition (+17 mod 64) with AM static!
     and #$01
     beq @chk_l
@@ -469,6 +540,14 @@ na_validate_slot:
     iny
     lda (ZP_PLO),y
     cmp #'1'
+    bne @bad
+    ldy #6
+    lda (ZP_PLO),y
+    cmp #64
+    bcs @bad
+    iny
+    lda (ZP_PLO),y
+    cmp #RICOHLM_ABI_VER
     bne @bad
     ldy #10
     lda (ZP_PLO),y
@@ -764,6 +843,28 @@ nmi_handler:
     adc #'0'
     sta PPUDATA
 
+    lda #' '
+    sta PPUDATA
+    lda #'R'
+    sta PPUDATA
+    lda NA_CODE_EDIT
+    beq :+
+    lda NA_CODE_VALUE
+    jmp @digits
+:
+    lda ZP_NA_ED_ID
+@digits:
+    pha
+    lsr a
+    lsr a
+    lsr a
+    ora #'0'
+    sta PPUDATA
+    pla
+    and #7
+    ora #'0'
+    sta PPUDATA
+
     ; Update glowing Analog Dial Tuning Needle ($F3) across 14 dial slots ($208A..$2097)!
     bit PPUSTATUS
     lda #$20
@@ -773,6 +874,10 @@ nmi_handler:
     lda ZP_NA_ED_ID
     and #$07
     asl a                           ; needle position 0,2,4,6,8,10,12,14 (clamped 0..13)
+    cmp #14
+    bcc :+
+    lda #13
+:
     sta ZP_NMI_TMP0
     ldx #0
 @dial_lp:
@@ -909,9 +1014,17 @@ nmi_handler:
     sta PPUADDR
     lda #$42
     sta PPUADDR
+    lda NA_CODE_EDIT
+    beq @normal_keys
+    lda #<na_code_keys
+    sta ZP_NA_PTR
+    lda #>na_code_keys
+    jmp @keys
+@normal_keys:
     lda #<str_na_ctrl
     sta ZP_NA_PTR
     lda #>str_na_ctrl
+@keys:
     sta ZP_NA_PTR+1
     jsr na_puts
     jmp @done
@@ -1158,7 +1271,7 @@ na_rad_r3:
 na_rad_r4:
     .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
 
-str_na_title:   .byte $FC,$FA,$FD," NOWHERE AM  EDITION #", 0
+str_na_title:   .byte $FA," NOWHERE AM EDITION #", 0
 na_px_lo:       .byte <na_px0, <na_px1, <na_px2, <na_px3
 na_px_hi:       .byte >na_px0, >na_px1, >na_px2, >na_px3
 na_px0:         .byte $1B,"ON AIR: Once", 0
@@ -1166,13 +1279,14 @@ na_px1:         .byte $1B,"ON AIR: One", 0
 na_px2:         .byte $1B,"ON AIR: She", 0
 na_px3:         .byte $1B,"ON AIR: Tim", 0
 str_na_skip:    .byte "ON AIR: [SIGN-OFF SKIPPED]", 0
-str_na_mon:     .byte $1B," RADIO: LIVE VOICE [ST]   ", 0
+str_na_mon:     .byte $1B," RADIO: LIVE EXP SYNTH [ST] ", 0
 str_na_moff:    .byte $1B," RADIO: TAPE DECK  [ST]   ", 0
 str_na_mute:    .byte "  RADIO: MUTED (CAPTIONS)   ", 0
 str_na_thk:     .byte " TUNING AIR L", 0
 str_na_thk2:    .byte "/5 [", 0
 str_na_thk3:    .byte "] B ", 0
-str_na_ctrl:    .byte "A:AIR L/R:TUNE U/D:MUTE B:X ", 0
+na_code_keys:   .byte "U/D:HIGH L/R:LOW A:SET B:EXIT",0
+str_na_ctrl:    .byte "A:AIR L/R:TUNE U/D:MUTE B:ID", 0
 
 .include "src/kernels/dac_speech.inc"
 .include "src/runtime/ricohlm_rt_bundle.inc"

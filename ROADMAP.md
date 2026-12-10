@@ -30,6 +30,8 @@ Wave 39 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/
 
 Wave 40 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48616133300). Wave 41 extends four reference games. Museum owns its six solutions, Comet owns the shift score, Desk reuses three resident persona positions on both mappers, and Painter stores the recipe for the finished postcard. The [verification notes](docs/verification.md#wave-41-reference-games) describe what each model call contributes and how to reproduce it.
 
+Wave 41 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48619638822). Wave 42 exercises five player interactions while the native runtime is busy. The [cartridge measurements](docs/verification.md#wave-42-cartridge-interactions) include visible setup-to-tag latency for both Club mappers. The [recordings with NES audio](docs/captures.md#cartridge-recordings-with-nes-audio) preserve the actual wait. Wave 43 uses these timing and audio checks for the music baseline.
+
 ### Native inference and agent work across the waves
 
 Each Tokens4 project should own its device implementation. Share scenario descriptions, action semantics and expected observations across projects. For NES, keep inference, action scoring, validation, cancellation and game effects in ca65. Reserve the Rust host for the oracle, packing, training and replay. Preserve separate results for SXROM and EWROM.

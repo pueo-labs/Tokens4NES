@@ -20,6 +20,8 @@ mod starter_checks;
 mod scene_profile;
 mod t0;
 mod verify;
+mod voice_checks;
+mod game_checks;
 
 use std::env;
 use std::fs;
@@ -49,7 +51,7 @@ DEVELOPER VERBS:
             Targets: stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
                      midnight-ja | notice-board | museum | comet-dispatch |
                      signal-chat | signal-chat-mmc5 | prompt-painter | signal-voice |
-                     intermission-club | low-water | nowhere-am | turtle |
+                     intermission-club | intermission-club-mmc5 | low-water | nowhere-am | turtle |
                      pulse-deck | pi-harness
   foundry   prepare | smoke-export | eval  (offline custom cart model workflow, Issue #2)
   run       --prompt <text> [--max-tokens N] [--top-k K] [--temp T] [--rep-pen | --dry]
@@ -75,6 +77,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
             decoding bake-off, on-ROM Top-4+RepPen parity, TTFT/TPS telemetry)
   mesen-verify --mesen <path> [--save-captures]
             Run strict mode-separated independent MesenCE 2.2.1 stock suite (#5)
+  voice-check [--write]    Check or regenerate the shipped speech coverage and trace hashes.
   mesen-kit --mesen <path> [--cart <name>]
             Replay kit cartridges and write a coverage report under build/.
   mesen-midnight --mesen <path> [--save-captures]
@@ -428,7 +431,7 @@ fn cmd_convert(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-const ALL_TARGETS: [&str; 18] = [
+const ALL_TARGETS: [&str; 19] = [
     "stock-sxrom",
     "stock-mmc5",
     "midnight-sxrom",
@@ -442,6 +445,7 @@ const ALL_TARGETS: [&str; 18] = [
     "prompt-painter",
     "signal-voice",
     "intermission-club",
+    "intermission-club-mmc5",
     "low-water",
     "nowhere-am",
     "turtle",
@@ -467,6 +471,7 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
         "signal-chat" => Ok(("examples/signal_chat/rom_chat_sxrom.s", "cfg/sxrom.cfg", "signal_chat_sxrom.nes")),
         "prompt-painter" => Ok(("examples/prompt_painter/rom_painter_sxrom.s", "cfg/sxrom.cfg", "prompt_painter_sxrom.nes")),
         "signal-voice" => Ok(("examples/signal_voice/rom_voice_sxrom.s", "cfg/sxrom.cfg", "signal_voice_sxrom.nes")),
+        "intermission-club-mmc5" => Ok(("examples/intermission_club/rom_club_mmc5.s", "cfg/mmc5.cfg", "intermission_club_mmc5.nes")),
         "intermission-club" => Ok(("examples/intermission_club/rom_club_sxrom.s", "cfg/sxrom.cfg", "intermission_club_sxrom.nes")),
         "low-water" => Ok(("examples/low_water/rom_lowwater_sxrom.s", "cfg/sxrom.cfg", "low_water_sxrom.nes")),
         "nowhere-am" => Ok(("examples/nowhere_am/rom_nowhere_sxrom.s", "cfg/sxrom.cfg", "nowhere_am_sxrom.nes")),
@@ -851,6 +856,11 @@ fn main() -> ExitCode {
     }
 
     let res = match args[0].as_str() {
+        "voice-check" => match &args[1..] {
+            [] => voice_checks::verify(Path::new("."), false),
+            [flag] if flag == "--write" => voice_checks::verify(Path::new("."), true),
+            _ => Err("usage: voice-check [--write]".into()),
+        },
         "doctor" => cmd_doctor(&args[1..]),
         "inspect" => cmd_inspect(&args[1..]),
         "rom-check" => (|| -> Result<(), String> {

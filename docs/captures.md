@@ -53,3 +53,16 @@ These silent 256 by 240 recordings sample every fourth MesenCE 2.2.1 frame at 15
 | [Comet Dispatch](captures/comet_dispatch-e56d409976dc8f59a849edfb0e744a2d37f4f596eaa579b0288a01b9f3f418fd.mp4) | Catch three comets and read the sign-off for a clean shift. |
 | [Midnight Desk](captures/signal_chat-af85a5b7d57081717f96b36bafba8dc137683e819d91bab7f0074c9997892eb7.mp4) | Choose WREN and the boat motif, receive four tokens and request another reply with the persona prefix resident. |
 | [Prompt Painter](captures/prompt_painter-bb3098f464c0e1e9f73cd560511cc4b35617bd37b79c08758370e50eded064d6.mp4) | Paint a lighthouse, switch between final, changed and before views, then save and recall the postcard. |
+
+
+### Cartridge recordings with NES audio
+
+These controller runs include the complete wait and the audio rendered by Nestopia. Video samples every fourth NTSC frame. Audio uses the emulator's 48 kHz stereo output. Each filename includes the SHA-256 of the SXROM image. The capture host uses the emulator's video, audio and input callbacks. [Libretro callback specification](https://docs.libretro.com/development/cores/developing-cores/)
+
+| Cartridge | Recorded controller interaction |
+| --- | --- |
+| [Signal Voice](captures/signal_voice-6696b5936b81b18469312c66b0c73b3697766bbb2b5433632f7611ffafa22c64.mp4) | Speak the first line, then press Right to hear the completed line again. |
+| [Intermission Club](captures/intermission_club-37ba39f186a9724c0d690ac78d383a6413463123ba0d2298cbc8aab51ebd85a9.mp4) | Perform in the family room, change rooms, try the authored set and return. |
+| [Low Water](captures/low_water-98e10b594828554e009b43dda73234f92d2f294d7d2ec5257747eff353dc3efe.mp4) | Open the ferry gate, take the lamp to the beds, then hear the inn rumor. |
+| [Nowhere AM](captures/nowhere_am-08be68cccf2f0829a0990acc84141dc331dd408bbc47e052611cb62fd8a54a88.mp4) | Enter R22 from the fixed edition and play the live broadcast with experimental speech. |
+| [TURTLE](captures/turtle-c454b6f05de6bc163bdb2b19cde721fc5d730a6b209e3a10d11148cf4b807dc8.mp4) | Walk, nibble and tuck while four journal tokens are being generated. |
