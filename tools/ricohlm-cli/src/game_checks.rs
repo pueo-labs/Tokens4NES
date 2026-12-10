@@ -663,22 +663,81 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
             &missed.cpu_ram[0x2c1..0x2c8]
         ));
     }
+    let mut noisy = jumping.to_vec();
+    for frame in (306..405).step_by(3) {
+        if (frame as i32 - 385).abs() > 3 {
+            noisy.push((frame, if frame % 2 == 0 { 1 } else { 2 }));
+        }
+    }
+    noisy.sort_by_key(|tap| tap.0);
+    let crowded = play(&rom, &noisy, 410, None)?;
+    let airborne = play(&rom, &jumping, 391, None)?;
+    if crowded.nametable[label..label + 27] != hit.nametable[label..label + 27]
+        || crowded.cpu_ram[0xb0] != hit.cpu_ram[0xb0]
+        || airborne.nametable[0x2ad] != 0xa7
+    {
+        return Err("directional input displaced the hop or hid the airborne turtle".into());
+    }
     for (name, actions, end, expected_emits) in [
         ("finish", jumping.to_vec(), 6500, 4),
         (
             "leave",
-            vec![(220, 128), (300, 16), (385, 128), (430, 16)],
+            vec![(220, 128), (300, 16), (385, 128), (396, 16)],
             460,
             0,
         ),
         (
             "cancel",
-            vec![(220, 128), (300, 16), (385, 128), (430, 64)],
+            vec![(220, 128), (300, 16), (385, 128), (396, 64)],
             1400,
             0,
         ),
     ] {
         let run = play(&rom, &actions, end, None)?;
+        let ordinary = if name == "cancel" {
+            vec![(220, 128), (396, 64)]
+        } else {
+            vec![(220, 128)]
+        };
+        let baseline = play(&rom, &ordinary, end, None)?;
+        if run.prg_ram[0xf80..0xf8c] != baseline.prg_ram[0xf80..0xf8c] || run.nametable[0x2ad] != 32
+        {
+            return Err(format!(
+                "reed hop {name} changed the save record or left an airborne turtle"
+            ));
+        }
+        if name != "leave" {
+            let transition = run_nes_rom(
+                &rom,
+                RunConfig {
+                    max_frames: end,
+                    watch_ram: Some((0xb5, 0xb5)),
+                    pad_events: actions
+                        .iter()
+                        .flat_map(|&(f, k)| [(f, k), (f + 2, 0)])
+                        .collect(),
+                    ..Default::default()
+                },
+            )?;
+            let closed = transition
+                .ram_writes
+                .iter()
+                .rev()
+                .find(|w| w.2 == 0)
+                .ok_or("missing journal close")?
+                .0;
+            let mut late = actions.clone();
+            late.push((closed + 1, 144)); // Start and A belong to the outgoing screen.
+            let guarded = play(&rom, &late, end, None)?;
+            if guarded.cpu_ram[0xb5] != 0
+                || guarded.cpu_ram[0xb1] != baseline.cpu_ram[0xb1]
+                || guarded.prg_ram[0xf80..0xf8c] != baseline.prg_ram[0xf80..0xf8c]
+            {
+                return Err(format!(
+                    "old controls escaped the {name} handoff at {closed}"
+                ));
+            }
+        }
         if run.cpu_ram[0x2c1] != 0
             || run.nametable[label..label + 28].iter().any(|&b| b != 32)
             || run.saw_cancel != (name == "cancel")

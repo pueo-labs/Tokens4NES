@@ -43,6 +43,7 @@ TR_HOP_AIR      = $02C4 ; remaining airborne frames
 TR_HOP_STREAK   = $02C5
 TR_HOP_DRAW     = $02C6 ; redraw or clear the two playfield rows
 TR_HOP_SPLASH   = $02C7
+TR_HOP_HANDOFF  = $02C8 ; 1=live labels, 2=idle labels drawn, wait for release
 
 reset_handler:
     sei
@@ -383,6 +384,7 @@ tr_ponder_pond:
     bcs @auth_thought
     sta ZP_TR_REQ_ID
     lda #1
+    sta TR_HOP_HANDOFF
     sta ZP_TR_LIVE
     lda ZP_TR_DIRTY
     ora #$10
@@ -528,7 +530,7 @@ tr_draw_hop:
     bne @reed
     lda TR_HOP_SPLASH
     beq @turtle
-    lda #$B7                        ; ripple after a missed crossing
+    lda #$0B                        ; ripple after a missed crossing
     bne @put
 @turtle:
     lda #$A7
@@ -833,8 +835,11 @@ nmi_handler:
     lda ZP_TR_LIVE
     beq @nl
     jsr tr_hop_tick
+    lda TR_HOP_ON
+    bne @live_cancel
     ldx ZP_NMI_TMP1
     jsr tr_apply_motion
+@live_cancel:
     lda ZP_NMI_TMP1
     and #$40
     beq @np
@@ -842,6 +847,15 @@ nmi_handler:
     sta ZP_RT_CANCEL_REQ
     jmp @np
 @nl:
+    lda TR_HOP_HANDOFF
+    beq @idle_pad
+    cmp #2
+    bne @np
+    lda TR_HOP_DRAW
+    ora ZP_NMI_TMP0
+    bne @np
+    sta TR_HOP_HANDOFF               ; controls visible, field cleared, pad released
+@idle_pad:
     lda ZP_NMI_TMP1
     ora ZP_TR_PAD_NEW
     sta ZP_TR_PAD_NEW
@@ -1114,6 +1128,11 @@ nmi_handler:
     lda #>tr_hop_ctrl
     jmp @ctrl_hi
 @idle_ctrl:
+    lda TR_HOP_HANDOFF
+    beq :+
+    lda #2
+    sta TR_HOP_HANDOFF
+:
     lda #<str_tr_ctrl
     sta ZP_TR_PTR
     lda #>str_tr_ctrl

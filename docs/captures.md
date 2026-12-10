@@ -147,4 +147,4 @@ Repeated hook: [F](captures/listen-f.flac), [G](captures/listen-g.flac), [H](cap
 
 ## A game while the narrator thinks
 
-The pond can be left running with its fireflies and two-note idle motif. During a live journal entry press Start to enter Reed Hop. Press A just before the reed reaches the turtle. Clearing it adds one to the streak. A missed hop makes a ripple and gives you another crossing. Start returns to the pond and B cancels the narration. The minigame ends when the journal is ready. [Watch the 36-second controller session with NES audio](captures/reed-hop-69336c0cf510b49310520903b3c6880aae3768d9f3936d84cf9584106e0e6e3d.mp4).
+The pond can be left running with its fireflies and two-note idle motif. During a live journal entry press Start to enter Reed Hop. Press A just before the reed reaches the turtle. Clearing it adds one to the streak. A missed hop makes a ripple and gives you another crossing. Start returns to the pond and B cancels the narration. The minigame ends when the journal is ready. [Watch the 36-second controller session with NES audio](captures/reed-hop-5e10dc7e2a63384fbeb32d9222556650fb0205d87588cea97bf9728edf18af8b.mp4).
