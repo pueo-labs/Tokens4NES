@@ -312,7 +312,7 @@ The versioned [ABI case list](../test/abi/lifecycle-v1.txt) runs in T0. Notice B
 
 `scene-check` records completed PPU address pairs, pattern, nametable, attribute and palette writes and OAM DMAs inside each rendering interrupt. These four 6,000-frame controller runs complete four model tokens. Work during forced blank outside the interrupt is outside this measurement.
 
-| Cartridge | Longest interrupt (frame, cycles) | Tile writes there | Most tile writes in one interrupt (frame, writes) |
+| Cartridge | Longest interrupt (frame, cycles) | Tile writes there | Most PPUDATA writes in one interrupt (frame, writes) |
 | --- | --- | ---: | --- |
 | Midnight Signal SXROM | 1,979, 1,305 | 29 | 3,894, 29 |
 | Midnight Signal MMC5 | 1,463, 1,279 | 29 | 2,812, 29 |

@@ -4,6 +4,7 @@ local width = assert(tonumber(mode:match("head%-(%d+)")))
 assert(width == 64 or width == 172)
 local bad = mode:match("%-wrong$") ~= nil
 local frames = 0
+local busy = false
 local function finish(code, detail)
     local receipt = assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"), "w"))
     receipt:write(detail, "\n")
@@ -18,7 +19,9 @@ emu.addEventCallback(function()
     frames = frames + 1
     if frames > 2000 then finish(4, "timeout") return end
     local function ram(a) return emu.read(a, emu.memType.nesDebug) end
+    if ram(0x4f) == 0 then busy = true end
     if ram(0x4f) ~= 255 then return end
+    if not busy then finish(4, "no working frame") return end
     local state = 0x4b7a50c1
     for row = 0,511 do
         local dot = 0

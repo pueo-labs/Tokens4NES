@@ -19,16 +19,9 @@ fn panel(
     mmc5: bool,
     lookup: bool,
     mesen: Option<&Path>,
-) -> Result<(), String> {
+) -> Result<(usize, usize, u64), String> {
     let mapper = if mmc5 { "mmc5" } else { "sxrom" };
     let mode = if lookup { "lookup" } else { "direct" };
-    let row_kernel = if lookup { "dot_row_lookup" } else { "dot_row" };
-    let setup = if lookup { "jsr build_lookup" } else { "" };
-    let lookup_kernel = if lookup {
-        ".include \"tools/bench/ternary_lookup.inc\""
-    } else {
-        ""
-    };
     let scratch = crate::run_directory::RunDirectory::create(&root.join("build"))?;
     let dir = &scratch.0;
     let x: Vec<i8> = (0..width).map(|i| (i * 41 + 128) as i8).collect();
@@ -74,13 +67,14 @@ fn panel(
     }
     let save =
         |name: &str, bytes: &[u8]| fs::write(dir.join(name), bytes).map_err(|e| e.to_string());
-    save("weights.bin", &packed)?;
+    fs::create_dir(dir.join("tables")).map_err(|e| e.to_string())?;
+    save("tables/weights.bin", &packed)?;
     save(
-        "activation.bin",
+        "tables/activation.bin",
         &x.iter().map(|&v| v as u8).collect::<Vec<_>>(),
     )?;
     save(
-        "sign.bin",
+        "tables/sign.bin",
         &x.iter()
             .map(|&v| if v < 0 { 255 } else { 0 })
             .collect::<Vec<_>>(),
@@ -88,54 +82,24 @@ fn panel(
     let stock =
         fs::read(root.join(format!("build/ricohlm_{mapper}.nes"))).map_err(|e| e.to_string())?;
     let header = stock.get(..16).ok_or("missing stock NES 2.0 header")?;
-    save("header.bin", header)?;
+    save("tables/header.bin", header)?;
     let mut entry =
-        String::from(".setcpu \"6502\"\n.segment \"NES2HDR\"\n.incbin \"header.bin\"\n");
+        String::from(".setcpu \"6502\"\n.segment \"NES2HDR\"\n.incbin \"tables/header.bin\"\n");
     let per_bank = 16384 / stride;
-    let mut calls = String::new();
     let bank_count = ROWS.div_ceil(per_bank);
     for bank in 0..bank_count {
         let first = bank * per_bank;
         let count = (ROWS - first).min(per_bank);
         writeln!(
             entry,
-            ".segment \"BANK{bank:02}\"\n.incbin \"weights.bin\", {}, {}",
+            ".segment \"BANK{bank:02}\"\n.incbin \"tables/weights.bin\", {}, {}",
             first * stride,
             count * stride
         )
         .unwrap();
-        writeln!(calls,"lda #{bank}\njsr mapper_set_prg_bank\nlda #0\nsta PTR\nlda #$80\nsta PTR+1\n.repeat {count}\njsr {row_kernel}\n.endrepeat").unwrap();
     }
-    let use_lookup = u8::from(lookup);
-    let body = format!(
-        r#"
-.include "src/zp_defs.inc"
-.include "src/mapper_{mapper}.inc"
-WIDTH = {width}
-GROUP = {group}
-USE_LOOKUP = {use_lookup}
-.include "tools/bench/ternary_row.inc"
-{lookup_kernel}
-activation: .incbin "activation.bin"
-extension: .incbin "sign.bin"
-reset:
-    sei
-    cld
-    ldx #$ff
-    txs
-    jsr mapper_init
-    lda #0
-    sta DEST
-    lda #$60
-    sta DEST+1
-{setup}
-{calls}
-    lda #$ff
-    sta $4f
-halt: jmp halt
-irq: rti
-"#
-    );
+    let last = ROWS - (bank_count - 1) * per_bank;
+    let body = format!("WIDTH = {width}\nGROUP = {group}\nUSE_LOOKUP = {}\nMMC5_PROFILE = {}\nBANK_COUNT = {bank_count}\nBANK_ROWS = {per_bank}\nLAST_ROWS = {last}\n.include \"src/bench/packed_head.inc\"",u8::from(lookup),u8::from(mmc5));
     for fixed in if mmc5 { &["B"][..] } else { &["A", "B"][..] } {
         writeln!(
             entry,
@@ -212,20 +176,44 @@ irq: rti
         }
     }
     println!("{mapper} width {width} group {group} {mode}: kernel parity PASS, 512/512 signed accumulators exact, {} weight bytes, {} bank changes, {} reset-through-completion CPU cycles", packed.len(),bank_count-1,r.total_cycles);
-    Ok(())
+    Ok((packed.len(), bank_count - 1, r.total_cycles))
 }
 
 pub fn run(root: &Path, mesen: Option<&Path>) -> Result<(), String> {
     let root = root.canonicalize().map_err(|e| e.to_string())?;
+    let mut rows = Vec::new();
     for width in [64, 172] {
-        for group in [1, 2, 4, 5] {
-            for mmc5 in [false, true] {
-                panel(&root, width, group, mmc5, false, mesen)?;
-                if group == 4 {
-                    panel(&root, width, group, mmc5, true, mesen)?;
-                }
+        for (group, lookup) in [(1, false), (2, false), (4, false), (4, true), (5, false)] {
+            let (bytes, banks, sx) = panel(&root, width, group, false, lookup, mesen)?;
+            let (mbytes, mbanks, mm) = panel(&root, width, group, true, lookup, mesen)?;
+            if (bytes, banks) != (mbytes, mbanks) {
+                return Err("mapper weight layout differs".into());
             }
+            let label = if group == 1 {
+                "Signed byte".to_owned()
+            } else {
+                format!(
+                    "{group} trits, {}",
+                    if lookup { "lookup" } else { "direct" }
+                )
+            };
+            rows.push(format!(
+                "| {width} | {label} | {bytes} | {banks} | {sx} | {mm} |"
+            ));
         }
+    }
+    let doc = fs::read_to_string(root.join("docs/math.md")).map_err(|e| e.to_string())?;
+    let (_, table) = doc
+        .split_once("<!-- packed-head-results -->")
+        .ok_or("missing packed-head table")?;
+    let (stored, _) = table
+        .split_once("<!-- /packed-head-results -->")
+        .ok_or("unterminated packed-head table")?;
+    let actual = rows.join("\n");
+    if stored.trim().lines().skip(2).collect::<Vec<_>>().join("\n") != actual {
+        return Err(format!(
+            "packed-head measurements differ from docs/math.md\n{actual}"
+        ));
     }
     Ok(())
 }

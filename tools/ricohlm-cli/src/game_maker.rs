@@ -1507,7 +1507,7 @@ fn check_maker_routes(
             let cursor = 0x182 + 64 * dest;
             if run.saw_busy || !run.tokens.is_empty() || run.cpu_ram[0xb0] as usize != dest ||
                 run.cpu_ram[0xbe] != 1 || run.nametable[cursor] != 0x1e ||
-                !String::from_utf8_lossy(&run.nametable[0x240..0x320]).contains(line) ||
+                run.nametable[0x262..0x27c] != *format!("{line:<26}").as_bytes() ||
                 run.max_nmi_cyc > NTSC_VBLANK_BUDGET {
                 return Err(format!("model-off edge {start} to {dest} failed to open {line:?}"));
             }
