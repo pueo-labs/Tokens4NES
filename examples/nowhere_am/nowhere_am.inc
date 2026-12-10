@@ -152,6 +152,8 @@ reset_handler:
     sta ZP_NA_LIVE
     sta ZP_TOP_K
     sta NA_MUTED
+    lda #$FF
+    sta ZP_NA_PAD_OLD               ; release before treating a held boot key as a new press
     lda #1
     sta ZP_NA_MODEL_ON
     lda #$3F                        ; hdr($01) + pal($02) + clr($04) + status($08) + town($10) + caller/cb($20)
@@ -1285,7 +1287,7 @@ str_na_mute:    .byte "  RADIO: MUTED (CAPTIONS)   ", 0
 str_na_thk:     .byte " TUNING AIR L", 0
 str_na_thk2:    .byte "/5 [", 0
 str_na_thk3:    .byte "] B ", 0
-na_code_keys:   .byte "U/D:HIGH L/R:LOW A:SET B:EXIT",0
+na_code_keys:   .byte "U/D HI L/R LO A:SET B:EXIT  ",0
 str_na_ctrl:    .byte "A:AIR L/R:TUNE U/D:MUTE B:ID", 0
 
 .include "src/kernels/dac_speech.inc"

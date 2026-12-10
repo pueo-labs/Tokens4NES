@@ -108,12 +108,13 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
             let visible = String::from_utf8_lossy(&result.nametable[..960]);
             let screen = match (*cart, phase) {
                 ("notice_board", 3) => "POSTS: ARCHIVE BOARD",
+                ("intermission_club" | "intermission_club_mmc5", 3) => "ROOM: AFTER HOURS",
                 ("museum", 3) => "CURATOR: OFF (AUTHORED NOTE)",
                 ("signal_chat" | "signal_chat_mmc5", 3) => "MARA: SCRIPTED MODE",
                 _ => screen,
             };
             let lifecycle = if *route == "cancel" {
-                result.saw_cancel
+                result.saw_busy && result.saw_cancel
             } else {
                 !result.saw_busy
             };
@@ -134,7 +135,7 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
     }
     if totals.len() != 14 {
         return Err(format!(
-            "expected thirteen cartridge-build graphs, observed {}",
+            "expected fourteen cartridge-build graphs, observed {}",
             totals.len()
         ));
     }
