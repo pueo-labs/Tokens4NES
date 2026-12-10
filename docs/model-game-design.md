@@ -1,0 +1,27 @@
+# Designing games with a model on the console
+
+Start with the thing a player wants to do twice. Build the best small version you can without a model, then ask where understanding a player differently, remembering a real detail, or making an editable creative suggestion would improve it. The playable game is the product; the inspector is a separate tool. This is a design guide, not a claim that every example has shipped.
+
+## Draw the boundary first
+
+- **Rules and procedural generation:** Use them for legal moves, outcomes, clue truth, timing, saves, and things that need variation but not interpretation. A seeded generator may do these better than a model.
+- **Model or bounded agent:** Give it a few relevant, current facts and a goal. Prefer one line or one small proposal with a scene/version ID over a long chat transcript. Trust neither its facts nor its implied actions. The game chooses what can be displayed or applied, and owns the consequences. A stale, late or rejected output never edits a new scene or save.
+- **Player:** Keep controls, cancellation, and the good authored experience available. An intermission should be worth playing or watching even if the player never waits for a reply. A useful creative app also needs audition, reject, retry and undo where they fit.
+
+[Smith, Whitehead and Mateas's Tanagra work](https://users.soe.ucsc.edu/~ejw/papers/smith-tanagra-fdg2010.pdf) is a useful non-LLM comparison: a design tool can propose possibilities while explicit constraints keep them usable. Borrow that division of labor, not its solver or software.
+
+## Prove the addition, then prove it fits
+
+Freeze a scenario and a strong authored control. Change **one meaningful fact or intent** while keeping the visual setup and word cues as similar as possible. Compare the outputs without labeling which came from the model. Count good, wrong, bland, late and missing responses; do not discard waits from the score. Keep a fair authored fallback when the model loses. Show human or player feedback for taste and legibility; a replay harness verifies continuity, timing and behavior, not delight.
+
+Record exact ROM and model artifacts, target and emulator versions, normal-speed time to a useful reply, worst busy frame, controller-to-visible response, and audio continuity. Capture title, ordinary play, busy/cancel and the payoff with diagnostic overlays off. Plant wrong-scene/stale-output and no-model failures. Keep results from emulator and real hardware separate; label a proposed technique as a hypothesis until measured. Use original or properly cleared material and do not treat a playable build as permission to distribute it.
+
+## NES worked design directions
+
+| Example | Leave in rules | Make the model earn its wait |
+| --- | --- | --- |
+| Notice Board | Which notices exist, which paths are open, reward and progression | One short reaction that understands why a specific notice matters here. Swap the cause while leaving the posted nouns the same. Keep a good authored response. |
+| Comet Dispatch | Flight control, collisions, rescue registration and score | After landing, a one-line debrief distinguishes a careful approach from a close save with the same score. Don't make pilots wait for a line while maneuvering. |
+| Intermission Club | Stage blocking, the crowd beat, skip and the next act | A tag pays off the player's earlier choice rather than merely repeating its name. Compare delivery and timing against an authored callback; keep silent or use the authored beat if the live tag is late. |
+
+Start with the [kit guide](kit-guide.md) and change one Notice Board interaction from a clean checkout. Keep 6502 code, Rust host tooling, board-specific CHR/mirroring and memory limits explicit. Measure NMI tile/attribute writes and sprite overlap on the busiest actual screen before cutting input or music. For palette, attribute and VBlank design constraints see the [NESdev PPU programmer reference](https://www.nesdev.org/wiki/PPU_programmer_reference). See [maker acceptance](https://github.com/pueo-labs/ricohlm/issues/51) for the controller routes and two-run verification.
