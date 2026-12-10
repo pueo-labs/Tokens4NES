@@ -81,8 +81,8 @@ The internal Rust emulator also exercises each kit cartridge. CI compares this t
 | low_water | live, cancel, authored |
 | nowhere_am | live, cancel, authored |
 | turtle | live, cancel, authored |
-| second_shift | authored |
 | pulse_deck | live, cancel |
+| second_shift | authored |
 | pi_harness | live, cancel |
 <!-- kit-coverage-end -->
 
