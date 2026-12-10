@@ -48,6 +48,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 
 ## Documentation
 
+- [Designing games with a model on the console](docs/model-game-design.md) - worked examples, hardware tradeoffs, and tests for whether the model improves play
 - [Capture Gallery](docs/captures.md) - screenshots across all 17 cartridges and MesenCE 2.2.1
 - [6502 Game-AI Kit Guide](docs/kit-guide.md) - runtime ABI, memory map, VBlank rules, and Notice Board starter
 - [Verification Receipts](docs/verification.md) - T0-T3 parity, MesenCE 2.2.1, `MS02` power-loss cuts, preflight, playtest & speedrun
