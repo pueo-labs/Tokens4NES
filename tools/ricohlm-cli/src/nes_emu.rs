@@ -150,7 +150,7 @@ fn crc32_ieee(data: &[u8]) -> u32 {
     !crc
 }
 
-fn png_rgb24<const SCALE: usize>(fb: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn png_rgb24<const SCALE: usize>(fb: &[u8]) -> Result<Vec<u8>, String> {
     if fb.len() != 256 * 240 * 3 {
         return Err(format!(
             "invalid RGB24 framebuffer length: expected {}, got {}",

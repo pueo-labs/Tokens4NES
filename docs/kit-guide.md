@@ -170,3 +170,7 @@ Use `{"op":"wait_change","frames":120}` as the action to wait with the pad relea
 ## Color in a generated game
 
 The game maker defaults to `--palette scene` and chooses colors for the genre. For example, the cozy starter pairs a cool shadow with leaf green and lamplight. Explicit `--palette green` and `--palette amber` retain the phosphor presets. Background color is shared across the screen. Assign the remaining colors by 16x16 region and inspect the busiest frame with real controller focus visible. [NESdev background attribute layout](https://www.nesdev.org/wiki/PPU_attribute_tables) and [example game frames](captures.md#cartridge-color-gallery).
+
+## Reading Comet Dispatch from the screen
+
+During a Comet Dispatch controller session, send `{"op":"lane_view"}` with the latest sequence and frame. It returns a `lanes` object with the visible selected lane, comet lane and column, gate column and a flag for whether the displayed score already matches the displayed target. Lanes and columns start at zero. Each field comes from the native RGB frame. During a redraw, an absent or ambiguous marker or comet yields null. Before the rails appear, geometry is unavailable. The observation does not move the controller or run the clock. Ordinary Screen and Advance remain available throughout. [Matched controller routes](verification.md#wave-58-visible-dispatch-pilot).

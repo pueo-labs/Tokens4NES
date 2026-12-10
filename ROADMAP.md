@@ -56,6 +56,7 @@ The open issues also describe player journeys beyond their original checkboxes. 
 | 55. Make the long wait playable | Use the existing TURTLE pond, narrator and rendering budget for an optional controller pastime. | [Native recording, controls and scoring](docs/captures.md#a-game-while-the-narrator-thinks) and [replay conditions](docs/verification.md#wave-55-reed-hop). |
 | 56. Animate the unattended pond | Add an original two-cell firefly to the existing wait and give Select a small interaction during narration. | [A normal-speed visit](docs/captures.md#call-the-pond-firefly), a matched no-call control and unchanged journal tokens. |
 | 57. Give the games their own colors | Use the mapper and input budgets from waves 50 to 54 and the waiting pond from wave 56. Apply game-specific colors, preserve the terminal phosphor and inspect the actual Japanese and English layouts. | [Fourteen cartridge frames, provenance and a normal-speed recording](docs/captures.md#cartridge-color-gallery). |
+| 58. Play from the displayed picture | Exercise the controller protocol against the colored dispatch lanes, using ordinary screenshots and optional visible-only cues (#50). | [An adaptive 30/30 route with matching inputs and measured observation bytes](docs/verification.md#wave-58-visible-dispatch-pilot). |
 
 ### Native inference and agent work across the waves
 

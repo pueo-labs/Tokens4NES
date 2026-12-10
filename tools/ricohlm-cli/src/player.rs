@@ -1,5 +1,7 @@
 //! Versioned local pad input and visible-frame observations for two kit games.
+mod lanes;
 use crate::{nes_emu::PadSession, nes2::sha256_hex};
+use lanes::Lanes;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -22,6 +24,7 @@ struct Input {
 enum Action {
     Advance { mask: u8, frames: u32 },
     WaitChange { frames: u32 },
+    LaneView {},
     Screen {},
     Pause {},
     Leave {},
@@ -32,6 +35,7 @@ struct Player {
     seq: u64,
     previous: String,
     paced: bool,
+    dispatch: bool,
 }
 
 enum CommandError {
@@ -53,6 +57,7 @@ impl Player {
         let mut pixels = false;
         let mut leave = false;
         let mut wait = None;
+        let mut lane_view = false;
         match input.action {
             Action::Advance { mask, frames } => {
                 if !(1..=120).contains(&frames) || mask & 3 == 3 || mask & 12 == 12 {
@@ -90,6 +95,14 @@ impl Player {
                     }
                 }
             }
+            Action::LaneView {} => {
+                if !self.dispatch {
+                    return Err(CommandError::Rejected(
+                        "lane view is available for Comet Dispatch",
+                    ));
+                }
+                lane_view = true;
+            }
             Action::Screen {} => pixels = true,
             Action::Pause {} => self.pad.release(),
             Action::Leave {} => {
@@ -97,10 +110,14 @@ impl Player {
                 leave = true;
             }
         }
-        let png = self.pad.screen()?;
+        let frame = self.pad.pixels();
+        let png = crate::nes_emu::png_rgb24::<1>(&frame)?;
         let digest = sha256_hex(&png);
         let mut response = json!({"v":1,"seq":input.seq,"frame":self.pad.frame(),"screen_sha256":digest,
             "changed": self.previous!=digest,"held":0});
+        if lane_view {
+            response["lanes"] = Lanes::read(&frame).view();
+        }
         if let Some(wait) = wait {
             response["wait"] = wait;
         }
@@ -136,6 +153,7 @@ fn serve(
         pad: PadSession::open(&raw)?,
         seq: 1,
         previous: String::new(),
+        dispatch: cart == "comet_dispatch",
         paced,
     };
     let sha = sha256_hex(&raw);
@@ -208,6 +226,93 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     )
 }
 
+fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u32, u8)>), String> {
+    let mut player = Player {
+        pad: PadSession::open(rom)?,
+        seq: 1,
+        previous: String::new(),
+        paced: false,
+        dispatch: true,
+    };
+    player.pad.advance(0, start)?;
+    let mut actions = Vec::new();
+    let mut bytes = 0usize;
+    let mut observations = 0;
+    while player.pad.frame() < 540 {
+        let frame = player.pad.frame();
+        // The pixel client sees the normal screen. The companion receives only
+        // geometry extracted from those same pixels with the public LaneView command.
+        let input = if assisted {
+            let (reply, _) = player
+                .command(Input {
+                    seq: player.seq,
+                    frame,
+                    action: Action::LaneView {},
+                })
+                .map_err(|_| "lane view rejected")?;
+            bytes += reply.to_string().len();
+            let v = &reply["lanes"];
+            if v["score_matches_target"] == true {
+                break;
+            }
+            match (
+                v["selected_lane"].as_u64(),
+                v["comet"]["lane"].as_u64(),
+                v["comet"]["column"].as_u64(),
+                v["gate_column"].as_u64(),
+            ) {
+                (Some(p), Some(l), Some(x), Some(g)) if p == l && x >= g => 128,
+                (Some(p), Some(l), _, _) if p < l => 4,
+                (Some(p), Some(l), _, _) if p > l => 8,
+                _ => 0,
+            }
+        } else {
+            let state = Lanes::read(&player.pad.pixels());
+            let (reply, _) = player
+                .command(Input {
+                    seq: player.seq,
+                    frame,
+                    action: Action::Screen {},
+                })
+                .map_err(|_| "ordinary screen rejected")?;
+            bytes += reply.to_string().len();
+            if state.complete {
+                break;
+            }
+            state.input()
+        };
+        observations += 1;
+        if input != 0 {
+            actions.push((frame, input));
+        }
+        let advance = |player: &mut Player, mask, frames| {
+            player
+                .command(Input {
+                    seq: player.seq,
+                    frame: player.pad.frame(),
+                    action: Action::Advance { mask, frames },
+                })
+                .map(|_| ())
+                .map_err(|_| "controller rejected visible pilot")
+        };
+        advance(&mut player, input, if input == 0 { 4 } else { 2 })?;
+        if input != 0 {
+            advance(&mut player, 0, 5)?;
+        }
+    }
+    let finish = player.pad.frame();
+    if finish >= 540 || actions.iter().filter(|(_, mask)| *mask == 128).count() != 3 {
+        return Err(format!(
+            "visible pilot missed its target, assisted {assisted}, actions {actions:?}"
+        ));
+    }
+    println!(
+        "Comet visible pilot assisted={assisted}, start {start}, target frame {finish}, {} actions, {observations} preceding observations, {bytes} observation JSON bytes",
+        actions.len()
+    );
+    Ok((finish, actions))
+}
+
 pub fn verify(root: &Path) -> Result<(), String> {
     for (cart, taps, finish, expected) in [
         (
@@ -225,6 +330,29 @@ pub fn verify(root: &Path) -> Result<(), String> {
     ] {
         let path = root.join("build").join(crate::kit_rom_name(cart));
         let rom = fs::read(&path).map_err(|e| e.to_string())?;
+        if cart == "comet_dispatch" {
+            let mut sample = PadSession::open(&rom)?;
+            sample.advance(0, 220)?;
+            let mut pixels = sample.pixels();
+            let (lane, column) = Lanes::read(&pixels)
+                .comet
+                .ok_or("no visible comet for ambiguity test")?;
+            let rows = [8usize, 11, 14];
+            for dy in 0..8 {
+                let begin = ((rows[lane] * 8 + dy) * 256 + (column + 4) * 8) * 3;
+                let other = ((rows[(lane + 1) % 3] * 8 + dy) * 256 + (column + 4) * 8) * 3;
+                pixels.copy_within(begin..begin + 24, other);
+            }
+            if Lanes::read(&pixels).comet.is_some() {
+                return Err("ambiguous visible comets produced a companion target".into());
+            }
+            for start in [0, 175, 208] {
+                let ordinary = visible_pilot(&rom, false, start)?;
+                if visible_pilot(&rom, true, start)? != ordinary {
+                    return Err("companion changed controller choices or target frame".into());
+                }
+            }
+        }
         let mut delays = Vec::new();
         for start in 210..218 {
             let mut pressed = PadSession::open(&rom)?;
@@ -283,6 +411,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
             seq: 1,
             previous: String::new(),
             paced: false,
+            dispatch: cart == "comet_dispatch",
         };
         let mut baseline = PadSession::open(&rom)?;
         for session in [&mut watched.pad, &mut baseline] {
@@ -317,6 +446,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
             seq: 1,
             previous: String::new(),
             paced: false,
+            dispatch: cart == "comet_dispatch",
         };
         idle.pad.advance(0, 210)?;
         let (idle_reply, _) = idle
