@@ -366,6 +366,8 @@ pub fn run_mesen_suite(
         n6.exit_code
     );
 
+    verify_stock_editor(repo_root, mesen_bin, work, &sxrom, &mmc5)?;
+
     if save_captures {
         publish_captures(repo_root, &cap_dir, &[
             "mesen_sxrom_terminal.png", "mesen_sxrom_inspector.png",
@@ -373,6 +375,34 @@ pub fn run_mesen_suite(
         ])?;
     }
     println!("INDEPENDENT MESENCE 2.2.1 SUITE PASSED (SXROM + FIXED MMC5 + 6/6 NEGATIVE CONTROLS)!");
+    Ok(())
+}
+
+fn verify_stock_editor(root: &Path, mesen: &Path, work: &Path, sxrom: &Path, mmc5: &Path) -> Result<(), String> {
+    use std::fmt::Write;
+    let tok = crate::ref_model::Tokenizer::load(&root.join("models/tok512.bin"))?;
+    let mut model = crate::ref_model::IntTransformer::load(&root.join("tables"))?;
+    let script = root.join("test/emu/mesen_stock_editor.lua");
+    for (name, rom, wrong) in [("sx-editor", sxrom, false), ("m5-editor", mmc5, false), ("sx-bad-id", sxrom, true)] {
+        let mut fixture = String::new();
+        for prompt in ["A", "Ab", "Ab#"] {
+            let mut ids = tok.encode(prompt, true, false);
+            let (_, next, crc) = model.expected_tuples(&ids, 1)[0];
+            let visible = format!("{prompt}{}", tok.decode(*ids.last().unwrap(), usize::from(next)));
+            if wrong && prompt == "A" { ids[1] ^= 1; }
+            let list = ids.iter().map(usize::to_string).collect::<Vec<_>>().join(" ");
+            writeln!(fixture, "{prompt}|{list}|{next}|{crc}|{visible}").unwrap();
+        }
+        let expect = work.join(format!("{name}-expected.txt"));
+        fs::write(&expect, fixture).map_err(|e| e.to_string())?;
+        let run = run_mesen_case(mesen, rom, &script, "stock-editor", &expect, None, 18000,
+            120, None, name, &work.join(format!("{name}.txt")))?;
+        let (code, reason) = if wrong { (3, "prompt ID mismatch: A") } else { (0, "stock editor passed") };
+        if run.exit_code != code || run.receipt.lines().next() != Some(reason) {
+            return Err(format!("{name} ({}): {}", run.exit_code, run.receipt));
+        }
+        println!("  [PASS] {name} MesenCE 2.2.1 {} {}", run.rom_sha, run.receipt.trim());
+    }
     Ok(())
 }
 
@@ -746,12 +776,24 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
     if cart.is_none_or(|name| name == "pi_harness") {
         let rom = root.join("build/pi_harness_sxrom.nes");
         let script = root.join("test/emu/mesen_studio.lua");
+        let tok = crate::ref_model::Tokenizer::load(&root.join("models/tok512.bin"))?;
         for (mode, code, reason) in [
+            ("studio-tokens", 0, "SYS save/cancel and Chat presets passed"),
+            ("studio-wrong-token", 3, "token mismatch at step 6"),
             ("studio-editor", 0, "SYS save/cancel and Chat presets passed"),
             ("studio-wrong-mode", 5, "step 12 field 2 expected 0"),
         ] {
             let receipt = scratch.0.join(format!("{mode}.txt"));
-            let run = run_mesen_case(binary, &rom, &script, mode, &receipt, None,
+            let expected = scratch.0.join(format!("{mode}-tokens.txt"));
+            let mut fixture = String::new();
+            for prompt in ["Hi!", "The moon", "The moon#"] {
+                let mut ids = tok.encode(prompt, true, false);
+                if mode == "studio-wrong-token" && prompt == "The moon" { ids[2] ^= 1; }
+                let list = ids.iter().map(usize::to_string).collect::<Vec<_>>().join(" ");
+                writeln!(fixture, "{prompt}|{list}").unwrap();
+            }
+            fs::write(&expected, fixture).map_err(|e| e.to_string())?;
+            let run = run_mesen_case(binary, &rom, &script, mode, &expected, None,
                 2500, 35, None, mode, &receipt)?;
             if run.exit_code != code || run.receipt.trim() != reason {
                 return Err(format!("{mode}: unexpected receipt ({}): {}", run.exit_code, run.receipt));

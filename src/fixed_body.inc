@@ -31,6 +31,7 @@
 .include "src/apu_sram.inc"
 .include "src/model/forward.inc"
 .include "src/ui/console.inc"
+.include "src/ui/prompt_editor.inc"
 
 ; -----------------------------------------------------------------------------
 ; IRQ Handler (unused)
@@ -194,6 +195,14 @@ start_story:
     sta ZP_RUNNING
 
     ; Load active preset prompt pointer into ZP_DIAG_PTR (length byte + 16-bit IDs)
+    lda STOCK_CUSTOM
+    beq @preset
+    lda #<PAD_COUNT
+    sta ZP_DIAG_PTR
+    lda #>PAD_COUNT
+    sta ZP_DIAG_PTR+1
+    jmp @token_loop
+@preset:
     ldx ZP_PRESET_ID
     cpx #preset_count
     bcc :+
@@ -258,6 +267,10 @@ start_story:
 
     ; Run complete 5-layer integer forward pass
     jsr forward_pass
+    lda ZP_RT_CANCEL_REQ
+    beq :+
+    jmp stock_open_editor
+:
 
     ; Check if we are still consuming prompt tokens (pos + 1 < preset_len)
     ldy #0
@@ -357,11 +370,16 @@ start_story:
 
     ; Interactive idle loop: START cycles preset and runs next story!
 @idle_loop:
+    lda ZP_RT_CANCEL_REQ
+    beq :+
+    jmp stock_open_editor
+:
     lda ZP_PAD_NEW
     and #BTN_START
     beq @idle_loop
     lda #0
     sta ZP_PAD_NEW
+    sta STOCK_CUSTOM
     inc ZP_PRESET_ID
     lda ZP_PRESET_ID
     cmp #preset_count

@@ -88,3 +88,20 @@ The internal Rust emulator also exercises each kit cartridge. CI compares this t
 On the Agent tab, cycle to Custom and press A to edit. OK saves the system prompt and returns to Agent. Select cancels the edit. B deletes the last character. The keyboard's Start shortcut and Chat preset keys are inactive during a SYS edit. The title bar displays both exit choices.
 
 Run `mesen-kit --cart pi_harness --mesen /path/to/Mesen` to replay a distinct Chat draft, an uncommitted SYS edit, both exits, save and reopen, cycling all five Chat presets and submitting a new turn. The independent verifier reads the displayed text, editor state and saved prompt. A deliberately wrong expected editor mode must fail at the NXT position.
+
+### Stock pad keyboard and first visible fragment
+
+Press Right in the stock terminal to open the pad keyboard. Choose a character with the D-pad and A. The underscore key inserts a space, and the left angle bracket deletes one character. Start submits up to 15 typed characters. B during a custom generation returns to the draft at a layer boundary. The editor shares the ranked Bank 22 tokenizer with Studio. A raw byte such as `#` survives the encode/decode round trip.
+
+MesenCE 2.2.1, NTSC emulator frames. Each submitted ID and the first generated ID and rolling CRC match the Rust integer reference (T2, one generated token per case). The visible-fragment check reads all characters of that token after the prompt from NT0. The first token can be a single letter. The cancellation measurement ends when the retained draft is visible again.
+
+| Mapper | Draft | A to visible edit | Start to visible generated fragment | B to retained draft |
+| --- | --- | ---: | ---: | ---: |
+| SXROM | A | 1 | 2795 | 189 |
+| SXROM | Ab | 1 | 3724 | 190 |
+| SXROM | Ab# | 1 | 4662 | 189 |
+| MMC5 | A | 1 | 1987 | 134 |
+| MMC5 | Ab | 1 | 2647 | 133 |
+| MMC5 | Ab# | 2 | 3312 | 133 |
+
+The full independent stock suite reruns these cases and rejects a planted wrong prompt ID. The observed images were SXROM `a4d65ab2f296622af98a3626c03dbc7d6bd6544dc49dcde02b64eef22fe06228` and MMC5 `90d813aa376108a277740216f489b5b0a753158a48d16477c19ac776af8d7227`. Each CI run prints current ROM hashes and the measured frames.

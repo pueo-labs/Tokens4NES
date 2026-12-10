@@ -1,5 +1,5 @@
 ; =============================================================================
-; PI-6502 - Mini-Pi Agent Studio, On-Cart Keyboard, $4011 Voice & Bench (SXROM)
+; Ricoh Agent Studio, On-Cart Keyboard, $4011 Voice & Bench (SXROM)
 ; =============================================================================
 .setcpu "6502"
 
@@ -45,6 +45,8 @@
     .incbin "tables/bank_18.bin"
 .segment "BANK19"
     .incbin "tables/bank_19.bin"
+.segment "BANK22"
+    .incbin "tables/pad_encoder.bin"
 .segment "BANK20"
     .incbin "tables/bank_20.bin"
 

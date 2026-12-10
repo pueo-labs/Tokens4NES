@@ -1,21 +1,21 @@
 ; =============================================================================
-; PI-6502 - Mini-Pi Agent Harness, System Prompt Maker, $4011 Voice & Benchmark
+; PI-6502 - Studio Agent Harness, System Prompt Maker, $4011 Voice & Benchmark
 ; =============================================================================
 ; Standalone SXROM NES cartridge built on src/runtime/ricohlm_rt_bundle.inc.
 ; Features (100% hand-written 6502 assembly, stock 2A03 audio, zero expansion):
-;   1. [CHAT] ChatGPT / Mini-Pi Console + D-Pad On-Screen Keyboard:
+;   1. [CHAT] Studio prompt console + D-Pad On-Screen Keyboard:
 ;      Type custom prompts directly on the NES -> real on-cart 6502 tok512
 ;      longest-match encoder tokenizes (System Prompt + User Prompt) live from
 ;      Bank 20 -> runs stories260K -> dispatches optional Q9 Agent Tools ->
 ;      streams reply AND reads it aloud on stock 2A03 $4011 7-bit DAC speech!
 ;   2. [AGENT] System Prompt & Agent Maker ("PI01" Battery SRAM):
 ;      Pick Storyteller / Scout / Oracle or edit a CUSTOM System Prompt on the
-;      keyboard, toggle Mini-Pi Tools (DICE/CLK/CHIME/MEM), toggle $4011 Voice
+;      keyboard, toggle Studio Tools (DICE/CLK/CHIME/MEM), toggle $4011 Voice
 ;      Read-Aloud, toggle Greedy/Top-4 sampling, persist in CRC-16 "PI01" SRAM!
 ;   3. [BENCH] Live On-Cart 6502 LLM Benchmark Suite:
 ;      Times exact 60 Hz NTSC frames to First Token (TTFT) and 4-token run,
 ;      displaying TTFT (s), Total (s), s/tok, CRC-16 parity, and SAT=0 on-screen!
-;   4. [SYS] Mini-Pi Context, SRAM, Tool Log & Green/Amber CRT Palette panel.
+;   4. [SYS] Studio Context, SRAM, Tool Log & Green/Amber CRT Palette panel.
 ; =============================================================================
 
 .include "tables/table_defs.inc"
@@ -49,7 +49,7 @@ PI_SYS_LEN      = $0252 ; 0..15
 PI_CAT_BUF      = $0253 ; 32B concatenated SYS + USER ASCII
 PI_CAT_LEN      = $0273 ; 0..31
 PI_PRESET       = $0274 ; 0=STORY, 1=SCOUT, 2=ORACLE, 3=CUSTOM
-PI_TOOLS_ON     = $0275 ; 1=Mini-Pi Q9 Tool Dispatch ON
+PI_TOOLS_ON     = $0275 ; 1=Studio Q9 Tool Dispatch ON
 PI_VOICE_ON     = $0276 ; 1=Read replies aloud via $4011 7-bit DAC
 PI_SAMPLE_TOP4  = $0277 ; 0=Greedy, 1=Top-4
 PI_PAL_AMBER    = $0278 ; 0=Phosphor Green, 1=Warm Amber
@@ -67,12 +67,10 @@ PI_BM_DONE      = $02A1 ; 1=benchmark results ready
 PI_UPTIME_LO    = $02A2 ; 60 Hz uptime counter lo
 PI_UPTIME_HI    = $02A3 ; 60 Hz uptime counter hi
 PI_ENC_POS      = $02A4 ; encoder scratch: current pos in PI_CAT_BUF
-PI_ENC_BLEN     = $02A5 ; encoder scratch: best match len
-PI_ENC_BID_LO   = $02A6 ; encoder scratch: best match tok lo
-PI_ENC_BID_HI   = $02A7 ; encoder scratch: best match tok hi
-PI_ENC_CID_LO   = $02A8 ; encoder scratch: candidate tok lo
-PI_ENC_CID_HI   = $02A9 ; encoder scratch: candidate tok hi
-PI_ENC_CLEN     = $02AA ; encoder scratch: candidate len
+PI_RANK_LO      = $02A5 ; winning adjacent-pair priority, low byte
+PI_ENC_BID_LO   = $02A6 ; merged token id, low byte
+PI_ENC_BID_HI   = $02A7 ; merged token id, high byte
+PI_RANK_HI      = $02A8 ; winning priority, high byte
 PI_BM_MODE      = $02AB ; benchmark mode: 0=STD, 1=JOKE, 2=POEM, 3=TALE
 PI_QUICK_IDX    = $02AC ; 1-tap quick-prompt preset index (0..4)
 PI_SAVED_SYS    = $02AD ; 16-byte buffer plus length, saved on entry to Custom SYS
@@ -384,20 +382,24 @@ pi_kbd_press:
     rts
 @row2:
     ; Row 2 special keys: 0='_'(space), 1='.', 2=',', 3='?', 4='!', 5='<'(BKSP), 6..7=GO, 8..10=NXT(quick prompt), 11..12=CL
-    lda ZP_PI_KX
-    beq @k_sp
-    cmp #1
-    beq @k_dot
-    cmp #2
-    beq @k_com
-    cmp #3
-    beq @k_q
-    cmp #4
-    beq @k_ex
-    cmp #5
-    beq @k_bs
+    ldx ZP_PI_KX
+    cpx #5
+    bcs :+
+    lda pi_punct,x
+    jmp pi_kbd_append_raw
+:
+    bne :+
+    jmp pi_kbd_bksp
+:
+    txa
     cmp #11
-    bcs @k_clr
+    bcc :+
+    beq @hash_key
+    jmp @k_clr
+@hash_key:
+    lda #'#'
+    jmp pi_kbd_append_raw
+:
     cmp #8
     bcs @k_nxt
     ; Keys 6..7 = [GO] (or [DONE] when editing Custom System Prompt!)
@@ -449,17 +451,6 @@ pi_kbd_press:
     ora #$10
     sta ZP_PI_DIRTY
     rts
-@k_sp:  lda #' '
-    jmp pi_kbd_append_raw
-@k_dot: lda #'.'
-    jmp pi_kbd_append_raw
-@k_com: lda #','
-    jmp pi_kbd_append_raw
-@k_q:   lda #'?'
-    jmp pi_kbd_append_raw
-@k_ex:  lda #'!'
-    jmp pi_kbd_append_raw
-@k_bs:  jmp pi_kbd_bksp
 @k_clr:
     lda PI_EDIT_SYS
     bne @clr_sys
@@ -852,7 +843,7 @@ pi_start_bench:
     rts
 
 ; -----------------------------------------------------------------------------
-; Step Live Inference (Chat or Benchmark) + Mini-Pi Q9 Tool + $4011 Read-Aloud
+; Step Live Inference (Chat or Benchmark) + Studio Q9 Tool + $4011 Read-Aloud
 ; -----------------------------------------------------------------------------
 pi_step_live:
     jsr rt_step
@@ -880,7 +871,7 @@ pi_step_live:
     beq @bm_frag
     pla
     jsr pi_emit_tok
-    ; If Mini-Pi Tools enabled and no tool dispatched yet on this turn, route via Q9 logit ID!
+    ; If Studio Tools enabled and no tool dispatched yet on this turn, route via Q9 logit ID!
     lda PI_TOOLS_ON
     beq @frag_ret
     lda PI_LAST_TOOL
@@ -977,7 +968,7 @@ pi_step_live:
     jsr pi_push_str
     jmp pi_main
 
-; Mini-Pi On-Cart Tool Router: maps live stories260K top token ID (ZP_BEST_ID_L)
+; Studio On-Cart Tool Router: maps live stories260K top token ID (ZP_BEST_ID_L)
 ; to one of 4 deterministic 6502 NES tools (DICE, CLK, CHIME, MEM)!
 pi_dispatch_q9_tool:
     lda ZP_BEST_ID_L
@@ -1024,8 +1015,8 @@ pi_dispatch_q9_tool:
     rts
 
 ; -----------------------------------------------------------------------------
-; REAL On-Cart 6502 tok512 Greedy Longest-Match BPE Encoder (Bank 20!)
-; Concatenates PI_SYS_BUF + PI_USER_BUF -> encodes directly against Bank 20
+; Ranked tok512 pair merges using the cartridge vocabulary index (Bank 22)
+; Concatenates PI_SYS_BUF + PI_USER_BUF -> encodes using the generated byte and merge index
 ; tok512 vocabulary into exact 16-bit token IDs in PI_PROMPT_TOKS!
 ; -----------------------------------------------------------------------------
 pi_encode_preview:
@@ -1057,141 +1048,18 @@ pi_encode_preview:
 @c_dn:
     stx PI_CAT_LEN
 
-    ; 2. Always emit BOS (token ID = 1) first
-    lda #1
-    sta PI_PROMPT_TOKS+0
-    lda #0
-    sta PI_PROMPT_TOKS+1
-    lda #1
-    sta PI_TOK_CNT
+    jmp pad_encode
 
-    lda PI_CAT_LEN
-    bne :+
-    rts
-:
-    ; Map Bank 20 ($8000-$BFFF = packed tok512 tables + string pool)
-    lda #20
-    jsr mapper_set_prg_bank
-
-    lda #0
-    sta PI_ENC_POS
-@enc_loop:
-    lda PI_ENC_POS
-    cmp PI_CAT_LEN
-    bcc :+
-    rts
-:
-    lda PI_TOK_CNT
-    cmp #20                         ; cap prompt at 20 tokens (leaves 64 KV slots!)
-    bcc :+
-    rts
-:
-    lda #0
-    sta PI_ENC_BLEN
-    sta PI_ENC_BID_LO
-    sta PI_ENC_BID_HI
-
-    ; Scan all tokens 3..511 in Bank 20 for longest exact match at PI_CAT_BUF[pos]
-    lda #3
-    sta PI_ENC_CID_LO
-    lda #0
-    sta PI_ENC_CID_HI
-@cand_lp:
-    ; Read token length from TOK_LEN_TB ($8400 + cid)
-    lda PI_ENC_CID_LO
-    sta ZP_PLO
-    lda PI_ENC_CID_HI
-    clc
-    adc #>TOK_LEN_TB
-    sta ZP_PLO+1
-    ldy #0
-    lda (ZP_PLO),y
-    beq @next_cand                  ; skip 0-length
-    sta PI_ENC_CLEN
-    ; Only inspect if clen > best_len AND pos + clen <= PI_CAT_LEN
-    cmp PI_ENC_BLEN
-    beq @next_cand
-    bcc @next_cand
-    clc
-    adc PI_ENC_POS
-    cmp PI_CAT_LEN
-    beq @len_ok
-    bcs @next_cand
-@len_ok:
-    ; Read pool offset from TOK_OFF_LO ($8000) & TOK_OFF_HI ($8200)
-    lda PI_ENC_CID_HI
-    clc
-    adc #>TOK_OFF_LO
-    sta ZP_PLO+1
-    lda (ZP_PLO),y
-    clc
-    adc #<TOK_POOL
-    sta ZP_WPTR
-    lda PI_ENC_CID_HI
-    clc
-    adc #>TOK_OFF_HI
-    sta ZP_PLO+1
-    lda (ZP_PLO),y
-    adc #>TOK_POOL
-    sta ZP_WPTR+1
-
-    ; Compare PI_ENC_CLEN bytes against PI_CAT_BUF[PI_ENC_POS..]
-    ldx PI_ENC_POS
-    ldy #0
-@cmp_lp:
-    lda (ZP_WPTR),y
-    cmp PI_CAT_BUF,x
-    bne @next_cand
-    inx
-    iny
-    cpy PI_ENC_CLEN
-    bne @cmp_lp
-
-    ; New longest match!
-    lda PI_ENC_CLEN
-    sta PI_ENC_BLEN
-    lda PI_ENC_CID_LO
-    sta PI_ENC_BID_LO
-    lda PI_ENC_CID_HI
-    sta PI_ENC_BID_HI
-
-@next_cand:
-    inc PI_ENC_CID_LO
-    bne :+
-    inc PI_ENC_CID_HI
-:
-    lda PI_ENC_CID_HI
-    cmp #2                          ; stop at 512 ($0200)
-    bne @cand_lp
-
-    ; Fallback if no vocab match (defensive): raw byte + 3
-    lda PI_ENC_BLEN
-    bne @emit_id
-    ldx PI_ENC_POS
-    lda PI_CAT_BUF,x
-    clc
-    adc #3
-    sta PI_ENC_BID_LO
-    lda #0
-    adc #0
-    sta PI_ENC_BID_HI
-    lda #1
-    sta PI_ENC_BLEN
-
-@emit_id:
-    lda PI_TOK_CNT
-    asl a                           ; *2 byte offset
-    tax
-    lda PI_ENC_BID_LO
-    sta PI_PROMPT_TOKS,x
-    lda PI_ENC_BID_HI
-    sta PI_PROMPT_TOKS+1,x
-    inc PI_TOK_CNT
-    lda PI_ENC_POS
-    clc
-    adc PI_ENC_BLEN
-    sta PI_ENC_POS
-    jmp @enc_loop
+PAD_BYTES = PI_CAT_BUF
+PAD_IDS = PI_PROMPT_TOKS
+PAD_LENGTH = PI_CAT_LEN
+PAD_COUNT = PI_TOK_CNT
+PAD_RANK_LO = PI_RANK_LO
+PAD_RANK_HI = PI_RANK_HI
+PAD_PAIR = PI_ENC_POS
+PAD_RESULT_LO = PI_ENC_BID_LO
+PAD_RESULT_HI = PI_ENC_BID_HI
+.include "src/kernels/pad_encoder.inc"
 
 ; -----------------------------------------------------------------------------
 ; Helpers: Defaults, Presets, Ring Buffer, and "PI01" Battery SRAM
@@ -1785,7 +1653,7 @@ nmi_handler:
     lda PI_TOK_CNT
     jsr pi_put_2d
 
-    ; Row 15 ($21E2): Mini-Pi Tool Output / Status Line
+    ; Row 15 ($21E2): Studio Tool Output / Status Line
     bit PPUSTATUS
     lda #$21
     sta PPUADDR
@@ -2072,7 +1940,7 @@ irq_handler:
     rti
 
 ; -----------------------------------------------------------------------------
-; Boot Static 2bpp Mini-Pi Workstation Frame & Helpers (PPU off!)
+; Boot Static 2bpp Studio Workstation Frame & Helpers (PPU off!)
 ; -----------------------------------------------------------------------------
 pi_draw_frame:
     bit PPUSTATUS
@@ -2261,10 +2129,11 @@ pi_kr_hi:       .byte $22, $22, $22
 pi_kr_lo:       .byte $22, $62, $A2
 pi_ks_lo:       .byte <ks_r0, <ks_r1, <ks_r2, <ks_sys
 pi_ks_hi:       .byte >ks_r0, >ks_r1, >ks_r2, >ks_sys
+pi_punct:       .byte " .,?!"
 ks_r0:          .byte "ABCDEFGHIJKLM"
 ks_r1:          .byte "NOPQRSTUVWXYZ"
-ks_r2:          .byte "_.,?!<GONXTCL"
-ks_sys:         .byte "_.,?!<OK   CL"
+ks_r2:          .byte "_.,?!<GONXT#C"
+ks_sys:         .byte "_.,?!<OK   #C"
 
 pi_qp_lo:       .byte <qp0, <qp1, <qp2, <qp3, <qp4
 pi_qp_hi:       .byte >qp0, >qp1, >qp2, >qp3, >qp4

@@ -70,9 +70,9 @@ hex_digits:
     .byte "0123456789ABCDEF"
 
 str_header_sx:
-    .byte "RICOHLM SXROM  [SEL:INSP]   "
+    .byte "SXROM  RIGHT:EDIT  SEL:INSP "
 str_header_m5:
-    .byte "RICOHLM MMC5   [SEL:INSP]   "
+    .byte "MMC5   RIGHT:EDIT  SEL:INSP "
 str_footer_lbl:
     .byte "TOK:00/54 SAT:0000 CRC:FFFF "
 str_insp_hdr:
@@ -744,6 +744,20 @@ nmi_handler:
     ; Poll NES Controller 1 ($4016)
     jsr nmi_read_controller
 
+    ; RIGHT opens the pad editor. B returns an active custom turn to its draft.
+    lda ZP_PAD_NEW
+    and #BTN_RIGHT
+    bne @edit
+    lda STOCK_CUSTOM
+    beq @palette_input
+    lda ZP_PAD_NEW
+    and #BTN_B
+    beq @palette_input
+@edit:
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+    jmp @pad_done
+@palette_input:
     ; B = live Phosphor Green <-> Warm Amber palette toggle
     lda ZP_PAD_NEW
     and #BTN_B
@@ -793,6 +807,7 @@ nmi_handler:
     eor #1
     sta ZP_AUDIO_EN
 @no_up:
+@pad_done:
 
     pla
     tay

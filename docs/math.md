@@ -307,3 +307,7 @@ neg:    lda _acc2,x
 Run on Dec 7, 2026 (PT) outside this repository:
 1. Header, parameter count, MAC count, quantization error, and float-simulated pipeline over `stories260K.bin` (SHA-256 `b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696`).
 2. Cycle count of Appendix A using `cl65 -t sim6502` + `sim65 -c` (cc65 V2.19): `(4,298,136 - 2,512,851) / 17,200 = 103.8` cycles/MAC.
+
+### Pad tokenizer
+
+The host converter indexes the 512-entry vocabulary by byte and by legal adjacent-token pair in PRG-ROM bank 22. The 6502 performs the merges. It compares unsigned 16-bit score ranks, keeping the leftmost pair on tied scores. Ranking preserves the tokenizer's priority order without floating-point operations on the cartridge. The index bounds each access to a 16 KiB switchable bank. Input contains up to 30 typed ASCII bytes plus a leading space. The output holds BOS and at most 19 merged tokens. The stock editor limits the draft to 15 characters. Studio splits its input allowance between a 15-character system prompt and a 15-character user draft.

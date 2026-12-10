@@ -137,7 +137,7 @@ The float reference (`FloatTransformer`) and integer reference (`IntTransformer`
 - **Complete 5-layer 6502 forward pass** (`src/model/`) banked across 512 KiB PRG-ROM with 84-token KV cache in 32 KiB PRG-RAM.
 - **Modern Phosphor CRT Console** (`src/ui/console.inc`, `src/apu_sram.inc`):
   - Story Terminal + Select-toggled Model Inspector (top-4 logit bar chart, KV meter, saturation counter, build/table CRC).
-  - Live Green/Amber phosphor palette toggle, live 60 Hz layer progress bar, preset-driven prompt flow and sampling/repetition/audio controls; the player-facing keyboard is not verified or required by this baseline.
+  - Live Green/Amber phosphor palette toggle, live 60 Hz layer progress bar, preset-driven prompt flow and sampling/repetition/audio controls; Wave 37 adds a pad keyboard on both stock mappers and checks each submitted token ID against the host encoder.
   - Battery-backed PRG-RAM settings persistence and boot table CRC self-test.
 - **Dual-mapper builds:** `ricohlm_sxrom.nes` (Mapper 1, mirrored fixed banks 15 & 31, CHR-RAM) and `ricohlm_mmc5.nes` (Mapper 5, EWROM CHR-ROM, `$5205/$5206` multiplier, `$5C00-$5FFF` ExRAM).
 - **Emulator verification (`test/emu/`):**

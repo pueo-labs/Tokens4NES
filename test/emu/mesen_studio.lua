@@ -17,41 +17,63 @@ local function expect(tab, editing, live, user, sys, visible, saved)
     checks[#actions] = {tab, editing, live, user, sys, visible, saved}
 end
 local mode = assert(os.getenv("RICOHLM_MODE"))
-press("a") -- Make the user's draft distinct from the boot prompt.
-press("select")
-press("right", 3)
-press("a")
-press("a")
-expect(0, 1, 0, "Oncea", "She A", "SYS:She A_", "She ")
-press("up")
-press("left", 3)
-press("a") -- Former NXT position is blank in SYS mode.
-expect(0, mode == "studio-wrong-mode" and 0 or 1, 0, "Oncea", "She A", "SYS:She A_", "She ")
-press("start")
-expect(0, 1, 0, "Oncea", "She A", "EDIT SYS  OK:SAVE SEL:CANCEL", "She ")
-press("select")
-expect(1, 0, 0, "Oncea", "She ", "[AGENT]", "She ")
-press("a")
-press("right")
-press("a")
-expect(0, 1, 0, "Oncea", "She B", "SYS:She B_", "She ")
-press("up")
-press("right", 5)
-press("a") -- OK saves and returns to Agent.
-expect(1, 0, 0, "Oncea", "She B", "[AGENT]", "She B")
-press("a")
-expect(0, 1, 0, "Oncea", "She B", "SYS:She B_", "She B")
-press("select")
-press("select", 3)
-expect(0, 0, 0, "Oncea", "She B", "YOU:Oncea_", "She B")
-press("up")
-press("left", 3)
-for _, prompt in ipairs({"Hi!", "The moon", "One day,", "Hello,", "Once"}) do
+local token_checks = {}
+if mode == "studio-tokens" or mode == "studio-wrong-token" then
+    local expected = {}
+    for line in io.lines(assert(os.getenv("RICOHLM_EXPECT_FILE"))) do
+        local prompt, ids = line:match("^([^|]+)|(.+)$")
+        expected[prompt] = ids
+    end
+    local function prompt_check(prompt)
+        expect(0, 0, 0, prompt, "", "YOU:" .. prompt .. "_", "")
+        token_checks[#actions] = assert(expected[prompt])
+    end
+    press("up")
+    press("left", 3)
     press("a")
-    expect(0, 0, 0, prompt, "She B", "YOU:" .. prompt .. "_", "She B")
+    prompt_check("Hi!")
+    press("a")
+    prompt_check("The moon")
+    press("right")
+    press("a")
+    prompt_check("The moon#")
+else
+    press("a") -- Make the user's draft distinct from the boot prompt.
+    press("select")
+    press("right", 3)
+    press("a")
+    press("a")
+    expect(0, 1, 0, "Oncea", "She A", "SYS:She A_", "She ")
+    press("up")
+    press("left", 3)
+    press("a") -- Former NXT position is blank in SYS mode.
+    expect(0, mode == "studio-wrong-mode" and 0 or 1, 0, "Oncea", "She A", "SYS:She A_", "She ")
+    press("start")
+    expect(0, 1, 0, "Oncea", "She A", "EDIT SYS  OK:SAVE SEL:CANCEL", "She ")
+    press("select")
+    expect(1, 0, 0, "Oncea", "She ", "[AGENT]", "She ")
+    press("a")
+    press("right")
+    press("a")
+    expect(0, 1, 0, "Oncea", "She B", "SYS:She B_", "She ")
+    press("up")
+    press("right", 5)
+    press("a") -- OK saves and returns to Agent.
+    expect(1, 0, 0, "Oncea", "She B", "[AGENT]", "She B")
+    press("a")
+    expect(0, 1, 0, "Oncea", "She B", "SYS:She B_", "She B")
+    press("select")
+    press("select", 3)
+    expect(0, 0, 0, "Oncea", "She B", "YOU:Oncea_", "She B")
+    press("up")
+    press("left", 3)
+    for _, prompt in ipairs({"Hi!", "The moon", "One day,", "Hello,", "Once"}) do
+        press("a")
+        expect(0, 0, 0, prompt, "She B", "YOU:" .. prompt .. "_", "She B")
+    end
+    press("start")
+    expect(0, 0, 1, "Once", "She B", "[AI]", "She B")
 end
-press("start")
-expect(0, 0, 1, "Once", "She B", "[AI]", "She B")
 
 local frame, step, button, finished = 0, 0, nil, false
 local function finish(code, reason)
@@ -96,6 +118,16 @@ emu.addEventCallback(function()
                 finish(5, string.format("step %d field %d expected %s", step, index, tostring(wanted)))
                 return
             end
+        end
+    end
+    if token_checks[step] then
+        local ids = {}
+        for i = 0, read(0x230) - 1 do
+            ids[#ids + 1] = read(0x200 + 2*i) + 256*read(0x201 + 2*i)
+        end
+        if table.concat(ids, " ") ~= token_checks[step] then
+            finish(3, "token mismatch at step " .. step)
+            return
         end
     end
     step = step + 1

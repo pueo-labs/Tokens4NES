@@ -295,6 +295,47 @@ pub struct ConvertSummary {
     pub bank_count: usize,
 }
 
+// Bank 22 stores the byte vocabulary and the legal adjacent-token merges.
+// Integer priorities preserve the tokenizer's score order and ties.
+fn pad_encoder_index(vocab: &[&[u8]], scores: &[f32]) -> Result<Vec<u8>, String> {
+    let ids: BTreeMap<&[u8], usize> = vocab.iter().enumerate().map(|(i, &p)| (p, i)).collect();
+    let mut ranks = scores.to_vec();
+    ranks.sort_by(f32::total_cmp);
+    ranks.dedup_by(|a, b| *a == *b);
+    let mut pairs = vec![Vec::new(); vocab.len()];
+    for (&piece, &result) in &ids {
+        for split in 1..piece.len() {
+            if let (Some(&left), Some(&right)) = (ids.get(&piece[..split]), ids.get(&piece[split..])) {
+                let rank = ranks.iter().position(|&s| s == scores[result]).ok_or("invalid BPE priority")? + 1;
+                pairs[left].push((right, result, rank));
+            }
+        }
+    }
+    let mut index = vec![0; 1536];
+    for byte in 0..=255u8 {
+        let id = ids.get(&[byte][..]).copied().unwrap_or(usize::from(byte) + 3);
+        index[usize::from(byte)] = id as u8;
+        index[256 + usize::from(byte)] = (id >> 8) as u8;
+    }
+    let empty = index.len();
+    index.push(0xff);
+    for (left, list) in pairs.iter().enumerate() {
+        let offset = if list.is_empty() { empty } else { index.len() };
+        let addr = 0x8000 + offset;
+        index[512 + left] = addr as u8;
+        index[1024 + left] = (addr >> 8) as u8;
+        for &(right, result, rank) in list {
+            index.push((right >> 8) as u8);
+            index.push(right as u8);
+            index.extend_from_slice(&(result as u16).to_le_bytes());
+            index.extend_from_slice(&(rank as u16).to_le_bytes());
+        }
+        if !list.is_empty() { index.push(0xff); }
+    }
+    if index.len() > BANK_SIZE { return Err("pad tokenizer merge index exceeds bank 22".into()); }
+    Ok(index)
+}
+
 pub fn convert_stock_checkpoint(
     model_path: &Path,
     tok_path: &Path,
@@ -409,6 +450,8 @@ pub fn convert_stock_checkpoint(
     let mut tok_lens = vec![0u8; 512];
     let mut tok_scores = Vec::with_capacity(512 * 2);
     let mut tok_pool = Vec::new();
+    let mut pieces = Vec::new();
+    let mut piece_scores = Vec::new();
     for i in 0..512usize {
         let score = read_f32_le(&tok_raw, toff)?;
         let slen = read_i32_le(&tok_raw, toff + 4)?;
@@ -416,6 +459,8 @@ pub fn convert_stock_checkpoint(
         if slen < 0 || slen >= 256 || toff + (slen as usize) > tok_raw.len() {
             return Err(format!("malformed token {} length {} in tokenizer", i, slen));
         }
+        pieces.push(&tok_raw[toff..toff + slen as usize]);
+        piece_scores.push(score);
         let pool_off = tok_pool.len();
         tok_off_lo[i] = (pool_off & 0xFF) as u8;
         tok_off_hi[i] = ((pool_off >> 8) & 0xFF) as u8;
@@ -557,6 +602,8 @@ pub fn convert_stock_checkpoint(
             let p = out_dir.join(format!("lut_{}.bin", name));
             fs::write(&p, blob).map_err(|e| format!("failed to write {}: {}", p.display(), e))?;
         }
+        fs::write(out_dir.join("pad_encoder.bin"), pad_encoder_index(&pieces, &piece_scores)?)
+            .map_err(|e| format!("write pad encoder index: {e}"))?;
         fs::write(out_dir.join("tokenizer_packed.bin"), &tok_blob)
             .map_err(|e| format!("failed to write tokenizer_packed.bin: {}", e))?;
 

@@ -38,6 +38,32 @@ tok_decode_to_buf:
     lda #20
     jsr mapper_set_prg_bank
 
+    ; The checkpoint reserves IDs 3..258 for single raw bytes. Show printable
+    ; bytes directly on the ASCII terminal and use a space for other bytes.
+    ldx ZP_T1
+    bne @high_id
+    lda ZP_T0
+    cmp #3
+    bcc @from_pool
+    sec
+    sbc #3
+    cmp #$20
+    bcc @byte_space
+    cmp #$7F
+    bcc @byte
+    bcs @byte_space
+@high_id:
+    lda ZP_T0
+    cmp #3
+    bcs @from_pool
+@byte_space:
+    lda #' '
+@byte:
+    sta PRG_TOK_BUF
+    lda #0
+    sta PRG_TOK_BUF+1
+    rts
+@from_pool:
     lda ZP_T0
     sta ZP_PLO
     lda ZP_T1
