@@ -693,6 +693,22 @@ pub fn run_mesen_midnight_suite(
         println!("  [PASS] MesenCE {case} (rc={expected_code})");
     }
 
+    // Same controller route and tile numbers, with one damaged glyph in Bank 21.
+    let mut bad_glyph = fs::read(&sx_ja).map_err(|e| e.to_string())?;
+    let row = bad_glyph.get_mut(16 + 21 * 16384 + 0x9F * 16)
+        .ok_or("Japanese ROM is missing the Bank 21 font")?;
+    *row ^= 1;
+    let damaged = work.join("ja-bad-glyph.nes");
+    fs::write(&damaged, bad_glyph).map_err(|e| e.to_string())?;
+    let cfg = work.join("cfg_bad_glyph");
+    prepare_disposable_cfg(&cfg, mesen_bin)?;
+    let run = run_midnight_mesen_case(&cfg, &damaged, &lua, &pad_off_e1, 0, 0, 0,
+        "tiles:9F9493", false, false, 345, 30, None, "ja_bad_glyph", &work.join("bad_glyph.json"))?;
+    if run.exit_code != 4 || !run.receipt.contains("wrong kana glyph pattern in PPU") {
+        return Err(format!("damaged kana pattern escaped detection: {}", run.receipt));
+    }
+    println!("  [PASS] correct ending tile IDs with a damaged Japanese glyph rejected");
+
     if save_captures {
         let mut names: Vec<String> = ["mesen_ms_e1_title.png", "mesen_ms_e1_ending.png", "mesen_ms_e2_ending.png"]
             .into_iter().map(String::from).collect();

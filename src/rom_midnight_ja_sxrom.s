@@ -58,8 +58,11 @@ LANG_JA = 1
 .segment "BANK20"
     .incbin "tables/bank_20.bin"
 .segment "BANK21"
+kana_font_start:
     .include "src/font_chr.inc"
+    .assert * - kana_font_start = $0800, error, "Japanese ASCII tile count"
     .include "src/font_ja_chr.inc"
+    .assert * - kana_font_start = $1000, error, "Japanese pattern table size"
 
 .segment "FIXED_B"
 .scope fixed_b

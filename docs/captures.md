@@ -39,3 +39,13 @@ Captured directly from official headless **MesenCE 2.2.1** via `ricohlm-cli mese
 | Ricoh Agent Studio `[CHAT]` (On-Cart Keyboard + `tok512` + Tool) | Ricoh Agent Studio `[BENCH]` (Live 60 Hz TTFT, 4-TOK, CRC & SAT) |
 | :---: | :---: |
 | ![Ricoh Agent Studio Chat & Keyboard](captures/pi_harness_chat.png) | ![Ricoh Agent Studio Live 6502 Benchmark](captures/pi_harness_bench.png) |
+
+## Controller recordings at original NTSC pace
+
+These silent 256 by 240 recordings sample every fourth MesenCE 2.2.1 frame at 15.0247 samples per second. They include the wait for inference. Audio quality and single-frame timing need separate measurements. The filenames include the complete SXROM image SHA-256. [NTSC frame timing](https://www.nesdev.org/wiki/Cycle_reference_chart)
+
+| Route | Observable result |
+| --- | --- |
+| [Midnight Signal, English](captures/midnight_signal_sxrom-890fd862bc64e816a7d3e057cc976e9686bd7c4227f6292df8c2dd197b402601.mp4) | Answer the carrier, receive four matching tokens, file the correction. |
+| [Midnight Signal, Japanese](captures/midnight_signal_ja_sxrom-7ce674cb64ff9f750ebc87edf2f0ce79d60a135d9a036deb7deb1e0dea3bda1f.mp4) | The same four matching English model tokens accompany the localized story. The ending uses the kana pattern table. |
+| [Village Notice Board](captures/notice_board_sxrom-fdd4bc396ee5b60b7008944269f42f2e252358dc9ff341a66ea7b08b704fd61c.mp4) | Ask the mill opening time and the pier contact, leave during a pending lookup, then read the archive. |

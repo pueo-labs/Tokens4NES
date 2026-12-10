@@ -340,6 +340,17 @@ local function on_end_frame()
                 fail(4, "required kana absent from title-safe rows")
                 return
             end
+            -- Independently sampled rows of the two ending glyphs, Mi and Shi.
+            -- Each uses both bitplanes of the currently displayed pattern table.
+            local glyphs = {[0x9F]={60,0,56,0,0,126,0,0}, [0x8B]={96,16,96,2,4,24,96,0}}
+            for tile, rows in pairs(glyphs) do
+                for byte=0,15 do
+                    if emu.read(tile*16+byte, emu.memType.nesPpuDebug) ~= rows[byte%8+1] then
+                        fail(4, "wrong kana glyph pattern in PPU")
+                        return
+                    end
+                end
+            end
         elseif exp_text ~= "" then
             local nt = read_nt0_ascii()
             if not nt:find(exp_text, 1, true) then
