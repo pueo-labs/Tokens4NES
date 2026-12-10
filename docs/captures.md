@@ -148,3 +148,7 @@ Repeated hook: [F](captures/listen-f.flac), [G](captures/listen-g.flac), [H](cap
 ## A game while the narrator thinks
 
 The pond can be left running with its fireflies and two-note idle motif. During a live journal entry press Start to enter Reed Hop. Press A just before the reed reaches the turtle. Clearing it adds one to the streak. A missed hop makes a ripple and gives you another crossing. Start returns to the pond and B cancels the narration. The minigame ends when the journal is ready. [Watch the 36-second controller session with NES audio](captures/reed-hop-5e10dc7e2a63384fbeb32d9222556650fb0205d87588cea97bf9728edf18af8b.mp4).
+
+### Call the pond firefly
+
+A small firefly crosses the open water as the pond runs. During a live journal entry tap Select. Listen for its answering note, then watch it approach the turtle, hover and drift away. The wing poses and flight use the NES background tiles. Both work with Reed Hop on or off. [Watch the normal-speed visit](captures/pond-firefly-ccb980b9c67456a7b3dd13c02fc0a16eda303f410de8e48b84243eefb18da760.mp4).

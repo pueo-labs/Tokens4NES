@@ -1093,6 +1093,8 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
     let script = root.join("test/emu/mesen_scenarios.lua");
     let mut battery = None;
     for (cart_name, mode, prompt, code, reason) in [
+        ("turtle", "turtle-visit", 403, 0, "firefly approached and hovered over the turtle"),
+        ("turtle", "turtle-no-call", 403, 5, "missing sustained two-pose visit"),
         ("turtle", "turtle-hop", 403, 0, "visible crossing and four exact journal tokens"),
         ("turtle", "turtle-no-hop", 403, 5, "missed visible crossing"),
         ("turtle", "turtle-walk", 403, 0, "all six live inputs and four journal tokens observed"),

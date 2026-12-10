@@ -45,6 +45,12 @@ TR_HOP_DRAW     = $02C6 ; redraw or clear the two playfield rows
 TR_HOP_SPLASH   = $02C7
 TR_HOP_HANDOFF  = $02C8 ; 1=live labels, 2=idle labels drawn, wait for release
 
+TR_FLY_X        = $02C9 ; horizontal position in two-pixel steps
+TR_FLY_DIR      = $02CA ; 0 east, 1 west
+TR_FLY_CLOCK    = $02CB
+TR_FLY_CALL     = $02CC ; remaining draw ticks to approach and hover
+TR_FLY_OLD      = $02CD ; previous row-eight tile column
+
 reset_handler:
     sei
     cld
@@ -98,6 +104,20 @@ reset_handler:
     inc ZP_XPTR+1
     dex
     bne @chr
+
+    ; This cart alone reserves eight CHR-RAM tiles for the firefly.
+    bit PPUSTATUS
+    lda #$0D
+    sta PPUADDR
+    lda #0
+    sta PPUADDR
+    ldx #0
+@wings:
+    lda tr_wings,x
+    sta PPUDATA
+    inx
+    cpx #128
+    bne @wings
 
     ; Clear NT0 + attributes
     bit PPUSTATUS
@@ -551,8 +571,99 @@ tr_draw_hop:
     sta PPUDATA
     lda TR_HOP_STREAK
     jmp tr_put_2d
+; Four original two-cell wing poses, offset by two pixels per pose.
+tr_wings:
+    .byte $00,$24,$18,$10,$10,$00,$00,$00,$00,$00,$00,$38,$10,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$0A,$02,$0C,$00,$00,$00,$00,$00,$00,$06,$06,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$06,$01,$01,$00,$00,$00,$00,$00,$00,$03,$01,$00,$00
+    .byte $00,$00,$00,$C0,$00,$00,$00,$00,$00,$00,$00,$00,$80,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$A0,$20,$C0,$00,$00,$00,$00,$00,$00,$60,$60,$00,$00,$00
 tr_hop_name: .byte "REED HOP"
-tr_hop_ctrl: .byte "ST:HOP/POND A:JUMP B:CANCEL ",0
+tr_hop_ctrl: .byte "SEL:CALL ST:HOP A:JUMP B:END",0
+
+; A two-cell strip over the water. Motion yields to the journal and the hop
+; redraw. The foreground never waits for an animation frame.
+tr_firefly:
+    inc TR_FLY_CLOCK
+    lda TR_FLY_CLOCK
+    and #3
+    beq :+
+    rts
+:
+    lda TR_FLY_CALL
+    beq @drift
+    lda ZP_TR_X
+    asl a
+    asl a
+    clc
+    adc #10                         ; just above the turtle's head
+    cmp TR_FLY_X
+    beq @hover
+    bcc @west
+    bcs @east
+@hover:
+    dec TR_FLY_CALL                 ; dwell starts only after arrival
+    lda TR_FLY_CLOCK
+    lsr a
+    lsr a
+    lsr a
+    and #1
+    clc
+    adc TR_FLY_X
+    tax
+    jmp @paint
+@drift:
+    lda TR_FLY_DIR
+    bne @west
+    lda TR_FLY_X
+    cmp #92
+    bcc @east
+    inc TR_FLY_DIR
+@west:
+    lda TR_FLY_X
+    beq @turn
+    dec TR_FLY_X
+    jmp @draw
+@turn:
+    sta TR_FLY_DIR
+@east:
+    inc TR_FLY_X
+@draw:
+    ldx TR_FLY_X
+@paint:
+    ; Restore only the visitor's old cells. Row eight is the open sky.
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda TR_FLY_OLD
+    clc
+    adc #2
+    sta PPUADDR
+    lda #$20
+    sta PPUDATA
+    sta PPUDATA
+    lda #$21
+    sta PPUADDR
+    txa
+    lsr a
+    lsr a
+    sta TR_FLY_OLD
+    clc
+    adc #2
+    sta PPUADDR
+    txa
+    and #3
+    asl a
+    clc
+    adc #$D0
+    sta PPUDATA
+    clc
+    adc #1
+    sta PPUDATA
+    rts
 
 tr_sfx_step:
     lda ZP_TR_X
@@ -834,6 +945,20 @@ nmi_handler:
 @motion:
     lda ZP_TR_LIVE
     beq @nl
+    lda ZP_NMI_TMP1
+    and #$20
+    beq :+
+    lda #32
+    sta TR_FLY_CALL
+    lda #$82
+    sta $4004
+    lda #0
+    sta $4005
+    lda #$8E
+    sta $4006
+    lda #$19
+    sta $4007
+:
     jsr tr_hop_tick
     lda TR_HOP_ON
     bne @live_cancel
@@ -1147,6 +1272,7 @@ nmi_handler:
     jsr tr_draw_hop
     jmp @done
 :
+    jsr tr_firefly
     ; Gentle 60 Hz firefly twinkle in night sky every 32 frames (~75 cyc!)
     inc ZP_FRAME_LO
     lda ZP_FRAME_LO

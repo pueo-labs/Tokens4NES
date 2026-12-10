@@ -646,6 +646,38 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
             "TURTLE live movement changed the journal, lost an input or exceeded vblank".into(),
         );
     }
+    let called = [(220, 128), (460, 32)];
+    let visit = play(&rom, &called, 750, None)?;
+    let drift = play(&rom, &[(220, 128)], 750, None)?;
+    if visit.nametable[0x107..0x109]
+        .iter()
+        .any(|&id| !(0xd0..=0xd7).contains(&id))
+        || visit.nametable[0x100..0x120] == drift.nametable[0x100..0x120]
+        || visit.cpu_ram[0xb4] != 1
+        || visit.cpu_ram[0xb5] != 1
+    {
+        return Err(format!(
+            "called firefly did not visit the turtle: x {}, remaining {}, row {:?}",
+            visit.cpu_ram[0x2c9],
+            visit.cpu_ram[0x2cc],
+            &visit.nametable[0x100..0x120]
+        ));
+    }
+    let finished = play(&rom, &called, 6500, None)?;
+    if !finished
+        .tokens
+        .iter()
+        .map(|t| (t.pos, t.id, t.crc))
+        .eq(model.expected_tuples(&[1, 403], 4))
+        || finished.max_nmi_cyc > NTSC_VBLANK_BUDGET
+        || finished.cpu_ram[0x2cc] != 0
+    {
+        return Err("firefly visit interrupted the journal or never resumed drifting".into());
+    }
+    println!(
+        "[T2] Called firefly, four exact journal tokens and CRCs, peak NMI {} cycles",
+        finished.max_nmi_cyc
+    );
     let begin = [(220, 128), (300, 16)];
     let jumping = [(220, 128), (300, 16), (385, 128)];
     let hit = play(&rom, &jumping, 410, None)?;

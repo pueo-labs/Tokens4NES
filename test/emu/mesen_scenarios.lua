@@ -27,6 +27,8 @@ local function matches_reference()
     return table.concat(ids,",")==expected
 end
 local turtle=mode=="turtle-walk" or mode=="turtle-dropped" or mode=="turtle-untucked"
+local visiting=mode=="turtle-visit" or mode=="turtle-no-call"
+local perching,longest,poses=0,0,{}
 local hopping=mode=="turtle-hop" or mode=="turtle-no-hop"
 local club=mode=="club-isolation" or mode=="club-stale"
 local boot=tonumber(mode:match("radio%-boot%-(%d+)"))
@@ -34,6 +36,9 @@ if turtle then
     pads={[220]="a",[400]="right",[450]="right",[500]="up",[550]="left",[600]="up",[650]="down"}
     if mode=="turtle-dropped" then pads[500]=nil end
     if mode=="turtle-untucked" then pads[650]=nil end
+elseif visiting then
+    pads={[220]="a"}
+    if mode=="turtle-visit" then pads[460]="select" end
 elseif hopping then
     pads={[220]="a",[300]="start"}
     if mode=="turtle-hop" then pads[385]="a" end
@@ -65,6 +70,17 @@ emu.addEventCallback(function()
         if frame==6400 then
             if emits~=4 or not matches_reference() or ram(0xb3)~=1 or ram(0x6f85)~=4 or ram(0x6f87)~=2 then finish(5,"journal or saved walk mismatch")
             else finish(0,"all six live inputs and four journal tokens observed") end
+        end
+    elseif visiting then
+        if frame>=480 and frame<=1050 then
+            local tile=emu.read(0x2107,emu.memType.nesPpuDebug)
+            if tile>=0xd0 and tile<=0xd6 and tile%2==0 then
+                perching=perching+1; longest=math.max(longest,perching); poses[tile]=true
+            else perching=0 end
+        end
+        if frame==1100 then
+            if longest<40 or not poses[0xd4] or not poses[0xd6] then finish(5,"missing sustained two-pose visit")
+            else finish(0,"firefly approached and hovered over the turtle") end
         end
     elseif hopping then
         if frame==413 then
