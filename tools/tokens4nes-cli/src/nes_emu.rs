@@ -138,6 +138,13 @@ pub struct RunResult {
     pub render_work: Vec<RenderWork>,
     pub tile_writes: Vec<(u32, u16, u8)>,
     pub apu_writes: Vec<(u32, u16, u8)>,
+    /// With `record_apu`: every 2A03 sound register write ($4000-$4013, $4015, $4017) and, on
+    /// MMC5, every expansion audio write ($5000-$5015), stamped with the CPU cycle count at
+    /// the start of the writing instruction. Kept apart from `apu_writes` so frame-level
+    /// receipts stay byte-identical.
+    pub apu_timed: Vec<(u64, u16, u8)>,
+    /// With `record_apu`: CPU $8000-$FFFF as mapped when the run ended (DMC sample source).
+    pub cpu_hi: Vec<u8>,
     pub captured_fb: Option<Vec<u8>>,
     pub phase_cycles: [u64; 32],
     pub nmi_cycles: u64,
@@ -378,6 +385,7 @@ struct NesState {
     current_render: RenderWork,
     tile_writes: Vec<(u32, u16, u8)>,
     apu_writes: Vec<(u32, u16, u8)>,
+    apu_timed: Vec<(u64, u16, u8)>,
     captured_fb: Option<Vec<u8>>,
     phase_cycles: [u64; 32],
     nmi_cycles: u64,
@@ -497,6 +505,7 @@ impl NesState {
             current_render: RenderWork::default(),
             tile_writes: Vec::new(),
             apu_writes: Vec::new(),
+            apu_timed: Vec::new(),
             captured_fb: None,
             phase_cycles: [0u64; 32],
             nmi_cycles: 0,
@@ -885,6 +894,9 @@ impl NesState {
     }
 
     fn cpu_write(&mut self, addr: u16, val: u8) {
+        if addr >= 0x4000 && self.cfg.record_apu && is_sound_register(self.mapper, addr) {
+            self.apu_timed.push((self.cycles, addr, val));
+        }
         if addr < 0x2000 {
             let zp = (addr & 0x07FF) as usize;
             self.ram[zp] = val;
@@ -1486,6 +1498,12 @@ impl PadSession {
     }
 }
 
+/// 2A03 sound registers ($4000-$4013, $4015, $4017) plus MMC5 expansion audio ($5000-$5015).
+fn is_sound_register(mapper: u8, addr: u16) -> bool {
+    matches!(addr, 0x4000..=0x4013 | 0x4015 | 0x4017)
+        || (mapper == 5 && (0x5000..=0x5015).contains(&addr))
+}
+
 pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String> {
     run_state(NesState::load(rom_path, cfg)?)
 }
@@ -1511,6 +1529,11 @@ fn run_state(mut s: NesState) -> Result<RunResult, String> {
             s.cfg.expect.len()
         ));
     }
+    let cpu_hi = if s.cfg.record_apu {
+        (0x8000..=0xFFFFu16).map(|a| s.cpu_read(a)).collect()
+    } else {
+        Vec::new()
+    };
     let pattern_base = usize::from(s.ppuctrl & 0x10 != 0) * 4096;
     let sprite_peak = usize::from(s.sprite_peak());
     Ok(RunResult {
@@ -1535,6 +1558,8 @@ fn run_state(mut s: NesState) -> Result<RunResult, String> {
         render_work: s.render_work,
         tile_writes: s.tile_writes,
         apu_writes: s.apu_writes,
+        apu_timed: s.apu_timed,
+        cpu_hi,
         captured_fb: s.captured_fb,
         phase_cycles: s.phase_cycles,
         nmi_cycles: s.nmi_cycles,
