@@ -14,7 +14,7 @@
 //!   - Binary-only inspection never claims assembly-wide verification or performs blind
 //!     opcode grepping over weight/table data.
 
-use crate::nes2::{parse_ld65_map, sha256_hex, verify_nes2_file, SegmentResidency};
+use crate::nes2::{parse_ld65_map, sha256_hex, verify_nes2_bytes, SegmentResidency};
 use std::fs;
 use std::path::Path;
 
@@ -92,10 +92,13 @@ pub fn run_preflight(
 
     let raw = fs::read(rom_path)
         .map_err(|e| format!("failed to read ROM {}: {}", rom_path.display(), e))?;
+    if raw.len() as u64 > MAX_ROM_BYTES {
+        return Err(format!("PF01_SIZE_BOUND: ROM {} grew while it was read", rom_path.display()));
+    }
     let rom_sha256 = sha256_hex(&raw);
 
     let mut findings = Vec::new();
-    let inspect = match verify_nes2_file(rom_path) {
+    let inspect = match verify_nes2_bytes(&rom_path.display().to_string(), &raw) {
         Ok(rep) => {
             if rep.supported_profile {
                 findings.push(PreflightFinding {
@@ -142,7 +145,7 @@ pub fn run_preflight(
     };
 
     let rep = inspect.as_ref().unwrap();
-    let prg = &raw[16..16 + rep.prg_rom_bytes];
+    let prg = &raw[rep.prg_offset..rep.chr_offset];
 
     // PF02: Mapped cold-boot vector residency (catches Mode 3 MMC5 boot bugs and bad SXROM fixed vectors!)
     if rep.mapper == 1 && rep.prg_rom_bytes == 512 * 1024 {
@@ -312,7 +315,11 @@ pub fn run_preflight(
                 let expected_hex = expected_hex.trim();
                 if let Some(num_s) = k.strip_prefix("bank_") {
                     if let Ok(b_idx) = num_s.parse::<usize>() {
-                        if (b_idx + 1) * 16384 <= prg.len() {
+                        if !(expected_hex.len() == 64 && expected_hex.bytes().all(|b| b.is_ascii_hexdigit())) {
+                            mismatch = Some(format!("PRG bank {b_idx} manifest digest is not 64 hex digits"));
+                            break;
+                        }
+                        if b_idx < prg.len() / 16384 {
                             let bank_slice = &prg[b_idx * 16384..(b_idx + 1) * 16384];
                             let got = sha256_hex(bank_slice);
                             checked_banks += 1;

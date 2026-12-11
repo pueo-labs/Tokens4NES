@@ -1683,7 +1683,8 @@ pub fn verify_game(
     })();
     let (abs_rom_s,inc_f,voice_expected)=match copy {Ok(v)=>v,Err(e)=>return fail("static_audit",e)};
     let deps=stage_dir.join("inputs.mk");
-    let ca = Command::new("ca65")
+    let mut ca = Command::new("ca65");
+    ca
         .current_dir(stage_dir)
         .arg("-t")
         .arg("none")
@@ -1701,7 +1702,10 @@ pub fn verify_game(
         .arg(&abs_rom_s)
         .arg("-o")
         .arg(&stage_obj)
-        .output();
+        .stdin(Stdio::null());
+    // A model-written .include of a device or pipe would block ca65 forever; the
+    // dependency check only runs afterwards, so bound the assembler instead.
+    let ca = output_within(&mut ca, std::time::Duration::from_secs(60));
     match ca {
         Ok(out) if out.status.success() => {}
         Ok(out) => {
@@ -1879,6 +1883,27 @@ pub fn verify_game(
 // Local / BYOK OpenAI-Compatible Coding Model Transport (Ollama / OpenRouter)
 // =============================================================================
 
+/// A bearer key may cross the network only over TLS. Plain http is accepted for
+/// a key only when the host is this machine.
+fn check_key_transport(endpoint: &str, has_key: bool) -> Result<(), String> {
+    if !has_key || endpoint.starts_with("https://") {
+        return Ok(());
+    }
+    let rest = endpoint.strip_prefix("http://").unwrap_or(endpoint);
+    let authority = rest.split('/').next().unwrap_or("");
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = if host.starts_with('[') {
+        host.split(']').next().unwrap_or("").trim_start_matches('[')
+    } else {
+        host.split(':').next().unwrap_or("")
+    };
+    if matches!(host, "localhost" | "127.0.0.1" | "::1") {
+        Ok(())
+    } else {
+        Err(format!("refusing to send an API key over plain http to {host}; use https"))
+    }
+}
+
 fn resolve_endpoint(provider: &str, custom_endpoint: Option<&str>) -> Result<String, String> {
     let raw = match custom_endpoint {
         Some(ep) => ep.trim().to_string(),
@@ -1978,27 +2003,41 @@ fn call_chat_completions(
     );
 
     // Pass URL, headers, and API key via curl stdin config (-K -) so credentials
-    // never appear in process arguments or shell history.
+    // never appear in process arguments or shell history. Reject characters that
+    // curl's config parser would treat as escapes, quotes or new directives.
+    let config_safe = |s: &str| !s.chars().any(|c| c.is_control() || c == '"' || c == '\\');
+    if !config_safe(endpoint) {
+        return Err("endpoint contains a quote, backslash or control character".into());
+    }
+    if api_key.is_some_and(|key| key.is_empty() || !config_safe(key)) {
+        return Err("API key is empty or contains a quote, backslash or control character".into());
+    }
+    check_key_transport(endpoint, api_key.is_some())?;
     let mut cfg = format!(
         "url = \"{}\"\nheader = \"Content-Type: application/json\"\n",
-        endpoint.replace('"', "")
+        endpoint
     );
     if let Some(key) = api_key {
-        let clean_key = key.replace(['"', '\r', '\n'], "");
-        cfg.push_str(&format!("header = \"Authorization: Bearer {}\"\n", clean_key));
+        cfg.push_str(&format!("header = \"Authorization: Bearer {}\"\n", key));
     }
     if endpoint.contains("openrouter.ai") {
         cfg.push_str("header = \"X-Title: ricohlm-game-maker\"\n");
     }
 
-    let tmp_body = env::temp_dir().join(format!("ricohlm_gm_req_{}.json", std::process::id()));
+    // The body holds the idea, conversation and possibly the cartridge source.
+    // Keep it in a private 0700 run directory that is removed on return.
+    let body_dir = crate::run_directory::RunDirectory::create(&env::temp_dir())?;
+    let tmp_body = body_dir.0.join("request.json");
     fs::write(&tmp_body, &payload)
         .map_err(|e| format!("failed to write temp request body: {}", e))?;
 
     let mut child = Command::new("curl")
+        .arg("-q") // ignore ~/.curlrc (proxies or traces could expose the key)
         .arg("-sS")
         .arg("--max-time")
         .arg("180")
+        .arg("--max-filesize")
+        .arg("4194304")
         .arg("-K")
         .arg("-")
         .arg("-X")
@@ -2559,6 +2598,9 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
             }
         } else {
             let (updated_spec, extra_line) = parse_structured_spec(&reply, &base_spec);
+            // The raw-line hook exists only for the offline mock self-repair test.
+            // A live reply may change the structured fields, never raw assembly.
+            let extra_line = extra_line.filter(|_| provider == "mock");
             patch_scene_data_in_inc(&game_inc, &updated_spec, tok.as_ref(), extra_line.as_deref())?;
         }
 
@@ -2655,6 +2697,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn keys_need_tls_off_this_machine() {
+        assert!(check_key_transport("https://openrouter.ai/api/v1/chat/completions", true).is_ok());
+        assert!(check_key_transport("http://localhost:11434/v1/chat/completions", true).is_ok());
+        assert!(check_key_transport("http://127.0.0.1/v1", true).is_ok());
+        assert!(check_key_transport("http://[::1]:8000/v1", true).is_ok());
+        assert!(check_key_transport("http://gpu-box:8000/v1", true).is_err());
+        assert!(check_key_transport("http://localhost.evil.example/v1", true).is_err());
+        assert!(check_key_transport("http://user@localhost@evil.example/v1", true).is_err());
+        assert!(check_key_transport("http://gpu-box:8000/v1", false).is_ok());
+    }
+
+    #[test]
     fn sanitize_slug_blocks_traversal_and_digits() {
         assert_eq!(sanitize_slug("Moon-Garden_1").unwrap(), "moon_garden_1");
         assert!(sanitize_slug("../evil").is_ok()); // stripped to "evil", zero path separators
@@ -2701,4 +2755,46 @@ mod tests {
         let got = extract_json_string_after(sample, "\"content\":").unwrap();
         assert_eq!(got, "TITLE: NIGHT\nPALETTE: amber");
     }
+}
+
+/// Run a child to completion, killing it if it exceeds `limit`. Output pipes
+/// are drained on helper threads so a chatty child cannot deadlock the wait.
+fn output_within(
+    cmd: &mut Command,
+    limit: std::time::Duration,
+) -> std::io::Result<std::process::Output> {
+    use std::io::Read;
+    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut out = child.stdout.take().expect("piped stdout");
+    let mut err = child.stderr.take().expect("piped stderr");
+    let out_t = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = out.read_to_end(&mut v);
+        v
+    });
+    let err_t = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = err.read_to_end(&mut v);
+        v
+    });
+    let start = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if start.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("stopped after {} s", limit.as_secs()),
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    Ok(std::process::Output {
+        status,
+        stdout: out_t.join().unwrap_or_default(),
+        stderr: err_t.join().unwrap_or_default(),
+    })
 }
