@@ -86,6 +86,7 @@ The internal Rust emulator also exercises each kit cartridge. CI compares this t
 | pulse_deck | live, cancel |
 | second_shift | authored |
 | pi_harness | live, cancel |
+| tin_roof | authored |
 <!-- kit-coverage-end -->
 
 ### Studio system-prompt editor
