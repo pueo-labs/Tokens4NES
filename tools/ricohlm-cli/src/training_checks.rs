@@ -86,6 +86,17 @@ pub fn check(root: &Path, stock: &Path, tok: &Path) -> Result<(), String> {
         return Err("lost BPE boundary".into());
     }
     let base = RunDirectory::create(&std::env::temp_dir())?;
+    let source = base.0.join("sample-activities.txt");
+    let phrases = base.0.join("activities.jsonl");
+    fs::write(&source, "reed gardening\nlake painting\nsteep climbing\nREED GARDENING\n").map_err(|e|e.to_string())?;
+    crate::foundry::phrases::corpus(&source, &phrases, &tokenizer, false)?;
+    let before = fs::read_to_string(&phrases).map_err(|e|e.to_string())?;
+    if crate::foundry::phrases::corpus(&source,&phrases,&tokenizer,false).is_ok() ||
+        fs::read_to_string(&phrases).map_err(|e|e.to_string())? != before ||
+        crate::foundry::parse_corpus_jsonl(&before)?.len()!=3 {
+        return Err("phrase corpus duplicate or collision control failed".into());
+    }
+    crate::foundry::phrases::evaluate(&phrases, stock, "stock", tok, "test")?;
     let corpus = base.0.join("scenes.jsonl");
     crate::scene_student::corpus(&corpus)?;
     let run = |out: &Path, extra: &[&str]| {

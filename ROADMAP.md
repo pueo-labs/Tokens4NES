@@ -58,6 +58,11 @@ The open issues also describe player journeys beyond their original checkboxes. 
 | 57. Give the games their own colors | Use the mapper and input budgets from waves 50 to 54 and the waiting pond from wave 56. Apply game-specific colors, preserve the terminal phosphor and inspect the actual Japanese and English layouts. | [Fourteen cartridge frames, provenance and a normal-speed recording](docs/captures.md#cartridge-color-gallery). |
 | 58. Play from the displayed picture | Exercise the controller protocol against the colored dispatch lanes, using ordinary screenshots and optional visible-only cues (#50). | [An adaptive 30/30 route with matching inputs and measured observation bytes](docs/verification.md#wave-58-visible-dispatch-pilot). |
 | 59. Publish portable controller traces | Freeze both pilot routes after wave 58 so future play sessions can use the same controls and ROM identities (#50). | [Inputs, complete replies and local comparison](docs/kit-guide.md#replay-the-published-controller-sessions). |
+| 60. Train from public text | Project licensed data into actual keyboard and output budgets (#68). | [Held-out measurements and student build](docs/external-student.md). |
+| 61. Establish the console bench | Compare frozen terminal prompts, mapper results, gameplay and music under a shared workload definition (#69). | Token and timing receipts, full workload identities and changed-expectation controls. |
+| 62. Refine against the cartridge | Use the frozen bench to select checkpoints on development cases before opening held-out data (#70). | Reproducible selection, stop behavior and an explicit retain-or-replace result. |
+| 63. Build Tin Roof Rally | Apply the bench to a compact decision-only model and a complete cooperative sports game (#71). | Full matches, visible partner decisions, rules control and native captures. |
+| 64. Build Imagine | Train a compact text-conditioned pixel decoder and accept free text on a cartridge keyboard (#72). | Complete predetermined image gallery, no prompt menu, repeat-seed pixel parity and unseen-prompt results. |
 
 ### Native inference and agent work across the waves
 

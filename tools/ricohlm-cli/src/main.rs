@@ -64,6 +64,8 @@ DEVELOPER VERBS:
   foundry   prepare | smoke-export | eval | train-check
             train --corpus <jsonl> --out <new-dir> [--warm-start <stock>] [--seed N]
                   [--updates N] [--batch N] [--stop-after N] [--resume <step-dir>]
+            phrase-corpus <phrases-or-viewer-page> <new-jsonl> [--nvidia-activities]
+            phrase-eval <jsonl> <model> <manifest-or-stock> <tokenizer> <dev|test>
             scene-corpus <new-jsonl> | scene-replay <step-dir> | teacher-check <panel-jsonl>
             scene-eval <jsonl> <model> <manifest-or-stock> <tokenizer> <train|dev|test>
   run       --prompt <text> [--max-tokens N] [--top-k K] [--temp T] [--rep-pen | --dry]
@@ -799,6 +801,8 @@ fn cmd_foundry(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     match args[0].as_str() {
+        "phrase-corpus" if args.len()==3 || (args.len()==4 && args[3]=="--nvidia-activities") => foundry::phrases::corpus(Path::new(&args[1]),Path::new(&args[2]), &ref_model::Tokenizer::load(Path::new("models/tok512.bin"))?, args.len()==4),
+        "phrase-eval" if args.len()==6 => foundry::phrases::evaluate(Path::new(&args[1]),Path::new(&args[2]),&args[3],Path::new(&args[4]),&args[5]),
         "scene-replay" if args.len()==2 => training_checks::replay_checkpoint(&env::current_dir().map_err(|e|e.to_string())?,Path::new("models/tok512.bin"),Path::new(&args[1])),
         "teacher-check" if args.len()==2 => teacher_panel::audit(Path::new(&args[1]),Path::new("models/tok512.bin")),
         "scene-corpus" if args.len()==2 => scene_student::corpus(Path::new(&args[1])),

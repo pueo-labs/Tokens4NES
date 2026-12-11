@@ -5,6 +5,7 @@
 //! reproducible 20-bank conversion, and frozen side-by-side evaluation (stock vs student vs
 //! untrained smoke control). Never calls any cloud/network API and never disables stock SHA-256.
 
+pub mod phrases;
 use crate::convert::convert_stock_checkpoint;
 use crate::nes2::sha256_hex;
 use crate::ref_model::{IntTransformer, MAX_POS, Tokenizer};
