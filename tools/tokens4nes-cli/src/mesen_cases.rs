@@ -1090,16 +1090,15 @@ enum MuseumCheck {
     Reset { case: usize },
 }
 
-/// Museum clues, tray, hints and accusations (formerly mesen_museum.lua).
-fn museum(emu: &mut dyn Emu, case: &Case) -> Outcome {
-    let mode = case.mode.as_str();
-    let (off, corrupt) = (mode == "museum-off", mode == "museum-wrong-clue");
-    const FACTS: [&str; 6] = ["L: LATCH STILL WIRED SHUT.", "D: OUTLINE IN VELVET DUST.",
+const FACTS: [&str; 6] = ["L: LATCH STILL WIRED SHUT.", "D: OUTLINE IN VELVET DUST.",
         "W: WAX SEAL STILL UNBROKEN.", "T: FRESH DRAG TRACK IN FELT.",
         "S: SILK TIE STILL KNOTTED.", "P: PRINT INSIDE EMPTY STAND."];
     const CASES: [[usize; 3]; 6] = [[1, 2, 3], [3, 1, 4], [2, 5, 1], [5, 3, 6], [4, 1, 5], [3, 6, 5]];
-    const ANSWERS: [usize; 6] = [1, 2, 0, 2, 0, 1];
-    let mut steps: Vec<(&str, MuseumCheck)> = Vec::new();
+const ANSWERS: [usize; 6] = [1, 2, 0, 2, 0, 1];
+
+/// The museum walk: one button and one check per step, in order.
+fn museum_steps(off: bool) -> Vec<(&'static str, MuseumCheck)> {
+    let mut steps: Vec<(&'static str, MuseumCheck)> = Vec::new();
     let mut cursor = 0usize;
     let go = |steps: &mut Vec<(&str, MuseumCheck)>, cursor: &mut usize, target: usize| {
         while *cursor != target {
@@ -1132,6 +1131,14 @@ fn museum(emu: &mut dyn Emu, case: &Case) -> Outcome {
         steps.push(("right", MuseumCheck::Solved { case: c }));
         steps.push(("b", MuseumCheck::Reset { case: c }));
     }
+    steps
+}
+
+/// Museum clues, tray, hints and accusations (formerly mesen_museum.lua).
+fn museum(emu: &mut dyn Emu, case: &Case) -> Outcome {
+    let mode = case.mode.as_str();
+    let (off, corrupt) = (mode == "museum-off", mode == "museum-wrong-clue");
+    let steps = museum_steps(off);
     let line = |emu: &mut dyn Emu, addr: u16| emu.ppu_text(addr, 28);
     let check = |emu: &mut dyn Emu, check: &MuseumCheck| -> Result<(bool, &'static str), String> {
         Ok(match *check {
@@ -1967,3 +1974,504 @@ pub fn packed_head_rows(width: u32, bad: bool) -> Vec<u16> {
     rows
 }
 
+
+#[cfg(test)]
+mod tests {
+    //! Synthetic emulators that reproduce each negative-control style, so the Rust
+    //! judges are shown to fail closed with the same messages the scripts used.
+    use super::*;
+    use crate::mesen_link::Fake;
+    use crate::run_directory::RunDirectory;
+
+    struct Fixture {
+        dir: RunDirectory,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            Fixture { dir: RunDirectory::create(&std::env::temp_dir()).unwrap() }
+        }
+        fn file(&self, name: &str, body: &[u8]) -> PathBuf {
+            let path = self.dir.0.join(name);
+            fs::write(&path, body).unwrap();
+            path
+        }
+        fn case(&self, mode: &str, expect: &[u8], input: Option<&str>, max_frames: u32) -> Case {
+            Case {
+                mode: mode.into(),
+                expect: self.file("expect", expect),
+                input: input.map(|text| self.file("pads", text.as_bytes())),
+                max_frames,
+                cap_dir: None,
+                cap_pfx: mode.into(),
+                scratch: self.dir.0.clone(),
+                midnight: None,
+            }
+        }
+    }
+
+    fn event(frame: u32, addr: u16, value: u8, ranges: &[(u16, u16)], mem: &HashMap<(Mem, u16), u8>) -> WriteEvent {
+        let mut snap = Vec::new();
+        for &(start, len) in ranges {
+            for a in start..start + len {
+                snap.push(*mem.get(&(Mem::Cpu, a)).unwrap_or(&0));
+            }
+        }
+        WriteEvent { frame, addr, value, snap }
+    }
+
+    fn put(mem: &mut HashMap<(Mem, u16), u8>, kind: Mem, addr: u16, bytes: &[u8]) {
+        for (i, b) in bytes.iter().enumerate() {
+            mem.insert((kind, addr + i as u16), *b);
+        }
+    }
+
+    fn put_word(mem: &mut HashMap<(Mem, u16), u8>, lo: u16, hi: u16, value: u16) {
+        mem.insert((Mem::Cpu, lo), value as u8);
+        mem.insert((Mem::Cpu, hi), (value >> 8) as u8);
+    }
+
+    /// Store one emitted token in the diagnostic zero page and return its $4F event.
+    fn emit(frame: u32, mem: &mut HashMap<(Mem, u16), u8>, ranges: &[(u16, u16)], pos: u8, id: u16, crc: u16) -> WriteEvent {
+        put_word(mem, 0x4E, 0x50, id);
+        put_word(mem, 0x35, 0x36, crc);
+        mem.insert((Mem::Cpu, 0x42), pos);
+        mem.insert((Mem::Cpu, 0x51), 1);
+        event(frame, 0x4F, 0x80, ranges, mem)
+    }
+
+    const STOCK: [(u8, u16, u16); 4] = [(0, 403, 0x4096), (1, 407, 0x7FEE), (2, 261, 0xEB53), (3, 378, 0x516D)];
+    const EXPECT4: &[u8] = b"0 403 0x4096\n1 407 0x7FEE\n2 261 0xEB53\n3 378 0x516D\n";
+
+    /// The stock cartridge: a token every 100 frames, Select toggles the Inspector.
+    fn stock() -> Fake {
+        let mut last = 0u8;
+        Fake::new(Box::new(move |frame, mem, pad| {
+            mem.insert((Mem::Cpu, 0x51), 1);
+            if pad & 0x20 != 0 && last & 0x20 == 0 {
+                let view = mem.get(&(Mem::Cpu, 0x88)).copied().unwrap_or(0);
+                mem.insert((Mem::Cpu, 0x88), view ^ 1);
+            }
+            last = pad;
+            match frame {
+                f @ (100 | 200 | 300 | 400) => {
+                    let (pos, id, crc) = STOCK[(f / 100 - 1) as usize];
+                    vec![emit(f - 1, mem, DIAG, pos, id, crc)]
+                }
+                _ => Vec::new(),
+            }
+        }))
+    }
+
+    fn judge(script: Script, emu: &mut dyn Emu, case: &Case) -> (i32, String) {
+        let v = run(script, emu, case).unwrap();
+        (v.code, v.receipt)
+    }
+
+    fn reason(receipt: &str) -> String {
+        receipt.lines().find_map(|l| l.trim().strip_prefix("\"reason\": \"")).unwrap_or("").trim_end_matches("\",").to_string()
+    }
+
+    #[test]
+    fn stock_token_only_and_its_controls() {
+        let fx = Fixture::new();
+        let (code, receipt) = judge(Script::Verify, &mut stock(), &fx.case("token-only", EXPECT4, None, 6000));
+        assert_eq!((code, reason(&receipt).as_str()), (0, "all expected tuples matched"));
+        let bad = b"0 403 0x4097\n1 407 0x7FEE\n2 261 0xEB53\n3 378 0x516D\n";
+        let (code, receipt) = judge(Script::Verify, &mut stock(), &fx.case("token-only", bad, None, 6000));
+        assert_eq!(code, 3);
+        assert!(reason(&receipt).starts_with("tuple mismatch at row #1: got (pos=0 id=403 crc=0x4096)"));
+        let swapped = b"1 407 0x7FEE\n0 403 0x4096\n2 261 0xEB53\n3 378 0x516D\n";
+        assert_eq!(judge(Script::Verify, &mut stock(), &fx.case("token-only", swapped, None, 6000)).0, 3);
+        let (code, receipt) = judge(Script::Verify, &mut stock(), &fx.case("token-only", EXPECT4, None, 350));
+        assert_eq!((code, reason(&receipt).as_str()), (6, "timeout after 350 frames (matched 3/4 tuples, phase=0)"));
+        let (code, receipt) = judge(Script::Verify, &mut stock(), &fx.case("token-only", b"", None, 6000));
+        assert_eq!(code, 2);
+        assert!(reason(&receipt).starts_with("expected tuple file contains 0 rows"));
+    }
+
+    #[test]
+    fn stock_controller_and_its_controls() {
+        let fx = Fixture::new();
+        let plan = "1250 0x20\n1254 0x00\n1280 0x40\n1284 0x00\n1310 0x20\n1314 0x00\n";
+        let mut emu = stock();
+        let (code, receipt) = judge(Script::Verify, &mut emu, &fx.case("controller", EXPECT4, Some(plan), 6000));
+        assert_eq!(code, 0, "{receipt}");
+        assert!(receipt.contains("\"frame_terminal_before\": 210,") && receipt.contains("\"frame_inspector\": 1251,"));
+        assert_eq!(emu.pads, vec![(1250, 0x20), (1254, 0), (1280, 0x40), (1284, 0), (1310, 0x20), (1314, 0)]);
+        assert_eq!(emu.shots, 3);
+        // A valid plan without Select still matches every token but fails the controller verdict.
+        let (code, receipt) = judge(Script::Verify, &mut stock(), &fx.case("controller", EXPECT4, Some("250 0x08\n254 0x00\n"), 4600));
+        assert_eq!(code, 5);
+        assert!(reason(&receipt).starts_with("controller verdict failed after 4600 frames: matched 4/4 tokens"));
+        let mut missing = fx.case("controller", EXPECT4, None, 6000);
+        missing.input = Some(fx.dir.0.join("does_not_exist.txt"));
+        let (code, receipt) = judge(Script::Verify, &mut stock(), &missing);
+        assert_eq!(code, 2);
+        assert!(reason(&receipt).starts_with("controller mode cannot open TOKENS4NES_INPUT_FILE"));
+        let (code, receipt) = judge(Script::Verify, &mut stock(), &fx.case("controller", EXPECT4, Some("not_a_frame garbage\n"), 6000));
+        assert_eq!((code, reason(&receipt).as_str()), (2, "malformed pad event at line 1: not_a_frame garbage"));
+    }
+
+    #[test]
+    fn pad_plans_fail_closed() {
+        assert_eq!(parse_pad_plan("# c\n10 0x80\n12 0x00\n").unwrap().into_iter().collect::<Vec<_>>(), vec![(10, 0x80), (12, 0)]);
+        assert!(parse_pad_plan("10 0x80\n").unwrap_err().contains("at least one press and release"));
+        assert!(parse_pad_plan("10 0x80\n10 0x00\n").unwrap_err().contains("invalid frame order"));
+        assert!(parse_pad_plan("10 0x180\n12 0x00\n").unwrap_err().contains("invalid frame order or mask at line 1"));
+        assert!(parse_pad_plan("10 80\n").unwrap_err().contains("malformed pad event at line 1"));
+    }
+
+    #[test]
+    fn kit_routes_and_wrong_screen() {
+        let fx = Fixture::new();
+        let kit = |screen: &str| {
+            let screen = screen.to_string();
+            Fake::new(Box::new(move |frame, mem, _| {
+                mem.insert((Mem::Cpu, 0x51), 1);
+                mem.insert((Mem::Cpu, 0xA0), if frame > 230 { 2 } else { 0 });
+                put(mem, Mem::Ppu, 0x2100, screen.as_bytes());
+                if frame == 300 { vec![emit(299, mem, DIAG, 2, 385, 0x1234)] } else { Vec::new() }
+            }))
+        };
+        let pads = Some("220 0x80\n222 0x00\n");
+        let (code, receipt) = judge(Script::Verify, &mut kit("MILL SQUARE"), &fx.case("kit-live", b"#screen MILL SQUARE\n2 385 0x1234\n", pads, 900));
+        assert_eq!(code, 0);
+        assert!(receipt.starts_with("kit-observation-v1\nkit-live\npass\ncontroller route and expected screen: MILL SQUARE\n900\n1\n2 385 1234 1 0\n"));
+        let (code, receipt) = judge(Script::Verify, &mut kit("MILL SQUARE"), &fx.case("kit-live", b"#screen ABSENT ROUTE CONTROL\n2 385 0x1234\n", pads, 900));
+        assert_eq!((code, receipt.lines().nth(3)), (5, Some("kit screen missing: ABSENT ROUTE CONTROL")));
+        let (code, receipt) = judge(Script::Verify, &mut kit("MILL SQUARE"), &fx.case("kit-live", b"#screen MILL SQUARE\n2 385 0x1235\n", pads, 900));
+        assert_eq!(code, 3);
+        assert!(receipt.lines().nth(3).unwrap().starts_with("tuple mismatch at row #1:"));
+        let (code, receipt) = judge(Script::Verify, &mut kit("MILL SQUARE"), &fx.case("kit-authored", b"#screen MILL SQUARE\n", pads, 900));
+        assert_eq!((code, receipt.lines().nth(3)), (3, Some("unexpected extra token #1 (pos=2 id=385)")));
+        // An authored route must never enter the busy state.
+        let mut busy = kit("MILL SQUARE");
+        busy.step = Box::new(|frame, mem, _| { mem.insert((Mem::Cpu, 0x51), 1); mem.insert((Mem::Cpu, 0xA0), if frame > 230 { 2 } else { 0 }); Vec::new() });
+        let (code, receipt) = judge(Script::Verify, &mut busy, &fx.case("kit-authored", b"#screen MILL SQUARE\n", pads, 900));
+        assert_eq!((code, receipt.lines().nth(3)), (5, Some("kit runtime lifecycle differed from requested route")));
+    }
+
+    /// A turtle that moves on pad edges: Right steps east, Up steps north, Down tucks.
+    fn turtle() -> Fake {
+        let (mut last, mut x, mut y, mut rights, mut tucked) = (0u8, 3u8, 0u8, 0u8, 0u8);
+        Fake::new(Box::new(move |_, mem, pad| {
+            let pressed = pad & !last;
+            last = pad;
+            if pressed & 0x01 != 0 { x += 1; rights += 1; }
+            if pressed & 0x02 != 0 { x -= 1; }
+            if pressed & 0x08 != 0 { y += 1; }
+            if pressed & 0x04 != 0 { tucked = 1; }
+            put(mem, Mem::Cpu, 0xB0, &[x, 0, y, tucked]);
+            mem.insert((Mem::Cpu, 0xB5), 1);
+            mem.insert((Mem::Cpu, 0xBF), rights.min(2));
+            Vec::new()
+        }))
+    }
+
+    #[test]
+    fn turtle_motion_controls_name_their_frames() {
+        let fx = Fixture::new();
+        for (mode, frame) in [("turtle-dropped", 405), ("turtle-untucked", 555)] {
+            let (code, receipt) = judge(Script::Scenarios, &mut turtle(), &fx.case(mode, b"1,2,3,4", None, 7000));
+            assert_eq!((code, receipt), (5, format!("motion mismatch at frame {frame}\n")));
+        }
+        // The full walk passes every motion edge and then needs the journal.
+        let (code, receipt) = judge(Script::Scenarios, &mut turtle(), &fx.case("turtle-walk", b"1,2,3,4", None, 7000));
+        assert_eq!((code, receipt.as_str()), (5, "journal or saved walk mismatch\n"));
+    }
+
+    #[test]
+    fn club_stale_tag_fails() {
+        let fx = Fixture::new();
+        let mut emu = Fake::new(Box::new(|_, mem, _| {
+            put(mem, Mem::Ppu, 0x2100, b"HECKLER ALL-AGES");
+            Vec::new()
+        }));
+        let (code, receipt) = judge(Script::Scenarios, &mut emu, &fx.case("club-stale", b"", None, 7000));
+        assert_eq!((code, receipt.as_str()), (5, "previous room tag survived\n"));
+    }
+
+    /// Comet lanes: Down moves to the next lane, A scores ten.
+    fn comet_game(drop_score: bool) -> Fake {
+        let (mut last, mut lane, mut score) = (0u8, 0u8, 0u8);
+        Fake::new(Box::new(move |_, mem, pad| {
+            let pressed = pad & !last;
+            last = pad;
+            if pressed & 0x04 != 0 { lane += 1; }
+            if pressed & 0x80 != 0 && !drop_score { score += 10; }
+            put(mem, Mem::Cpu, 0xB1, &[lane]);
+            mem.insert((Mem::Cpu, 0xB5), score);
+            mem.insert((Mem::Cpu, 0x46), 1);
+            Vec::new()
+        }))
+    }
+
+    #[test]
+    fn comet_dropped_input_names_frame_144() {
+        let fx = Fixture::new();
+        let (code, receipt) = judge(Script::Comet, &mut comet_game(false), &fx.case("comet-dropped-input", b"", None, 7000));
+        assert_eq!((code, receipt.as_str()), (5, "gameplay edge mismatch at frame 144\n"));
+        let (code, receipt) = judge(Script::Comet, &mut comet_game(true), &fx.case("comet-on", b"", None, 7000));
+        assert_eq!((code, receipt.as_str()), (5, "gameplay edge mismatch at frame 136\n"));
+        // All four edges hold; the shift then reaches thirty with no sign-off on screen.
+        let (code, receipt) = judge(Script::Comet, &mut comet_game(false), &fx.case("comet-on", b"", None, 7000));
+        assert_eq!((code, receipt.as_str()), (5, "sign-off missing\n"));
+    }
+
+    #[test]
+    fn museum_wrong_clue_is_step_nine() {
+        let steps = museum_steps(false);
+        assert!(matches!(steps[8], ("a", MuseumCheck::Clue { case: 1, exhibit: 1, seen: [true, true, false] })));
+        assert!(matches!(steps[6], ("start", MuseumCheck::Hint { exhibit: 0, fact: 1 })));
+        assert_eq!(steps.iter().filter(|s| matches!(s.1, MuseumCheck::Clue { .. })).count(), 18);
+        assert_eq!(steps.iter().filter(|s| matches!(s.1, MuseumCheck::WrongAccusation)).count(), 6);
+        assert!(matches!(museum_steps(true)[0], ("select", MuseumCheck::ModelToggle)));
+        // A screen that never shows the first wrong accusation fails at step 3.
+        let fx = Fixture::new();
+        let mut emu = Fake::new(Box::new(|frame, mem, _| {
+            mem.insert((Mem::Cpu, 0xB1), if frame < 240 { 1 } else { 2 });
+            Vec::new()
+        }));
+        let (code, receipt) = judge(Script::Museum, &mut emu, &fx.case("museum-wrong-clue", b"", None, 7000));
+        assert_eq!((code, receipt.as_str()), (5, "wrong accusation at step 3\n"));
+    }
+
+    #[test]
+    fn studio_wrong_mode_and_wrong_token() {
+        let fx = Fixture::new();
+        // Shows exactly what each token-mode check wants; IDs for "The moon" differ.
+        let tokens = |frame: u32, mem: &mut HashMap<(Mem, u16), u8>| {
+            let step = frame.saturating_sub(220) / 30;
+            let prompt: &[u8] = if step >= 6 { b"The moon" } else { b"Hi!" };
+            put(mem, Mem::Cpu, 0x231, prompt);
+            mem.insert((Mem::Cpu, 0x241), prompt.len() as u8);
+            put(mem, Mem::Ppu, 0x2000, &[b"YOU:", prompt, b"_"].concat());
+            mem.insert((Mem::Cpu, 0x230), 2);
+            put(mem, Mem::Cpu, 0x200, &[1, 0, if step >= 6 { 7 } else { 9 }, 0]);
+        };
+        let mut emu = Fake::new(Box::new(move |frame, mem, _| { tokens(frame, mem); Vec::new() }));
+        let fixture = b"Hi!|1 9\nThe moon|1 8\nThe moon#|1 8 3\n";
+        let (code, receipt) = judge(Script::Studio, &mut emu, &fx.case("studio-wrong-token", fixture, None, 2500));
+        assert_eq!((code, receipt.as_str()), (3, "token mismatch at step 6\n"));
+        let mut blank = Fake::new(Box::new(|_, _, _| Vec::new()));
+        let (code, receipt) = judge(Script::Studio, &mut blank, &fx.case("studio-editor", b"", None, 2500));
+        assert_eq!((code, receipt.as_str()), (5, "step 7 field 2 expected 1\n"));
+    }
+
+    #[test]
+    fn packed_head_rows_and_wrong_control() {
+        let fx = Fixture::new();
+        let rows = packed_head_rows(64, false);
+        assert_eq!(packed_head_rows(64, true)[511], rows[511].wrapping_add(1));
+        assert_eq!(&rows[..3], &[0, (0..64).map(|c| (c * 41) % 256 - 128).sum::<i64>() as u16,
+            (-(0..64).map(|c| (c * 41) % 256 - 128).sum::<i64>()) as u16]);
+        let make = move || {
+            let rows = rows.clone();
+            Fake::new(Box::new(move |frame, mem, _| {
+                mem.insert((Mem::Cpu, 0x4F), if frame < 50 { 0 } else { 255 });
+                for (i, r) in rows.iter().enumerate() {
+                    put(mem, Mem::Cpu, 0x6000 + 2 * i as u16, &r.to_le_bytes());
+                }
+                Vec::new()
+            }))
+        };
+        assert_eq!(judge(Script::PackedHead, &mut make(), &fx.case("head-64-exact", b"", None, 2000)).1, "512 exact accumulators\n");
+        assert_eq!(judge(Script::PackedHead, &mut make(), &fx.case("head-64-wrong", b"", None, 2000)), (3, "wrong accumulator 511\n".into()));
+    }
+
+    #[test]
+    fn witness_roof_imagine_booth_and_components_fail_closed() {
+        let fx = Fixture::new();
+        let mut station = Fake::new(Box::new(|_, mem, _| {
+            put(mem, Mem::Cpu, 0x9C, &[1, 1]);
+            mem.insert((Mem::Cpu, 0xB0), 3);
+            put(mem, Mem::Ppu, 0x22C2, b"MIRA: 3 TAPS CUED MY TAPE.  ");
+            Vec::new()
+        }));
+        assert_eq!(judge(Script::Witness, &mut station, &fx.case("witness-en", b"", None, 700)).1, "station row exact\n");
+        station.frame = 0;
+        assert_eq!(judge(Script::Witness, &mut station, &fx.case("witness-ja-wrong", b"", None, 700)), (4, "incomplete two-call route\n".into()));
+
+        let mut court = Fake::new(Box::new(|frame, mem, _| {
+            put(mem, Mem::Ppu, 0x2046, b"TIN ROOF RALLY");
+            if frame > 100 { put(mem, Mem::Ppu, 0x2166, b"VISITORS WIN"); }
+            Vec::new()
+        }));
+        let roof = fx.case("roof", b"ROOF CHAMPIONS!", None, 2300);
+        assert_eq!(judge(Script::Roof, &mut court, &roof), (3, "wrong match outcome\n".into()));
+
+        let tiles: Vec<u8> = (0..=255).collect();
+        let picture = tiles.clone();
+        let mut canvas = Fake::new(Box::new(move |_, mem, _| {
+            put(mem, Mem::Ppu, 0x2103, b"CAT");
+            mem.insert((Mem::Cpu, 0x10), 2);
+            for y in 0..16u16 {
+                put(mem, Mem::Ppu, 0x2108 + 32 * y, &picture[usize::from(16 * y)..usize::from(16 * y + 16)]);
+            }
+            Vec::new()
+        }));
+        let mut wrong = tiles.clone();
+        wrong[0] ^= 1;
+        assert_eq!(judge(Script::Imagine, &mut canvas, &fx.case("imagine", &wrong, None, 420)), (3, "wrong visible tile\n".into()));
+        canvas.frame = 0;
+        assert_eq!(judge(Script::Imagine, &mut canvas, &fx.case("imagine", &tiles, None, 420)), (0, "256 exact visible tiles\n".into()));
+
+        let mut mouth = Fake::new(Box::new(|frame, mem, _| {
+            if frame >= 70 { mem.insert((Mem::Cpu, 0x19), 1); mem.insert((Mem::Cpu, 0x17), 4); put(mem, Mem::Ppu, 0x214F, &[0xC7, 0xC8]); }
+            Vec::new()
+        }));
+        assert_eq!(judge(Script::Booth, &mut mouth, &fx.case("booth", b"4 200\n", None, 300)), (3, "phone or pose mismatch\n".into()));
+
+        let mut game = Fake::new(Box::new(|_, mem, _| {
+            mem.insert((Mem::Cpu, 0x46), 2);
+            mem.insert((Mem::Cpu, 0x47), 2);
+            put(mem, Mem::Cpu, 0x500, &[5, 6]);
+            put(mem, Mem::Ppu, 0x20C5, b"DELIVERED");
+            Vec::new()
+        }));
+        assert_eq!(judge(Script::GameComponents, &mut game, &fx.case("speech-game", &[5, 7], None, 720)), (3, "wrong game output\n".into()));
+        game.frame = 0;
+        assert_eq!(judge(Script::GameComponents, &mut game, &fx.case("speech-game", &[5, 6], None, 720)), (0, "game output verified\n".into()));
+    }
+
+    #[test]
+    fn music_and_producer_controls() {
+        let fx = Fixture::new();
+        const SCORE: &[(u16, u16)] = &[(0xB1, 1), (0x210, 0x100)];
+        let mut deck = Fake::new(Box::new(|frame, mem, _| {
+            if frame != 300 { return Vec::new(); }
+            put_word(mem, 0x25F, 0x260, 400);
+            mem.insert((Mem::Cpu, 0x25A), 15);
+            mem.insert((Mem::Cpu, 0x21F), 7);
+            vec![event(299, 0x264, 1, &[], mem), event(299, 0x263, 1, SCORE, mem)]
+        }));
+        let fixture = b"400 15 6\n401 11 7\n402 13 9\n403 9 3\n";
+        assert_eq!(judge(Script::Music, &mut deck, &fx.case("music-bad-note", fixture, None, 6250)), (5, "music score mismatch at revision 1\n".into()));
+
+        let mut idle = Fake::new(Box::new(|_, _, _| Vec::new()));
+        assert_eq!(judge(Script::Producer, &mut idle, &fx.case("producer-missing-cancel", b"", None, 6500)),
+            (5, "admitted request never canceled\n".into()));
+        assert!(idle.pads.contains(&(230, 0x01)) && idle.pads.contains(&(233, 0)));
+    }
+
+    #[test]
+    fn stock_editor_and_story_card_identity_controls() {
+        let fx = Fixture::new();
+        let editor = || {
+            let mut screen_open = false;
+            Fake::new(Box::new(move |frame, mem, pad| {
+                if pad == 0x01 { screen_open = true; }
+                if screen_open { put(mem, Mem::Ppu, 0x20A2, b"PROMPT EDITOR"); }
+                if pad == 0x80 { put(mem, Mem::Ppu, 0x20E2, b"A"); }
+                if pad == 0x10 {
+                    put(mem, Mem::Cpu, 0x67D0, &[2, 1, 0, 65, 0]);
+                    return vec![emit(frame - 1, mem, EDITOR, 1, 300, 77)];
+                }
+                Vec::new()
+            }))
+        };
+        let good = b"A|1 65|300|77|A dog\nAb|1 66|1|1|Ab\nAb#|1|1|1|Ab#\n";
+        let bad = b"A|1 64|300|77|A dog\nAb|1 66|1|1|Ab\nAb#|1|1|1|Ab#\n";
+        let (code, receipt) = judge(Script::StockEditor, &mut editor(), &fx.case("stock-editor", bad, None, 18000));
+        assert_eq!((code, receipt.lines().next()), (3, Some("prompt ID mismatch: A")));
+        assert!(receipt.contains("A type_to_visible="));
+        let (code, receipt) = judge(Script::StockEditor, &mut editor(), &fx.case("stock-editor", good, None, 18000));
+        assert_eq!((code, receipt.lines().next()), (6, Some("frame limit: live case 1")));
+
+        // Story cards: the menu appears with feedback, then the first live token is wrong.
+        let mut cards = Fake::new(Box::new(|frame, mem, _| {
+            if frame >= 221 { put(mem, Mem::Ppu, 0x22C2, b"OPENING CARDS"); }
+            if frame >= 222 { put(mem, Mem::Ppu, 0x2082, b"TINY POSTCARDS"); }
+            Vec::new()
+        }));
+        let fixture = b"The bird flew\n12 34\nTEXT away.\nRECALL 1 2\nNEXT 5 6\n";
+        let (code, receipt) = judge(Script::StoryCards, &mut cards, &fx.case("card-wrong", fixture, None, 42000));
+        // With no further screens the walk stalls in the untwist phase and times out.
+        assert_eq!((code, receipt.as_str()), (6, "timeout in untwist\n"));
+        let mut late = Fake::new(Box::new(|frame, mem, _| {
+            if frame >= 225 { put(mem, Mem::Ppu, 0x22C2, b"OPENING CARDS"); }
+            if frame >= 230 { put(mem, Mem::Ppu, 0x2082, b"TINY POSTCARDS"); }
+            Vec::new()
+        }));
+        let (code, receipt) = judge(Script::StoryCards, &mut late, &fx.case("card-sky", fixture, None, 42000));
+        assert_eq!((code, receipt.as_str()), (3, "missing immediate card feedback\n"));
+    }
+
+    fn midnight_case(fx: &Fixture, text: &str, crc: u16, ending: i32) -> Case {
+        let mut case = fx.case("midnight", b"", Some("1 0x80\n3 0x00\n"), 100);
+        let trace = fx.file("answer", b"2 10 100\n3 11 101\n4 12 102\n5 13 51744\n");
+        case.midnight = Some(MidnightExpect { ending, tokens: 4, crc, text: text.into(), amber: false, cancel: false, trace: Some(trace) });
+        case
+    }
+
+    fn midnight_game(glyph_damage: bool) -> Fake {
+        Fake::new(Box::new(move |frame, mem, _| {
+            mem.insert((Mem::Cpu, 0x51), 1);
+            mem.insert((Mem::Cpu, 0xB0), if frame < 20 { 0 } else if frame < 60 { 2 } else { 4 });
+            put(mem, Mem::Ppu, 0x2000 + 5 * 32 + 4, &[0x9F, 0x94, 0x93]);
+            put(mem, Mem::Ppu, 0x2300, b"it was");
+            for (tile, rows) in [(0x9Fu16, [60u8, 0, 56, 0, 0, 126, 0, 0]), (0x8B, [96, 16, 96, 2, 4, 24, 96, 0])] {
+                put(mem, Mem::Ppu, tile * 16, &rows);
+                put(mem, Mem::Ppu, tile * 16 + 8, &rows);
+            }
+            if glyph_damage { mem.insert((Mem::Ppu, 0x9F * 16), 61); }
+            match frame {
+                f @ 30..=33 => {
+                    let n = (f - 30) as u16;
+                    vec![emit(f - 1, mem, MIDNIGHT, 2 + n as u8, 10 + n, if n == 3 { 0xCA20 } else { 100 + n })]
+                }
+                _ => Vec::new(),
+            }
+        }))
+    }
+
+    #[test]
+    fn midnight_controls() {
+        let fx = Fixture::new();
+        let run_case = |emu: &mut Fake, case: &Case| -> (i32, String) {
+            let v = run(Script::Midnight, emu, case).unwrap();
+            let reason = v.receipt.split("\"reason\":\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+            (v.code, reason)
+        };
+        assert_eq!(run_case(&mut midnight_game(false), &midnight_case(&fx, "tiles:9F9493", 0xCA20, 0)),
+            (0, "verified gs=4 end=0 toks=4 crc=0xCA20".into()));
+        assert_eq!(run_case(&mut midnight_game(false), &midnight_case(&fx, "tiles:9F9493", 0xCA21, 0)),
+            (3, "final CRC mismatch: got 0xCA20 expected 0xCA21".into()));
+        assert_eq!(run_case(&mut midnight_game(false), &midnight_case(&fx, "tiles:FFFFFFFFFFFF", 0xCA20, 0)),
+            (4, "required kana absent from title-safe rows".into()));
+        assert_eq!(run_case(&mut midnight_game(true), &midnight_case(&fx, "tiles:9F9493", 0xCA20, 0)),
+            (4, "wrong kana glyph pattern in PPU".into()));
+        assert_eq!(run_case(&mut midnight_game(false), &midnight_case(&fx, "tiles:9F9493", 0xCA20, 1)),
+            (4, "ending mismatch: gs=4 ending=0 expected gs=4 ending=1".into()));
+        let mut cancel = midnight_case(&fx, "", 0, 1);
+        cancel.midnight.as_mut().unwrap().trace = None;
+        assert_eq!(run_case(&mut midnight_game(false), &cancel), (3, "unexpected position, token or CRC at emission 1".into()));
+    }
+
+    #[test]
+    fn painter_and_guide_controls() {
+        let fx = Fixture::new();
+        let scenes: String = (0..9).map(|i| format!("{} {} {:04X}\n", i / 3, i % 3, 0x1234)).collect();
+        let mut canvas = Fake::new(Box::new(|frame, mem, _| {
+            mem.insert((Mem::Ppu, 0x873), 0xFF);
+            if (300..=303).contains(&frame) { vec![event(frame - 1, 0x4F, 0x80, &[], mem)] } else { Vec::new() }
+        }));
+        assert_eq!(judge(Script::Painter, &mut canvas, &fx.case("painter-wrong-crc", scenes.as_bytes(), None, 60000)),
+            (5, "postcard CRC mismatch at scene 1\n".into()));
+
+        // The wrong-fact guide sees the true pier fact after one model emission.
+        let mut board = Fake::new(Box::new(|frame, mem, _| {
+            let step = if frame < 230 { 0 } else if frame < 300 { 1 } else if frame < 400 { 2 } else if frame < 500 { 3 } else { 4 };
+            mem.insert((Mem::Cpu, 0xB0), [0, 0, 0, 1, 1][step]);
+            mem.insert((Mem::Cpu, 0x202), [0, 0, 1, 0, 2][step]);
+            let text: &[u8] = [&b"POSTS: LIVE TOWN CRIER"[..], b"POSTS: LIVE TOWN CRIER", b"M1: MILL OPENS AT DAWN.",
+                b"HARBOR PIER", b"P2: JO MENDS THE NETS."][step];
+            for a in 0x2000..0x2400 { mem.insert((Mem::Ppu, a), b' '); }
+            put(mem, Mem::Ppu, 0x2100, text);
+            if frame == 260 || frame == 460 { vec![event(frame - 1, 0x4F, 0x80, &[], mem)] } else { Vec::new() }
+        }));
+        assert_eq!(judge(Script::Guide, &mut board, &fx.case("guide-wrong-fact", b"", None, 20000)),
+            (5, "wrong source passage at step 4\n".into()));
+    }
+}

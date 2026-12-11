@@ -344,11 +344,6 @@ impl Fake {
         Fake { frame: 0, mem: HashMap::new(), state: HashMap::new(), pad_now: 0, pads: Vec::new(),
             watches: Vec::new(), shots: 0, step }
     }
-    pub fn set(&mut self, mem: Mem, addr: u16, bytes: &[u8]) {
-        for (i, b) in bytes.iter().enumerate() {
-            self.mem.insert((mem, addr + i as u16), *b);
-        }
-    }
 }
 
 #[cfg(test)]
