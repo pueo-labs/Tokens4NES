@@ -1456,6 +1456,9 @@ impl PadSession {
     pub fn pixels(&self) -> Vec<u8> {
         self.0.render_rgb24()
     }
+    pub fn max_nmi_cycles(&self) -> (u64, u32) {
+        (self.0.max_nmi_cyc, self.0.max_nmi_frame)
+    }
     pub fn screen(&self) -> Result<Vec<u8>, String> {
         png_rgb24::<1>(&self.pixels())
     }

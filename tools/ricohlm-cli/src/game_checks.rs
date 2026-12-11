@@ -881,7 +881,7 @@ pub fn check_village(root: &Path, model: &mut IntTransformer) -> Result<(), Stri
     let mut maps = BTreeSet::new();
     for (gate, site, token, fact) in [
         (128, 0, 385, "FERRY BY LAMPLIGHT"),
-        (64, 0, 326, "DOCK LIT. BEDS SAFE"),
+        (64, 0, 326, "DOCK LIT, BEDS SAFE"),
         (128, 1, 403, "FERRY UP. BEDS LIT"),
         (64, 1, 291, "GREEN BEDS GLOW"),
     ] {

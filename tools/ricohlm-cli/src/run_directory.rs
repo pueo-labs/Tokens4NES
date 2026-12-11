@@ -11,6 +11,7 @@ impl RunDirectory {
             "Cannot establish run directory in {}: {e}. Build the ROMs first and use a writable build directory.",
             parent.display()
         ))?;
+        sweep_abandoned(&parent);
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -34,6 +35,37 @@ impl RunDirectory {
             "No private run directory slot available in {}",
             parent.display()
         ))
+    }
+}
+
+/// An interrupted run (Ctrl-C) skips Drop and leaves its private directory.
+/// Remove directories whose owning process no longer exists. Only names this
+/// module creates are considered, and only on systems that expose /proc.
+fn sweep_abandoned(parent: &Path) {
+    if !Path::new("/proc/self").exists() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(rest) = name.to_str().and_then(|n| n.strip_prefix("private-run-")) else {
+            continue;
+        };
+        let Some((pid, sequence)) = rest.split_once('-') else {
+            continue;
+        };
+        let (Ok(pid), Ok(_)) = (pid.parse::<u32>(), sequence.parse::<u32>()) else {
+            continue;
+        };
+        if pid == std::process::id() || Path::new(&format!("/proc/{pid}")).exists() {
+            continue;
+        }
+        // symlink_metadata: never follow a link planted under this name.
+        if entry.path().symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
     }
 }
 

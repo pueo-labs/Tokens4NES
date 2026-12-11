@@ -128,7 +128,7 @@ reset_handler:
     bit PPUSTATUS
     lda #$21
     sta PPUADDR
-    lda #$42
+    lda #$82
     sta PPUADDR
     ldx #0
 @sv_ft:
@@ -613,6 +613,12 @@ nmi_handler:
     sta ZP_RT_CANCEL_REQ
 @nc:
     pla
+    ; While a reply is generating, keep only the setting toggles (SELECT) and
+    ; B. Action presses would otherwise all fire when the reply finishes.
+    ldy ZP_SV_LIVE
+    beq @nc_merge
+    and #$60
+@nc_merge:
     ora ZP_SV_PAD_NEW
     sta ZP_SV_PAD_NEW
 
@@ -899,11 +905,11 @@ str_sv_title:   .byte $FC,$FA,$FD," SIGNAL VOICE - PHONEME ", 0
 str_l2:         .byte "VOICE C: TIDE TALE (ONCE)",0
 str_l0:         .byte "VOICE A: HARBOR LOG (SHE)", 0
 str_l1:         .byte "VOICE B: KEEPER LOG (HE) ", 0
-str_sv_rdy:     .byte $1B," VOICE: READY [A:SAY ST]  ", 0
+str_sv_rdy:     .byte $1B," READY  A:SAY  ST:CHIME   ", 0
 str_sv_thk:     .byte $FE," TUNING VOICE...  (B:STOP)", 0
-str_sv_spk:     .byte $1B," ON AIR: SPEAKING LIVE... ", 0
+str_sv_spk:     .byte $1B," ON AIR: SPEAKING (B:STOP)", 0
 str_sv_cue:     .byte $1B," RADIO CHIME CUE PLAYING  ", 0
 str_sv_mut:     .byte "  VOICE: MUTED (CAPTIONS)   ", 0
-str_sv_ctrl:    .byte "U/D:LINE R:ECHO SELECT:MUTE", 0
+str_sv_ctrl:    .byte "U/D:LINE R:REPLAY SEL:MUTE ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

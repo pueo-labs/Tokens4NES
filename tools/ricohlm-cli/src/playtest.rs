@@ -114,7 +114,7 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
                 ("notice_board", 3) => "POSTS: ARCHIVE BOARD",
                 ("intermission_club" | "intermission_club_mmc5", 3) => "ROOM: AFTER HOURS",
                 ("museum", 3) => "CURATOR: OFF (AUTHORED NOTE)",
-                ("signal_chat" | "signal_chat_mmc5", 3) => "MARA: SCRIPTED MODE",
+                ("signal_chat" | "signal_chat_mmc5", 3) => "MARA: SCRIPTED MODE SEL:LIVE",
                 _ => screen,
             };
             let lifecycle = if *route == "cancel" {

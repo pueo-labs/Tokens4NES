@@ -19,19 +19,19 @@ These native 256x240 frames come from ordinary controller sessions in the Rust N
 
 | Game | Frame | Visible colors¹ | Cartridge SHA-256 |
 | --- | ---: | ---: | --- |
-| [midnight_signal_sxrom](captures/game-art/midnight_signal_sxrom.png) | 210 | 10 | `b805657cfd1806480a7ec9ac8b33e76352a796247c4e1cee51e260566630c249` |
-| [midnight_signal_ja_sxrom](captures/game-art/midnight_signal_ja_sxrom.png) | 210 | 6 | `c9da276645ce4126455dad7c2a3522343218017d18db3ea4841e5863c1fc4436` |
-| [turtle_sxrom](captures/game-art/turtle_sxrom.png) | 750 | 11 | `41e76be55f425ef73f2c3d3a16b9f6f278884447002ba941706bc2509cf6c731` |
-| [low_water_sxrom](captures/game-art/low_water_sxrom.png) | 260 | 11 | `5e62df19ab355600f1e0ceb30cd0b512af61049e08bf3f47719eac7d61a9c2bf` |
-| [notice_board_sxrom](captures/game-art/notice_board_sxrom.png) | 248 | 11 | `4bd2ec3e4cf6c308b3d7bcb11059ebab60b8fc7afd73189b0aa0d3551bcb216f` |
-| [comet_dispatch_sxrom](captures/game-art/comet_dispatch_sxrom.png) | 393 | 5 | `872f4fcfa6c4a20afe6e431ac76b0a293c9827786bb8ac9add7349bf4af308cd` |
-| [museum_sxrom](captures/game-art/museum_sxrom.png) | 248 | 4 | `2eb3fe4fedb31d4b663f27ea7ac8e251b604c81d4106ecad832a27065f3753a8` |
-| [signal_chat_sxrom](captures/game-art/signal_chat_sxrom.png) | 290 | 4 | `0019e5201c84481ea0c183148272bab5a453747c5e16e51ebe0f282ab8240ddf` |
-| [prompt_painter_sxrom](captures/game-art/prompt_painter_sxrom.png) | 480 | 7 | `de7a9bcf160857706014cf7953e5b87045e35b2a684c38f6c61ff046550ea765` |
-| [signal_voice_sxrom](captures/game-art/signal_voice_sxrom.png) | 290 | 4 | `f229d96acd726351b40d45e411c2030497f028fd6a477056f67da7be2b66e81e` |
-| [intermission_club_sxrom](captures/game-art/intermission_club_sxrom.png) | 360 | 4 | `47f0665ccba9e530de619aa6fbd14a4a8da2a8e74a039b2a8e3be599220e3ccc` |
-| [nowhere_am_sxrom](captures/game-art/nowhere_am_sxrom.png) | 290 | 4 | `20e21d6e8109ed2f59cac56315a16685d7a35f7bff5639ef83c8e3d5074687a0` |
-| [pulse_deck_sxrom](captures/game-art/pulse_deck_sxrom.png) | 290 | 4 | `b24f430f5bed4e4ad217ad1c282a5fad5ef234c6902c54d3711766430d873d38` |
+| [midnight_signal_sxrom](captures/game-art/midnight_signal_sxrom.png) | 210 | 10 | `19ec819a01804cac23955bd6254037de48ce24a5bd09c8fba60d0228d6fdcd6e` |
+| [midnight_signal_ja_sxrom](captures/game-art/midnight_signal_ja_sxrom.png) | 210 | 6 | `35db3b5ec09b94647ff8e800be687c8fc24bd5156a1619867793a99183cae675` |
+| [turtle_sxrom](captures/game-art/turtle_sxrom.png) | 750 | 11 | `01463e65cae3973edbd5253aa01a99c2cb84720c3582851a649b01cf08d29bf8` |
+| [low_water_sxrom](captures/game-art/low_water_sxrom.png) | 260 | 11 | `915cf0a26150858798f4f5445b2d152bbfa13641b9319b0f71cd63d1803dd103` |
+| [notice_board_sxrom](captures/game-art/notice_board_sxrom.png) | 248 | 11 | `a33f2308029e6d516c60d8b7971d579171979e79034f029f666f1ae64653e683` |
+| [comet_dispatch_sxrom](captures/game-art/comet_dispatch_sxrom.png) | 393 | 5 | `21f4ce3f86d5f41aae3a6b99cf1bfd49de8e9523e71dd0c4bae5851c81619037` |
+| [museum_sxrom](captures/game-art/museum_sxrom.png) | 248 | 4 | `92e147e5fcb06d01c7aebf17b45dd6b9e90da8954d33dc095dacdc1d21cba9fd` |
+| [signal_chat_sxrom](captures/game-art/signal_chat_sxrom.png) | 290 | 4 | `a0f0ec58ede6c7d0b1aa9048793847b00d6fa47362a7ec189f8a722b9b453798` |
+| [prompt_painter_sxrom](captures/game-art/prompt_painter_sxrom.png) | 480 | 7 | `f307d3cd366e1cc3854dba081ebcd2fbc34e6470cc96b62b04be28337deb6f19` |
+| [signal_voice_sxrom](captures/game-art/signal_voice_sxrom.png) | 290 | 4 | `cf71a5bdd1202051fa80b42f5884580d13cf04a3c2659250ce53cc2716304bf8` |
+| [intermission_club_sxrom](captures/game-art/intermission_club_sxrom.png) | 360 | 4 | `681f9b0cf2e0deb3fe285cbfd7f7ba4ffaf6ccb8b34116b85ee9abc7588ad54c` |
+| [nowhere_am_sxrom](captures/game-art/nowhere_am_sxrom.png) | 290 | 4 | `4605c27438bb0d726dce9e52c4e75a88565bae4c08ca1c5b19073bf102060e94` |
+| [pulse_deck_sxrom](captures/game-art/pulse_deck_sxrom.png) | 290 | 4 | `06f98b78e7933ed2b522860ddd262f739b6079046bd4cd5a67eed5f508c88011` |
 | [second_shift_sxrom](captures/game-art/second_shift_sxrom.png) | 290 | 4 | `f6367371f44d370b5252e216cdcd97967aa32a52f68f1b448f6efc47f5dd8899` |
 
 ¹ Colors occupying at least eight pixels in this frame. This counts the actual picture, including its backdrop.

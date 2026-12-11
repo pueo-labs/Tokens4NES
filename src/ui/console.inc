@@ -776,6 +776,8 @@ nmi_handler:
     bne @edit
     lda STOCK_CUSTOM
     beq @palette_input
+    lda ZP_VIEW_MODE                ; in the inspector B is the palette key
+    bne @palette_input
     lda ZP_PAD_NEW
     and #BTN_B
     beq @palette_input

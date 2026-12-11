@@ -366,7 +366,7 @@ The TURTLE SXROM replay starts the narrator, enters Reed Hop, and compares the s
 
 ## Wave 57 cartridge color and composition
 
-The game-art pass captures fourteen native frames, including both Midnight Signal languages. The Notice Board route still reaches the Harbor Pier tide posting and the Comet route still scores 30/30. Both keep the eight measured Down-input delays from Wave 52. Their new native PNG hashes are `fea1981069624c38e2c865352a3e2d9c2a493e3c66180ef8a57c587cd648f73d` and `2beb91c583d59552fdeef7f169d1742bafc6aeecfdff855046ec06206d7822e0`.
+The game-art pass captures fourteen native frames, including both Midnight Signal languages. The Notice Board route still reaches the Harbor Pier tide posting and the Comet route still scores 30/30. Both keep the eight measured Down-input delays from Wave 52. Their new native PNG hashes are `fea1981069624c38e2c865352a3e2d9c2a493e3c66180ef8a57c587cd648f73d` and `d87a90eea04c3d844614d1de4b5fe92cbef3b99779cfc85ec320dbdced7fe5a6`.
 
 Midnight Signal uses separate palettes for the text, water and lighthouse. Dimming the lamp entry now changes 188 pixels outside the beam in the diagnostic. The earlier design changed 3,850. The stock inspector, game inputs and amber save preference retain their own checks. The Japanese title uses the common lower tile page for its coast, leaving the kana upper page available for text. The [gallery](captures.md#cartridge-color-gallery) identifies each sampled ROM, input frame and color count.
 
@@ -376,7 +376,7 @@ The gallery check compares the published PNG bytes and all fourteen ROM hashes, 
 
 The Comet pilot watches the displayed rail, comet silhouette and lane pointer. It changes lanes when the two markers differ and opens the gate when the comet reaches the visible gate. Its stopping condition compares the two displayed score digits against the displayed target. Neither the starting frame nor the ROM's wave schedule specifies a controller action. The matched baseline receives full PNGs. The companion receives the same geometry described by `lane_view`. Both use regular pad presses with sampled release intervals.
 
-Starting cold, an independent standard-I/O client using the documented protocol reached 30/30 at frame 323 in five presses in both modes. It opened the gate on frames 224, 270 and 316 and moved Down on 231 and 277. Including line endings and the final observation, the complete-frame replies used 138,200 bytes and the companion replies used 18,222. These are observation bytes, excluding pad acknowledgements. Two later starting frames, 175 and 208, also reached 30/30 in both modes. A duplicated silhouette in a test frame must suppress the reported comet. These are automated controller runs. Fresh-player understanding and preference remain open.
+Starting cold, an independent standard-I/O client using the documented protocol reached 30/30 at frame 323 in five presses in both modes. It opened the gate on frames 224, 270 and 316 and moved Down on 231 and 277. Including line endings and the final observation, the complete-frame replies used 137,588 bytes and the companion replies used 18,222. These are observation bytes, excluding pad acknowledgements. Two later starting frames, 175 and 208, also reached 30/30 in both modes. A duplicated silhouette in a test frame must suppress the reported comet. These are automated controller runs. Fresh-player understanding and preference remain open.
 
 
 ## Model foundry, console bench and native specialty cartridges

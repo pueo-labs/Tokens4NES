@@ -1,8 +1,20 @@
 # Tokens4NES
 
-**An open-weight transformer built for stock NTSC NES cartridges in hand-written 6502 assembly, verified in emulators.**
+**Machine learning that runs on the NES itself. Text, pictures, speech and game decisions are computed by the console's own 6502 inside games you can play. Everything on the cartridge is 6502 assembly, checked step by step against a host reference.**
 
-Build a standalone NES game that carries its own model. The console CPU runs both the game and inference. The cartridge supplies the program, weights and mapper memory. Once built, it plays with an ordinary controller, video and audio. Emulator play is verified on the supported mapper profiles. The physical NTSC board test remains open. [Hardware scope and test procedure](https://github.com/pueo-labs/Tokens4NES/issues/3).
+Tokens4NES puts trained models on stock NTSC NES cartridges and builds games around them. The console CPU runs the game and every model step. The cartridge carries the program, weights and mapper memory. Nothing is computed off the console during play. It plays with an ordinary controller, video and audio.
+
+- **Language on the cartridge.** The open-weight `stories260K` transformer writes text one token at a time in int8. Every token is checked against an integer reference on both MMC1 and MMC5 boards.
+- **Our own models, trained for the console:**
+  - **Text to graphics.** A decoder draws what you type on the controller keyboard.
+  - **Text to speech.** A pronunciation model speaks typed lines through the 2A03 sound chip.
+  - **Decisions.** A learned doubles partner reads the court, and model choices steer music and games.
+  - **Language.** Students trained from local or public text run on the same cartridge kernels.
+- **A model maker for the console.** Rust tools build models optimized for one specific cartridge board. They check a candidate against its PRG banks, RAM and context budget before training. Then they train and resume runs, quantize to the exact integer arithmetic of the 6502 kernels, including packed low-bit heads, and pack the result into banks. Every candidate is scored on held-out data against stock or fixed controls and must pass emulator parity before it ships. [Model maker plan](https://github.com/pueo-labs/Tokens4NES/issues/56) and [refinement study](docs/model-refinement.md).
+- **Twenty titles in 26 cartridge builds.** A two-act radio mystery in English and Japanese, a groovebox where the model edits the harmony live, villages and ponds that remember you, an action game, a picture painter, a comedy club, an agent studio and the stock terminal.
+- **A kit for making more.** It includes a reusable 6502 inference runtime with drop-in speech and picture components, plus Rust tools to build a cartridge, replay controller sessions and verify it.
+
+Emulator play is verified on the supported mapper profiles. The physical NTSC board test remains open. [Hardware scope and test procedure](https://github.com/pueo-labs/Tokens4NES/issues/3) and [hardware playtest guide](docs/playtest-guide.md).
 
 > **Independent homebrew, made with love for the NES.** NES and Famicom describe compatibility only; Ricohlm is not affiliated with or endorsed by Nintendo. Build locally from source and verified inputs; no Nintendo ROMs, firmware, logos, or assets are needed. [Homebrew and release policy](docs/homebrew-release-policy.md).
 
@@ -68,7 +80,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 
 ## Core Constraints
 
-- **6502 assembly on cart:** All ROM code is hand-written ca65 assembly plus converted data tables, enforced by a pure-6502 auditor (`tools/audit/auditor.s`).
+- **6502 assembly on cart:** All ROM code is ca65 assembly plus converted data tables, enforced by a pure-6502 auditor (`tools/audit/auditor.s`).
 - **Period hardware only:** Commercial MMC1 (SXROM) or MMC5 (EWROM) register maps and stock 2A03 audio.
 - **No committed binaries:** ROMs, weights, and saves stay out of git and releases.
 
@@ -76,6 +88,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 
 - [Designing games with a model on the console](docs/model-game-design.md) - worked examples, hardware tradeoffs, and tests for whether the model improves play
 - [NES music replay](docs/music-replay.md) - token-conditioned harmony edits on Pulse Deck and Second Shift takes directed by rules or two native model decisions
+- [Hardware playtest guide](docs/playtest-guide.md) - build every cartridge, what to try on each and a notes template
 - [Capture Gallery](docs/captures.md) - native screenshots, MesenCE controller replays and uncut playthroughs and level-matched audio comparisons
 - [6502 Game-AI Kit Guide](docs/kit-guide.md) - runtime ABI, memory map, VBlank rules, and Notice Board starter
 - [Verification Receipts](docs/verification.md) - T0-T3 parity, MesenCE 2.2.1, `MS02` power-loss cuts, preflight, playtest & speedrun

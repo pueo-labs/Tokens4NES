@@ -24,6 +24,7 @@ mod nes2;
 mod nes_emu;
 mod playtest;
 mod player;
+mod shots;
 mod preflight;
 mod ref_model;
 mod starter_checks;
@@ -93,6 +94,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   midnight  Run Waves 7-9 Midnight Signal EN/JA + SRAM + cancel + fallback suite
   kit       Run Waves 10-11 Notice Board, Museum & Comet Dispatch suite
   player <notice_board|comet_dispatch> [--pace]  Use a local controller session
+  shots     <rom.nes> <script.txt> <out-dir>  Drive any cartridge from a pad script and save native frames
   packed-head-check  Compare signed-byte and packed ternary fixture heads on both mappers
   research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
   eval      Run full LLM evals (held-out PPL/BPB, 70-tok all-4-RAM-bank stress,
@@ -1041,6 +1043,7 @@ fn main() -> ExitCode {
         "console-bench" => console_bench::run(Path::new("."), &args[1..]),
         "player-check" => player::verify(Path::new(".")),
         "player" => player::run(Path::new("."), &args[1..]),
+        "shots" => shots::run(&args[1..]),
         "music-check" => match &args[1..] {
             [] => music_checks::verify(Path::new("."), false),
             [flag] if flag == "--write" => music_checks::verify(Path::new("."), true),

@@ -66,6 +66,7 @@ The open issues also describe player journeys beyond their original checkboxes. 
 | 65. Refine the pixel model | Use the frozen image panel and its reserved development drawings to compare subject discrimination and ink overlap (#73). | [Five training recipes, frozen selection, held-out results and visible misses](docs/imagine-refinement.md). |
 | 66. Build a speaking portrait | Compare learned pronunciation and native image representations. Reuse the held-out and controller protocols to test one clock for sound and animation (#74). | [Model, emulator replays and playable recording](docs/voice-booth.md) and [speech and graphics design alternatives](docs/voice-and-pixel-research.md). |
 | 67. Embed the trained components in independent games | Build on the Wave 64 image and Wave 66 speech cartridges. Extract the native routines, link each in its own game, verify the rendered result and measure bank occupancy (#75). | [Game callers, controls, memory and captures](docs/game-components.md). The [held-out tile study](docs/native-tile-study.md) measures the representation ceiling before any caption-to-tile training. [Next experiments and deployment criteria](docs/on-device-model-design.md). |
+| 68. Prepare every cartridge for a playtest | Review all 26 cartridges in the emulator for controls, screen layout, security and timing faults. Fix what a player would hit. Add press-twice confirmation before erasing saves, power-on mapper setup for the native carts and a guide for console play sessions (#3, #50). | [Hardware playtest guide](docs/playtest-guide.md) and [gallery](docs/captures.md). |
 
 ### Native inference and agent work across the waves
 
@@ -159,7 +160,7 @@ The float reference (`FloatTransformer`) and integer reference (`IntTransformer`
 
 ## Wave 2 (Stage 1): language-rule auditor, converter and blank boot ROM [DONE]
 
-- **6502 language-rule auditor** (`tools/audit/auditor.s`): hand-written pure 6502 assembly (zero cc65 runtime) run under `sim65` using verified `$FFF4-$FFF9` host file I/O. Rejects non-ca65 files in `src/`, cc65 runtime `.import` symbols, unauthorized `.incbin` paths, forbidden coprocessor/FPGA register accesses outside period NES/MMC1/MMC5 maps, and tracked weight/ROM binaries.
+- **6502 language-rule auditor** (`tools/audit/auditor.s`): pure 6502 assembly (zero cc65 runtime) run under `sim65` using verified `$FFF4-$FFF9` host file I/O. Rejects non-ca65 files in `src/`, cc65 runtime `.import` symbols, unauthorized `.incbin` paths, forbidden coprocessor/FPGA register accesses outside period NES/MMC1/MMC5 maps, and tracked weight/ROM binaries.
 - **Planted-violation test suite:** proves the 6502 auditor passes cleanly on `src/` and fails on at least 3 (target 5) planted violations.
 - **Weight & tokenizer converter** (`ricohlm-cli convert`): reads local `stories260K.bin` and `tok512.bin`, verifies SHA-256 of both, emits column-major offset-binary int8 weight banks, block-float row scales, MMC5 row sums, closed-form LUTs, packed `tok512` vocabulary, and a deterministic SHA-256 manifest.
 - **Blank NES 2.0 SXROM boot ROM:** boots to a phosphor-green/amber title screen with NES 2.0 header validation.

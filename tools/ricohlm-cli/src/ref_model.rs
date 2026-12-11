@@ -513,6 +513,12 @@ impl KvSnapshot {
         let v_cache_m = raw[off..off + m_len].to_vec();
         off += m_len;
         let v_cache_e = raw[off..off + m_len].to_vec();
+        // quantize_vec_i16 emits e = q_bits + 7 - sh with sh in -7..=7, so a larger
+        // exponent cannot come from this reference and would overflow a shift.
+        let max_e = (Q_QK.max(Q_RES) + 14) as u8;
+        if k_cache_e.iter().chain(&v_cache_e).any(|&e| e > max_e) {
+            return Err(format!("invalid KV snapshot exponent in {}", path.display()));
+        }
         Ok(Self {
             pos,
             k_cache_q,

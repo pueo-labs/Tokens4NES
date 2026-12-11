@@ -900,6 +900,12 @@ nmi_handler:
     pha
 @nc:
     pla
+    ; While a reply is generating, keep only the setting toggles (SELECT) and
+    ; B. Action presses would otherwise all fire when the reply finishes.
+    ldy ZP_PP_LIVE
+    beq @nc_merge
+    and #$60
+@nc_merge:
     ora ZP_PP_PAD_NEW
     sta ZP_PP_PAD_NEW
 
@@ -1252,15 +1258,15 @@ pp_w_hi:      .byte >str_w0, >str_w1, >str_w2
 
 pp_edit_lo: .byte <pp_unchanged,<pp_low,<pp_no_pier
 pp_edit_hi: .byte >pp_unchanged,>pp_low,>pp_no_pier
-pp_unchanged: .byte "ORIGINAL    L/R A:SET B:UNDO",0
-pp_low:       .byte "LOW HORIZON L/R A:SET B:UNDO",0
-pp_no_pier:   .byte "HIDE PIER   L/R A:SET B:UNDO",0
+pp_unchanged: .byte "ORIGINAL    L/R A:SET B:BACK",0
+pp_low:       .byte "LOW HORIZON L/R A:SET B:BACK",0
+pp_no_pier:   .byte "HIDE PIER   L/R A:SET B:BACK",0
 pp_view_lo: .byte <pp_final,<pp_marks,<pp_before
 pp_view_hi: .byte >pp_final,>pp_marks,>pp_before
 pp_final:  .byte "FINAL  B:VIEW B+L:EDIT ",0
 pp_marks:  .byte "MARKS  B:VIEW B+R:SLOT ",0
 pp_before: .byte "BEFORE B:VIEW B+R:SLOT ",0
-str_pp_title: .byte "NES PROMPT PAINTER  [GRAMMAR]", 0
+str_pp_title: .byte "NES PROMPT PAINTER", 0
 str_s0:       .byte "LIGHTHOUSE / ", 0
 str_s1:       .byte "HARBOR BAY / ", 0
 str_s2:       .byte "ALPINE PK  / ", 0

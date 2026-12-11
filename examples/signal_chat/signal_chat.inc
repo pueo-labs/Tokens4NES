@@ -800,6 +800,12 @@ nmi_handler:
     pha
 @nc:
     pla
+    ; While a reply is generating, keep only the setting toggles (SELECT) and
+    ; B. Action presses would otherwise all fire when the reply finishes.
+    ldy ZP_SC_LIVE
+    beq @nc_merge
+    and #$60
+@nc_merge:
     ora ZP_SC_PAD_NEW
     sta ZP_SC_PAD_NEW
 
@@ -1208,7 +1214,7 @@ sc_dm_lo:       .byte <str_dm0, <str_dm1_off, <str_dm2, <str_dm3
 sc_dm_hi:       .byte >str_dm0, >str_dm1_off, >str_dm2, >str_dm3
 str_dm0:        .byte "RESUME DESK  >:SET PLACE", 0
 str_dm1_off:    .byte "PREFS: VOLATILE (A:SAVE)", 0
-str_dm1_on:     .byte "PREFS: SAVED [MD01](A:X)", 0
+str_dm1_on:     .byte "PREFS: SAVED (A:FORGET) ", 0
 str_dm2:        .byte "PALETTE: TIDE / AMBER   ", 0
 str_dm3:        .byte "CLEAR THREAD (EXPLICIT) ", 0
 
@@ -1266,10 +1272,10 @@ str_o3:         .byte "4. WEATHER?      [AUTH] ", 0
 str_sc_turn:    .byte "TURN #", 0
 str_sc_req:     .byte " REQ:",0
 str_sc_ctx:     .byte " P", 0
-str_sc_mon:     .byte "MARA: LIVE ON AIR           ", 0
+str_sc_mon:     .byte "MARA: LIVE ON AIR  SEL:TAPE ", 0
 str_sc_mbusy:   .byte "MARA: THINKING...  (B=STOP) ", 0
-str_sc_moff:    .byte "MARA: SCRIPTED MODE         ", 0
-str_sc_ctrl:    .byte "A:ASK B:CALL L/R:FACT ST:MENU", 0
+str_sc_moff:    .byte "MARA: SCRIPTED MODE SEL:LIVE", 0
+str_sc_ctrl:    .byte "A:ASK B:CALL R:MOTIF ST:MENU", 0
 str_tag_live:   .byte "MARA: ", 0
 str_f0:         .byte "[AUTH] BELL AT MIDNIGHT.  ", 0
 str_f1:         .byte "[AUTH] BOAT IN HARBOR FOG.", 0

@@ -36,7 +36,7 @@ nowhere_am|live|6500|403|215:20 235:80|EDITION #00
 nowhere_am|cancel|900|-|215:20 235:80 450:40|ON AIR: [SIGN-OFF SKIPPED]
 nowhere_am|authored|350|-|210:20 225:10 240:80|MAIL GOES BY FERRY
 turtle|live|6500|403|220:80|ZONE: WEST MOSS
-turtle|cancel|900|-|220:80 450:40|NAP TIME
+turtle|cancel|900|-|220:80 450:40|THOUGHT CANCELLED
 turtle|authored|350|-|220:20 240:80|POND LOOKS COZY
 pulse_deck|live|6250|403|220:20|EVOLVE:04
 second_shift|authored|2400|-|220:20|TAKE FINISHED / A REPLAY

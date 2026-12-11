@@ -1120,6 +1120,10 @@ nmi_handler:
     beq @drain_ring
     lda ZP_NA_COL
     bne @drain_ring
+    ; Waiting text in the ring starts the caption; the bar only fills silence.
+    lda ZP_NA_R_TAIL
+    cmp ZP_NA_R_HEAD
+    bne @drain_ring
     bit PPUSTATUS
     lda #$23
     sta PPUADDR
@@ -1366,13 +1370,13 @@ na_px2:         .byte $1B,"ON AIR: She", 0
 na_px3:         .byte $1B,"ON AIR: Tim", 0
 str_na_skip:    .byte "ON AIR: [SIGN-OFF SKIPPED]", 0
 str_na_mon:     .byte $1B," RADIO: LIVE EXP SYNTH [ST] ", 0
-str_na_moff:    .byte $1B," RADIO: TAPE DECK  [ST]   ", 0
-str_na_mute:    .byte "  RADIO: MUTED (CAPTIONS)   ", 0
+str_na_moff:    .byte $1B," RADIO: TAPE DECK      [ST] ", 0
+str_na_mute:    .byte "  RADIO: MUTED (U/D:SOUND)  ", 0
 str_na_thk:     .byte " TUNING AIR L", 0
 str_na_thk2:    .byte "/5 [", 0
 str_na_thk3:    .byte "] B ", 0
 na_code_keys:   .byte "U/D HI L/R LO A:SET B:EXIT  ",0
-str_na_ctrl:    .byte "A:AIR ST+A:SHORT B:EDITION  ", 0
+str_na_ctrl:    .byte "A:AIR L/R:TUNE B:CODE U:MUTE", 0
 
 .include "src/kernels/dac_speech.inc"
 .include "src/runtime/ricohlm_rt_bundle.inc"

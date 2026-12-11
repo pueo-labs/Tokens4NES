@@ -356,7 +356,7 @@ fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u3
     if start == 0
         && (finish != 323
             || actions != [(224, 128), (231, 4), (270, 128), (277, 4), (316, 128)]
-            || bytes != if assisted { 18_222 } else { 138_200 })
+            || bytes != if assisted { 18_222 } else { 137_588 })
     {
         return Err(format!(
             "cold observation receipt changed: {finish} {actions:?} {bytes}"
@@ -381,7 +381,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
             "comet_dispatch",
             &[(231, 128), (243, 4), (281, 128), (293, 4), (331, 128)][..],
             393,
-            "2beb91c583d59552fdeef7f169d1742bafc6aeecfdff855046ec06206d7822e0",
+            "d87a90eea04c3d844614d1de4b5fe92cbef3b99779cfc85ec320dbdced7fe5a6",
         ),
     ] {
         let path = root.join("build").join(crate::kit_rom_name(cart));
