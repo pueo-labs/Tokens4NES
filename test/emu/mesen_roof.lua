@@ -28,7 +28,7 @@ emu.addEventCallback(function()
     elseif phase=="match" and visible(0x2166,"VISITORS WIN") then
         if not visible(0x2166,outcome) then finish(3,"wrong match outcome");return end
         phase="restart"
-    elseif phase=="restart" and visible(0x21c6,"START  PLAY AGAIN") then
+    elseif phase=="restart" and visible(0x2206,"START  PLAY AGAIN") then
         tap=true;phase="court"
     elseif phase=="court" and visible(0x2083,"HOME:0") then
         finish(0,"completed match and restarted")
