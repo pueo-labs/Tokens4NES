@@ -371,3 +371,7 @@ A feature contributes once per clause. The text and style occupy 128 slots, with
 ## Voice Booth pronunciation
 
 Letters select one of 26 pages in the first half of the 13,312-byte model. The offset is 16 times the left context class plus the right class, in [0,255]. Adding 26 to the page number selects the second output, so every address lies in $8000 through $B3FF. Zero suppresses a phone. The 24-character editor bounds each line at 48 nonzero phones, below the eight-bit event counter limit. [Training split and native controller measurements](voice-booth.md).
+
+## Stroke-program rasterizer (E2 test harness)
+
+A strokes-5bit-cap64 program is one count byte N in 1..64 and N 11-bit points (pen, x, y), at most 89 bytes. A coordinate q in 0..31 maps to pixel (8q + 4) x 104 / 256 in 1..102, and centering by the maxima keeps every pixel in 0..127. Each line uses an unsigned error byte v = err + m with start value M, a minor step when v < floor(M/2) + m + 1, and an update of v + M - m or v - m. Here M is the major length and m the minor length, both at most 103. So v stays in 0..154 and never borrows. A host model checks the rule against the reference line for every (dx, dy) in -127..127. Tile numbers are bytes: at most 255 drawing tiles, and an overflow flag rather than a wrap. [Method, bounds and measured cycles](stroke-raster.md).

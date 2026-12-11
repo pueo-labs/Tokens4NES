@@ -10,21 +10,21 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, io::Write, path::Path};
 
 pub const INDEX: &str = include_str!("../../../test/graphics-ceiling/strokes.txt");
-const SIDE: usize = 128;
+pub(crate) const SIDE: usize = 128;
 const BOX: usize = 104;
 const TRAIN: usize = 48;
-const HELD: std::ops::Range<usize> = 56..64;
+pub(crate) const HELD: std::ops::Range<usize> = 56..64;
 const UNSEEN: [&str; 3] = ["cactus", "tent", "whale"];
 const INK: u8 = 3;
 const RESAMPLES: usize = 2000;
 const SEED: u64 = 0x7739_e1e1;
 const ROUNDS: usize = 8;
 
-type Stroke = Vec<(u8, u8)>;
-type Drawing = Vec<Stroke>;
-type Canvas = Vec<u8>;
+pub(crate) type Stroke = Vec<(u8, u8)>;
+pub(crate) type Drawing = Vec<Stroke>;
+pub(crate) type Canvas = Vec<u8>;
 
-fn rows() -> impl Iterator<Item = (&'static str, &'static str, usize, &'static str)> {
+pub(crate) fn rows() -> impl Iterator<Item = (&'static str, &'static str, usize, &'static str)> {
     INDEX.lines().map(|l| {
         let p: Vec<_> = l.split_whitespace().collect();
         (p[0], p[1], p[2].parse().unwrap(), p[3])
@@ -113,7 +113,7 @@ fn parse(text: &str) -> Result<Vec<(String, Drawing)>, String> {
         .collect()
 }
 
-fn load(dir: &Path, word: &str, len: usize, sha: &str) -> Result<Vec<(String, Drawing)>, String> {
+pub(crate) fn load(dir: &Path, word: &str, len: usize, sha: &str) -> Result<Vec<(String, Drawing)>, String> {
     let raw = crate::imagine::bounded_file(&dir.join(format!("{word}.ndjson")), len)?;
     if sha256_hex(&raw) != sha {
         return Err(format!("invalid pinned stroke prefix {word}"));
@@ -125,7 +125,7 @@ fn load(dir: &Path, word: &str, len: usize, sha: &str) -> Result<Vec<(String, Dr
     Ok(drawings)
 }
 
-fn line(canvas: &mut [u8], (x0, y0): (i32, i32), (x1, y1): (i32, i32)) {
+pub(crate) fn line(canvas: &mut [u8], (x0, y0): (i32, i32), (x1, y1): (i32, i32)) {
     let (dx, dy) = ((x1 - x0).abs(), -(y1 - y0).abs());
     let (sx, sy) = (if x0 < x1 { 1 } else { -1 }, if y0 < y1 { 1 } else { -1 });
     let (mut x, mut y, mut err) = (x0, y0, dx + dy);
@@ -149,7 +149,7 @@ fn line(canvas: &mut [u8], (x0, y0): (i32, i32), (x1, y1): (i32, i32)) {
 }
 
 /// Rasterize strokes on the 0..=255 grid into a centered 104 px box on the 128x128 canvas.
-fn rasterize(drawing: &[Stroke]) -> Canvas {
+pub(crate) fn rasterize(drawing: &[Stroke]) -> Canvas {
     let mut canvas = vec![0; SIDE * SIDE];
     let scale = |v: u8| usize::from(v) * BOX / 256;
     let (mut w, mut h) = (0, 0);
@@ -207,13 +207,13 @@ fn rdp(points: &[(u8, u8)], epsilon: i64, keep: &mut Vec<(u8, u8)>) {
 }
 
 /// A quantized stroke program: coordinates kept to `bits` per axis and at most `cap` points.
-struct Program {
-    drawing: Drawing,
-    points: usize,
-    bytes: usize,
+pub(crate) struct Program {
+    pub(crate) drawing: Drawing,
+    pub(crate) points: usize,
+    pub(crate) bytes: usize,
 }
 
-fn quantize(drawing: &[Stroke], bits: u32, cap: usize) -> Program {
+pub(crate) fn quantize(drawing: &[Stroke], bits: u32, cap: usize) -> Program {
     let shift = 8 - bits;
     let q: Vec<Stroke> = drawing
         .iter()

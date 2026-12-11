@@ -86,7 +86,7 @@ Columns from left: native-128 (the reference), grid32, tiles-greedy-192, tiles-k
 
 These are proxy results, so they rank formats for a human test. They do not settle the choice.
 
-- **Pursue stroke programs (R2) for the object body first.** At about 52 bytes per drawing, 5-bit strokes with at most 64 points keep the line structure best of the compact formats: most reference ink lies within one pixel and the fewest strokes break at tile edges. The costs are a line rasterizer on the console and about 820 bytes of CHR-RAM per object. Neither is measured yet.
+- **Pursue stroke programs (R2) for the object body first.** At about 52 bytes per drawing, 5-bit strokes with at most 64 points keep the line structure best of the compact formats: most reference ink lies within one pixel and the fewest strokes break at tile edges. The costs are a line rasterizer on the console and about 820 bytes of CHR-RAM per object. [E2](stroke-raster.md) has since measured both in the emulator: a native 6502 rasterizer matches this reference pixel for pixel on all 464 held-out drawings (kernel-level pixel parity, not a cartridge tier) and draws, deduplicates and uploads a picture in 0.24 s on average (0.39 s at most) on SXROM.
 - **4-bit strokes with 32 points are too coarse.** Half the ink moves more than a pixel and most tile-edge crossings break. If the budget forces fewer bytes, quantize within the drawing's own bounding box or keep 5 bits and lower the point cap. That variant was not tested here.
 - **Metatiles from a learned codebook lose most of the drawing even with an oracle.** At 256 entries, half the reference ink is missing and 79% of the edge crossings break. The brief's kill rule for metatiles is about human naming, but on these proxies metatiles look weak as the object body. They can still serve the scene layout and attribute grid.
 - **A 192-tile vocabulary is a middle option** with a fixed 3,072-byte pattern table and 256 bytes per picture. Even with an oracle, about half the edge crossings break. The tile study's greedy learner beat the k-means variant on these proxies.
@@ -110,7 +110,7 @@ All result files, including the sheets, total about 210 KB.
 - **The oracle minimizes differing pixels.** For tiles and metatiles, a perceptual or continuity-aware oracle could keep more strokes. These numbers bound this oracle, not every possible encoder.
 - **Stroke data versus bitmaps.** Imagine trains on 28x28 bitmaps. This experiment uses the stroke files so it can judge native line art, and index alignment with the bitmaps is likely but not proven (392 of 464 best matches).
 - **The intervals resample drawings.** Classes are not resampled, and the unseen group has only 24 drawings from 3 classes.
-- **No cartridge work.** Byte costs are computed from format definitions. Rasterizer cycles, upload time and pattern-table pressure are not measured.
+- **No cartridge work in E1.** Byte costs are computed from format definitions. Rasterizer cycles, upload time and pattern-table pressure for the stroke format are measured separately in [E2](stroke-raster.md).
 
 ## Reproduce
 

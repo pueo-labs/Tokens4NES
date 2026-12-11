@@ -1,0 +1,343 @@
+{
+  "clock_hz": 1789773.0,
+  "drawings": 464,
+  "experiment": "E2 for #77: native 6502 stroke-program rasterizer",
+  "fast_budget_seconds": 10.0,
+  "format": "strokes-5bit-cap64: count byte, then pen/x/y = 1+5+5 bits per point, MSB first",
+  "held_out": "drawings 56..63 of each of the 58 Imagine classes, as in E1",
+  "ink_pixels": {
+    "max": 1010.0,
+    "mean": 386.985,
+    "median": 369.5,
+    "p95": 584.0
+  },
+  "mappers": [
+    {
+      "chr": "8 KiB CHR-RAM: tiles uploaded through $2007 and checked in PPU memory",
+      "cycles_measured": {
+        "draw": {
+          "max": 143643.0,
+          "mean": 62401.065,
+          "median": 62027.5,
+          "p95": 89791.0
+        },
+        "draw_finish_wall_with_nmi": {
+          "max": 204531.0,
+          "mean": 105959.94,
+          "median": 104650.0,
+          "p95": 148357.0
+        },
+        "draw_per_ink_pixel": {
+          "max": 271.622,
+          "mean": 163.257,
+          "median": 162.299,
+          "p95": 203.269
+        },
+        "draw_per_plot": {
+          "max": 214.626,
+          "mean": 146.977,
+          "median": 147.27,
+          "p95": 175.214
+        },
+        "draw_per_point": {
+          "max": 2950.444,
+          "mean": 1749.916,
+          "median": 1682.555,
+          "p95": 2289.375
+        },
+        "draw_plus_finish": {
+          "max": 200555.0,
+          "mean": 103989.078,
+          "median": 102946.0,
+          "p95": 145517.0
+        },
+        "finish_dedup": {
+          "max": 73905.0,
+          "mean": 41588.013,
+          "median": 41118.0,
+          "p95": 58309.0
+        },
+        "nmi_during_draw_and_finish": {
+          "max": 3976.0,
+          "mean": 1970.862,
+          "median": 1704.0,
+          "p95": 2840.0
+        },
+        "total_wall": {
+          "max": 704533.0,
+          "mean": 426062.063,
+          "median": 406959.0,
+          "p95": 585411.0
+        },
+        "upload_nmi_only": {
+          "max": 35424.0,
+          "mean": 21594.209,
+          "median": 21349.0,
+          "p95": 29491.0
+        },
+        "upload_wall": {
+          "max": 520542.0,
+          "mean": 320102.123,
+          "median": 316046.0,
+          "p95": 443623.0
+        }
+      },
+      "drawings": 464,
+      "harness_sha256": "456f33c9079daa0796c40a98bc141487de60571aa10341e864f2389ee3aedc9a",
+      "mapper": "SXROM",
+      "mean_total_seconds": 0.238,
+      "parity": "kernel-level pixel parity on every drawing listed (PRG-RAM tile map and CHR, nametable, and on CHR-RAM the PPU pattern table)",
+      "seconds_measured": {
+        "draw_finish_wall": {
+          "max": 0.114,
+          "mean": 0.059,
+          "median": 0.058,
+          "p95": 0.083
+        },
+        "fraction_of_10s_fast_budget": {
+          "max": 0.039,
+          "mean": 0.024,
+          "median": 0.023,
+          "p95": 0.033
+        },
+        "total_wall": {
+          "max": 0.394,
+          "mean": 0.238,
+          "median": 0.227,
+          "p95": 0.327
+        },
+        "upload_wall": {
+          "max": 0.291,
+          "mean": 0.179,
+          "median": 0.177,
+          "p95": 0.248
+        }
+      },
+      "tiles": {
+        "allocated_before_dedup": {
+          "max": 102.0,
+          "mean": 56.211,
+          "median": 55.5,
+          "p95": 81.0
+        },
+        "final_unique_nonblank": {
+          "max": 91.0,
+          "mean": 48.593,
+          "median": 48.0,
+          "p95": 73.0
+        },
+        "max_final": 91
+      },
+      "upload": {
+        "bytes": {
+          "max": 1712.0,
+          "mean": 1033.483,
+          "median": 1024.0,
+          "p95": 1424.0
+        },
+        "forced_blank_cycles_computed": {
+          "max": 25706.0,
+          "mean": 15782.685,
+          "median": 15644.0,
+          "p95": 21494.0
+        },
+        "forced_blank_frames_computed": {
+          "max": 1.0,
+          "mean": 1.0,
+          "median": 1.0,
+          "p95": 1.0
+        },
+        "frames_measured": {
+          "max": 18.0,
+          "mean": 11.192,
+          "median": 11.0,
+          "p95": 15.0
+        },
+        "max_nmi_cycles_measured": 2084,
+        "units_of_16_bytes": {
+          "max": 107.0,
+          "mean": 64.593,
+          "median": 64.0,
+          "p95": 89.0
+        }
+      }
+    },
+    {
+      "chr": "8 KiB CHR-ROM in this repository's EWROM config: pattern writes do not land; PRG-RAM tiles and the nametable are checked",
+      "cycles_measured": {
+        "draw": {
+          "max": 143804.0,
+          "mean": 62521.683,
+          "median": 62006.0,
+          "p95": 89975.0
+        },
+        "draw_finish_wall_with_nmi": {
+          "max": 204772.0,
+          "mean": 106137.927,
+          "median": 104830.5,
+          "p95": 148662.0
+        },
+        "draw_per_ink_pixel": {
+          "max": 271.759,
+          "mean": 163.576,
+          "median": 162.661,
+          "p95": 203.519
+        },
+        "draw_per_plot": {
+          "max": 214.734,
+          "mean": 147.266,
+          "median": 147.504,
+          "p95": 175.492
+        },
+        "draw_per_point": {
+          "max": 2962.667,
+          "mean": 1753.545,
+          "median": 1683.663,
+          "p95": 2300.292
+        },
+        "draw_plus_finish": {
+          "max": 200796.0,
+          "mean": 104164.616,
+          "median": 103126.5,
+          "p95": 145822.0
+        },
+        "finish_dedup": {
+          "max": 74006.0,
+          "mean": 41642.933,
+          "median": 41170.5,
+          "p95": 58387.0
+        },
+        "nmi_during_draw_and_finish": {
+          "max": 3976.0,
+          "mean": 1973.31,
+          "median": 1704.0,
+          "p95": 2840.0
+        },
+        "total_wall": {
+          "max": 704534.0,
+          "mean": 426192.644,
+          "median": 406961.0,
+          "p95": 585411.0
+        },
+        "upload_nmi_only": {
+          "max": 35424.0,
+          "mean": 21594.209,
+          "median": 21349.0,
+          "p95": 29491.0
+        },
+        "upload_wall": {
+          "max": 520200.0,
+          "mean": 320054.718,
+          "median": 315839.0,
+          "p95": 443317.0
+        }
+      },
+      "drawings": 464,
+      "harness_sha256": "99bf03949ea5e707cc290e19c2ce3959cb18b60c5d19a189a06831783cf73f78",
+      "mapper": "MMC5",
+      "mean_total_seconds": 0.238,
+      "parity": "kernel-level pixel parity on every drawing listed (PRG-RAM tile map and CHR, nametable, and on CHR-RAM the PPU pattern table)",
+      "seconds_measured": {
+        "draw_finish_wall": {
+          "max": 0.114,
+          "mean": 0.059,
+          "median": 0.059,
+          "p95": 0.083
+        },
+        "fraction_of_10s_fast_budget": {
+          "max": 0.039,
+          "mean": 0.024,
+          "median": 0.023,
+          "p95": 0.033
+        },
+        "total_wall": {
+          "max": 0.394,
+          "mean": 0.238,
+          "median": 0.227,
+          "p95": 0.327
+        },
+        "upload_wall": {
+          "max": 0.291,
+          "mean": 0.179,
+          "median": 0.176,
+          "p95": 0.248
+        }
+      },
+      "tiles": {
+        "allocated_before_dedup": {
+          "max": 102.0,
+          "mean": 56.211,
+          "median": 55.5,
+          "p95": 81.0
+        },
+        "final_unique_nonblank": {
+          "max": 91.0,
+          "mean": 48.593,
+          "median": 48.0,
+          "p95": 73.0
+        },
+        "max_final": 91
+      },
+      "upload": {
+        "bytes": {
+          "max": 1712.0,
+          "mean": 1033.483,
+          "median": 1024.0,
+          "p95": 1424.0
+        },
+        "forced_blank_cycles_computed": {
+          "max": 25706.0,
+          "mean": 15782.685,
+          "median": 15644.0,
+          "p95": 21494.0
+        },
+        "forced_blank_frames_computed": {
+          "max": 1.0,
+          "mean": 1.0,
+          "median": 1.0,
+          "p95": 1.0
+        },
+        "frames_measured": {
+          "max": 18.0,
+          "mean": 11.192,
+          "median": 11.0,
+          "p95": 15.0
+        },
+        "max_nmi_cycles_measured": 2084,
+        "units_of_16_bytes": {
+          "max": 107.0,
+          "mean": 64.593,
+          "median": 64.0,
+          "p95": 89.0
+        }
+      }
+    }
+  ],
+  "plots": {
+    "max": 1340.0,
+    "mean": 429.959,
+    "median": 411.5,
+    "p95": 661.0
+  },
+  "points": {
+    "max": 64.0,
+    "mean": 37.119,
+    "median": 37.0,
+    "p95": 59.0
+  },
+  "program_bytes": {
+    "max": 89.0,
+    "mean": 52.476,
+    "median": 52.0,
+    "p95": 83.0
+  },
+  "upload_calibration_measured": {
+    "bytes_per_vblank": 96,
+    "cycles_per_16_byte_unit": 234,
+    "nmi_fixed_cycles": 668,
+    "nmi_includes": "register saves, OAM DMA (513 cycles), upload batch, scroll restore, interrupt entry and RTI",
+    "nmi_plan_cycles": 2200,
+    "units_per_vblank": 6,
+    "vblank_cycles": 2273
+  }
+}
