@@ -98,6 +98,7 @@ cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- all
 - [6502 Game-AI Kit Guide](docs/kit-guide.md) - runtime ABI, memory map, VBlank rules, and Notice Board starter
 - [Verification Receipts](docs/verification.md) - T0-T3 parity, MesenCE 2.2.1, `MS02` power-loss cuts, preflight, playtest & speedrun
 - [Harness & Evals](docs/harness-and-evals.md) - held-out PPL/BPB, 70-token throughput, decoding bake-off, KV-prefix cache, constrained agent
+- [Cycle cost model](docs/cost-model.md) - per-routine profile of the stock cartridges, fitted matvec and attention cost models with held-out errors, and a per-token cycle breakdown
 - [NES student experiment](docs/nes-student.md) - training commands, held-out results and the faster authored control
 - [Choose a model for a game](docs/game-components.md) - playable examples, actual bank costs, controller screenshots and integration contracts
 - [Native tile study](docs/native-tile-study.md) - what 64, 128 or 192 learned tiles preserve on unseen game screens

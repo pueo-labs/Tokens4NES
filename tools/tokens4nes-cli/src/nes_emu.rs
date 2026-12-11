@@ -78,6 +78,7 @@ pub struct RunConfig {
     pub watch_ram: Option<(u16,u16)>,
     pub profile_render: bool,
     pub watch_nametable: Vec<u16>,
+    pub profile: Option<std::sync::Arc<crate::profiler::ProfileMap>>,
 }
 
 impl Default for RunConfig {
@@ -96,6 +97,7 @@ impl Default for RunConfig {
             watch_ram: None,
             profile_render: false,
             watch_nametable: Vec::new(),
+            profile: None,
         }
     }
 }
@@ -139,6 +141,7 @@ pub struct RunResult {
     pub captured_fb: Option<Vec<u8>>,
     pub phase_cycles: [u64; 32],
     pub nmi_cycles: u64,
+    pub profile: Option<crate::profiler::Profiler>,
 }
 
 fn crc32_ieee(data: &[u8]) -> u32 {
@@ -378,6 +381,7 @@ struct NesState {
     captured_fb: Option<Vec<u8>>,
     phase_cycles: [u64; 32],
     nmi_cycles: u64,
+    prof: Option<crate::profiler::Profiler>,
 }
 
 impl NesState {
@@ -427,6 +431,7 @@ impl NesState {
             prg_ram[..n].copy_from_slice(&sram[..n]);
         }
 
+        let prof = cfg.profile.clone().map(crate::profiler::Profiler::new);
         let mut s = Self {
             a: 0,
             x: 0,
@@ -495,6 +500,7 @@ impl NesState {
             captured_fb: None,
             phase_cycles: [0u64; 32],
             nmi_cycles: 0,
+            prof,
         };
         s.pc = s.read16(0xFFFC);
         Ok(s)
@@ -946,6 +952,9 @@ impl NesState {
                 self.oam[idx] = b;
             }
             self.cycles += 513;
+            if let Some(p) = &mut self.prof {
+                p.on_dma(513, self.in_nmi, self.ram[0x44]);
+            }
             self.frame_cycle += 513;
             return;
         }
@@ -1138,9 +1147,13 @@ impl NesState {
             self.pc = self.read16(0xFFFA);
             self.cycles += 7;
             self.frame_cycle += 7;
+            if let Some(p) = &mut self.prof {
+                p.on_nmi_entry(7);
+            }
             return;
         }
 
+        let (pc0, nmi0, ntok0, preset0) = (self.pc, self.in_nmi, self.tokens.len(), self.preset_injected);
         let op = self.fetch();
         let mut cyc = 2u64;
 
@@ -1401,6 +1414,15 @@ impl NesState {
 
         self.cycles += cyc;
         self.phase_cycles[(self.ram[0x44] & 31) as usize] += cyc;
+        if let Some(p) = &mut self.prof {
+            if self.preset_injected && !preset0 {
+                p.reset();
+            }
+            if self.tokens.len() != ntok0 {
+                p.end_token(self.tokens.last().map_or(0, |t| t.pos));
+            }
+            p.on_instr(pc0, op, cyc, nmi0, self.pc, self.sp, &self.ram);
+        }
         if self.in_nmi {
             self.nmi_cycles += cyc;
         }
@@ -1507,6 +1529,7 @@ pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String>
         captured_fb: s.captured_fb,
         phase_cycles: s.phase_cycles,
         nmi_cycles: s.nmi_cycles,
+        profile: s.prof,
     })
 }
 
