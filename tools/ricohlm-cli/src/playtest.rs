@@ -433,12 +433,12 @@ pub fn run_speedrun_bench(repo_root: &Path, seed: u64, budget: usize, json: bool
 
     // Category 2: Comet Dispatch (MODEL OFF) - Score-Constrained Valid Completion (score >= 30)
     let baseline_cd = vec![
-        PadSpan { gap: 195, mask: 0x20, hold: 2 }, // SELECT: MODEL OFF
-        PadSpan { gap: 35,  mask: 0x80, hold: 2 }, // Wave 1 match (~f232)
-        PadSpan { gap: 6,   mask: 0x04, hold: 2 }, // Lane 1 (~f240)
-        PadSpan { gap: 40,  mask: 0x80, hold: 2 }, // Wave 2 match (~f282)
-        PadSpan { gap: 6,   mask: 0x04, hold: 2 }, // Lane 2 (~f290)
-        PadSpan { gap: 40,  mask: 0x80, hold: 2 }, // Wave 3 match (~f332)
+        PadSpan { gap: 95,  mask: 0x20, hold: 2 }, // SELECT: MODEL OFF
+        PadSpan { gap: 35,  mask: 0x80, hold: 2 }, // Wave 1 match (~f132)
+        PadSpan { gap: 6,   mask: 0x04, hold: 2 }, // Lane 1 (~f140)
+        PadSpan { gap: 40,  mask: 0x80, hold: 2 }, // Wave 2 match (~f182)
+        PadSpan { gap: 6,   mask: 0x04, hold: 2 }, // Lane 2 (~f190)
+        PadSpan { gap: 40,  mask: 0x80, hold: 2 }, // Wave 3 match (~f232)
     ];
     let (cd_base_f, cd_score) = eval_comet_score30(&cd_rom, &baseline_cd)?
         .ok_or_else(|| "Comet Dispatch baseline failed score>=30 legality check!".to_string())?;

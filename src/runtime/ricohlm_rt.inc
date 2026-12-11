@@ -472,15 +472,5 @@ crc16_bank_8000:
     sta ZP_PLO
     lda #$80
     sta ZP_PLO+1
-@pg:
-    ldy #0
-@bt:
-    lda (ZP_PLO),y
-    jsr crc16_update_byte
-    iny
-    bne @bt
-    inc ZP_PLO+1
-    lda ZP_PLO+1
-    cmp #$C0
-    bne @pg
-    rts
+    ldx #64                         ; 64 pages = 16 KiB at $8000-$BFFF
+    jmp crc16_pages

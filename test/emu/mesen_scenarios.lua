@@ -33,15 +33,15 @@ local hopping=mode=="turtle-hop" or mode=="turtle-no-hop"
 local club=mode=="club-isolation" or mode=="club-stale"
 local boot=tonumber(mode:match("radio%-boot%-(%d+)"))
 if turtle then
-    pads={[220]="a",[400]="right",[450]="right",[500]="up",[550]="left",[600]="up",[650]="down"}
-    if mode=="turtle-dropped" then pads[500]=nil end
-    if mode=="turtle-untucked" then pads[650]=nil end
+    pads={[120]="a",[300]="right",[350]="right",[400]="up",[450]="left",[500]="up",[550]="down"}
+    if mode=="turtle-dropped" then pads[400]=nil end
+    if mode=="turtle-untucked" then pads[550]=nil end
 elseif visiting then
-    pads={[220]="a"}
-    if mode=="turtle-visit" then pads[460]="select" end
+    pads={[120]="a"}
+    if mode=="turtle-visit" then pads[360]="select" end
 elseif hopping then
-    pads={[220]="a",[300]="start"}
-    if mode=="turtle-hop" then pads[385]="a" end
+    pads={[120]="a",[200]="start"}
+    if mode=="turtle-hop" then pads[285]="a" end
 elseif mode=="club-live-switch" then
     pads={[215]="select",[245]="a",[360]="select"}
 elseif club then
@@ -58,13 +58,13 @@ emu.addEventCallback(function()
     for _,k in ipairs({"a","b","select","start","left","right","up","down"}) do keys[k]=tap==k end
     emu.setInput(keys,0)
 end,emu.eventType.inputPolled)
-local motion={[405]={4,0,1},[455]={5,0,2},[505]={5,1,2},[555]={4,1,2},[605]={4,2,2},[655]={4,2,2}}
+local motion={[305]={4,0,1},[355]={5,0,2},[405]={5,1,2},[455]={4,1,2},[505]={4,2,2},[555]={4,2,2}}
 emu.addEventCallback(function()
     if done then return end
     frame=frame+1;tap=pads[frame] or pads[frame-1]
     if turtle then
         local v=motion[frame]
-        if v and (ram(0xb5)~=1 or ram(0xb0)~=v[1] or ram(0xb2)~=v[2] or ram(0xbf)~=v[3] or ram(0xb3)~=(frame==655 and 1 or 0)) then
+        if v and (ram(0xb5)~=1 or ram(0xb0)~=v[1] or ram(0xb2)~=v[2] or ram(0xbf)~=v[3] or ram(0xb3)~=(frame==555 and 1 or 0)) then
             finish(5,"motion mismatch at frame "..frame);return
         end
         if frame==6400 then
@@ -72,7 +72,7 @@ emu.addEventCallback(function()
             else finish(0,"all six live inputs and four journal tokens observed") end
         end
     elseif visiting then
-        if frame>=480 and frame<=1050 then
+        if frame>=380 and frame<=950 then
             local tile=emu.read(0x2107,emu.memType.nesPpuDebug)
             local wing=emu.read(0x2108,emu.memType.nesPpuDebug)
             if (tile==0xd4 or tile==0xd6) and wing==tile+1 then
@@ -84,12 +84,12 @@ emu.addEventCallback(function()
                 perching,flaps,last_pose=0,0,nil
             end
         end
-        if frame==1100 then
+        if frame==1000 then
             if not hovered then finish(5,"missing sustained two-pose visit")
             else finish(0,"firefly approached and hovered over the turtle") end
         end
     elseif hopping then
-        if frame==413 then
+        if frame==313 then
             local lane=text(0x22c2,27)
             if lane:sub(1,8)~="REED HOP" or lane:sub(26,27)~="01" then finish(5,"missed visible crossing");return end
         end

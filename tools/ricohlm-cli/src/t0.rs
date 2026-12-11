@@ -960,6 +960,90 @@ out_path: .asciiz "build/t0/sw_{cname}_out.bin"
     Ok(())
 }
 
+fn test_crc16_blocks(repo_root: &Path) -> Result<(), String> {
+    println!("[T0] Testing crc16_update_byte and crc16_pages over 1 KiB...");
+    let mut rng = SplitMix64::new(1021);
+    let mut blob: Vec<u8> = (0..1024).map(|_| rng.range_i32(0, 255) as u8).collect();
+    blob[0] = 0x00;
+    blob[1] = 0xFF;
+    blob[2] = 0x80;
+    blob[3] = 0x01;
+    let exp_pages = crate::convert::crc16_ccitt(&blob, 0xFFFF);
+    let exp_bytes = crate::convert::crc16_ccitt(&blob[..300], 0xFFFF);
+    let asm = format!(
+        r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/crcb_in.bin"
+.segment "CODE"
+.include "src/kernels/crc16.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    lda #$EE
+    sta PV_SP+1
+    jsr crc16_init
+    lda #$00
+    sta ZP_PLO
+    lda #$60
+    sta ZP_PLO+1
+    ldx #4
+    jsr crc16_pages
+    lda ZP_CRC_LO
+    sta $6500
+    lda ZP_CRC_HI
+    sta $6501
+    lda ZP_PLO+1
+    sta $6502
+    jsr crc16_init
+    lda #$A5
+    sta ZP_T0
+    ldy #0
+@b1:
+    lda $6000,y
+    jsr crc16_update_byte
+    iny
+    bne @b1
+@b2:
+    lda $6100,y
+    jsr crc16_update_byte
+    iny
+    cpy #44
+    bne @b2
+    lda ZP_CRC_LO
+    sta $6503
+    lda ZP_CRC_HI
+    sta $6504
+    lda ZP_T0
+    sta $6505
+    lda #$00
+    sta ZP_A0
+    lda #$65
+    sta ZP_A1
+    lda #6
+    sta ZP_B0
+    lda #0
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/crcb_out.bin"
+"#
+    );
+    let (raw, _) = assemble_and_run(repo_root, "crcb", &asm, &blob, true)?;
+    let got_pages = u16::from_le_bytes([raw[0], raw[1]]);
+    let got_bytes = u16::from_le_bytes([raw[3], raw[4]]);
+    if got_pages != exp_pages || raw[2] != 0x64 {
+        return Err(format!("crc16_pages mismatch: 0x{got_pages:04X} != 0x{exp_pages:04X} (end page {:02X})", raw[2]));
+    }
+    if got_bytes != exp_bytes || raw[5] != 0xA5 {
+        return Err(format!("crc16_update_byte mismatch: 0x{got_bytes:04X} != 0x{exp_bytes:04X} or ZP_T0 clobbered"));
+    }
+    println!("  [PASS] crc16_pages (0x{got_pages:04X}) and crc16_update_byte (0x{got_bytes:04X}): exact");
+    Ok(())
+}
+
 fn test_sampler_crc_reppen(repo_root: &Path, iref: &IntTransformer) -> Result<(), String> {
     println!("[T0] Testing argmax_512, sample_top4_temp, crc16, and apply_rep_penalty...");
     let mut rng = SplitMix64::new(505);
@@ -1360,6 +1444,7 @@ pub fn run_t0_suite(repo_root: &Path, tables_dir: &Path) -> Result<(), String> {
     test_probability_division(repo_root)?;
     test_swiglu(repo_root, &mut iref)?;
     test_sampler_crc_reppen(repo_root, &iref)?;
+    test_crc16_blocks(repo_root)?;
     test_rt_abi_lifecycle(repo_root)?;
     println!(
         "\nALL T0 6502 KERNEL PARITY TESTS PASSED (pure Rust)! (matvec_qsq = {:.2} cycles/MAC)",

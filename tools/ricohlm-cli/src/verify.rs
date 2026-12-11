@@ -830,11 +830,11 @@ pub fn verify_kit_games(
     crate::game_checks::check_comet_rescue(&cd_rom, &mut iref)?;
     let exp_once = iref.expected_tuples(&[1, 403], 4);
     let wave_pads = vec![
+        (132, 0x80), (134, 0x00),
+        (140, 0x04), (142, 0x00),
+        (182, 0x80), (184, 0x00),
+        (190, 0x04), (192, 0x00),
         (232, 0x80), (234, 0x00),
-        (240, 0x04), (242, 0x00),
-        (282, 0x80), (284, 0x00),
-        (290, 0x04), (292, 0x00),
-        (332, 0x80), (334, 0x00),
     ];
     let mut cd_caps = Vec::new();
     if save_captures {
@@ -850,12 +850,12 @@ pub fn verify_kit_games(
             ..Default::default()
         },
     )?;
-    let mut off_pads = vec![(195, 0x20), (197, 0x00)];
+    let mut off_pads = vec![(95, 0x20), (97, 0x00)];
     off_pads.extend_from_slice(&wave_pads);
     let r_cd_off = run_nes_rom(
         &cd_rom,
         RunConfig {
-            max_frames: 400,
+            max_frames: 300,
             pad_events: off_pads,
             ..Default::default()
         },

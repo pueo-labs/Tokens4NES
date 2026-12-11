@@ -4,11 +4,11 @@ local rescue=mode=="comet-rescue" or mode=="comet-rescue-off"
 local off=mode=="comet-off" or mode=="comet-rescue-off"
 local missed=mode=="comet-missed"
 local frame,tap,done,emits=0,nil,false,0
-local pads={[232]="a",[240]="down",[282]="a",[290]="down",[332]="a"}
-if rescue then pads[332]=nil end
-if off then pads[195]="select" end
-if drops then pads[240]=nil end
-if missed then pads[332]=nil end
+local pads={[132]="a",[140]="down",[182]="a",[190]="down",[232]="a"}
+if rescue then pads[232]=nil end
+if off then pads[95]="select" end
+if drops then pads[140]=nil end
+if missed then pads[232]=nil end
 local function read(a) return emu.read(a,emu.memType.nesDebug) end
 local function finish(code,msg)
     done=true
@@ -26,7 +26,7 @@ emu.addEventCallback(function()
     for _,k in ipairs({"a","b","select","start","left","right","up","down"}) do keys[k]=tap==k end
     emu.setInput(keys,0)
 end,emu.eventType.inputPolled)
-local observations={[236]={0,10},[244]={1,10},[286]={1,20},[294]={2,20}}
+local observations={[136]={0,10},[144]={1,10},[186]={1,20},[194]={2,20}}
 emu.addEventCallback(function()
     if done then return end
     frame=frame+1
@@ -39,7 +39,7 @@ emu.addEventCallback(function()
     if obs and (read(0xb1)~=obs[1] or read(0xb5)~=obs[2] or emits~=0 or read(0xb7)~=0) then
         finish(5,"gameplay edge mismatch at frame "..frame);return
     end
-    if frame<400 then return end
+    if frame<300 then return end
     local goal=missed and 20 or 30
     if read(0xb5)~=goal or (read(0x46)==0 and read(0x6f84)~=goal) or read(0x02c3)~=(missed and 3 or 0) then
         finish(5,"shift score or missed lane mismatch");return

@@ -1011,7 +1011,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         ("comet_dispatch","mesen_comet.lua","comet-rescue",0,"all gameplay edges and shift fact verified"),
         ("comet_dispatch","mesen_comet.lua","comet-rescue-off",0,"all gameplay edges and shift fact verified"),
         ("comet_dispatch","mesen_comet.lua","comet-missed",0,"all gameplay edges and shift fact verified"),
-        ("comet_dispatch","mesen_comet.lua","comet-dropped-input",5,"gameplay edge mismatch at frame 244"),
+        ("comet_dispatch","mesen_comet.lua","comet-dropped-input",5,"gameplay edge mismatch at frame 144"),
     ] {
         if cart.is_some_and(|selected| selected != name) { continue; }
         let receipt = scratch.0.join(format!("{mode}.txt"));
@@ -1118,8 +1118,8 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         ("turtle", "turtle-hop", 403, 0, "visible crossing and four exact journal tokens"),
         ("turtle", "turtle-no-hop", 403, 5, "missed visible crossing"),
         ("turtle", "turtle-walk", 403, 0, "all six live inputs and four journal tokens observed"),
-        ("turtle", "turtle-dropped", 403, 5, "motion mismatch at frame 505"),
-        ("turtle", "turtle-untucked", 403, 5, "motion mismatch at frame 655"),
+        ("turtle", "turtle-dropped", 403, 5, "motion mismatch at frame 405"),
+        ("turtle", "turtle-untucked", 403, 5, "motion mismatch at frame 555"),
         ("intermission_club", "club-live-switch", 385, 0, "live room switch cancelled before emission and cleared the stage"),
         ("intermission_club", "club-isolation", 385, 0, "after-hours setup and tag cleared in all-ages room"),
         ("intermission_club", "club-stale", 385, 5, "previous room tag survived"),

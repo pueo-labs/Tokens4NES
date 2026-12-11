@@ -396,12 +396,12 @@ pub fn check_harbor_edit(rom: &Path) -> Result<(), String> {
 
 pub fn check_comet_rescue(rom: &Path, reference: &mut IntTransformer) -> Result<(), String> {
     // The launch frames come from the cartridge's own gate crossing.
-    let fast = [(232, 128), (240, 4), (282, 128), (290, 4), (332, 128)];
+    let fast = [(132, 128), (140, 4), (182, 128), (190, 4), (232, 128)];
     let mut near = fast[..4].to_vec();
     let trace = run_nes_rom(
         rom,
         RunConfig {
-            max_frames: 410,
+            max_frames: 310,
             pad_events: near
                 .iter()
                 .flat_map(|&(f, b)| [(f, b), (f + 2, 0)])
@@ -413,7 +413,7 @@ pub fn check_comet_rescue(rom: &Path, reference: &mut IntTransformer) -> Result<
     let last = trace
         .ram_writes
         .iter()
-        .find(|&&(f, _, v)| f > 290 && v == 21)
+        .find(|&&(f, _, v)| f > 190 && v == 21)
         .ok_or("missing final gate column")?
         .0
         + 1;
@@ -448,9 +448,9 @@ pub fn check_comet_rescue(rom: &Path, reference: &mut IntTransformer) -> Result<
                 "truncated Comet radio: expected {spoken:?}, saw {line:?}"
             ));
         }
-        let mut authored = vec![(195, 32)];
+        let mut authored = vec![(95, 32)];
         authored.extend_from_slice(route);
-        let logged = play(rom, &authored, 440, None)?;
+        let logged = play(rom, &authored, 340, None)?;
         if !logged.nametable[0x283..0x29d].starts_with(b"SHIFT LOGGED.")
             || !logged.tokens.is_empty()
         {
@@ -627,13 +627,13 @@ pub fn check_radio(root: &Path) -> Result<(), String> {
 pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String> {
     let rom = root.join("build/turtle_sxrom.nes");
     let taps = [
-        (220, 128),
-        (400, 1),
-        (450, 1),
+        (120, 128),
+        (300, 1),
+        (350, 1),
+        (400, 8),
+        (450, 2),
         (500, 8),
-        (550, 2),
-        (600, 8),
-        (650, 4),
+        (550, 4),
     ];
     let r = play(&rom, &taps, 6500, None)?;
     let got: Vec<_> = r.tokens.iter().map(|t| (t.pos, t.id, t.crc)).collect();
@@ -646,9 +646,9 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
             "TURTLE live movement changed the journal, lost an input or exceeded vblank".into(),
         );
     }
-    let called = [(220, 128), (460, 32)];
-    let visit = play(&rom, &called, 750, None)?;
-    let drift = play(&rom, &[(220, 128)], 750, None)?;
+    let called = [(120, 128), (360, 32)];
+    let visit = play(&rom, &called, 650, None)?;
+    let drift = play(&rom, &[(120, 128)], 650, None)?;
     if visit.nametable[0x107..0x109]
         .iter()
         .any(|&id| !(0xd0..=0xd7).contains(&id))
@@ -663,7 +663,7 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
             &visit.nametable[0x100..0x120]
         ));
     }
-    let together = play(&rom,&[(220,128),(300,16),(385,128),(460,32)],750,None)?;
+    let together = play(&rom,&[(120,128),(200,16),(285,128),(360,32)],650,None)?;
     let wings=&together.nametable[0x107..0x109];
     if !(wings==[0xd4,0xd5] || wings==[0xd6,0xd7]) ||
         &together.nametable[0x2c2..0x2ca]!=b"REED HOP" || together.cpu_ram[0xb5]!=1 {
@@ -684,10 +684,10 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
         "[T2] Called firefly, four exact journal tokens and CRCs, peak NMI {} cycles",
         finished.max_nmi_cyc
     );
-    let begin = [(220, 128), (300, 16)];
-    let jumping = [(220, 128), (300, 16), (385, 128)];
-    let hit = play(&rom, &jumping, 410, None)?;
-    let missed = play(&rom, &begin, 410, None)?;
+    let begin = [(120, 128), (200, 16)];
+    let jumping = [(120, 128), (200, 16), (285, 128)];
+    let hit = play(&rom, &jumping, 310, None)?;
+    let missed = play(&rom, &begin, 310, None)?;
     let label = 22 * 32 + 2;
     if hit.nametable[label..label + 8] != *b"REED HOP"
         || &hit.nametable[label + 25..label + 27] != b"01"
@@ -702,14 +702,14 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
         ));
     }
     let mut noisy = jumping.to_vec();
-    for frame in (306..405).step_by(3) {
-        if (frame as i32 - 385).abs() > 3 {
+    for frame in (206..305).step_by(3) {
+        if (frame as i32 - 285).abs() > 3 {
             noisy.push((frame, if frame % 2 == 0 { 1 } else { 2 }));
         }
     }
     noisy.sort_by_key(|tap| tap.0);
-    let crowded = play(&rom, &noisy, 410, None)?;
-    let airborne = play(&rom, &jumping, 391, None)?;
+    let crowded = play(&rom, &noisy, 310, None)?;
+    let airborne = play(&rom, &jumping, 291, None)?;
     if crowded.nametable[label..label + 27] != hit.nametable[label..label + 27]
         || crowded.cpu_ram[0xb0] != hit.cpu_ram[0xb0]
         || airborne.nametable[0x2ad] != 0xa7
@@ -720,22 +720,22 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
         ("finish", jumping.to_vec(), 6500, 4),
         (
             "leave",
-            vec![(220, 128), (300, 16), (385, 128), (396, 16)],
-            460,
+            vec![(120, 128), (200, 16), (285, 128), (296, 16)],
+            360,
             0,
         ),
         (
             "cancel",
-            vec![(220, 128), (300, 16), (385, 128), (396, 64)],
-            1400,
+            vec![(120, 128), (200, 16), (285, 128), (296, 64)],
+            1300,
             0,
         ),
     ] {
         let run = play(&rom, &actions, end, None)?;
         let ordinary = if name == "cancel" {
-            vec![(220, 128), (396, 64)]
+            vec![(120, 128), (296, 64)]
         } else {
-            vec![(220, 128)]
+            vec![(120, 128)]
         };
         let baseline = play(&rom, &ordinary, end, None)?;
         if run.prg_ram[0xf80..0xf8c] != baseline.prg_ram[0xf80..0xf8c] || run.nametable[0x2ad] != 32
@@ -820,8 +820,8 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
         }
     }
     let mut cancel = taps.to_vec();
-    cancel.push((700, 64));
-    let c = play(&rom, &cancel, 1400, None)?;
+    cancel.push((600, 64));
+    let c = play(&rom, &cancel, 1300, None)?;
     if !c.saw_cancel || !c.tokens.is_empty() || c.prg_ram[0xf84..0xf89] != [1, 4, 2, 2, 1] {
         return Err("TURTLE cancellation lost live movement".into());
     }

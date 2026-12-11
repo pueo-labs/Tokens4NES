@@ -192,6 +192,7 @@ All tables are generated deterministically by `ricohlm-cli convert` (`tools/rico
   - **Top-K + Temperature sampling (optional):** find top `K` logits (`K in {4, 8, 16}`), scale differences by inverse temperature `1/T` into `1/64` nat units, reuse the exact same `exp(-k/64)` softmax table, and draw from the cumulative distribution using a 16-bit Galois LFSR (`poly = $B400`, printed as 4 hex digits on screen).
 - **Receipt Checksum (CRC-16/CCITT):**
   - Polynomial `$1021`, initial value `$FFFF`, updated with each emitted token ID as 2 bytes (low byte, then high byte). Displayed live on screen and checked identically by `tools/ricohlm-cli/src/ref_model.rs`.
+  - **Implementation:** `src/kernels/crc16.inc` updates one byte at a time without lookup tables. With `t = CRC_HI xor byte` and `x = t xor (t >> 4)`, the new high byte is `CRC_LO xor ((x << 4) and $FF) xor (x >> 3)` and the new low byte is `((x << 5) and $FF) xor x`. This is the 16-bit identity `CRC' = (CRC << 8) xor (x << 12) xor (x << 5) xor x` for polynomial `$1021`. All intermediates are bytes, so there is no overflow case. One call costs 73 cycles including JSR and RTS. The inlined page loop used by the cold-boot check costs 71 cycles per byte. Checking Banks 19 and 20 (32 KiB) takes about 2.33 M cycles, and the first visible title frame moved from frame 190 to frame 90 in the Rust NES emulator. T0 compares both entry points with the bitwise host CRC over 1 KiB of seeded bytes that include `$00`, `$FF`, `$80` and `$01`.
 
 ## 5. Memory map summary
 

@@ -1,10 +1,15 @@
 ; =============================================================================
-; ricohlm CRC-16/CCITT Kernel (100% 6502 Assembly, 4-bit Nibble Table)
+; ricohlm CRC-16/CCITT Kernel (100% 6502 Assembly, byte-wise, no tables)
 ; =============================================================================
 ; Polynomial $1021, initial value $FFFF, MSB-first.
-; Uses a 32-byte nibble lookup table (4.3x faster than bit-by-bit, ~42 cyc/byte)
-; so cold-boot 32 KiB ROM self-test completes in ~0.75s (~45 NTSC frames).
-; Matches tools/ricohlm-cli/src/convert.rs::crc16_ccitt and ref_model.rs bit for bit.
+; Byte-wise identity: with t = CRC_HI ^ byte and x = t ^ (t >> 4),
+;   CRC' = (CRC << 8) ^ (x << 12) ^ (x << 5) ^ x   (16-bit), which gives
+;   HI'  = CRC_LO ^ ((x << 4) & $FF) ^ (x >> 3)
+;   LO'  = ((x << 5) & $FF) ^ x
+; crc16_update_byte costs 73 cycles including JSR/RTS. crc16_pages inlines the
+; same steps at 71 cycles per byte, so the cold-boot check of two 16 KiB banks
+; takes about 2.3 M cycles. T0 checks both entries against
+; tools/ricohlm-cli/src/convert.rs::crc16_ccitt.
 ; =============================================================================
 
 crc16_init:
@@ -13,69 +18,73 @@ crc16_init:
     sta ZP_CRC_HI
     rts
 
-; Update ZP_CRC_LO:HI with byte in A. Clobbers A, X, ZP_T1.
+; Update ZP_CRC_LO:HI with byte in A. Clobbers A, X, ZP_T1. Preserves Y, ZP_T0.
 crc16_update_byte:
-    sta ZP_T1
-    ; High nibble first: idx = (CRC_HI >> 4) ^ (byte >> 4)
     eor ZP_CRC_HI
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    tax
-    ; Shift CRC left by 4: new_hi = (CRC_HI<<4)|(CRC_LO>>4), new_lo = CRC_LO<<4
-    lda ZP_CRC_HI
-    asl a
-    asl a
-    asl a
-    asl a
-    sta ZP_CRC_HI
-    lda ZP_CRC_LO
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    ora ZP_CRC_HI
-    eor crc16_nib_hi,x
-    sta ZP_CRC_HI
-    lda ZP_CRC_LO
-    asl a
-    asl a
-    asl a
-    asl a
-    eor crc16_nib_lo,x
-    sta ZP_CRC_LO
-
-    ; Low nibble second: idx = (CRC_HI >> 4) ^ (byte & $0F)
-    lda ZP_CRC_HI
+    sta ZP_T1
     lsr a
     lsr a
     lsr a
     lsr a
     eor ZP_T1
-    and #$0F
+    sta ZP_T1                       ; x
+    lsr a
+    lsr a
+    lsr a                           ; x >> 3
+    eor ZP_CRC_LO
+    sta ZP_CRC_HI
+    lda ZP_T1
+    asl a
+    asl a
+    asl a
+    asl a                           ; (x << 4) & $FF
     tax
-    lda ZP_CRC_HI
-    asl a
-    asl a
-    asl a
-    asl a
+    eor ZP_CRC_HI
     sta ZP_CRC_HI
-    lda ZP_CRC_LO
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    ora ZP_CRC_HI
-    eor crc16_nib_hi,x
-    sta ZP_CRC_HI
-    lda ZP_CRC_LO
-    asl a
-    asl a
-    asl a
-    asl a
-    eor crc16_nib_lo,x
+    txa
+    asl a                           ; (x << 5) & $FF
+    eor ZP_T1
     sta ZP_CRC_LO
+    rts
+
+; Update the CRC over X whole pages starting at the page-aligned ZP_PLO pointer.
+; X = 0 means 256 pages. Leaves ZP_PLO+1 one past the last page.
+; Clobbers A, X, Y, ZP_T1, ZP_CNT.
+crc16_pages:
+    stx ZP_CNT
+    ldy #0
+@byte:
+    lda (ZP_PLO),y
+    eor ZP_CRC_HI
+    sta ZP_T1
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    eor ZP_T1
+    sta ZP_T1
+    lsr a
+    lsr a
+    lsr a
+    eor ZP_CRC_LO
+    sta ZP_CRC_HI
+    lda ZP_T1
+    asl a
+    asl a
+    asl a
+    asl a
+    tax
+    eor ZP_CRC_HI
+    sta ZP_CRC_HI
+    txa
+    asl a
+    eor ZP_T1
+    sta ZP_CRC_LO
+    iny
+    bne @byte
+    inc ZP_PLO+1
+    dec ZP_CNT
+    bne @byte
     rts
 
 ; Update CRC-16 with 16-bit token ID (lo in A, hi in Y)
@@ -84,14 +93,6 @@ crc16_update_token:
     jsr crc16_update_byte
     lda ZP_T0
     jmp crc16_update_byte
-
-; Exact CCITT-1021 nibble tables (16 entries x 2 bytes = 32 bytes)
-crc16_nib_hi:
-    .byte $00, $10, $20, $30, $40, $50, $60, $70
-    .byte $81, $91, $A1, $B1, $C1, $D1, $E1, $F1
-crc16_nib_lo:
-    .byte $00, $21, $42, $63, $84, $A5, $C6, $E7
-    .byte $08, $29, $4A, $6B, $8C, $AD, $CE, $EF
 
 .ifdef PAD_CHECK_INDEX
 ; Verify only the used part of Bank 22 before its pointers are consumed.
