@@ -18,6 +18,7 @@ Native 256x240 frames from the assembled cartridges in the Rust NES emulator. Ea
 
 | Build target | What you can do | See it running |
 | --- | --- | --- |
+| `voice-booth` | Type a line for Pip, an animated radio with a locally trained pronunciation model. | [Portrait, sample audio and controls](docs/voice-booth.md) |
 | `imagine` | Type a short description, draw on the NES and remix the picture. Includes a custom drawing-model trainer. | [Keyboard, full gallery and quality measurements](docs/imagine.md) |
 | `tin-roof` | Play doubles to five points with a learned partner or a rules-based partner. | [Court, match and controller guide](docs/tin-roof-rally.md) |
 | `midnight-sxrom` | Play a two-act radio mystery. Tune a station, collect both clues and choose an ending. Mira remembers a completed call. The model can add a live transmission. | [English and Japanese playthroughs](docs/captures.md#station-witness-and-continuous-dance-floor) |
@@ -78,6 +79,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 - [Verification Receipts](docs/verification.md) - T0-T3 parity, MesenCE 2.2.1, `MS02` power-loss cuts, preflight, playtest & speedrun
 - [Harness & Evals](docs/harness-and-evals.md) - held-out PPL/BPB, 70-token throughput, decoding bake-off, KV-prefix cache, constrained agent
 - [NES student experiment](docs/nes-student.md) - training commands, held-out results and the faster authored control
+- [Custom speech, animated portraits and image models](docs/voice-and-pixel-research.md) - native representations, training sources and acceptance tests
 - [Voice coverage](docs/voice-coverage.md) - phoneme and APU coverage for the spoken captions
 - [Next Frontier](docs/next-frontier.md) - V2 6502-co-designed BitNet b1.58 / T-MAC LUT-GEMV, agentic NES architecture, and 2A03 speech
 - [Architecture](docs/architecture.md) | [Math](docs/math.md) | [Research](docs/research.md) | [Prior Art](docs/prior-art.md) | [Roadmap](ROADMAP.md) | [Principles](PRINCIPLES.md)

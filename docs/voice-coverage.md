@@ -38,3 +38,5 @@ All speech writes from the frame of the last token through silence are serialize
 | She was a little g | 109 | `857d472fc77128934a96ec936ee7d3de1f7de317e482302fa63d53977e232981` |
 | He lived in a | 86 | `de4e71540b2d7de3222e5244697c3c1f579bb5df11058c40f76a3df8375aa027` |
 | Once upon a time, | 110 | `fcdb82d1d29621c27c9662710e418654d1df8cb429a75cdd88f0f9c988537b81` |
+
+[Voice Booth](voice-booth.md) adds a separate learned word-context cartridge and synchronized portrait. The measurements above describe Signal Voice.

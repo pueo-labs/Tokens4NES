@@ -1250,6 +1250,18 @@ mod isolation_tests {
     }
 }
 
+// Freeze a verified native model and ROM together for all positive and negative cases.
+fn native_fixture(root: &Path, name: &str, model: &[u8], work: &Path) -> Result<PathBuf, String> {
+    let bytes = crate::imagine::bounded_file(&root.join("build").join(name), 16 + 512*1024)?;
+    if bytes.get(16..16+model.len()) != Some(model) {
+        return Err(format!("{name} does not contain the selected model"));
+    }
+    crate::nes2::verify_nes2_bytes(name,&bytes)?;
+    let path = work.join(name);
+    fs::write(&path, bytes).map_err(|e|e.to_string())?;
+    Ok(path)
+}
+
 /// Compare the independent emulator's displayed CAT canvas with the integer decoder.
 pub fn run_imagine(root: &Path, binary: &Path, model: &Path) -> Result<(), String> {
     let weights = crate::imagine::load(model)?;
@@ -1263,17 +1275,43 @@ pub fn run_imagine(root: &Path, binary: &Path, model: &Path) -> Result<(), Strin
         }
     }
     let scratch = RunDirectory::create(&root.join("build"))?;
+    let rom=native_fixture(root,"imagine_sxrom.nes",&weights,&scratch.0)?;
     for (name, code, reason) in [("cat",0,"256 exact visible tiles"),("wrong",3,"wrong visible tile")] {
         let expect = scratch.0.join(format!("{name}.pixels"));
         if code != 0 { tiles[0] ^= 1; }
         fs::write(&expect,&tiles).map_err(|e| e.to_string())?;
-        let run = run_mesen_case(binary,&root.join("build/imagine_sxrom.nes"),
+        let run = run_mesen_case(binary,&rom,
             &root.join("test/emu/mesen_imagine.lua"),"imagine",&expect,None,420,30,None,name,
             &scratch.0.join(format!("{name}.receipt")))?;
         if run.exit_code != code || run.receipt.trim() != reason {
             return Err(format!("Imagine {name}: {} {}",run.exit_code,run.receipt));
         }
         println!("  [PASS] Imagine {name} {} {reason}",run.rom_sha);
+    }
+    Ok(())
+}
+
+pub fn run_voice_booth(root:&Path, binary:&Path, dict:&Path)->Result<(),String>{
+    use std::fmt::Write;
+    let (weights,_)=crate::voice_model::train(dict)?;
+    let names:Vec<_>=crate::voice_model::PHONES.split_whitespace().collect();
+    let phones=b"moon beam".split(|b|*b==b' ').flat_map(|word|crate::voice_model::pronounce(&weights,word)).collect::<Vec<_>>();
+    let work=RunDirectory::create(&root.join("build"))?;
+    let rom=native_fixture(root,"voice_booth_sxrom.nes",&weights,&work.0)?;
+    for (case,code,reason) in [("portrait",0,"complete spoken portrait"),("wrong-mouth",3,"phone or pose mismatch")] {
+        let mut data=String::new();
+        for (i,&phone) in phones.iter().enumerate(){
+            let pose=crate::nes_emu::voice_booth::pose(names[phone as usize]);
+            let tile=0xc5+2*pose+u8::from(i==0 && code!=0);
+            writeln!(data,"{phone} {tile}").unwrap();
+        }
+        let fixture=work.0.join(format!("{case}.txt"));
+        fs::write(&fixture,data).map_err(|e|e.to_string())?;
+        let run=run_mesen_case(binary,&rom,
+            &root.join("test/emu/mesen_voice_booth.lua"),"booth",&fixture,None,300,30,None,case,
+            &work.0.join(format!("{case}.receipt")))?;
+        if run.exit_code!=code ||run.receipt.trim()!=reason{return Err(format!("{case}: {} {}",run.exit_code,run.receipt))}
+        println!("  [PASS] {case} {} {reason}",run.rom_sha);
     }
     Ok(())
 }

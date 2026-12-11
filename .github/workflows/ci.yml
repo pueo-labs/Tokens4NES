@@ -270,3 +270,17 @@ jobs:
             cmp "docs/captures/imagine-refinement/$subject.png" "$work/refined-gallery/$subject.png"
           done
           "$cli" mesen-imagine "$work/refined" --mesen ~/.local/mesen/Mesen
+
+      - name: Train and replay the native speaking portrait
+        run: |
+          cli=tools/ricohlm-cli/target/release/ricohlm-cli
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          curl -fsSL --retry 2 --max-time 90 --max-filesize 3618488 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o "$work/dict"
+          "$cli" voice-study "$work/dict" > "$work/study.json"
+          diff -u docs/voice-study.json "$work/study.json"
+          "$cli" build --target voice-booth --voice-dictionary "$work/dict" --out-dir build --force
+          "$cli" console-bench voice "$work/dict" "$work/gallery" > "$work/replay.json"
+          diff -u docs/voice-booth-replay.json "$work/replay.json"
+          diff -qr docs/captures/voice-booth "$work/gallery"
+          "$cli" mesen-booth "$work/dict" --mesen ~/.local/mesen/Mesen

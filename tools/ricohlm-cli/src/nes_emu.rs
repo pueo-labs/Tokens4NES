@@ -4,6 +4,7 @@
 pub(crate) mod terminal;
 pub(crate) mod pictures;
 pub(crate) mod roof;
+pub(crate) mod voice_booth;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;

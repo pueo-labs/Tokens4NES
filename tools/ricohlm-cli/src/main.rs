@@ -6,6 +6,7 @@ mod agent;
 mod audit;
 mod roof;
 mod imagine;
+mod voice_model;
 mod console_bench;
 mod convert;
 mod corpus_eval;
@@ -59,7 +60,7 @@ DEVELOPER VERBS:
             [--check-repro] [--allow-custom-hashes] [--dry-run] [--json]
   build     --target <TARGET> --model <path> --tokenizer <path> [--out-dir <dir>]
             [--repo-root <dir>] [--student-manifest <file>] [--dry-run] [--force] [--json]
-            Targets: imagine (--image-model <decoder>) | tin-roof | stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
+            Targets: voice-booth (--voice-dictionary <CMUdict>) | imagine (--image-model <decoder>) | tin-roof | stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
                      midnight-ja | notice-board | museum | comet-dispatch |
                      signal-chat | signal-chat-mmc5 | prompt-painter | signal-voice |
                      intermission-club | intermission-club-mmc5 | low-water | low-water-mmc5 | nowhere-am | turtle |
@@ -112,7 +113,10 @@ VERIFICATION VERBS (100% Rust, zero Python):
   playtest  [--json]
             Run zero-cost Rust 2x2 graph coverage & rough-edge pad fuzzer (#25)
   imagine fetch <directory> | train <directory> <new-model> | grade <directory> <model> | refine <directory> <new-model>
+  voice-study <CMUdict>
   mesen-imagine <model> --mesen <path>
+  mesen-booth <CMUdict> --mesen <path>
+  console-bench decisions [gallery] | voice <CMUdict> [gallery] | imagine <decoder> [gallery]
   console-bench terminal [model manifest-or-stock] | play | music | display | routes
   speedrun  [--seed N] [--budget N] [--json]
             Run zero-cost evolutionary speedrun bench (Midnight Signal + Comet Dispatch, #25)
@@ -492,6 +496,7 @@ fn kit_rom_name(cart: &str) -> String {
 
 fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str), String> {
     match target {
+        "voice-booth" => Ok(("examples/voice_booth/rom.s","cfg/sxrom.cfg","voice_booth_sxrom.nes")),
         "imagine" => Ok(("examples/imagine/rom.s","cfg/sxrom.cfg","imagine_sxrom.nes")),
         "tin-roof" => Ok(("examples/tin_roof/rom.s","cfg/sxrom.cfg","tin_roof_sxrom.nes")),
         "stock-sxrom" => Ok(("src/rom_sxrom.s", "cfg/sxrom.cfg", "ricohlm_sxrom.nes")),
@@ -529,6 +534,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let mut tok: Option<PathBuf> = None;
     let mut student_manifest = None;
     let mut image_model = None;
+    let mut voice_dictionary = None;
     let mut out_dir = PathBuf::from("build");
     let mut repo_root = env::current_dir().map_err(|e| format!("cwd error: {}", e))?;
     let mut dry_run = false;
@@ -545,6 +551,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
                 model = Some(PathBuf::from(&args[i + 1]));
                 i += 1;
             }
+            "--voice-dictionary" if i+1 < args.len()=>{i+=1; voice_dictionary=Some(PathBuf::from(&args[i]));}
             "--image-model" if i+1 < args.len()=>{i+=1; image_model=Some(PathBuf::from(&args[i]));}
             "--student-manifest" if i + 1 < args.len() => {
                 i += 1;
@@ -608,12 +615,20 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let stage_map = stage_dir.join(format!("{}.map", target));
 
     let expected = student_manifest.as_deref().map(foundry::student_identity).transpose()?;
-    let native = matches!(target.as_str(),"tin-roof"|"imagine");
+    let native = matches!(target.as_str(),"tin-roof"|"imagine"|"voice-booth");
     if target!="imagine" && image_model.is_some(){return Err("--image-model requires --target imagine".into());}
+    if target!="voice-booth" && voice_dictionary.is_some(){return Err("--voice-dictionary requires the voice-booth target".into())}
     let mut native_model = Vec::new();
     let master_crc16 = if native {
         if expected.is_some() || model.is_some() || tok.is_some() {return Err("omit transformer inputs when building a native pixel or decision model".into());}
-        native_model = if target=="imagine" {
+        native_model = if target=="voice-booth" {
+            let (payload,_) = voice_model::train(voice_dictionary.as_deref().ok_or("Voice Booth requires --voice-dictionary <cmudict file>")?)?;
+            if !dry_run {
+                fs::create_dir_all(&stage_tables).map_err(|e|e.to_string())?;
+                fs::write(stage_tables.join("voice_context.bin"),&payload).map_err(|e|e.to_string())?;
+            }
+            payload
+        }else if target=="imagine" {
             let payload=imagine::load(image_model.as_deref().ok_or("Imagine requires --image-model <local trained decoder>")?)?;
             if !dry_run{imagine::stage(&payload,&stage_tables)?;}
             payload
@@ -945,6 +960,14 @@ fn main() -> ExitCode {
         "mesen-imagine" => match &args[1..] {
             [model,flag,binary] if flag=="--mesen" => mesen::run_imagine(Path::new("."),Path::new(binary),Path::new(model)),
             _ => Err("mesen-imagine <model> --mesen <path>".into())
+        },
+        "mesen-booth" => match &args[1..] {
+            [dict,flag,bin] if flag=="--mesen" => mesen::run_voice_booth(Path::new("."),Path::new(bin),Path::new(dict)),
+            _ => Err("mesen-booth <CMUdict> --mesen <path>".into())
+        },
+        "voice-study" => match &args[1..] {
+            [path] => voice_model::train(Path::new(path)).map(|(_,result)|println!("{result}")),
+            _ => Err("voice-study <pinned-cmudict-file>".into())
         },
         "imagine" => imagine::run(&args[1..]),
         "console-bench" => console_bench::run(Path::new("."), &args[1..]),

@@ -69,3 +69,7 @@ The rule is "period mapper chips only". MMC1 and MMC5 are Nintendo ASICs that sh
 - `stories260K.bin`: 1,056,540 bytes; SHA-256 `b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696`.
 - `tok512.bin`: 512-entry SentencePiece BPE vocabulary file (binary format: `int32 max_token_length`, followed by 512 records of `float32 score`, `int32 len`, `bytes[len]`). Verified SHA-256: `037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312`.
 - File format and tied-classifier convention: llama2.c [run.c](https://github.com/karpathy/llama2.c/blob/master/run.c) (positive `vocab_size` signals shared token embedding and classifier weights).
+
+## Custom speech and graphics models
+
+The [device design study](voice-and-pixel-research.md) links speech corpora, phonetic modeling, visual speech and discrete image representations to cartridge-specific budgets and evaluation.

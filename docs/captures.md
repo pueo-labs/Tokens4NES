@@ -2,6 +2,8 @@
 
 ## New cartridge galleries
 
+[Pip’s Radio Booth](voice-booth.md) includes six mouth states, a captioned native session, an audio-only track and the exact model and cartridge identity.
+
 [Tin Roof Rally](tin-roof-rally.md) shows the title, doubles court and match result. [Imagine](imagine.md#how-pictures-hold-up) shows the keyboard and every image from its thirteen-prompt test panel, including unfamiliar subjects. Each gallery identifies its assembled ROM and replay.
 
 

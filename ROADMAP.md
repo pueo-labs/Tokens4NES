@@ -64,6 +64,7 @@ The open issues also describe player journeys beyond their original checkboxes. 
 | 63. Build Tin Roof Rally | Apply the bench to a compact decision-only model and a complete cooperative sports game (#71). | [Match results, policy and native screenshots](docs/tin-roof-rally.md). |
 | 64. Build Imagine | Train a compact text-conditioned pixel decoder and accept free text on a cartridge keyboard (#72). | [Rebuild the decoder, play the cartridge and inspect all 13 native images](docs/imagine.md). Compare held-out silhouettes with fixed and retrieval controls. The fixed control still leads on both cohorts. |
 | 65. Refine the pixel model | Use the frozen image panel and its reserved development drawings to compare subject discrimination and ink overlap (#73). | [Five training recipes, frozen selection, held-out results and visible misses](docs/imagine-refinement.md). |
+| 66. Build a speaking portrait | Compare learned pronunciation and native image representations. Reuse the held-out and controller protocols to test one clock for sound and animation (#74). | [Model, emulator replays and playable recording](docs/voice-booth.md) and [speech and graphics design alternatives](docs/voice-and-pixel-research.md). |
 
 ### Native inference and agent work across the waves
 

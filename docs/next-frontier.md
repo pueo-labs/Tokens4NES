@@ -65,7 +65,7 @@ Small constrained models punch far above their parameter count when surrounded b
    Maps generated ASCII text to Pulse1/Pulse2/Triangle/Noise formant cues serialized cleanly after inference.
 2. **Tier 2 - Pure-6502 `$4011` 7-Bit DAC Formant Speech (`src/kernels/dac_speech.inc`, `examples/nowhere_am/`, `examples/pi_harness/`):**
    SAM-class software DSP streaming directly to the 2A03's 7-bit DAC (`$4011`) with click-free `$00 -> $40 -> $00` DC ramp, dual 64-entry sine formants (`F1 + F2`, centered at `$40`) with linear coarticulation between adjacent phonemes, 8-bit Galois LFSR unvoiced fricatives (`S/F/T/H/K/P`), and punctuation-driven prosody (`.` pitch fall, `?` pitch rise, `,` pause). Verified at **962 `$4011` DAC writes** per live spoken reply in both `nowhere_am_sxrom.nes` and `pi_harness_sxrom.nes`.
-3. **Tier 3 - Build-Time Zero-Cost `tok512` G2P Table:**
-   Because the entire vocabulary is fixed at 512 subword tokens (`tok512.bin`), grapheme-to-phoneme conversion can be precomputed once at ROM build time into a compact ~2 KiB phoneme-sequence ROM table, eliminating runtime spelling heuristics entirely.
-4. **Tier 4 - MMC5 `$5203/$5204` Scanline-IRQ Diphone Streaming:**
-   On MMC5 boards, the built-in scanline IRQ counter enables steady ~7.8 kHz `$4011` DAC diphone output while keeping the main loop responsive, still using 100% period commercial board registers.
+3. **Word-aware pronunciation and duration:** A learned text front end needs context across tokenizer pieces. Traces and held-out pronunciation tests measure different properties.
+4. **Mapper-specific sample scheduling:** MMC5 provides a rendering-dependent scanline comparator. Sustained software DAC output through vblank, input response and sample jitter require a timed ROM experiment.
+
+The [speech and graphics design study](voice-and-pixel-research.md) compares native APU events, software DAC and DMC, an event-synchronized portrait and two representations for learned images.
