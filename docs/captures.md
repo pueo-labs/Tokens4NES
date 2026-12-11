@@ -1,5 +1,10 @@
 # NES cartridge capture gallery
 
+## New cartridge galleries
+
+[Tin Roof Rally](tin-roof-rally.md) shows the title, doubles court and match result. [Imagine](imagine.md#how-pictures-hold-up) shows the keyboard and every image from its thirteen-prompt test panel, including unfamiliar subjects. Each gallery identifies its assembled ROM and replay.
+
+
 Screenshots come from the assembled NES ROMs in independent MesenCE or the Rust NES emulator. Native resolution is 256x240. Some screenshots are enlarged 3x with nearest-neighbor scaling. Later sections include controller recordings with audio, a blind listening panel and the ROM hashes. Physical NTSC evidence is tracked in [issue 3](https://github.com/pueo-labs/Tokens4NES/issues/3).
 
 ## Cartridge color gallery

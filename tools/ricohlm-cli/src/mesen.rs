@@ -1249,3 +1249,31 @@ mod isolation_tests {
         assert_eq!(fs::read_dir(source).unwrap().count(), 3);
     }
 }
+
+/// Compare the independent emulator's displayed CAT canvas with the integer decoder.
+pub fn run_imagine(root: &Path, binary: &Path, model: &Path) -> Result<(), String> {
+    let weights = crate::imagine::load(model)?;
+    let img = crate::imagine::learn::picture(&weights, "CAT", 0);
+    let mut tiles = Vec::with_capacity(256);
+    for y in 0..16 {
+        for x in 0..16 {
+            let i = y * 64 + x * 2;
+            let p = &img.pixels;
+            tiles.push(p[i] | p[i+1]<<2 | p[i+32]<<4 | p[i+33]<<6);
+        }
+    }
+    let scratch = RunDirectory::create(&root.join("build"))?;
+    for (name, code, reason) in [("cat",0,"256 exact visible tiles"),("wrong",3,"wrong visible tile")] {
+        let expect = scratch.0.join(format!("{name}.pixels"));
+        if code != 0 { tiles[0] ^= 1; }
+        fs::write(&expect,&tiles).map_err(|e| e.to_string())?;
+        let run = run_mesen_case(binary,&root.join("build/imagine_sxrom.nes"),
+            &root.join("test/emu/mesen_imagine.lua"),"imagine",&expect,None,420,30,None,name,
+            &scratch.0.join(format!("{name}.receipt")))?;
+        if run.exit_code != code || run.receipt.trim() != reason {
+            return Err(format!("Imagine {name}: {} {}",run.exit_code,run.receipt));
+        }
+        println!("  [PASS] Imagine {name} {} {reason}",run.rom_sha);
+    }
+    Ok(())
+}

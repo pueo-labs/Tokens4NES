@@ -18,6 +18,8 @@ Native 256x240 frames from the assembled cartridges in the Rust NES emulator. Ea
 
 | Build target | What you can do | See it running |
 | --- | --- | --- |
+| `imagine` | Type a short description, draw on the NES and remix the picture. Includes a custom drawing-model trainer. | [Keyboard, full gallery and quality measurements](docs/imagine.md) |
+| `tin-roof` | Play doubles to five points with a learned partner or a rules-based partner. | [Court, match and controller guide](docs/tin-roof-rally.md) |
 | `midnight-sxrom` | Play a two-act radio mystery. Tune a station, collect both clues and choose an ending. Mira remembers a completed call. The model can add a live transmission. | [English and Japanese playthroughs](docs/captures.md#station-witness-and-continuous-dance-floor) |
 | `second-shift` | Choose a motif and a Space or Lift brief. Hear the written take immediately or let the model edit the harmony while the floor keeps playing. | [Uncut session and blind listening panel](docs/captures.md#station-witness-and-continuous-dance-floor) |
 | `notice-board` or `comet-dispatch` | Ask a village guide about a posted notice, or redirect falling comets with timed controller inputs. Notice Board doubles as the editable starter. | [Controller interface](docs/kit-guide.md#play-through-a-local-controller-session) and [visible-only dispatch pilot](docs/verification.md#wave-58-visible-dispatch-pilot) |
@@ -30,7 +32,9 @@ Train your own cartridge-fit model from local text or a public dataset, then com
 
 Compare stock and custom models on the same controller prompts, then run the game, music and rendering workloads. [NES console bench](docs/console-bench.md).
 
-Play a complete rooftop doubles match with a 12-byte learned partner. [Tin Roof Rally and controller guide](docs/tin-roof-rally.md).
+![Imagine cartridge output for the prompt CAT](docs/captures/imagine/cat.png)
+
+Imagine drew this cat from a typed prompt. Its small model also accepts unfamiliar words, with mixed recognition on unseen subjects. [All thirteen prompts, including misses](docs/imagine.md#how-pictures-hold-up).
 
 ## What varies during play?
 
@@ -54,7 +58,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
   --out-dir build/out
 
 # Open build/out/midnight_signal_sxrom.nes in Mesen to play.
-# To verify all 21 targets from source instead, run
+# To verify the standard cartridge builds from source, run
 cargo test --manifest-path tools/ricohlm-cli/Cargo.toml
 cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 ```

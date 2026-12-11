@@ -246,3 +246,18 @@ jobs:
             for (i=1;i<=n;i++) print "| " order[i] " | " routes[order[i]] " |"
           }' build/mesen-kit.md > build/kit-coverage.md
           sed -n '/<!-- kit-coverage-begin -->/,/<!-- kit-coverage-end -->/{ /<!--/!p; }' docs/verification.md | diff -u build/kit-coverage.md -
+
+      - name: Train and verify Imagine against two NES emulators
+        run: |
+          cli=tools/ricohlm-cli/target/release/ricohlm-cli
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          "$cli" imagine fetch "$work/drawings"
+          "$cli" imagine train "$work/drawings" "$work/decoder"
+          "$cli" build --target imagine --image-model "$work/decoder" --out-dir build --force
+          "$cli" console-bench imagine "$work/decoder" "$work/gallery" > "$work/pixels.json"
+          "$cli" imagine grade "$work/drawings" "$work/decoder" > "$work/grade.json"
+          diff -u docs/imagine-pixels.json "$work/pixels.json"
+          diff -u docs/imagine-grade.json "$work/grade.json"
+          diff -qr docs/captures/imagine "$work/gallery"
+          "$cli" mesen-imagine "$work/decoder" --mesen ~/.local/mesen/Mesen

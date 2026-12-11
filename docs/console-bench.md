@@ -15,6 +15,7 @@ In the stock run, “Hello” produced “was a little girl named Lily”. The f
 
 | Local command after building the ROMs | What it measures |
 | --- | --- |
+| `console-bench imagine <decoder> [gallery]` | Type thirteen captions on the pad and verify every pixel block, actual pattern memory, palette selection, repeat, remix and cancel. [Images and held-out quality](imagine.md). |
 | `console-bench decisions` | Four complete Tin Roof Rally matches, both partner modes and a planted incorrect model. |
 | `console-bench play` | Real input, matching screenshots, five-action adaptive pilot and bounded visible assistance. |
 | `console-bench routes` | Per-game reachable states, held and conflicting pad inputs, cancellations and recovery. |

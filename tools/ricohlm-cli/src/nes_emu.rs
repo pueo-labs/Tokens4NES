@@ -2,6 +2,7 @@
 //! 2C02 PPU RGB24 + PNG capture, Controller 1 $4016, APU telemetry trace, SRAM, NMI VBlank profiler).
 
 pub(crate) mod terminal;
+pub(crate) mod pictures;
 pub(crate) mod roof;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;

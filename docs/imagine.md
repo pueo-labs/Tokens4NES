@@ -1,0 +1,56 @@
+# Imagine, a free-text NES drawing cartridge
+
+Type up to 24 characters with the controller and press Start. The SXROM cartridge turns your words into a 32 by 32 drawing. Each logical pixel covers four by four screen pixels. The NES learns no weights during play. The host fits the weights to drawings and the console uses them to predict the picture.
+
+| Keyboard | CAT | HOUSE |
+| --- | --- | --- |
+| ![Imagine controller keyboard](captures/imagine/keyboard.png) | ![Gold cat with visible ears and whiskers](captures/imagine/cat.png) | ![Blue house outline](captures/imagine/house.png) |
+
+Use the D-pad to select a letter, digit, space or punctuation. A types, B erases, Select cycles four styles and Start draws. B during inference returns to the draft. On the finished picture, A remixes, Start repeats the seed and B returns to editing. A repeated seed reproduces the pixels.
+
+## What the model learned
+
+The training utility fits a shared set of signed coefficients for 1,024 intensity predictions and four ink scores. It hashes whole words and adjacent characters, so the keyboard accepts novel spellings and combinations. A typed word can change every pixel. A small layout routine recognizes SMALL, LEFT, RIGHT, AND, BESIDE, ABOVE and UNDER. A two-subject prompt runs the learned decoder independently for each clause, then the cartridge places both results. The scaler, layout rules and NES palette ramps are authored. The pixel decoder is trained for this cartridge.
+
+The source is 64 bitmap drawings from each of 58 Quick Draw categories. Each downloaded prefix is pinned by object generation, length and SHA-256. Training uses the first 48 drawings of 55 categories. Cactus, tent and whale are excluded entirely from training. A contour representative and the class average give the training target its outline and shading. Host augmentation supplies labeled colors and four pen styles. Drawing data is by Quick Draw participants, collected by Google and made available under CC BY 4.0. [Dataset, attribution and license](https://github.com/googlecreativelab/quickdraw-dataset) and [pinned source index](../test/imagine/sources.txt).
+
+## How pictures hold up
+
+| RED CAT | BLUE CAT | SMALL HOUSE |
+| --- | --- | --- |
+| ![Red variation of the cat](captures/imagine/red-cat.png) | ![Blue variation of the cat](captures/imagine/blue-cat.png) | ![House reduced and centered](captures/imagine/small-house.png) |
+| SUN AND MOON | A GREEN FOX UNDER A MOON | BICYCLE |
+| ![Two separate gold shapes](captures/imagine/sun-and-moon.png) | ![Green subject beneath a blue moon](captures/imagine/a-green-fox-under-a-moon.png) | ![Ambiguous bicycle output with a bright central mass](captures/imagine/bicycle.png) |
+| CACTUS | TENT | WHALE |
+| ![Held-out cactus prompt](captures/imagine/cactus.png) | ![Held-out tent prompt](captures/imagine/tent.png) | ![Held-out whale prompt with a bright central mass](captures/imagine/whale.png) |
+
+[SUN BESIDE MOON](captures/imagine/sun-beside-moon.png) gives the same pixels as SUN AND MOON, including the placement of both subjects. The [unseen spelling ZXQ VORTEX](captures/imagine/zxq-vortex.png) also produces pixels. Accepting free text is demonstrated. Recognizing arbitrary subjects remains an open model-quality problem. For example, the bicycle lacks two clear wheels, and the whale resembles the bicycle. The full fixed panel preserves both misses.
+
+The seed-one CAT remix changed 57 of 1,024 logical pixels. The same seed reproduced the complete screen. Controller submission to a verified visible picture took 34 to 108 emulator frames on this panel, with native tile, palette and pattern parity passing.
+
+The quality bench scores silhouette intersection over union against the last eight drawings of each subject. A score of 1 means identical foreground pixels. Each reference drawing is resampled to 26 by 26 and centered. Drawing ink starts at level 40 of 255. Any nonzero decoder pixel counts as foreground. The fixed control uses the same silhouette for every prompt, keeping positions inked in at least one quarter of training images. The retrieval control compares caption features and selects a single central training drawing from the closest class. All three use the same test images.
+
+| Test cohort | Drawings | Decoder | Prompt-independent | Whole-picture retrieval |
+| --- | ---: | ---: | ---: | ---: |
+| 55 training subjects, new drawings | 440 | 0.326 | 0.344 | 0.329 |
+| Three entirely unseen subjects | 24 | 0.244 | 0.313 | 0.205 |
+
+The fixed silhouette wins on both cohorts. Shape overlap rewards shared ink near the center, so it cannot establish that people recognize the caption. The gallery and the raw scores are both part of the result. [Quality receipt](imagine-grade.json).
+
+## Build, play and reproduce the gallery
+
+From the repository root, with Cargo, curl and the cc65 tools installed:
+
+```sh
+cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
+cli=tools/ricohlm-cli/target/release/ricohlm-cli
+work=$(mktemp -d)
+"$cli" imagine fetch "$work/drawings"
+"$cli" imagine train "$work/drawings" "$work/decoder"
+"$cli" build --target imagine --image-model "$work/decoder" --out-dir build
+"$cli" console-bench imagine "$work/decoder" "$work/gallery"
+"$cli" imagine grade "$work/drawings" "$work/decoder"
+"$cli" mesen-imagine "$work/decoder" --mesen /path/to/Mesen
+```
+
+Open `build/imagine_sxrom.nes` to play. Only the fetch step needs the drawing server. The emulator bench types each prompt from cold boot, checks every visible tile, palette quadrant and CHR atlas bitplane, and exercises repeat, remix and cancel. MesenCE independently types CAT, reads the displayed tiles and rejects a wrong expected tile. CI rebuilds the decoder and compares the full panel, grade and screenshot directory to the checked-in versions. [Per-prompt timing and pixel, screen, model and ROM hashes](imagine-pixels.json) and [cartridge math](math.md#imagine-pixel-decoder).

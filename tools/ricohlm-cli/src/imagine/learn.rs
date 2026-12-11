@@ -1,0 +1,441 @@
+//! Learn a text-to-pixel decoder directly in the quantized NES output space.
+use crate::nes2::sha256_hex;
+use std::{fs, path::Path};
+
+pub const INDEX: &str = include_str!("../../../../test/imagine/sources.txt");
+const N: usize = 129;
+const OUTPUT: usize = 1028;
+pub const BYTES: usize = 8 * 16384 + 1024 + 4 * 129;
+fn bucket(h: u8) -> usize {
+    let x = usize::from(h & 127);
+    if x >= 124 { x - 124 } else { x }
+}
+pub fn features(text: &str, seed: u8) -> Vec<usize> {
+    let mut active = Vec::new();
+    let mut add = |i| {
+        if !active.contains(&i) {
+            active.push(i);
+        }
+    };
+    for word in text.split_ascii_whitespace() {
+        let mut hash = 0u8;
+        let mut prev = 0u8;
+        for c in word.bytes().map(|b| b.to_ascii_uppercase()) {
+            hash = hash.wrapping_mul(5).wrapping_add(c);
+            if prev != 0 {
+                add(bucket(prev.wrapping_mul(5) ^ c));
+            }
+            prev = c;
+        }
+        add(bucket(hash ^ 0x55));
+        add(bucket(hash ^ (seed & 3).wrapping_mul(31)));
+    }
+    add(124 + usize::from(seed & 3));
+    active
+}
+fn rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    INDEX.lines().map(|l| {
+        let mut p = l.split_whitespace();
+        (p.next().unwrap(), p.next().unwrap(), p.next().unwrap())
+    })
+}
+pub fn fetch(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let tmp = crate::run_directory::RunDirectory::create(dir)?;
+    for (word, generation, sha) in rows() {
+        let name = format!("{word}.npy");
+        let path = dir.join(&name);
+        if path.exists() {
+            if sha256_hex(&super::bounded_file(&path, 50256)?) != sha {
+                return Err(format!("existing {name} differs from pinned drawings"));
+            }
+            continue;
+        }
+        let staged = tmp.0.join(&name);
+        let url = format!(
+            "https://storage.googleapis.com/quickdraw_dataset/full/numpy_bitmap/{word}.npy?generation={generation}"
+        );
+        let status = std::process::Command::new("curl")
+            .args([
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--location",
+                "--retry",
+                "2",
+                "--max-time",
+                "45",
+                "--range",
+                "0-50255",
+                "--max-filesize",
+                "50256",
+                "--output",
+            ])
+            .arg(&staged)
+            .arg(url)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if !status.success() || sha256_hex(&super::bounded_file(&staged, 50256)?) != sha {
+            return Err(format!("download disagrees with pinned {name}"));
+        }
+        match fs::hard_link(&staged, &path) {
+            Ok(()) => (),
+            Err(e)
+                if e.kind() == std::io::ErrorKind::AlreadyExists
+                    && sha256_hex(&super::bounded_file(&path, 50256)?) == sha =>
+            {
+                ()
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Ok(())
+}
+fn drawings(dir: &Path, word: &str, sha: &str) -> Result<Vec<Vec<u8>>, String> {
+    let b = super::bounded_file(&dir.join(format!("{word}.npy")), 50256)?;
+    if b.len() != 50256
+        || sha256_hex(&b) != sha
+        || &b[..8] != b"\x93NUMPY\x01\x00"
+        || u16::from_le_bytes([b[8], b[9]]) != 70
+    {
+        return Err(format!("invalid pinned drawing slice {word}"));
+    }
+    Ok(b[80..].chunks_exact(784).map(|v| v.to_vec()).collect())
+}
+fn ink(word: &str) -> usize {
+    match word {
+        "apple" | "candle" | "car" | "crab" | "heart" | "flower" | "mushroom" | "pig"
+        | "strawberry" => 0,
+        "bee" | "banana" | "bread" | "cake" | "cat" | "chair" | "crown" | "guitar" | "key"
+        | "lion" | "moon" | "star" | "sun" => 1,
+        "cactus" | "frog" | "leaf" | "pear" | "tent" | "tree" | "turtle" => 2,
+        _ => 3,
+    }
+}
+pub fn train(dir: &Path) -> Result<Vec<u8>, String> {
+    // Ridge regression accumulates sparse caption features against native pixel
+    // intensities and four color scores. The last feature is the intercept.
+    let mut gram = vec![0f64; N * N];
+    let mut rhs = vec![0f64; N * OUTPUT];
+    for (word, _, sha) in rows() {
+        let mut samples = drawings(dir, word, sha)?;
+        if ["cactus", "tent", "whale"].contains(&word) {
+            continue;
+        }
+        samples.truncate(48);
+        // Learn the contour of a typical drawing rather than a blurred
+        // superposition. The center example is chosen on training pixels only.
+        let mut mean = [0.; 784];
+        for image in &samples {
+            for (out, &value) in mean.iter_mut().zip(image) {
+                *out += f64::from(value) / 48.;
+            }
+        }
+        let representative = samples
+            .iter()
+            .min_by_key(|img| {
+                let mut overlap = 0.;
+                let mut mass = 0.;
+                for (&v, &m) in img.iter().zip(&mean) {
+                    overlap += f64::from(v) * m;
+                    mass += f64::from(v).powi(2) + m * m;
+                }
+                (1_000_000. * (1. - 2. * overlap / mass.max(1.))) as u64
+            })
+            .unwrap();
+        for style in 0..4 {
+            for (prefix, size, offx, offy, color) in [
+                ("", 26, 3, 3, ink(word)),
+                ("SMALL", 26, 3, 3, ink(word)),
+                ("LEFT", 26, 3, 3, ink(word)),
+                ("RIGHT", 26, 3, 3, ink(word)),
+                ("RED", 26, 3, 3, 0),
+                ("GOLD", 26, 3, 3, 1),
+                ("GREEN", 26, 3, 3, 2),
+                ("BLUE", 26, 3, 3, 3),
+            ] {
+                let mut x = features(&format!("{prefix} {word}"), style as u8);
+                x.push(128);
+                let mut target = [0.; OUTPUT];
+                for y in 0..size {
+                    for px in 0..size {
+                        let k = (y * 28 / size) * 28 + px * 28 / size;
+                        let nib = [0.48, 0.58, 0.68, 0.78][style];
+                        let shade = if style >= 2 && px > 0 && y > 0 {
+                            f64::from(
+                                representative[((y - 1) * 28 / size) * 28 + (px - 1) * 28 / size],
+                            ) * 0.11
+                        } else {
+                            0.
+                        };
+                        target[(y + offy) * 32 + px + offx] =
+                            ((mean[k] * 0.08 + f64::from(representative[k]) * 0.92) * nib + shade)
+                                .min(127.);
+                    }
+                }
+                target[1024 + color] = 96.;
+                for &i in &x {
+                    for &j in &x {
+                        gram[i * N + j] += 1.;
+                    }
+                    for (v, &t) in rhs[i * OUTPUT..(i + 1) * OUTPUT].iter_mut().zip(&target) {
+                        *v += t;
+                    }
+                }
+            }
+        }
+    }
+    // Positive ridge gives a full-rank system even for unused text buckets.
+    for i in 0..N {
+        gram[i * N + i] += if i == 128 { 0.01 } else { 0.3 };
+    }
+    for i in 0..N {
+        for j in 0..=i {
+            let mut v = gram[i * N + j];
+            for k in 0..j {
+                v -= gram[i * N + k] * gram[j * N + k];
+            }
+            gram[i * N + j] = if i == j {
+                v.sqrt()
+            } else {
+                v / gram[j * N + j]
+            };
+        }
+    }
+    for i in 0..N {
+        for o in 0..OUTPUT {
+            let mut v = rhs[i * OUTPUT + o];
+            for j in 0..i {
+                v -= gram[i * N + j] * rhs[j * OUTPUT + o];
+            }
+            rhs[i * OUTPUT + o] = v / gram[i * N + i];
+        }
+    }
+    for i in (0..N).rev() {
+        for o in 0..OUTPUT {
+            let mut v = rhs[i * OUTPUT + o];
+            for j in i + 1..N {
+                v -= gram[j * N + i] * rhs[j * OUTPUT + o];
+            }
+            rhs[i * OUTPUT + o] = v / gram[i * N + i];
+        }
+    }
+    let mut bytes = Vec::with_capacity(BYTES);
+    let quant = |v: f64| v.round().clamp(-127., 127.) as i8 as u8;
+    for i in 0..N {
+        for o in 0..1024 {
+            bytes.push(quant(rhs[i * OUTPUT + o]));
+        }
+    }
+    for o in 1024..1028 {
+        for i in 0..N {
+            bytes.push(quant(rhs[i * OUTPUT + o]));
+        }
+    }
+    Ok(bytes)
+}
+pub fn render(weights: &[u8], text: &str, seed: u8) -> ([u8; 1024], usize) {
+    let mut active = features(text, seed);
+    active.push(128);
+    let mut pixels = [0; 1024];
+    for (i, v) in pixels.iter_mut().enumerate() {
+        let level: i16 = active
+            .iter()
+            .map(|&j| i16::from(weights[j * 1024 + i] as i8))
+            .sum();
+        *v = u8::from(level >= 17) + u8::from(level >= 39) + u8::from(level >= 67);
+    }
+    let mut best = (i16::MIN, 0);
+    for color in 0..4 {
+        let level: i16 = active
+            .iter()
+            .map(|&j| i16::from(weights[129 * 1024 + color * 129 + j] as i8))
+            .sum();
+        if level > best.0 {
+            best = (level, color);
+        }
+    }
+    (pixels, best.1)
+}
+
+pub struct Picture {
+    pub pixels: [u8; 1024],
+    pub first: usize,
+    pub second: Option<usize>,
+    direction: u8,
+}
+impl Picture {
+    pub fn palette(&self, x: usize, y: usize, density: u8) -> u8 {
+        if self.second.is_none() {
+            return density;
+        }
+        let second = match self.direction {
+            2 => x >= 16,
+            3 => y >= 16,
+            4 => y < 16,
+            _ => false,
+        };
+        u8::from(second) * 2 + density / 2
+    }
+}
+pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
+    let text = text.to_ascii_uppercase();
+    let relation = [
+        (" AND ", 2),
+        (" BESIDE ", 2),
+        (" ABOVE ", 3),
+        (" UNDER ", 4),
+    ]
+    .into_iter()
+    .filter_map(|(word, kind)| {
+        text.find(word)
+            .filter(|i| *i > 0 && i + word.len() < text.len())
+            .map(|i| (i, word.len(), kind))
+    })
+    .min();
+    let (first, second, kind) = if let Some((i, len, kind)) = relation {
+        (&text[..i], Some(&text[i + len..]), kind)
+    } else if let Some((rest, kind)) = [("SMALL ", 1), ("LEFT ", 5), ("RIGHT ", 6)]
+        .into_iter()
+        .find_map(|(word, kind)| {
+            text.strip_prefix(word)
+                .filter(|s| !s.is_empty())
+                .map(|s| (s, kind))
+        })
+    {
+        (rest, None, kind)
+    } else {
+        (text.as_str(), None, 0)
+    };
+    let (raw, hue) = render(weights, first, seed);
+    let mut p = Picture {
+        pixels: [0; 1024],
+        first: hue,
+        second: None,
+        direction: kind,
+    };
+    if kind == 0 {
+        p.pixels = raw;
+        return p;
+    }
+    let origin = match kind {
+        1 => (8, 8),
+        2 | 5 => (0, 8),
+        3 => (8, 0),
+        4 => (8, 16),
+        _ => (16, 8),
+    };
+    let shrink = |out: &mut [u8; 1024], src: &[u8; 1024], (x0, y0): (usize, usize)| {
+        for y in 0..16 {
+            for x in 0..16 {
+                let i = 2 * y * 32 + 2 * x;
+                out[(y + y0) * 32 + x + x0] =
+                    (src[i] + src[i + 1] + src[i + 32] + src[i + 33] + 2) / 4;
+            }
+        }
+    };
+    shrink(&mut p.pixels, &raw, origin);
+    if let Some(rest) = second {
+        let (raw, hue) = render(weights, rest, seed);
+        p.second = Some(hue);
+        shrink(
+            &mut p.pixels,
+            &raw,
+            match kind {
+                2 => (16, 8),
+                3 => (8, 16),
+                _ => (8, 0),
+            },
+        );
+    }
+    p
+}
+
+/// Score aligned silhouettes against drawings never used to fit the decoder.
+/// Each baseline sees training classes and their first 48 drawings only.
+pub fn grade(dir: &Path, weights: &[u8]) -> Result<serde_json::Value, String> {
+    use serde_json::json;
+    fn silhouette(image: &[u8]) -> [bool; 1024] {
+        std::array::from_fn(|i| {
+            let (x, y) = (i % 32, i / 32);
+            (3..29).contains(&x)
+                && (3..29).contains(&y)
+                && image[((y - 3) * 28 / 26) * 28 + (x - 3) * 28 / 26] >= 40
+        })
+    }
+    fn iou(a: &[bool; 1024], b: &[bool; 1024]) -> f64 {
+        let (mut overlap, mut union) = (0, 0);
+        for (&x, &y) in a.iter().zip(b) {
+            overlap += usize::from(x && y);
+            union += usize::from(x || y);
+        }
+        overlap as f64 / union.max(1) as f64
+    }
+    let unseen = ["cactus", "tent", "whale"];
+    let mut library = Vec::new();
+    let mut mass = [0usize; 1024];
+    let mut total = 0;
+    let mut panel = Vec::new();
+    for (word, _, sha) in rows() {
+        let samples = drawings(dir, word, sha)?;
+        panel.push((
+            word,
+            samples[56..64]
+                .iter()
+                .map(|s| silhouette(s))
+                .collect::<Vec<_>>(),
+        ));
+        if unseen.contains(&word) {
+            continue;
+        }
+        let shapes = samples[..48]
+            .iter()
+            .map(|s| silhouette(s))
+            .collect::<Vec<_>>();
+        for s in &shapes {
+            for (m, &ink) in mass.iter_mut().zip(s) {
+                *m += usize::from(ink);
+            }
+        }
+        total += shapes.len();
+        let reference = shapes
+            .iter()
+            .max_by_key(|s| {
+                shapes
+                    .iter()
+                    .map(|t| (100000. * iou(s, t)) as u64)
+                    .sum::<u64>()
+            })
+            .unwrap();
+        library.push((features(word, 0), *reference));
+    }
+    let fixed = mass.map(|v| 4 * v >= total);
+    let mut sums = [[0.; 3]; 2];
+    let mut counts = [0; 2];
+    for (word, tests) in panel {
+        let key = features(word, 0);
+        let retrieved = library
+            .iter()
+            .max_by_key(|(candidate, _)| {
+                let both = key.iter().filter(|i| candidate.contains(i)).count();
+                100000 * both / (key.len() + candidate.len() - both)
+            })
+            .unwrap();
+        let output = picture(weights, word, 0).pixels.map(|p| p > 0);
+        let group = usize::from(unseen.contains(&word));
+        for test in tests {
+            for (sum, base) in sums[group].iter_mut().zip([&output, &fixed, &retrieved.1]) {
+                *sum += iou(base, &test);
+            }
+            counts[group] += 1;
+        }
+    }
+    let score = |g: usize| {
+        let [model, fixed, retrieved] = sums[g].map(|s| s / counts[g] as f64);
+        json!({"drawings":counts[g],"decoder":model,"fixed":fixed,"retrieved":retrieved})
+    };
+    Ok(
+        json!({"metric":"mean silhouette intersection over union","model_sha256":sha256_hex(weights),
+        "training_drawings":total,"seen_subjects":score(0),"unseen_subjects":score(1)}),
+    )
+}

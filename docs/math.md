@@ -361,3 +361,7 @@ Parity is at kernel level on both mapper ROMs. The Rust NES emulator checks ever
 ## Tin Roof Rally landing policy
 
 Two integer perceptrons predict ordered lane boundaries. Each signed score adds one of three launch contributions and one of three wind contributions. The trained model stores six bytes per boundary. The builder verifies every combination against its physical landing and the controller suite checks all nine native predictions. Current signed sums lie within -127 to 127, without carry into the sign bit. [Training cases and match evidence](tin-roof-rally.md).
+
+## Imagine pixel decoder
+
+A feature contributes once per clause. The text and style occupy 128 slots, with a separate intercept. Each coefficient in the distributed training recipe is in [-127,127]. A conservative sum bound is 16,383 in either direction, which fits the signed 16-bit accumulator. Even a supplied coefficient of -128 fits. Thresholds 17, 39 and 67 map the sum to a two-bit pixel. The largest of four signed scores selects an ink ramp, with stable priority for ties. The payload contains 129 times 1,024 pixel coefficients and 129 times four ink coefficients, totaling 132,612 bytes. A 4 KiB pattern table holds all 256 expansions of a two-by-two logical pixel block. The display uses one background tile per block and respects the native palette-quadrant boundaries. [Training, controls and native pixel-parity receipts](imagine.md).

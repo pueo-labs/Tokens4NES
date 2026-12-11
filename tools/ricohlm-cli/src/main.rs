@@ -5,6 +5,7 @@
 mod agent;
 mod audit;
 mod roof;
+mod imagine;
 mod console_bench;
 mod convert;
 mod corpus_eval;
@@ -58,7 +59,7 @@ DEVELOPER VERBS:
             [--check-repro] [--allow-custom-hashes] [--dry-run] [--json]
   build     --target <TARGET> --model <path> --tokenizer <path> [--out-dir <dir>]
             [--repo-root <dir>] [--student-manifest <file>] [--dry-run] [--force] [--json]
-            Targets: tin-roof | stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
+            Targets: imagine (--image-model <decoder>) | tin-roof | stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
                      midnight-ja | notice-board | museum | comet-dispatch |
                      signal-chat | signal-chat-mmc5 | prompt-painter | signal-voice |
                      intermission-club | intermission-club-mmc5 | low-water | low-water-mmc5 | nowhere-am | turtle |
@@ -110,6 +111,8 @@ VERIFICATION VERBS (100% Rust, zero Python):
             Run independent MesenCE 2.2.1 Midnight Signal full-game suite (#19)
   playtest  [--json]
             Run zero-cost Rust 2x2 graph coverage & rough-edge pad fuzzer (#25)
+  imagine fetch <directory> | train <directory> <new-model> | grade <directory> <model>
+  mesen-imagine <model> --mesen <path>
   console-bench terminal [model manifest-or-stock] | play | music | display | routes
   speedrun  [--seed N] [--budget N] [--json]
             Run zero-cost evolutionary speedrun bench (Midnight Signal + Comet Dispatch, #25)
@@ -489,6 +492,7 @@ fn kit_rom_name(cart: &str) -> String {
 
 fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str), String> {
     match target {
+        "imagine" => Ok(("examples/imagine/rom.s","cfg/sxrom.cfg","imagine_sxrom.nes")),
         "tin-roof" => Ok(("examples/tin_roof/rom.s","cfg/sxrom.cfg","tin_roof_sxrom.nes")),
         "stock-sxrom" => Ok(("src/rom_sxrom.s", "cfg/sxrom.cfg", "ricohlm_sxrom.nes")),
         "stock-mmc5" => Ok(("src/rom_mmc5.s", "cfg/mmc5.cfg", "ricohlm_mmc5.nes")),
@@ -524,6 +528,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let mut model: Option<PathBuf> = None;
     let mut tok: Option<PathBuf> = None;
     let mut student_manifest = None;
+    let mut image_model = None;
     let mut out_dir = PathBuf::from("build");
     let mut repo_root = env::current_dir().map_err(|e| format!("cwd error: {}", e))?;
     let mut dry_run = false;
@@ -540,6 +545,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
                 model = Some(PathBuf::from(&args[i + 1]));
                 i += 1;
             }
+            "--image-model" if i+1 < args.len()=>{i+=1; image_model=Some(PathBuf::from(&args[i]));}
             "--student-manifest" if i + 1 < args.len() => {
                 i += 1;
                 student_manifest = Some(PathBuf::from(&args[i]));
@@ -602,11 +608,16 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let stage_map = stage_dir.join(format!("{}.map", target));
 
     let expected = student_manifest.as_deref().map(foundry::student_identity).transpose()?;
-    let native = target == "tin-roof";
+    let native = matches!(target.as_str(),"tin-roof"|"imagine");
+    if target!="imagine" && image_model.is_some(){return Err("--image-model requires --target imagine".into());}
     let mut native_model = Vec::new();
     let master_crc16 = if native {
-        if expected.is_some() || model.is_some() || tok.is_some() {return Err("tin-roof builds its own decision policy; omit transformer inputs".into());}
-        native_model = if dry_run { roof::train()? } else { roof::stage(&stage_tables)? };
+        if expected.is_some() || model.is_some() || tok.is_some() {return Err("omit transformer inputs when building a native pixel or decision model".into());}
+        native_model = if target=="imagine" {
+            let payload=imagine::load(image_model.as_deref().ok_or("Imagine requires --image-model <local trained decoder>")?)?;
+            if !dry_run{imagine::stage(&payload,&stage_tables)?;}
+            payload
+        }else if dry_run {roof::train()?}else{roof::stage(&stage_tables)?};
         convert::crc16_ccitt(&native_model, 0xffff)
     }else{
     let model = model.ok_or_else(|| "build requires explicit local --model <stories260K.bin>".to_string())?;
@@ -931,6 +942,11 @@ fn main() -> ExitCode {
     }
 
     let res = match args[0].as_str() {
+        "mesen-imagine" => match &args[1..] {
+            [model,flag,binary] if flag=="--mesen" => mesen::run_imagine(Path::new("."),Path::new(binary),Path::new(model)),
+            _ => Err("mesen-imagine <model> --mesen <path>".into())
+        },
+        "imagine" => imagine::run(&args[1..]),
         "console-bench" => console_bench::run(Path::new("."), &args[1..]),
         "player-check" => player::verify(Path::new(".")),
         "player" => player::run(Path::new("."), &args[1..]),

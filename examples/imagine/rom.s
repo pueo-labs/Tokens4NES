@@ -1,0 +1,37 @@
+.setcpu "6502"
+.segment "NES2HDR"
+.byte "NES",$1A,32,0,$12,$08,0,0,$90,$07,0,0,0,0
+.segment "BANK00"
+.incbin "tables/imagine_00.bin"
+.segment "BANK01"
+.incbin "tables/imagine_01.bin"
+.segment "BANK02"
+.incbin "tables/imagine_02.bin"
+.segment "BANK03"
+.incbin "tables/imagine_03.bin"
+.segment "BANK04"
+.incbin "tables/imagine_04.bin"
+.segment "BANK05"
+.incbin "tables/imagine_05.bin"
+.segment "BANK06"
+.incbin "tables/imagine_06.bin"
+.segment "BANK07"
+.incbin "tables/imagine_07.bin"
+.segment "BANK08"
+.incbin "tables/imagine_08.bin"
+.segment "FIXED_A"
+.scope fixed_a
+.include "examples/imagine/decoder.inc"
+.endscope
+.delmacro label_at
+.delmacro at
+.segment "VECTORS_A"
+.word fixed_a::irq,fixed_a::reset,fixed_a::irq
+.segment "FIXED_B"
+.scope fixed_b
+.include "examples/imagine/decoder.inc"
+.endscope
+.delmacro label_at
+.delmacro at
+.segment "VECTORS_B"
+.word fixed_b::irq,fixed_b::reset,fixed_b::irq
