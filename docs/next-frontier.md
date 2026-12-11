@@ -25,7 +25,7 @@ In `src/kernels/matvec.inc`, `matvec_qsq` pairs quarter-squares with self-modify
    ```text
    sum_j x_j * (w'_ij - 128) = sum_{x_j > 0} x_j * w'_ij - sum_{x_j < 0} |x_j| * w'_ij - 128 * sum_j x_j
    ```
-   Sign dispatch happens ONCE per nonzero column in the outer loop, dispatching to RAM-resident 2x-unrolled branchless `add` or `sub` stubs (`11.49 s` TTFT, `15.08 s/tok`, **`1.45x` faster** than SXROM at 70 tokens).
+   Sign dispatch happens ONCE per nonzero column in the outer loop, dispatching to RAM-resident 2x-unrolled branchless `add` or `sub` stubs (`9.37 s` TTFT, `11.93 s/tok`, **`1.37x` faster** than SXROM at 70 tokens, T2 70/70 exact, Rust NES 2.0 emu).
 3. **Why Speculative Decoding Does Not Help on 6502:**
    Speculative decoding speeds up memory-bound parallel accelerators where verifying `k` draft tokens in a batch costs roughly the same wall time as 1 token. On a scalar compute-bound 6502, verifying `k` tokens costs `k` times the compute cycles, yielding net slowdown whenever acceptance is below 100%.
 

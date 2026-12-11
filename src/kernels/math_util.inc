@@ -15,7 +15,8 @@
 ; mul8x8_u: unsigned 8x8 -> 16-bit product
 ; Input:  A = multiplicand, Y = multiplier
 ; Output: ZP_R0 (lo), ZP_R1 (hi)
-; Clobbers: A, X, ZP_T0, ZP_T1
+; Preserves Y, ZP_T1..T3 and ZP_SHIFT.
+; Clobbers: A, X, ZP_T0 (and ZP_B3 on SXROM)
 ; -----------------------------------------------------------------------------
 mul8x8_u:
 .ifdef USE_MMC5
@@ -28,28 +29,85 @@ mul8x8_u:
     rts
 .else
     sta ZP_T0
-    sty ZP_T1
-    lda #0
-    sta ZP_R0
+    tya
+    pha
+    jsr qsq_mul8_core
     sta ZP_R1
-    ldx #8
-@m8_loop:
-    lsr ZP_T1
-    bcc @m8_noadd
+    lda ZP_B3
+    sta ZP_R0
+    pla
+    tay
+    rts
+
+; -----------------------------------------------------------------------------
+; qsq_mul8_core (SXROM): unsigned m * b from the fixed-bank quarter-square
+; table QSQ_P[k] = floor((k - 256)^2 / 4), k = 0..511.
+; With f(n) = floor(n^2 / 4):  m * b = f(m + b) - f(|m - b|)   (docs/math.md 3.1)
+;   f(n)       = QSQ_P[256 + n]           for n = 0..255
+;   f(256 + j) = QSQ_P[j] + 256 * j       for j = 0..254 (since f(256 + j) -
+;                f(256 - j) = 256 j exactly; both arguments have equal parity)
+;   f(|m - b|) = QSQ_P[256 + (m - b)]     a 9-bit index whose page is the
+;                                         borrow of m - b
+; Input:  A = b, ZP_T0 = m.  Output: A = product hi, ZP_B3 = product lo.
+; Preserves ZP_T0. Clobbers X, Y.
+; -----------------------------------------------------------------------------
+qsq_mul8_core:
+    tay
     clc
     adc ZP_T0
-@m8_noadd:
-    ror a
-    ror ZP_R0
-    dex
-    bne @m8_loop
-    sta ZP_R1
+    tax                             ; X = (m + b) & $FF, C = m + b >= 256
+    tya
+    eor #$FF                        ; A = 255 - b (C unchanged)
+    bcs @big
+    sec
+    adc ZP_T0                       ; A = (m - b) & $FF, C = m >= b
+    tay
+    bcc @small_neg
+    lda QSQ_P_LO+256,x              ; C = 1
+    sbc QSQ_P_LO+256,y
+    sta ZP_B3
+    lda QSQ_P_HI+256,x
+    sbc QSQ_P_HI+256,y
+    rts
+@small_neg:
+    lda QSQ_P_LO+256,x
+    sec
+    sbc QSQ_P_LO,y
+    sta ZP_B3
+    lda QSQ_P_HI+256,x
+    sbc QSQ_P_HI,y
+    rts
+@big:
+    adc ZP_T0                       ; C was 1: A = (m - b) & $FF, C = m >= b
+    tay
+    txa
+    bcc @big_neg
+    clc
+    adc QSQ_P_HI,x                  ; high byte of f(256 + j) = hi(f(256 - j)) + j
+    pha
+    lda QSQ_P_LO,x
+    sec
+    sbc QSQ_P_LO+256,y
+    sta ZP_B3
+    pla
+    sbc QSQ_P_HI+256,y
+    rts
+@big_neg:
+    adc QSQ_P_HI,x                  ; C = 0
+    pha
+    lda QSQ_P_LO,x
+    sec
+    sbc QSQ_P_LO,y
+    sta ZP_B3
+    pla
+    sbc QSQ_P_HI,y
     rts
 .endif
 
 ; -----------------------------------------------------------------------------
 ; mul24x8_u: unsigned 24-bit (ZP_A0..A2) * unsigned 8-bit (A) -> 32-bit ZP_R0..R3
-; Clobbers: A, X, Y, ZP_T0
+; Preserves ZP_A0..A2 and ZP_T1..T3.
+; Clobbers: A, X, Y, ZP_T0 (and ZP_B3 on SXROM)
 ; -----------------------------------------------------------------------------
 mul24x8_u:
 .ifdef USE_MMC5
@@ -83,70 +141,136 @@ mul24x8_u:
     sta ZP_R3
     rts
 .else
-    sta ZP_T0                       ; multiplier
-    lda #0
+    ; Three quarter-square products: A0*m + (A1*m)<<8 + (A2*m)<<16
+    sta ZP_T0                       ; m
+    lda ZP_A2
+    beq @hi_zero
+    jsr qsq_mul8_core
+    sta ZP_R3
+    lda ZP_B3
+    sta ZP_R2
+    jmp @low
+@hi_zero:
+    sta ZP_R2
+    sta ZP_R3
+@low:
+    lda ZP_A0
+    jsr qsq_mul8_core
+    sta ZP_R1
+    lda ZP_B3
     sta ZP_R0
-    sta ZP_R1
-    sta ZP_R2
-    sta ZP_R3
-    ldx #8
-@m24_loop:
-    lsr ZP_T0
-    bcc @m24_shift
+    lda ZP_A1
+    jsr qsq_mul8_core
+    tax
+    lda ZP_B3
     clc
-    lda ZP_R1
-    adc ZP_A0
+    adc ZP_R1
     sta ZP_R1
-    lda ZP_R2
-    adc ZP_A1
+    txa
+    adc ZP_R2
     sta ZP_R2
-    lda ZP_R3
-    adc ZP_A2
-    sta ZP_R3
-@m24_shift:
-    ror ZP_R3
-    ror ZP_R2
-    ror ZP_R1
-    ror ZP_R0
-    dex
-    bne @m24_loop
+    bcc :+
+    inc ZP_R3
+:
     rts
 .endif
 
 ; -----------------------------------------------------------------------------
 ; mul16x16_u: unsigned 16-bit (ZP_A0:A1) * unsigned 16-bit (ZP_B0:B1) -> ZP_R0..R3
-; Clobbers: A, X, ZP_T0, ZP_T1
+; Preserves Y, ZP_A0..A1, ZP_B0..B1 and ZP_T1..T3.
+; Clobbers: A, X, ZP_T0 (and ZP_B3 on SXROM)
 ; -----------------------------------------------------------------------------
 mul16x16_u:
-    lda #0
+.ifdef USE_MMC5
+    ; Four 8x8 hardware multiplies
+    lda ZP_A0
+    sta $5205
+    lda ZP_B0
+    sta $5206                       ; A0 * B0
+    lda $5205
     sta ZP_R0
+    ldx $5206
+    lda ZP_B1
+    sta $5206                       ; A0 * B1
+    txa
+    clc
+    adc $5205
     sta ZP_R1
+    lda $5206
+    adc #0
     sta ZP_R2
+    lda ZP_A1
+    sta $5205                       ; A1 * B1
+    lda $5205
+    clc
+    adc ZP_R2
+    sta ZP_R2
+    lda $5206
+    adc #0
     sta ZP_R3
     lda ZP_B0
-    sta ZP_T0
-    lda ZP_B1
-    sta ZP_T1
-    ldx #16
-@m16_loop:
-    lsr ZP_T1
-    ror ZP_T0
-    bcc @m16_shift
+    sta $5206                       ; A1 * B0
+    lda $5205
     clc
-    lda ZP_R2
-    adc ZP_A0
+    adc ZP_R1
+    sta ZP_R1
+    lda $5206
+    adc ZP_R2
     sta ZP_R2
-    lda ZP_R3
-    adc ZP_A1
-    sta ZP_R3
-@m16_shift:
-    ror ZP_R3
-    ror ZP_R2
-    ror ZP_R1
-    ror ZP_R0
-    dex
-    bne @m16_loop
+    bcc :+
+    inc ZP_R3
+:
     rts
+.else
+    ; Four quarter-square products
+    tya
+    pha
+    lda ZP_B0
+    sta ZP_T0
+    lda ZP_A0
+    jsr qsq_mul8_core               ; A0 * B0
+    sta ZP_R1
+    lda ZP_B3
+    sta ZP_R0
+    lda ZP_A1
+    jsr qsq_mul8_core               ; A1 * B0 at byte 1
+    tax
+    lda ZP_B3
+    clc
+    adc ZP_R1
+    sta ZP_R1
+    txa
+    adc #0
+    sta ZP_R2
+    lda ZP_B1
+    sta ZP_T0
+    lda ZP_A1
+    jsr qsq_mul8_core               ; A1 * B1 at byte 2
+    tax
+    lda ZP_B3
+    clc
+    adc ZP_R2
+    sta ZP_R2
+    txa
+    adc #0
+    sta ZP_R3
+    lda ZP_A0
+    jsr qsq_mul8_core               ; A0 * B1 at byte 1
+    tax
+    lda ZP_B3
+    clc
+    adc ZP_R1
+    sta ZP_R1
+    txa
+    adc ZP_R2
+    sta ZP_R2
+    bcc :+
+    inc ZP_R3
+:
+    pla
+    tay
+    rts
+.endif
 
 ; -----------------------------------------------------------------------------
 ; mul16x16_s: signed 16-bit (ZP_A0:A1) * signed 16-bit (ZP_B0:B1) -> signed 32-bit ZP_R0..R3
@@ -202,41 +326,65 @@ mul16x16_s:
 ; rshift32_round_u_to_i16:
 ; Given unsigned magnitude in ZP_R0..R3, sign in bit 7 of ZP_SIGN,
 ; and signed shift amount in ZP_SHIFT (>0 right shift with half-up rounding,
-; <0 left shift, 0 no shift):
+; <0 left shift wrapping modulo 2^32, 0 no shift):
 ; Produces signed int16 clamped to [-32768, +32767] in ZP_R0:R1.
 ; On clamp, sets Carry=1 (caller may increment saturation counter); else Carry=0.
+; Preserves Y, ZP_SHIFT and all zero page outside ZP_R0..R3. ZP_R2..R3 are
+; left undefined.
+;
+; A right shift by s = 1..32 drops whole bytes first, leaving s' = s - 8k in
+; 1..8 and a 24-bit value y = A:R1:R0. A nonzero byte above y (possible only
+; for k = 0) means the result is at least 2^16 and clamps. Otherwise the
+; result is floor(y / 2^s') plus bit s'-1 of y: s' = 1..7 shifts right and
+; adds the last bit shifted out, s' = 8 takes y >> 8 plus bit 7 of the low
+; byte without shifting. s >= 33 gives zero. Cycle costs: docs/math.md 2.5.
 ; -----------------------------------------------------------------------------
 rshift32_round_u_to_i16:
     lda ZP_SHIFT
-    beq @apply_sign
+    beq @whole
     bmi @do_lshift
-
-    ; Right shift by ZP_SHIFT (1..31) with round-to-nearest half-up:
-    ; Shift right (shift - 1) times, then add 1 if bit 0 is set, then shift right 1 more.
-    ; Equivalently: shift right `shift` times and capture the last shifted-out bit in C,
-    ; then add C to result!
+    cmp #9
+    bcc @bits_r3                    ; s = 1..8
+    cmp #17
+    bcs @ge17
+    sbc #7                          ; C = 0: s' = s - 8, y = R3:R2:R1
     tax
+    lda ZP_R1
+    sta ZP_R0
+    lda ZP_R2
+    sta ZP_R1
+    lda ZP_R3
+    jmp @bits
+@ge17:
+    cmp #25
+    bcs @ge25
+    sbc #15                         ; C = 0: s' = s - 16, y = 0:R3:R2
+    tax
+    lda ZP_R2
+    sta ZP_R0
+    lda ZP_R3
+    sta ZP_R1
+    lda #0
+    beq @bits
+@ge25:
+    cmp #33
+    bcs @to_zero
+    sbc #23                         ; C = 0: s' = s - 24, y = 0:0:R3
+    tax
+    lda ZP_R3
+    sta ZP_R0
+    lda #0
+    sta ZP_R1
+    beq @bits
+@to_zero:
+    lda #0
+    sta ZP_R0
+    sta ZP_R1
     clc
-@rs_loop:
-    lsr ZP_R3
-    ror ZP_R2
-    ror ZP_R1
-    ror ZP_R0
-    dex
-    bne @rs_loop
-    bcc @apply_sign
-    ; Round up (+1)
-    inc ZP_R0
-    bne @apply_sign
-    inc ZP_R1
-    bne @apply_sign
-    inc ZP_R2
-    bne @apply_sign
-    inc ZP_R3
-    jmp @apply_sign
+    rts
 
 @do_lshift:
-    ; Left shift by (-ZP_SHIFT)
+    ; Left shift by (-ZP_SHIFT), bits above bit 31 are lost
     eor #$FF
     clc
     adc #1
@@ -248,23 +396,15 @@ rshift32_round_u_to_i16:
     rol ZP_R3
     dex
     bne @ls_loop
-
-@apply_sign:
-    ; Check magnitude against signed int16 bounds:
-    ; If positive: max is 32767 ($00007FFF)
-    ; If negative: max magnitude is 32768 ($00008000)
-    lda ZP_SIGN
-    bmi @chk_neg
-
-    ; Positive bound check: R3==0, R2==0, R1 < $80
+@whole:
     lda ZP_R3
-    ora ZP_R2
-    bne @clamp_pos
-    lda ZP_R1
-    bmi @clamp_pos
-    clc
-    rts
+    bne @sat
+    lda ZP_R2
+    jmp @check
 
+@sat:
+    bit ZP_SIGN
+    bmi @clamp_neg
 @clamp_pos:
     lda #$FF
     sta ZP_R0
@@ -272,12 +412,68 @@ rshift32_round_u_to_i16:
     sta ZP_R1
     sec
     rts
+@clamp_neg:
+    lda #$00
+    sta ZP_R0
+    lda #$80
+    sta ZP_R1
+    sec
+    rts
 
-@chk_neg:
-    ; Negative magnitude check: if > $00008000, clamp to -32768 ($8000)
+@bits_r3:
+    tax
     lda ZP_R3
-    ora ZP_R2
-    bne @clamp_neg
+    bne @sat
+    lda ZP_R2
+@bits:
+    ; X = s' in 1..8, A:R1:R0 = y
+    cpx #8
+    beq @whole_byte
+    dex
+    beq @last
+@rloop:
+    lsr a
+    ror ZP_R1
+    ror ZP_R0
+    dex
+    bne @rloop
+@last:
+    lsr a
+    ror ZP_R1
+    ror ZP_R0
+    bcc @check
+    inc ZP_R0
+    bne @check
+    inc ZP_R1
+    bne @check
+    adc #0                          ; C = 1: carry into the high byte
+    jmp @check
+
+@whole_byte:
+    ; s' = 8: the result is y >> 8 plus bit 7 of the low byte
+    tax
+    asl ZP_R0                       ; C = round bit
+    lda ZP_R1
+    adc #0
+    sta ZP_R0
+    txa
+    adc #0
+    sta ZP_R1
+    lda #0
+    adc #0
+
+@check:
+    ; A = bits 16..23 of the rounded magnitude, R1:R0 = bits 0..15
+    tax
+    bne @sat
+    bit ZP_SIGN
+    bmi @chk_neg
+    lda ZP_R1
+    bmi @clamp_pos
+    clc
+    rts
+@chk_neg:
+    ; Magnitude 32768 is the one value above 32767 that still fits
     lda ZP_R1
     cmp #$80
     bcc @negate_ok
@@ -293,14 +489,6 @@ rshift32_round_u_to_i16:
     sbc ZP_R1
     sta ZP_R1
     clc
-    rts
-
-@clamp_neg:
-    lda #$00
-    sta ZP_R0
-    lda #$80
-    sta ZP_R1
-    sec
     rts
 
 ; -----------------------------------------------------------------------------

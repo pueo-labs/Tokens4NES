@@ -1755,7 +1755,8 @@ pub fn verify_research_roms(
         let r_house = run_nes_rom(
             &pd_rom,
             RunConfig {
-                max_frames: 6250,
+                // Exactly the first phrase; the next phrase emits from frame 5358.
+                max_frames: 5000,
                 expect: exp_pd,
                 record_apu: true,
                 capture_pngs: caps_pd,

@@ -568,11 +568,20 @@ pub fn check_performance_cues(root: &Path) -> Result<(), String> {
             .find(|&&(_, a, v)| a == addr && v == b'[')
             .ok_or("deadline never printed its source")?
             .0;
-        if !(419..=423).contains(&first)
-            || !String::from_utf8_lossy(&late.nametable[..960]).contains(closer)
-        {
+        // The closer must hold its row until the player's B at frame 440. If the deadline
+        // cancel is still in flight then, B is absorbed and the closer stays; on a cart fast
+        // enough to be idle again, B plays the first house warm-up line as authored.
+        let screen = String::from_utf8_lossy(&late.nametable[..960]).into_owned();
+        let touched_early = late
+            .tile_writes
+            .iter()
+            .any(|&(frame, a, _)| a == addr && frame > first && frame <= 440);
+        let warm_up = name.starts_with("intermission_club") && screen.contains("[MIC] WHY DID 6502 BLUSH?");
+        if !(419..=423).contains(&first) || touched_early || !(screen.contains(closer) || warm_up) {
+            let row = (usize::from(addr) - 0x2000) & !31;
             return Err(format!(
-                "{name} changed or missed the booked closer on frame {first}"
+                "{name} changed or missed the booked closer on frame {first}; row now reads {:?}",
+                String::from_utf8_lossy(&late.nametable[row..row + 32])
             ));
         }
         println!(
