@@ -1,18 +1,22 @@
 # Tokens4NES
 
-**Machine learning that runs on the NES itself. Text, pictures, speech and game decisions are computed by the console's own 6502 inside games you can play. Everything on the cartridge is 6502 assembly, checked step by step against a host reference.**
+**A reference platform for running machine learning on the NES itself. It provides runtimes, custom models, a model maker, evals and tested approaches for putting language, text-to-image, text-to-speech and decision models on the console's own 6502. Example games explore what those patterns make possible.**
 
-Tokens4NES puts trained models on stock NTSC NES cartridges and builds games around them. The console CPU runs the game and every model step. The cartridge carries the program, weights and mapper memory. Nothing is computed off the console during play. It plays with an ordinary controller, video and audio.
+Tokens4NES shows how to build, fit, verify and integrate models for a stock NTSC NES cartridge. The console CPU runs the game and every model step. The cartridge carries the program, weights and mapper memory. Nothing is computed off the console during play. Everything on the cartridge is 6502 assembly, checked step by step against a host reference.
 
-- **Language on the cartridge.** The open-weight `stories260K` transformer writes text one token at a time in int8. Every token is checked against an integer reference on both MMC1 and MMC5 boards.
-- **Our own models, trained for the console:**
-  - **Text to graphics.** A decoder draws what you type on the controller keyboard.
+### The platform
+- **Runtimes on the console.** A reusable 6502 inference runtime with banked weights, KV cache, cancel and progress. Drop-in components cover text generation, picture decoding and speech, on MMC1 and MMC5 boards.
+- **Models built for the console:**
+  - **Language.** Existing open models can run as they are. Today that is the open-weight `stories260K` transformer, which also serves as the parity reference. Generalizing the kernels will admit other small open models. Alongside them, models designed for this hardware and its games are expected to fit the console and its jobs better, and evals have to show it. Students trained from local or public text already run on the same kernels. Custom shapes and tokenizers are next ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)).
+  - **Text to image.** A decoder draws what you type on the controller keyboard.
   - **Text to speech.** A pronunciation model speaks typed lines through the 2A03 sound chip.
-  - **Decisions.** A learned doubles partner reads the court, and model choices steer music and games.
-  - **Language.** Students trained from local or public text run on the same cartridge kernels.
-- **A model maker for the console.** Rust tools build models optimized for one specific cartridge board. They check a candidate against its PRG banks, RAM and context budget before training. Then they train and resume runs, quantize to the exact integer arithmetic of the 6502 kernels, including packed low-bit heads, and pack the result into banks. Every candidate is scored on held-out data against stock or fixed controls and must pass emulator parity before it ships. [Model maker plan](https://github.com/pueo-labs/Tokens4NES/issues/56) and [refinement study](docs/model-refinement.md).
-- **Twenty titles in 26 cartridge builds.** A two-act radio mystery in English and Japanese, a groovebox where the model edits the harmony live, villages and ponds that remember you, an action game, a picture painter, a comedy club, an agent studio and the stock terminal.
-- **A kit for making more.** It includes a reusable 6502 inference runtime with drop-in speech and picture components, plus Rust tools to build a cartridge, replay controller sessions and verify it.
+  - **Decisions.** Small learned policies choose moves, partners and musical edits.
+- **A model maker for the console.** Rust tools build models optimized for one specific cartridge board. They check a candidate against its PRG banks, RAM and context budget before training. Then they train and resume runs, quantize to the exact integer arithmetic of the 6502 kernels, including packed low-bit heads, and pack the result into banks. [Model maker plan](https://github.com/pueo-labs/Tokens4NES/issues/56) and [refinement study](docs/model-refinement.md).
+- **Evals and verification.** Kernel, layer and token parity against an integer reference, float-to-integer fidelity and held-out quality against stock or fixed controls. The suite also covers controller replays, fuzzed play routes, vblank budgets and an independent second emulator. Every candidate must pass before it ships. [Verification](docs/verification.md) and [evals](docs/harness-and-evals.md).
+- **Approaches, tools and a skill.** Design guides for giving a model a useful job inside a game, a Rust game maker that scaffolds and checks cartridge projects, and an [agent skill](skills/ricohlm-game-maker/SKILL.md) that drives it. [Designing games with a model on the console](docs/model-game-design.md) and [kit guide](docs/kit-guide.md).
+
+### The example games
+Twenty titles in 26 cartridge builds test those patterns in play. They include a two-act radio mystery in English and Japanese, a groovebox where the model edits the harmony live, villages and ponds that remember you, an action game, a picture painter, a comedy club, an agent studio and the stock terminal. Each aims to be a good game on its own. The games keep an authored path that works when the model is off.
 
 Emulator play is verified on the supported mapper profiles. The physical NTSC board test remains open. [Hardware scope and test procedure](https://github.com/pueo-labs/Tokens4NES/issues/3) and [hardware playtest guide](docs/playtest-guide.md).
 

@@ -285,7 +285,7 @@ fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u3
     let mut actions = Vec::new();
     let mut bytes = 0usize;
     let mut observations = 0;
-    while player.pad.frame() < 540 {
+    while player.pad.frame() < 440 {
         let frame = player.pad.frame();
         // The pixel client sees the normal screen. The companion receives only
         // geometry extracted from those same pixels with the public LaneView command.
@@ -348,15 +348,15 @@ fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u3
         }
     }
     let finish = player.pad.frame();
-    if finish >= 540 || actions.iter().filter(|(_, mask)| *mask == 128).count() != 3 {
+    if finish >= 440 || actions.iter().filter(|(_, mask)| *mask == 128).count() != 3 {
         return Err(format!(
             "visible pilot missed its target, assisted {assisted}, actions {actions:?}"
         ));
     }
     if start == 0
-        && (finish != 323
-            || actions != [(224, 128), (231, 4), (270, 128), (277, 4), (316, 128)]
-            || bytes != if assisted { 18_222 } else { 137_588 })
+        && (finish != 223
+            || actions != [(124, 128), (131, 4), (170, 128), (177, 4), (216, 128)]
+            || bytes != if assisted { 12_474 } else { 106_965 })
     {
         return Err(format!(
             "cold observation receipt changed: {finish} {actions:?} {bytes}"
@@ -373,14 +373,13 @@ pub fn verify(root: &Path) -> Result<(), String> {
     for (cart, taps, finish, expected) in [
         (
             "notice_board",
-            &[(200, 4), (212, 32), (224, 128), (236, 1)][..],
-            248,
+            &[(100, 4), (112, 32), (124, 128), (136, 1)][..],
+            148,
             "fea1981069624c38e2c865352a3e2d9c2a493e3c66180ef8a57c587cd648f73d",
         ),
-        (
-            "comet_dispatch",
-            &[(231, 128), (243, 4), (281, 128), (293, 4), (331, 128)][..],
-            393,
+        ("comet_dispatch",
+            &[(131, 128), (143, 4), (181, 128), (193, 4), (231, 128)][..],
+            293,
             "d87a90eea04c3d844614d1de4b5fe92cbef3b99779cfc85ec320dbdced7fe5a6",
         ),
     ] {
@@ -397,7 +396,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
         let rom = fs::read(&path).map_err(|e| e.to_string())?;
         if cart == "comet_dispatch" {
             let mut sample = PadSession::open(&rom)?;
-            sample.advance(0, 220)?;
+            sample.advance(0, 120)?;
             let mut pixels = sample.pixels();
             let (lane, column) = Lanes::read(&pixels)
                 .comet
@@ -411,7 +410,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
             if Lanes::read(&pixels).comet.is_some() {
                 return Err("ambiguous visible comets produced a companion target".into());
             }
-            for start in [0, 175, 208] {
+            for start in [0, 75, 108] {
                 let ordinary = visible_pilot(&rom, false, start)?;
                 if visible_pilot(&rom, true, start)? != ordinary {
                     return Err("companion changed controller choices or target frame".into());
@@ -419,7 +418,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
             }
         }
         let mut delays = Vec::new();
-        for start in 210..218 {
+        for start in 110..118 {
             let mut pressed = PadSession::open(&rom)?;
             let mut idle = PadSession::open(&rom)?;
             pressed.advance(0, start)?;

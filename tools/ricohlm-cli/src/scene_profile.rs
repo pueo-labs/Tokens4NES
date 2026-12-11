@@ -113,26 +113,22 @@ fn game_gallery(root: &Path) -> Result<(), String> {
     for (cart, end, taps) in [
         ("midnight_signal_sxrom", 210, &[][..]),
         ("midnight_signal_ja_sxrom", 210, &[][..]),
-        ("turtle_sxrom", 750, &[(220, 128), (460, 32)][..]),
+        ("turtle_sxrom", 650, &[(120, 128), (360, 32)][..]),
         ("low_water_sxrom", 260, &[(220, 1)][..]),
         (
             "notice_board_sxrom",
-            248,
-            &[(200, 4), (212, 32), (224, 128), (236, 1)][..],
+            148,
+            &[(100, 4), (112, 32), (124, 128), (136, 1)][..],
         ),
-        (
-            "comet_dispatch_sxrom",
-            393,
-            &[(231, 128), (243, 4), (281, 128), (293, 4), (331, 128)][..],
-        ),
+        ("comet_dispatch_sxrom", 293, &[(131, 128), (143, 4), (181, 128), (193, 4), (231, 128)][..]),
         ("museum_sxrom", 248, &[(220, 4)][..]),
         ("signal_chat_sxrom", 290, &[(220, 4)][..]),
         ("prompt_painter_sxrom", 480, &[(220, 2), (230, 128)][..]),
         ("signal_voice_sxrom", 290, &[(220, 4)][..]),
         ("intermission_club_sxrom", 360, &[(230, 128)][..]),
         ("nowhere_am_sxrom", 290, &[(220, 4)][..]),
-        ("pulse_deck_sxrom", 290, &[(220, 1)][..]),
-        ("second_shift_sxrom", 290, &[][..]),
+        ("pulse_deck_sxrom", 190, &[(120, 1)][..]),
+        ("second_shift_sxrom", 190, &[][..]),
     ] {
         let rom =
             fs::read(root.join("build").join(format!("{cart}.nes"))).map_err(|e| e.to_string())?;
@@ -179,19 +175,23 @@ pub fn run(root: &Path) -> Result<(), String> {
     let (setup, cell) = crate::t0::span_costs(root)?;
     check_pressure(setup, cell)?;
     println!("sim65 page-local span setup {setup} cycles, {cell} cycles per cell");
-    for (name, pad, title_patterns) in [
+    // `boot` is the frames the cart reaches its title sooner since the byte-wise boot CRC,
+    // so each snapshot samples the same moment of the scene as before.
+    for (name, pad, title_patterns, boot) in [
         (
             "midnight_signal_sxrom",
             vec![(220, 128), (222, 0), (240, 128), (242, 0)],
             119,
+            0,
         ),
         (
             "midnight_signal_mmc5",
             vec![(220, 128), (222, 0), (240, 128), (242, 0)],
             119,
+            0,
         ),
-        ("notice_board_sxrom", vec![(220, 128), (222, 0)], 80),
-        ("pulse_deck_sxrom", vec![(220, 1), (222, 0)], 105),
+        ("notice_board_sxrom", vec![(120, 128), (122, 0)], 80, 100),
+        ("pulse_deck_sxrom", vec![(120, 1), (122, 0)], 105, 100),
     ] {
         let rom = root.join("build").join(format!("{name}.nes"));
         if name.starts_with("midnight_signal_") {
@@ -201,7 +201,8 @@ pub fn run(root: &Path) -> Result<(), String> {
         }
         let sha = sha256_hex(&fs::read(&rom).map_err(|e| e.to_string())?);
         let mut previous: Option<Vec<u8>> = None;
-        for end in [210, 700, 6000] {
+        for mark in [210, 700, 6000] {
+            let end = mark - boot;
             let r = run_nes_rom(
                 &rom,
                 RunConfig {
@@ -211,7 +212,7 @@ pub fn run(root: &Path) -> Result<(), String> {
                     ..Default::default()
                 },
             )?;
-            if end == 6000 {
+            if mark == 6000 {
                 let worst = r.render_work.iter().find(|w| w.frame == r.max_nmi_frame && w.cycles == r.max_nmi_cyc)
                     .ok_or("missing measured peak interrupt")?;
                 let crowded = r.render_work.iter().max_by_key(|w|w.sprite_peak).ok_or("missing sprite sample")?;
@@ -246,12 +247,12 @@ pub fn run(root: &Path) -> Result<(), String> {
                 );
             }
             previous = Some(map[..960].to_vec());
-            if end == 700
+            if mark == 700
                 && (r.phase_cycles[2..22].iter().sum::<u64>() == 0 || !r.tokens.is_empty())
             {
                 return Err(format!("{name} missed the pre-token inference interval"));
             }
-            if end == 6000 && r.tokens.len() != 4 {
+            if mark == 6000 && r.tokens.len() != 4 {
                 return Err(format!("{name} failed to complete the four-token route"));
             }
             let (patterns, bytes) = pack(map)?;
@@ -260,7 +261,7 @@ pub fn run(root: &Path) -> Result<(), String> {
                 .iter()
                 .map(|&id| &r.bg_patterns[usize::from(id) * 16..usize::from(id) * 16 + 16])
                 .collect();
-            if (end == 210 && patterns != title_patterns) || r.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            if (mark == 210 && patterns != title_patterns) || r.max_nmi_cyc > NTSC_VBLANK_BUDGET {
                 return Err(format!(
                     "scene or NMI budget mismatch on {name} at frame {end} ({patterns} patterns, {} cycles)",
                     r.max_nmi_cyc
