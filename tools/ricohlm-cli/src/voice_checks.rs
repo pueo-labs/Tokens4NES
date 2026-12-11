@@ -140,6 +140,7 @@ pub fn verify(root: &Path, generate: bool) -> Result<(), String> {
         )
         .unwrap();
     }
+    doc.push_str("\n[Voice Booth](voice-booth.md) adds a separate learned word-context cartridge and synchronized portrait. The measurements above describe Signal Voice.\n");
     let path = root.join("docs/voice-coverage.md");
     if generate {
         std::fs::write(path, doc).map_err(|e| e.to_string())?;
