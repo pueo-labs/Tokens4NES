@@ -102,6 +102,7 @@ cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- all
 - [NES student experiment](docs/nes-student.md) - training commands, held-out results and the faster authored control
 - [Choose a model for a game](docs/game-components.md) - playable examples, actual bank costs, controller screenshots and integration contracts
 - [Native tile study](docs/native-tile-study.md) - what 64, 128 or 192 learned tiles preserve on unseen game screens
+- [Graphics representation ceiling](docs/graphics-ceiling.md) - E1 for #77: held-out Quick Draw drawings encoded by an oracle into each candidate NES picture format, with byte costs, proxy scores and prepared human naming sheets
 - [Custom speech, animated portraits and image models](docs/voice-and-pixel-research.md) - native representations, training sources and acceptance tests
 - [Voice coverage](docs/voice-coverage.md) - phoneme and APU coverage for the spoken captions
 - [Next Frontier](docs/next-frontier.md) - V2 6502-co-designed BitNet b1.58 / T-MAC LUT-GEMV, agentic NES architecture, and 2A03 speech

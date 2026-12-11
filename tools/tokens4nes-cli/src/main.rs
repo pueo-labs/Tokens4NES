@@ -6,6 +6,7 @@ mod agent;
 mod audit;
 mod roof;
 mod imagine;
+mod graphics_ceiling;
 mod voice_model;
 mod console_bench;
 mod convert;
@@ -121,6 +122,8 @@ VERIFICATION VERBS (100% Rust, zero Python):
   playtest  [--json]
             Run zero-cost Rust 2x2 graph coverage & rough-edge pad fuzzer (#25)
   imagine fetch <directory> | train <directory> <new-model> | grade <directory> <model> | refine <directory> <new-model>
+  graphics-ceiling <drawing-directory> <out-directory>
+            Fetch pinned Quick Draw strokes and score oracle encodings per NES format (E1, #77)
   voice-study <CMUdict>
   mesen-imagine <model> --mesen <path>
   mesen-booth <CMUdict> --mesen <path>
@@ -1046,6 +1049,10 @@ fn main() -> ExitCode {
             _ => Err("voice-study <pinned-cmudict-file>".into())
         },
         "imagine" => imagine::run(&args[1..]),
+        "graphics-ceiling" => match &args[1..] {
+            [dir, out] => graphics_ceiling::run(Path::new(dir), Path::new(out)),
+            _ => Err("graphics-ceiling <drawing-directory> <out-directory>".into()),
+        },
         "console-bench" => console_bench::run(Path::new("."), &args[1..]),
         "player-check" => player::verify(Path::new(".")),
         "player" => player::run(Path::new("."), &args[1..]),

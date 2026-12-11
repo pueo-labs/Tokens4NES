@@ -1,0 +1,940 @@
+{
+  "canvas": "128x128, strokes scaled by 104/256 and centered, one-pixel Bresenham lines",
+  "codebooks": {
+    "greedy_192_sha256": "60be5546f1da1ba6181845e642403026f78f4d7bb4509f8b54d6455bc9a935a9",
+    "kmeans_192_sha256": "0b90fd847104887f2cbccfbd4a5766cfa66ec775b09023372e4290ee6cf51be9",
+    "training_block_patterns": 47505,
+    "training_tile_patterns_with_reflections": 107412
+  },
+  "comparison_sheet": {
+    "columns": [
+      "native-128",
+      "grid32",
+      "tiles-greedy-192",
+      "tiles-kmeans-64",
+      "tiles-kmeans-192",
+      "metatiles-256",
+      "strokes-5bit-cap64",
+      "strokes-4bit-cap32"
+    ],
+    "rows": [
+      "crab 62",
+      "shark 60",
+      "snail 58",
+      "eye 56",
+      "candle 57",
+      "cactus 62",
+      "tent 60",
+      "whale 58"
+    ]
+  },
+  "experiment": "E1 representation ceiling with oracle encoding (issue #77)",
+  "formats": [
+    {
+      "bytes_per_picture_computed": "4096 B of 2 bpp pattern data plus 256 B nametable",
+      "format": "native-128",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "nonblank_cells": [
+          55.9795,
+          54.6568,
+          57.35
+        ],
+        "output_ink_within_1px": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "reference_ink_within_1px": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "tile_edge_breaks": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "unique_nonblank_tiles": [
+          51.3909,
+          50.1341,
+          52.6636
+        ]
+      },
+      "shared_bytes_computed": "none",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "nonblank_cells": [
+          47.0833,
+          43.625,
+          50.7917
+        ],
+        "output_ink_within_1px": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "reference_ink_within_1px": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "tile_edge_breaks": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "unique_nonblank_tiles": [
+          42.5833,
+          38.9583,
+          45.8333
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "256 B (1,024 cells x 2 bits)",
+      "format": "grid32",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.2147,
+          0.2129,
+          0.2167
+        ],
+        "nonblank_cells": [
+          55.9795,
+          54.6955,
+          57.3068
+        ],
+        "output_ink_within_1px": [
+          0.6595,
+          0.6567,
+          0.6623
+        ],
+        "reference_ink_within_1px": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "tile_edge_breaks": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "unique_nonblank_tiles": [
+          30.4818,
+          29.6886,
+          31.2705
+        ]
+      },
+      "shared_bytes_computed": "4096 B fixed pattern table of all 256 2x2 level tiles",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.2107,
+          0.2052,
+          0.2157
+        ],
+        "nonblank_cells": [
+          47.0833,
+          43.5,
+          50.6667
+        ],
+        "output_ink_within_1px": [
+          0.6513,
+          0.6437,
+          0.6599
+        ],
+        "reference_ink_within_1px": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "tile_edge_breaks": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "unique_nonblank_tiles": [
+          26.0,
+          24.0417,
+          28.125
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "256 B nametable (192 B if packed at 6 bits per cell)",
+      "format": "tiles-greedy-64",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.4874,
+          0.478,
+          0.497
+        ],
+        "nonblank_cells": [
+          31.2205,
+          30.2682,
+          32.1886
+        ],
+        "output_ink_within_1px": [
+          0.9907,
+          0.9898,
+          0.9915
+        ],
+        "reference_ink_within_1px": [
+          0.6948,
+          0.685,
+          0.7049
+        ],
+        "tile_edge_breaks": [
+          0.6678,
+          0.6544,
+          0.6807
+        ],
+        "unique_nonblank_tiles": [
+          20.4091,
+          19.8886,
+          20.925
+        ]
+      },
+      "shared_bytes_computed": "1024 B CHR (64 tiles x 16 B), tile-study greedy",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.4872,
+          0.4497,
+          0.5216
+        ],
+        "nonblank_cells": [
+          25.4583,
+          22.625,
+          28.2083
+        ],
+        "output_ink_within_1px": [
+          0.9932,
+          0.9898,
+          0.9962
+        ],
+        "reference_ink_within_1px": [
+          0.6834,
+          0.6374,
+          0.725
+        ],
+        "tile_edge_breaks": [
+          0.6461,
+          0.6007,
+          0.6919
+        ],
+        "unique_nonblank_tiles": [
+          16.25,
+          14.3333,
+          18.0417
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "256 B nametable (224 B if packed at 7 bits per cell)",
+      "format": "tiles-greedy-128",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.5826,
+          0.5755,
+          0.59
+        ],
+        "nonblank_cells": [
+          37.7364,
+          36.7182,
+          38.7614
+        ],
+        "output_ink_within_1px": [
+          0.9893,
+          0.9884,
+          0.9901
+        ],
+        "reference_ink_within_1px": [
+          0.8251,
+          0.8189,
+          0.8309
+        ],
+        "tile_edge_breaks": [
+          0.609,
+          0.5967,
+          0.6211
+        ],
+        "unique_nonblank_tiles": [
+          27.0568,
+          26.3841,
+          27.7045
+        ]
+      },
+      "shared_bytes_computed": "2048 B CHR (128 tiles x 16 B), tile-study greedy",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.5918,
+          0.5656,
+          0.6176
+        ],
+        "nonblank_cells": [
+          30.875,
+          27.9583,
+          33.9583
+        ],
+        "output_ink_within_1px": [
+          0.9915,
+          0.9884,
+          0.9946
+        ],
+        "reference_ink_within_1px": [
+          0.8172,
+          0.7891,
+          0.8449
+        ],
+        "tile_edge_breaks": [
+          0.5777,
+          0.5298,
+          0.6261
+        ],
+        "unique_nonblank_tiles": [
+          21.5417,
+          19.5,
+          23.5
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "256 B nametable (256 B if packed at 8 bits per cell)",
+      "format": "tiles-greedy-192",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.6566,
+          0.6502,
+          0.6629
+        ],
+        "nonblank_cells": [
+          45.275,
+          44.1909,
+          46.3727
+        ],
+        "output_ink_within_1px": [
+          0.9907,
+          0.99,
+          0.9915
+        ],
+        "reference_ink_within_1px": [
+          0.9061,
+          0.9014,
+          0.9104
+        ],
+        "tile_edge_breaks": [
+          0.4852,
+          0.4739,
+          0.4961
+        ],
+        "unique_nonblank_tiles": [
+          34.1091,
+          33.2136,
+          34.975
+        ]
+      },
+      "shared_bytes_computed": "3072 B CHR (192 tiles x 16 B), tile-study greedy",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.6744,
+          0.6571,
+          0.6928
+        ],
+        "nonblank_cells": [
+          37.75,
+          34.5417,
+          40.8333
+        ],
+        "output_ink_within_1px": [
+          0.9926,
+          0.9899,
+          0.9954
+        ],
+        "reference_ink_within_1px": [
+          0.909,
+          0.8907,
+          0.9243
+        ],
+        "tile_edge_breaks": [
+          0.449,
+          0.4062,
+          0.492
+        ],
+        "unique_nonblank_tiles": [
+          27.625,
+          25.1667,
+          30.0
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "256 B nametable (192 B if packed at 6 bits per cell)",
+      "format": "tiles-kmeans-64",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.4564,
+          0.4474,
+          0.4645
+        ],
+        "nonblank_cells": [
+          34.7591,
+          33.7614,
+          35.8
+        ],
+        "output_ink_within_1px": [
+          0.9902,
+          0.9894,
+          0.9911
+        ],
+        "reference_ink_within_1px": [
+          0.7045,
+          0.6963,
+          0.7124
+        ],
+        "tile_edge_breaks": [
+          0.7083,
+          0.6976,
+          0.7196
+        ],
+        "unique_nonblank_tiles": [
+          21.8045,
+          21.3227,
+          22.3136
+        ]
+      },
+      "shared_bytes_computed": "1024 B CHR (64 tiles x 16 B), count-weighted k-means++ seeding plus 8 medoid Lloyd rounds",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.4551,
+          0.4213,
+          0.4838
+        ],
+        "nonblank_cells": [
+          28.625,
+          25.7083,
+          31.4583
+        ],
+        "output_ink_within_1px": [
+          0.9909,
+          0.9873,
+          0.9944
+        ],
+        "reference_ink_within_1px": [
+          0.6957,
+          0.6477,
+          0.7312
+        ],
+        "tile_edge_breaks": [
+          0.6996,
+          0.6634,
+          0.7357
+        ],
+        "unique_nonblank_tiles": [
+          18.4583,
+          16.625,
+          20.4583
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "256 B nametable (224 B if packed at 7 bits per cell)",
+      "format": "tiles-kmeans-128",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.5551,
+          0.5475,
+          0.5626
+        ],
+        "nonblank_cells": [
+          42.1386,
+          41.1023,
+          43.2318
+        ],
+        "output_ink_within_1px": [
+          0.9911,
+          0.9903,
+          0.9918
+        ],
+        "reference_ink_within_1px": [
+          0.8376,
+          0.8321,
+          0.8429
+        ],
+        "tile_edge_breaks": [
+          0.6216,
+          0.6096,
+          0.6332
+        ],
+        "unique_nonblank_tiles": [
+          29.5909,
+          28.9023,
+          30.2864
+        ]
+      },
+      "shared_bytes_computed": "2048 B CHR (128 tiles x 16 B), count-weighted k-means++ seeding plus 8 medoid Lloyd rounds",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.5618,
+          0.5351,
+          0.5879
+        ],
+        "nonblank_cells": [
+          35.1667,
+          32.3333,
+          38.125
+        ],
+        "output_ink_within_1px": [
+          0.9905,
+          0.987,
+          0.9938
+        ],
+        "reference_ink_within_1px": [
+          0.8375,
+          0.8063,
+          0.8667
+        ],
+        "tile_edge_breaks": [
+          0.5921,
+          0.5437,
+          0.6407
+        ],
+        "unique_nonblank_tiles": [
+          24.625,
+          22.375,
+          27.0
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "256 B nametable (256 B if packed at 8 bits per cell)",
+      "format": "tiles-kmeans-192",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.6059,
+          0.5988,
+          0.613
+        ],
+        "nonblank_cells": [
+          45.3295,
+          44.1705,
+          46.4523
+        ],
+        "output_ink_within_1px": [
+          0.9917,
+          0.9911,
+          0.9924
+        ],
+        "reference_ink_within_1px": [
+          0.8838,
+          0.8792,
+          0.8884
+        ],
+        "tile_edge_breaks": [
+          0.5319,
+          0.521,
+          0.5425
+        ],
+        "unique_nonblank_tiles": [
+          33.3705,
+          32.5864,
+          34.1477
+        ]
+      },
+      "shared_bytes_computed": "3072 B CHR (192 tiles x 16 B), count-weighted k-means++ seeding plus 8 medoid Lloyd rounds",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.6182,
+          0.5984,
+          0.6403
+        ],
+        "nonblank_cells": [
+          37.6667,
+          34.5,
+          40.8333
+        ],
+        "output_ink_within_1px": [
+          0.9937,
+          0.9912,
+          0.9962
+        ],
+        "reference_ink_within_1px": [
+          0.8871,
+          0.8695,
+          0.9037
+        ],
+        "tile_edge_breaks": [
+          0.5151,
+          0.4739,
+          0.5546
+        ],
+        "unique_nonblank_tiles": [
+          27.9583,
+          25.2917,
+          30.5
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "64 B (8x8 metatile IDs)",
+      "format": "metatiles-64",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.162,
+          0.1548,
+          0.1691
+        ],
+        "nonblank_cells": [
+          11.7045,
+          11.1636,
+          12.2477
+        ],
+        "output_ink_within_1px": [
+          0.9555,
+          0.9467,
+          0.9626
+        ],
+        "reference_ink_within_1px": [
+          0.255,
+          0.2454,
+          0.2652
+        ],
+        "tile_edge_breaks": [
+          0.9041,
+          0.8972,
+          0.9104
+        ],
+        "unique_nonblank_tiles": [
+          7.7977,
+          7.4705,
+          8.1182
+        ]
+      },
+      "shared_bytes_computed": "256 B metatile table (64 x 4 tile IDs) plus 3072 B CHR (the 192 k-means tiles)",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.134,
+          0.1078,
+          0.1604
+        ],
+        "nonblank_cells": [
+          7.7917,
+          6.0,
+          9.5417
+        ],
+        "output_ink_within_1px": [
+          0.9733,
+          0.9545,
+          0.9882
+        ],
+        "reference_ink_within_1px": [
+          0.2022,
+          0.1661,
+          0.2371
+        ],
+        "tile_edge_breaks": [
+          0.9258,
+          0.9021,
+          0.9496
+        ],
+        "unique_nonblank_tiles": [
+          5.3333,
+          4.0833,
+          6.5417
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "64 B (8x8 metatile IDs)",
+      "format": "metatiles-256",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.3268,
+          0.3182,
+          0.3352
+        ],
+        "nonblank_cells": [
+          23.9568,
+          23.1932,
+          24.6727
+        ],
+        "output_ink_within_1px": [
+          0.9757,
+          0.9739,
+          0.9775
+        ],
+        "reference_ink_within_1px": [
+          0.5031,
+          0.492,
+          0.5132
+        ],
+        "tile_edge_breaks": [
+          0.7854,
+          0.7755,
+          0.7953
+        ],
+        "unique_nonblank_tiles": [
+          16.1864,
+          15.7432,
+          16.6114
+        ]
+      },
+      "shared_bytes_computed": "1024 B metatile table (256 x 4 tile IDs) plus 3072 B CHR (the 192 k-means tiles)",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.337,
+          0.3053,
+          0.3649
+        ],
+        "nonblank_cells": [
+          20.125,
+          18.0,
+          22.25
+        ],
+        "output_ink_within_1px": [
+          0.9813,
+          0.9749,
+          0.9872
+        ],
+        "reference_ink_within_1px": [
+          0.5129,
+          0.4706,
+          0.5537
+        ],
+        "tile_edge_breaks": [
+          0.7848,
+          0.7515,
+          0.816
+        ],
+        "unique_nonblank_tiles": [
+          13.5417,
+          12.0,
+          15.0417
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "1 + ceil(points x 11 / 8) B, mean in stroke_programs",
+      "format": "strokes-5bit-cap64",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.2158,
+          0.2096,
+          0.2222
+        ],
+        "nonblank_cells": [
+          55.4068,
+          54.0182,
+          56.7
+        ],
+        "output_ink_within_1px": [
+          0.9036,
+          0.895,
+          0.912
+        ],
+        "reference_ink_within_1px": [
+          0.8992,
+          0.8903,
+          0.9074
+        ],
+        "tile_edge_breaks": [
+          0.2587,
+          0.248,
+          0.2707
+        ],
+        "unique_nonblank_tiles": [
+          48.9795,
+          47.6727,
+          50.1523
+        ]
+      },
+      "shared_bytes_computed": "none in data; needs a line rasterizer and 4096 B CHR-RAM upload per canvas",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.2044,
+          0.1739,
+          0.2402
+        ],
+        "nonblank_cells": [
+          47.9167,
+          43.9583,
+          51.9167
+        ],
+        "output_ink_within_1px": [
+          0.8831,
+          0.8406,
+          0.9189
+        ],
+        "reference_ink_within_1px": [
+          0.8814,
+          0.8407,
+          0.9195
+        ],
+        "tile_edge_breaks": [
+          0.2808,
+          0.2297,
+          0.3351
+        ],
+        "unique_nonblank_tiles": [
+          41.5,
+          37.5,
+          45.3333
+        ]
+      }
+    },
+    {
+      "bytes_per_picture_computed": "1 + ceil(points x 9 / 8) B, mean in stroke_programs",
+      "format": "strokes-4bit-cap32",
+      "seen_classes": {
+        "drawings": 440,
+        "ink_iou": [
+          0.0924,
+          0.0887,
+          0.0959
+        ],
+        "nonblank_cells": [
+          50.9568,
+          49.8614,
+          52.1341
+        ],
+        "output_ink_within_1px": [
+          0.5478,
+          0.5365,
+          0.5587
+        ],
+        "reference_ink_within_1px": [
+          0.5072,
+          0.4955,
+          0.5194
+        ],
+        "tile_edge_breaks": [
+          0.6335,
+          0.6222,
+          0.6446
+        ],
+        "unique_nonblank_tiles": [
+          41.825,
+          40.6705,
+          43.0
+        ]
+      },
+      "shared_bytes_computed": "none in data; needs a line rasterizer and 4096 B CHR-RAM upload per canvas",
+      "unseen_classes": {
+        "drawings": 24,
+        "ink_iou": [
+          0.0906,
+          0.071,
+          0.1114
+        ],
+        "nonblank_cells": [
+          43.6667,
+          39.9167,
+          47.625
+        ],
+        "output_ink_within_1px": [
+          0.5592,
+          0.4976,
+          0.6218
+        ],
+        "reference_ink_within_1px": [
+          0.5264,
+          0.4589,
+          0.5959
+        ],
+        "tile_edge_breaks": [
+          0.6242,
+          0.5621,
+          0.6847
+        ],
+        "unique_nonblank_tiles": [
+          35.5417,
+          31.7083,
+          39.1667
+        ]
+      }
+    }
+  ],
+  "held_out_raw_points": {
+    "max": 841,
+    "mean": 45.3987,
+    "median": 40
+  },
+  "interval": "mean with seeded percentile bootstrap 95% interval over drawings, 2000 resamples",
+  "metrics": [
+    "ink_iou",
+    "reference_ink_within_1px",
+    "output_ink_within_1px",
+    "tile_edge_breaks",
+    "unique_nonblank_tiles",
+    "nonblank_cells"
+  ],
+  "proxies_only": "Automatic proxies against the stroke-rendered reference. No human has judged these pictures.",
+  "schema": 1,
+  "source": {
+    "dataset": "Quick Draw simplified strokes, CC BY 4.0, https://github.com/googlecreativelab/quickdraw-dataset",
+    "drawings_per_class": 64,
+    "held_out": "drawings 56 to 63 of every class; cactus, tent and whale never train",
+    "held_out_line_matches_numpy_bitmap_row": [
+      392,
+      464
+    ],
+    "pins": "test/graphics-ceiling/strokes.txt",
+    "training": "first 48 drawings of the 55 training classes",
+    "training_drawings": 2640
+  },
+  "stroke_programs": [
+    {
+      "drawings": 464,
+      "max_bytes": 1249.0,
+      "max_points": 587.0,
+      "mean_bytes": 96.4138,
+      "mean_points": 44.6897,
+      "setting": "strokes-8bit-uncapped"
+    },
+    {
+      "drawings": 464,
+      "max_bytes": 89.0,
+      "max_points": 64.0,
+      "mean_bytes": 52.4763,
+      "mean_points": 37.1185,
+      "setting": "strokes-5bit-cap64"
+    },
+    {
+      "drawings": 464,
+      "max_bytes": 37.0,
+      "max_points": 32.0,
+      "mean_bytes": 27.3297,
+      "mean_points": 23.0453,
+      "setting": "strokes-4bit-cap32"
+    }
+  ]
+}

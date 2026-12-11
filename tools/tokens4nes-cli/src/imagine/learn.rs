@@ -33,7 +33,7 @@ pub fn features(text: &str, seed: u8) -> Vec<usize> {
     add(124 + usize::from(seed & 3));
     active
 }
-pub(super) fn rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+pub(crate) fn rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
     INDEX.lines().map(|l| {
         let mut p = l.split_whitespace();
         (p.next().unwrap(), p.next().unwrap(), p.next().unwrap())
@@ -91,7 +91,7 @@ pub fn fetch(dir: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-pub(super) fn drawings(dir: &Path, word: &str, sha: &str) -> Result<Vec<Vec<u8>>, String> {
+pub(crate) fn drawings(dir: &Path, word: &str, sha: &str) -> Result<Vec<Vec<u8>>, String> {
     let b = super::bounded_file(&dir.join(format!("{word}.npy")), 50256)?;
     if b.len() != 50256
         || sha256_hex(&b) != sha
