@@ -85,6 +85,7 @@ cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- all
 ## Core Constraints
 
 - **6502 assembly on cart:** All ROM code is ca65 assembly plus converted data tables, enforced by a pure-6502 auditor (`tools/audit/auditor.s`).
+- **Rust on the host:** Every host tool, check and verdict is Rust in `tools/tokens4nes-cli`. The one exception is test-only: MesenCE, the independent second emulator, can only be scripted in Lua, so `test/emu/mesen_driver.lua` is a single small generic driver that replays commands from the Rust tool and reports raw observations. It holds no game knowledge, expected values or verdicts.
 - **Period hardware only:** Commercial MMC1 (SXROM) or MMC5 (EWROM) register maps and stock 2A03 audio.
 - **No committed binaries:** ROMs, weights, and saves stay out of git and releases.
 

@@ -21,7 +21,10 @@ fn prepare_disposable_cfg(cfg: &Path, source: &Path) -> Result<(), String> {
     fs::copy(source, &binary).map_err(|e| format!(
         "Cannot stage the MesenCE standalone executable from {}: {e}", source.display()
     ))?;
-    let settings = r#"{"Debug":{"ScriptWindow":{"AllowIoOsAccess":true}},"Nes":{"Port1":{"Type":"NesController"}}}"#;
+    // The driver blocks inside frame callbacks while Rust judges the frame. MesenCE aborts a
+    // callback after ScriptTimeout seconds (default 1), which a loaded host can exceed, so the
+    // limit is raised; the --timeout wall clock still bounds every run.
+    let settings = r#"{"Debug":{"ScriptWindow":{"AllowIoOsAccess":true,"ScriptTimeout":3600}},"Nes":{"Port1":{"Type":"NesController"}}}"#;
     fs::write(cfg.join("settings.json"), settings).map_err(|e| e.to_string())
 }
 

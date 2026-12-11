@@ -38,7 +38,7 @@ These native 256x240 frames come from ordinary controller sessions in the Rust N
 
 ## 1. Independent MesenCE 2.2.1 Captures (Stock Terminals & Midnight Signal)
 
-Captured directly from official headless **MesenCE 2.2.1** via `tokens4nes-cli mesen-verify` (`test/emu/mesen_verify.lua`, Issue `#5`) and `tokens4nes-cli mesen-midnight` (`test/emu/mesen_midnight.lua`, Issue `#19`):
+Captured directly from official headless **MesenCE 2.2.1** via `tokens4nes-cli mesen-verify` (Issue `#5`) and `tokens4nes-cli mesen-midnight` (Issue `#19`), both running the generic driver `test/emu/mesen_driver.lua`:
 
 | MesenCE 2.2.1 Midnight Signal Title (2bpp Lighthouse) | MesenCE 2.2.1 Ending 1 (Correction Filed) | MesenCE 2.2.1 Ending 2 (Raw Entry Kept) |
 | :---: | :---: | :---: |

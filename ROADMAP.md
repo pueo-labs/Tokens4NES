@@ -195,7 +195,7 @@ The float reference (`FloatTransformer`) and integer reference (`IntTransformer`
 - **Dual-mapper builds:** `tokens4nes_sxrom.nes` (Mapper 1, mirrored fixed banks 15 & 31, CHR-RAM) and `tokens4nes_mmc5.nes` (Mapper 5, EWROM CHR-ROM, `$5205/$5206` multiplier, `$5C00-$5FFF` ExRAM).
 - **Emulator verification (`test/emu/`):**
   - Fast cycle-accurate headless NES-2.0 runner (`tools/tokens4nes-cli/src/nes_emu.rs`, tooling only) executing the actual compiled SXROM and MMC5 `.nes` images end-to-end, verifying T1 layer parity and T2 token parity + CRC-16 on every receipt prompt, and measuring exact cycles/token and SXROM-vs-MMC5 speedup.
-  - Mesen 2 headless Lua verification script (`mesen_verify.lua`) for cross-emulator checks.
+  - One generic MesenCE driver (`mesen_driver.lua`) for cross-emulator checks. The Rust tool owns every input, observation and verdict.
 
 **Exit:** T1 and T2 pass on both `tokens4nes_sxrom.nes` and `tokens4nes_mmc5.nes`; measured cycles and seconds/token for both mappers are published with their parity tier and harness label.
 
