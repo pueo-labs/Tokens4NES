@@ -1,0 +1,3867 @@
+{
+  "classes": [
+    "pear",
+    "umbrella",
+    "mushroom",
+    "octopus",
+    "car",
+    "helicopter",
+    "frog",
+    "bread",
+    "cake",
+    "cactus",
+    "tent",
+    "whale"
+  ],
+  "formats": [
+    "grid32",
+    "tiles-greedy-192",
+    "metatiles-256",
+    "strokes-5bit-cap64",
+    "native-128"
+  ],
+  "items": [
+    {
+      "answer": "umbrella",
+      "captions": [
+        "umbrella",
+        "cake",
+        "helicopter",
+        "tent"
+      ],
+      "drawing_index": 60,
+      "form": "a",
+      "format": "grid32",
+      "item": 1,
+      "key_id": "5941737941893120",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "frog",
+        "car",
+        "helicopter",
+        "mushroom"
+      ],
+      "drawing_index": 57,
+      "form": "a",
+      "format": "native-128",
+      "item": 2,
+      "key_id": "5465204596932608",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "tent",
+        "octopus",
+        "umbrella",
+        "cake"
+      ],
+      "drawing_index": 56,
+      "form": "a",
+      "format": "strokes-5bit-cap64",
+      "item": 3,
+      "key_id": "6629762426470400",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "car",
+        "cactus",
+        "mushroom",
+        "frog"
+      ],
+      "drawing_index": 56,
+      "form": "a",
+      "format": "tiles-greedy-192",
+      "item": 4,
+      "key_id": "4913683027197952",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "umbrella",
+        "helicopter",
+        "octopus",
+        "car"
+      ],
+      "drawing_index": 56,
+      "form": "a",
+      "format": "metatiles-256",
+      "item": 5,
+      "key_id": "5987265987739648",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "octopus",
+        "car",
+        "tent",
+        "helicopter"
+      ],
+      "drawing_index": 59,
+      "form": "a",
+      "format": "tiles-greedy-192",
+      "item": 6,
+      "key_id": "6367601766694912",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "car",
+        "octopus",
+        "helicopter",
+        "tent"
+      ],
+      "drawing_index": 60,
+      "form": "a",
+      "format": "strokes-5bit-cap64",
+      "item": 7,
+      "key_id": "5985342916132864",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "helicopter",
+        "bread",
+        "car",
+        "octopus"
+      ],
+      "drawing_index": 58,
+      "form": "a",
+      "format": "native-128",
+      "item": 8,
+      "key_id": "5435743939854336",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "umbrella",
+        "car",
+        "whale",
+        "pear"
+      ],
+      "drawing_index": 61,
+      "form": "a",
+      "format": "metatiles-256",
+      "item": 9,
+      "key_id": "6101582380793856",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "bread",
+        "octopus",
+        "frog",
+        "pear"
+      ],
+      "drawing_index": 63,
+      "form": "a",
+      "format": "grid32",
+      "item": 10,
+      "key_id": "4944741797986304",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "whale",
+        "octopus",
+        "mushroom",
+        "cake"
+      ],
+      "drawing_index": 62,
+      "form": "a",
+      "format": "strokes-5bit-cap64",
+      "item": 11,
+      "key_id": "4703408843915264",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "whale",
+        "umbrella",
+        "bread",
+        "cactus"
+      ],
+      "drawing_index": 56,
+      "form": "a",
+      "format": "grid32",
+      "item": 12,
+      "key_id": "6475212172296192",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "cake",
+        "mushroom",
+        "tent",
+        "helicopter"
+      ],
+      "drawing_index": 61,
+      "form": "a",
+      "format": "grid32",
+      "item": 13,
+      "key_id": "4650202470285312",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "cake",
+        "frog",
+        "octopus",
+        "helicopter"
+      ],
+      "drawing_index": 59,
+      "form": "a",
+      "format": "native-128",
+      "item": 14,
+      "key_id": "6246421768437760",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "bread",
+        "car",
+        "frog",
+        "umbrella"
+      ],
+      "drawing_index": 62,
+      "form": "a",
+      "format": "grid32",
+      "item": 15,
+      "key_id": "5143729511858176",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "bread",
+        "tent",
+        "mushroom",
+        "cake"
+      ],
+      "drawing_index": 57,
+      "form": "a",
+      "format": "native-128",
+      "item": 16,
+      "key_id": "4547985876713472",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "cake",
+        "bread",
+        "pear",
+        "car"
+      ],
+      "drawing_index": 57,
+      "form": "a",
+      "format": "metatiles-256",
+      "item": 17,
+      "key_id": "6489844958101504",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "cake",
+        "pear",
+        "umbrella",
+        "octopus"
+      ],
+      "drawing_index": 60,
+      "form": "a",
+      "format": "grid32",
+      "item": 18,
+      "key_id": "5691664561602560",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "tent",
+        "frog",
+        "octopus",
+        "mushroom"
+      ],
+      "drawing_index": 61,
+      "form": "a",
+      "format": "grid32",
+      "item": 19,
+      "key_id": "5809872702537728",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "bread",
+        "pear",
+        "tent",
+        "mushroom"
+      ],
+      "drawing_index": 61,
+      "form": "a",
+      "format": "tiles-greedy-192",
+      "item": 20,
+      "key_id": "6615992262197248",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "mushroom",
+        "helicopter",
+        "bread",
+        "pear"
+      ],
+      "drawing_index": 57,
+      "form": "a",
+      "format": "grid32",
+      "item": 21,
+      "key_id": "5118634051502080",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "bread",
+        "cactus",
+        "pear",
+        "tent"
+      ],
+      "drawing_index": 60,
+      "form": "a",
+      "format": "grid32",
+      "item": 22,
+      "key_id": "5395192871911424",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "cactus",
+        "octopus",
+        "cake",
+        "bread"
+      ],
+      "drawing_index": 58,
+      "form": "a",
+      "format": "metatiles-256",
+      "item": 23,
+      "key_id": "6414266183712768",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "car",
+        "cake",
+        "tent",
+        "bread"
+      ],
+      "drawing_index": 58,
+      "form": "a",
+      "format": "metatiles-256",
+      "item": 24,
+      "key_id": "6076309300051968",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "cake",
+        "umbrella",
+        "cactus",
+        "pear"
+      ],
+      "drawing_index": 63,
+      "form": "a",
+      "format": "tiles-greedy-192",
+      "item": 25,
+      "key_id": "5293374292623360",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "mushroom",
+        "car",
+        "bread",
+        "cake"
+      ],
+      "drawing_index": 58,
+      "form": "a",
+      "format": "tiles-greedy-192",
+      "item": 26,
+      "key_id": "5709194487398400",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "whale",
+        "bread",
+        "frog",
+        "cactus"
+      ],
+      "drawing_index": 58,
+      "form": "a",
+      "format": "tiles-greedy-192",
+      "item": 27,
+      "key_id": "5442764227477504",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "helicopter",
+        "umbrella",
+        "pear",
+        "cake"
+      ],
+      "drawing_index": 56,
+      "form": "a",
+      "format": "metatiles-256",
+      "item": 28,
+      "key_id": "5129393649221632",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "helicopter",
+        "octopus",
+        "frog",
+        "cake"
+      ],
+      "drawing_index": 62,
+      "form": "a",
+      "format": "native-128",
+      "item": 29,
+      "key_id": "5880690472124416",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "pear",
+        "tent",
+        "frog",
+        "cake"
+      ],
+      "drawing_index": 63,
+      "form": "a",
+      "format": "metatiles-256",
+      "item": 30,
+      "key_id": "6395043453599744",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "whale",
+        "frog",
+        "bread",
+        "pear"
+      ],
+      "drawing_index": 57,
+      "form": "a",
+      "format": "native-128",
+      "item": 31,
+      "key_id": "6335591262191616",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "cactus",
+        "umbrella",
+        "pear",
+        "mushroom"
+      ],
+      "drawing_index": 60,
+      "form": "a",
+      "format": "native-128",
+      "item": 32,
+      "key_id": "5930687091703808",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "car",
+        "cactus",
+        "tent",
+        "frog"
+      ],
+      "drawing_index": 63,
+      "form": "a",
+      "format": "strokes-5bit-cap64",
+      "item": 33,
+      "key_id": "6635160042733568",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "cake",
+        "car",
+        "helicopter",
+        "tent"
+      ],
+      "drawing_index": 63,
+      "form": "a",
+      "format": "strokes-5bit-cap64",
+      "item": 34,
+      "key_id": "6225153220411392",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "pear",
+        "whale",
+        "mushroom",
+        "helicopter"
+      ],
+      "drawing_index": 59,
+      "form": "a",
+      "format": "strokes-5bit-cap64",
+      "item": 35,
+      "key_id": "5957086661836800",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "bread",
+        "umbrella",
+        "mushroom",
+        "pear"
+      ],
+      "drawing_index": 56,
+      "form": "a",
+      "format": "strokes-5bit-cap64",
+      "item": 36,
+      "key_id": "6196300720635904",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "cactus",
+        "mushroom",
+        "tent",
+        "umbrella"
+      ],
+      "drawing_index": 60,
+      "form": "a",
+      "format": "grid32",
+      "item": 37,
+      "key_id": "5036411516354560",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "umbrella",
+        "tent",
+        "octopus",
+        "bread"
+      ],
+      "drawing_index": 62,
+      "form": "a",
+      "format": "native-128",
+      "item": 38,
+      "key_id": "5067072839090176",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "cactus",
+        "whale",
+        "bread",
+        "pear"
+      ],
+      "drawing_index": 62,
+      "form": "a",
+      "format": "metatiles-256",
+      "item": 39,
+      "key_id": "5057932825722880",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "frog",
+        "octopus",
+        "helicopter",
+        "car"
+      ],
+      "drawing_index": 58,
+      "form": "a",
+      "format": "tiles-greedy-192",
+      "item": 40,
+      "key_id": "6528430306754560",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "umbrella",
+        "bread",
+        "helicopter",
+        "pear"
+      ],
+      "drawing_index": 61,
+      "form": "a",
+      "format": "tiles-greedy-192",
+      "item": 41,
+      "key_id": "5162343099006976",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "bread",
+        "frog",
+        "octopus",
+        "umbrella"
+      ],
+      "drawing_index": 57,
+      "form": "a",
+      "format": "native-128",
+      "item": 42,
+      "key_id": "6170106839171072",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "octopus",
+        "tent",
+        "bread",
+        "cake"
+      ],
+      "drawing_index": 56,
+      "form": "a",
+      "format": "metatiles-256",
+      "item": 43,
+      "key_id": "4835974989217792",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "cactus",
+        "pear",
+        "car",
+        "octopus"
+      ],
+      "drawing_index": 58,
+      "form": "a",
+      "format": "metatiles-256",
+      "item": 44,
+      "key_id": "5833870509342720",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "car",
+        "frog",
+        "octopus",
+        "whale"
+      ],
+      "drawing_index": 60,
+      "form": "a",
+      "format": "tiles-greedy-192",
+      "item": 45,
+      "key_id": "4854782667784192",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "cake",
+        "bread",
+        "cactus",
+        "umbrella"
+      ],
+      "drawing_index": 56,
+      "form": "a",
+      "format": "strokes-5bit-cap64",
+      "item": 46,
+      "key_id": "5836441739329536",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "mushroom",
+        "cactus",
+        "tent",
+        "umbrella"
+      ],
+      "drawing_index": 61,
+      "form": "a",
+      "format": "tiles-greedy-192",
+      "item": 47,
+      "key_id": "5000526745829376",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "octopus",
+        "car",
+        "helicopter",
+        "cactus"
+      ],
+      "drawing_index": 60,
+      "form": "a",
+      "format": "strokes-5bit-cap64",
+      "item": 48,
+      "key_id": "5862530205351936",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "helicopter",
+        "tent",
+        "pear",
+        "cactus"
+      ],
+      "drawing_index": 61,
+      "form": "b",
+      "format": "metatiles-256",
+      "item": 1,
+      "key_id": "6615992262197248",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "helicopter",
+        "octopus",
+        "umbrella",
+        "tent"
+      ],
+      "drawing_index": 58,
+      "form": "b",
+      "format": "strokes-5bit-cap64",
+      "item": 2,
+      "key_id": "6414266183712768",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "frog",
+        "pear",
+        "helicopter",
+        "whale"
+      ],
+      "drawing_index": 58,
+      "form": "b",
+      "format": "metatiles-256",
+      "item": 3,
+      "key_id": "6528430306754560",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "octopus",
+        "helicopter",
+        "tent",
+        "pear"
+      ],
+      "drawing_index": 62,
+      "form": "b",
+      "format": "native-128",
+      "item": 4,
+      "key_id": "4703408843915264",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "whale",
+        "frog",
+        "cactus",
+        "octopus"
+      ],
+      "drawing_index": 57,
+      "form": "b",
+      "format": "grid32",
+      "item": 5,
+      "key_id": "6170106839171072",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "bread",
+        "cactus",
+        "tent",
+        "umbrella"
+      ],
+      "drawing_index": 56,
+      "form": "b",
+      "format": "strokes-5bit-cap64",
+      "item": 6,
+      "key_id": "5129393649221632",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "bread",
+        "pear",
+        "mushroom",
+        "octopus"
+      ],
+      "drawing_index": 61,
+      "form": "b",
+      "format": "tiles-greedy-192",
+      "item": 7,
+      "key_id": "5809872702537728",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "mushroom",
+        "cactus",
+        "helicopter",
+        "car"
+      ],
+      "drawing_index": 61,
+      "form": "b",
+      "format": "metatiles-256",
+      "item": 8,
+      "key_id": "5000526745829376",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "bread",
+        "pear",
+        "helicopter",
+        "cake"
+      ],
+      "drawing_index": 61,
+      "form": "b",
+      "format": "tiles-greedy-192",
+      "item": 9,
+      "key_id": "4650202470285312",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "helicopter",
+        "umbrella",
+        "tent",
+        "car"
+      ],
+      "drawing_index": 60,
+      "form": "b",
+      "format": "tiles-greedy-192",
+      "item": 10,
+      "key_id": "5036411516354560",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "frog",
+        "bread",
+        "whale",
+        "helicopter"
+      ],
+      "drawing_index": 57,
+      "form": "b",
+      "format": "grid32",
+      "item": 11,
+      "key_id": "6335591262191616",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "bread",
+        "cactus",
+        "car",
+        "frog"
+      ],
+      "drawing_index": 56,
+      "form": "b",
+      "format": "metatiles-256",
+      "item": 12,
+      "key_id": "4913683027197952",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "mushroom",
+        "frog",
+        "helicopter",
+        "cake"
+      ],
+      "drawing_index": 58,
+      "form": "b",
+      "format": "metatiles-256",
+      "item": 13,
+      "key_id": "5709194487398400",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "bread",
+        "helicopter",
+        "frog",
+        "mushroom"
+      ],
+      "drawing_index": 61,
+      "form": "b",
+      "format": "metatiles-256",
+      "item": 14,
+      "key_id": "5162343099006976",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "mushroom",
+        "car",
+        "umbrella",
+        "whale"
+      ],
+      "drawing_index": 58,
+      "form": "b",
+      "format": "metatiles-256",
+      "item": 15,
+      "key_id": "5442764227477504",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "umbrella",
+        "mushroom",
+        "pear",
+        "car"
+      ],
+      "drawing_index": 57,
+      "form": "b",
+      "format": "tiles-greedy-192",
+      "item": 16,
+      "key_id": "5118634051502080",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "car",
+        "cactus",
+        "whale",
+        "umbrella"
+      ],
+      "drawing_index": 63,
+      "form": "b",
+      "format": "metatiles-256",
+      "item": 17,
+      "key_id": "5293374292623360",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "mushroom",
+        "frog",
+        "whale",
+        "octopus"
+      ],
+      "drawing_index": 56,
+      "form": "b",
+      "format": "tiles-greedy-192",
+      "item": 18,
+      "key_id": "6475212172296192",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "umbrella",
+        "tent",
+        "octopus",
+        "helicopter"
+      ],
+      "drawing_index": 56,
+      "form": "b",
+      "format": "native-128",
+      "item": 19,
+      "key_id": "6629762426470400",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "bread",
+        "cake",
+        "cactus",
+        "umbrella"
+      ],
+      "drawing_index": 62,
+      "form": "b",
+      "format": "grid32",
+      "item": 20,
+      "key_id": "5880690472124416",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "bread",
+        "cactus",
+        "tent",
+        "frog"
+      ],
+      "drawing_index": 59,
+      "form": "b",
+      "format": "metatiles-256",
+      "item": 21,
+      "key_id": "6367601766694912",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "helicopter",
+        "tent",
+        "pear",
+        "octopus"
+      ],
+      "drawing_index": 63,
+      "form": "b",
+      "format": "tiles-greedy-192",
+      "item": 22,
+      "key_id": "4944741797986304",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "umbrella",
+        "car",
+        "pear",
+        "octopus"
+      ],
+      "drawing_index": 59,
+      "form": "b",
+      "format": "grid32",
+      "item": 23,
+      "key_id": "6246421768437760",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "umbrella",
+        "mushroom",
+        "car",
+        "pear"
+      ],
+      "drawing_index": 57,
+      "form": "b",
+      "format": "strokes-5bit-cap64",
+      "item": 24,
+      "key_id": "6489844958101504",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "car",
+        "helicopter",
+        "octopus",
+        "cactus"
+      ],
+      "drawing_index": 63,
+      "form": "b",
+      "format": "native-128",
+      "item": 25,
+      "key_id": "6635160042733568",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "tent",
+        "helicopter",
+        "umbrella",
+        "car"
+      ],
+      "drawing_index": 60,
+      "form": "b",
+      "format": "native-128",
+      "item": 26,
+      "key_id": "5862530205351936",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "frog",
+        "whale",
+        "cactus",
+        "mushroom"
+      ],
+      "drawing_index": 62,
+      "form": "b",
+      "format": "strokes-5bit-cap64",
+      "item": 27,
+      "key_id": "5057932825722880",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "tent",
+        "cake",
+        "helicopter",
+        "pear"
+      ],
+      "drawing_index": 60,
+      "form": "b",
+      "format": "tiles-greedy-192",
+      "item": 28,
+      "key_id": "5691664561602560",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "car",
+        "octopus",
+        "pear",
+        "cactus"
+      ],
+      "drawing_index": 60,
+      "form": "b",
+      "format": "grid32",
+      "item": 29,
+      "key_id": "5930687091703808",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "octopus",
+        "tent",
+        "mushroom",
+        "cake"
+      ],
+      "drawing_index": 57,
+      "form": "b",
+      "format": "grid32",
+      "item": 30,
+      "key_id": "5465204596932608",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "car",
+        "bread",
+        "helicopter",
+        "whale"
+      ],
+      "drawing_index": 61,
+      "form": "b",
+      "format": "strokes-5bit-cap64",
+      "item": 31,
+      "key_id": "6101582380793856",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "cactus",
+        "umbrella",
+        "helicopter",
+        "car"
+      ],
+      "drawing_index": 58,
+      "form": "b",
+      "format": "grid32",
+      "item": 32,
+      "key_id": "5435743939854336",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "tent",
+        "octopus",
+        "bread",
+        "frog"
+      ],
+      "drawing_index": 60,
+      "form": "b",
+      "format": "metatiles-256",
+      "item": 33,
+      "key_id": "4854782667784192",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "pear",
+        "tent",
+        "car",
+        "octopus"
+      ],
+      "drawing_index": 59,
+      "form": "b",
+      "format": "native-128",
+      "item": 34,
+      "key_id": "5957086661836800",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "helicopter",
+        "pear",
+        "bread",
+        "frog"
+      ],
+      "drawing_index": 58,
+      "form": "b",
+      "format": "strokes-5bit-cap64",
+      "item": 35,
+      "key_id": "5833870509342720",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "umbrella",
+        "frog",
+        "bread",
+        "tent"
+      ],
+      "drawing_index": 62,
+      "form": "b",
+      "format": "tiles-greedy-192",
+      "item": 36,
+      "key_id": "5143729511858176",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "mushroom",
+        "cake",
+        "car",
+        "tent"
+      ],
+      "drawing_index": 56,
+      "form": "b",
+      "format": "native-128",
+      "item": 37,
+      "key_id": "6196300720635904",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "cactus",
+        "cake",
+        "helicopter",
+        "pear"
+      ],
+      "drawing_index": 63,
+      "form": "b",
+      "format": "native-128",
+      "item": 38,
+      "key_id": "6225153220411392",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "umbrella",
+        "pear",
+        "cactus",
+        "bread"
+      ],
+      "drawing_index": 60,
+      "form": "b",
+      "format": "tiles-greedy-192",
+      "item": 39,
+      "key_id": "5941737941893120",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "umbrella",
+        "mushroom",
+        "frog",
+        "whale"
+      ],
+      "drawing_index": 63,
+      "form": "b",
+      "format": "strokes-5bit-cap64",
+      "item": 40,
+      "key_id": "6395043453599744",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "whale",
+        "bread",
+        "car",
+        "octopus"
+      ],
+      "drawing_index": 60,
+      "form": "b",
+      "format": "tiles-greedy-192",
+      "item": 41,
+      "key_id": "5395192871911424",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "frog",
+        "cactus",
+        "umbrella",
+        "tent"
+      ],
+      "drawing_index": 62,
+      "form": "b",
+      "format": "grid32",
+      "item": 42,
+      "key_id": "5067072839090176",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "cactus",
+        "tent",
+        "bread",
+        "frog"
+      ],
+      "drawing_index": 56,
+      "form": "b",
+      "format": "native-128",
+      "item": 43,
+      "key_id": "5836441739329536",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "frog",
+        "whale",
+        "cactus",
+        "cake"
+      ],
+      "drawing_index": 56,
+      "form": "b",
+      "format": "strokes-5bit-cap64",
+      "item": 44,
+      "key_id": "4835974989217792",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "whale",
+        "helicopter",
+        "car",
+        "umbrella"
+      ],
+      "drawing_index": 56,
+      "form": "b",
+      "format": "strokes-5bit-cap64",
+      "item": 45,
+      "key_id": "5987265987739648",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "bread",
+        "helicopter",
+        "car",
+        "frog"
+      ],
+      "drawing_index": 60,
+      "form": "b",
+      "format": "native-128",
+      "item": 46,
+      "key_id": "5985342916132864",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "helicopter",
+        "tent",
+        "frog",
+        "bread"
+      ],
+      "drawing_index": 57,
+      "form": "b",
+      "format": "grid32",
+      "item": 47,
+      "key_id": "4547985876713472",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "pear",
+        "cake",
+        "tent",
+        "frog"
+      ],
+      "drawing_index": 58,
+      "form": "b",
+      "format": "strokes-5bit-cap64",
+      "item": 48,
+      "key_id": "6076309300051968",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "umbrella",
+        "cactus",
+        "bread",
+        "helicopter"
+      ],
+      "drawing_index": 56,
+      "form": "c",
+      "format": "native-128",
+      "item": 1,
+      "key_id": "5129393649221632",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "car",
+        "mushroom",
+        "tent",
+        "umbrella"
+      ],
+      "drawing_index": 58,
+      "form": "c",
+      "format": "strokes-5bit-cap64",
+      "item": 2,
+      "key_id": "5709194487398400",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "helicopter",
+        "pear",
+        "octopus",
+        "cactus"
+      ],
+      "drawing_index": 58,
+      "form": "c",
+      "format": "native-128",
+      "item": 3,
+      "key_id": "6414266183712768",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "tent",
+        "helicopter",
+        "bread",
+        "car"
+      ],
+      "drawing_index": 58,
+      "form": "c",
+      "format": "tiles-greedy-192",
+      "item": 4,
+      "key_id": "5435743939854336",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "whale",
+        "mushroom",
+        "helicopter",
+        "cactus"
+      ],
+      "drawing_index": 57,
+      "form": "c",
+      "format": "tiles-greedy-192",
+      "item": 5,
+      "key_id": "6335591262191616",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "mushroom",
+        "cake",
+        "octopus",
+        "frog"
+      ],
+      "drawing_index": 56,
+      "form": "c",
+      "format": "grid32",
+      "item": 6,
+      "key_id": "6196300720635904",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "cake",
+        "umbrella",
+        "cactus",
+        "whale"
+      ],
+      "drawing_index": 56,
+      "form": "c",
+      "format": "metatiles-256",
+      "item": 7,
+      "key_id": "6475212172296192",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "helicopter",
+        "whale",
+        "cactus",
+        "umbrella"
+      ],
+      "drawing_index": 60,
+      "form": "c",
+      "format": "tiles-greedy-192",
+      "item": 8,
+      "key_id": "5930687091703808",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "bread",
+        "whale",
+        "car",
+        "cake"
+      ],
+      "drawing_index": 60,
+      "form": "c",
+      "format": "grid32",
+      "item": 9,
+      "key_id": "5985342916132864",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "whale",
+        "octopus",
+        "bread",
+        "mushroom"
+      ],
+      "drawing_index": 61,
+      "form": "c",
+      "format": "native-128",
+      "item": 10,
+      "key_id": "6101582380793856",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "cake",
+        "helicopter",
+        "pear",
+        "tent"
+      ],
+      "drawing_index": 61,
+      "form": "c",
+      "format": "metatiles-256",
+      "item": 11,
+      "key_id": "4650202470285312",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "cake",
+        "helicopter",
+        "mushroom",
+        "umbrella"
+      ],
+      "drawing_index": 62,
+      "form": "c",
+      "format": "tiles-greedy-192",
+      "item": 12,
+      "key_id": "5067072839090176",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "cake",
+        "frog",
+        "bread",
+        "mushroom"
+      ],
+      "drawing_index": 61,
+      "form": "c",
+      "format": "strokes-5bit-cap64",
+      "item": 13,
+      "key_id": "5162343099006976",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "pear",
+        "tent",
+        "helicopter",
+        "cake"
+      ],
+      "drawing_index": 56,
+      "form": "c",
+      "format": "native-128",
+      "item": 14,
+      "key_id": "4835974989217792",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "octopus",
+        "car",
+        "frog",
+        "helicopter"
+      ],
+      "drawing_index": 58,
+      "form": "c",
+      "format": "strokes-5bit-cap64",
+      "item": 15,
+      "key_id": "6528430306754560",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "umbrella",
+        "cactus",
+        "pear",
+        "bread"
+      ],
+      "drawing_index": 57,
+      "form": "c",
+      "format": "tiles-greedy-192",
+      "item": 16,
+      "key_id": "4547985876713472",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "umbrella",
+        "tent",
+        "pear",
+        "cake"
+      ],
+      "drawing_index": 56,
+      "form": "c",
+      "format": "grid32",
+      "item": 17,
+      "key_id": "6629762426470400",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "cactus",
+        "umbrella",
+        "cake",
+        "frog"
+      ],
+      "drawing_index": 62,
+      "form": "c",
+      "format": "native-128",
+      "item": 18,
+      "key_id": "5057932825722880",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "frog",
+        "mushroom",
+        "pear",
+        "octopus"
+      ],
+      "drawing_index": 63,
+      "form": "c",
+      "format": "native-128",
+      "item": 19,
+      "key_id": "6395043453599744",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "umbrella",
+        "pear",
+        "tent",
+        "helicopter"
+      ],
+      "drawing_index": 60,
+      "form": "c",
+      "format": "grid32",
+      "item": 20,
+      "key_id": "5862530205351936",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "car",
+        "pear",
+        "mushroom",
+        "frog"
+      ],
+      "drawing_index": 57,
+      "form": "c",
+      "format": "metatiles-256",
+      "item": 21,
+      "key_id": "5118634051502080",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "car",
+        "pear",
+        "tent",
+        "frog"
+      ],
+      "drawing_index": 58,
+      "form": "c",
+      "format": "native-128",
+      "item": 22,
+      "key_id": "5833870509342720",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "frog",
+        "car",
+        "cactus",
+        "bread"
+      ],
+      "drawing_index": 60,
+      "form": "c",
+      "format": "strokes-5bit-cap64",
+      "item": 23,
+      "key_id": "4854782667784192",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "bread",
+        "umbrella",
+        "helicopter",
+        "car"
+      ],
+      "drawing_index": 60,
+      "form": "c",
+      "format": "metatiles-256",
+      "item": 24,
+      "key_id": "5395192871911424",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "helicopter",
+        "octopus",
+        "car",
+        "cactus"
+      ],
+      "drawing_index": 63,
+      "form": "c",
+      "format": "grid32",
+      "item": 25,
+      "key_id": "6635160042733568",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "tent",
+        "cake",
+        "frog",
+        "cactus"
+      ],
+      "drawing_index": 62,
+      "form": "c",
+      "format": "metatiles-256",
+      "item": 26,
+      "key_id": "5143729511858176",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "helicopter",
+        "umbrella",
+        "cake",
+        "mushroom"
+      ],
+      "drawing_index": 62,
+      "form": "c",
+      "format": "tiles-greedy-192",
+      "item": 27,
+      "key_id": "5880690472124416",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "frog",
+        "bread",
+        "cactus",
+        "helicopter"
+      ],
+      "drawing_index": 56,
+      "form": "c",
+      "format": "native-128",
+      "item": 28,
+      "key_id": "5987265987739648",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "umbrella",
+        "mushroom",
+        "whale",
+        "frog"
+      ],
+      "drawing_index": 63,
+      "form": "c",
+      "format": "strokes-5bit-cap64",
+      "item": 29,
+      "key_id": "5293374292623360",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "tent",
+        "whale",
+        "cake",
+        "bread"
+      ],
+      "drawing_index": 56,
+      "form": "c",
+      "format": "grid32",
+      "item": 30,
+      "key_id": "5836441739329536",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "helicopter",
+        "tent",
+        "whale",
+        "cactus"
+      ],
+      "drawing_index": 58,
+      "form": "c",
+      "format": "strokes-5bit-cap64",
+      "item": 31,
+      "key_id": "5442764227477504",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "frog",
+        "cake",
+        "mushroom",
+        "octopus"
+      ],
+      "drawing_index": 63,
+      "form": "c",
+      "format": "grid32",
+      "item": 32,
+      "key_id": "6225153220411392",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "octopus",
+        "mushroom",
+        "tent",
+        "cactus"
+      ],
+      "drawing_index": 59,
+      "form": "c",
+      "format": "tiles-greedy-192",
+      "item": 33,
+      "key_id": "6246421768437760",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "tent",
+        "umbrella",
+        "cake",
+        "octopus"
+      ],
+      "drawing_index": 58,
+      "form": "c",
+      "format": "native-128",
+      "item": 34,
+      "key_id": "6076309300051968",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "car",
+        "cake",
+        "whale",
+        "octopus"
+      ],
+      "drawing_index": 60,
+      "form": "c",
+      "format": "metatiles-256",
+      "item": 35,
+      "key_id": "5691664561602560",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "whale",
+        "cactus",
+        "pear",
+        "octopus"
+      ],
+      "drawing_index": 61,
+      "form": "c",
+      "format": "strokes-5bit-cap64",
+      "item": 36,
+      "key_id": "6615992262197248",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "bread",
+        "pear",
+        "umbrella",
+        "tent"
+      ],
+      "drawing_index": 59,
+      "form": "c",
+      "format": "grid32",
+      "item": 37,
+      "key_id": "5957086661836800",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "bread",
+        "tent",
+        "frog",
+        "whale"
+      ],
+      "drawing_index": 59,
+      "form": "c",
+      "format": "strokes-5bit-cap64",
+      "item": 38,
+      "key_id": "6367601766694912",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "pear",
+        "cactus",
+        "octopus",
+        "frog"
+      ],
+      "drawing_index": 61,
+      "form": "c",
+      "format": "strokes-5bit-cap64",
+      "item": 39,
+      "key_id": "5000526745829376",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "cactus",
+        "mushroom",
+        "car",
+        "pear"
+      ],
+      "drawing_index": 61,
+      "form": "c",
+      "format": "metatiles-256",
+      "item": 40,
+      "key_id": "5809872702537728",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "pear",
+        "helicopter",
+        "whale",
+        "octopus"
+      ],
+      "drawing_index": 62,
+      "form": "c",
+      "format": "grid32",
+      "item": 41,
+      "key_id": "4703408843915264",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "umbrella",
+        "mushroom",
+        "helicopter",
+        "car"
+      ],
+      "drawing_index": 57,
+      "form": "c",
+      "format": "tiles-greedy-192",
+      "item": 42,
+      "key_id": "5465204596932608",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "helicopter",
+        "frog",
+        "cake",
+        "umbrella"
+      ],
+      "drawing_index": 57,
+      "form": "c",
+      "format": "tiles-greedy-192",
+      "item": 43,
+      "key_id": "6170106839171072",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "car",
+        "umbrella",
+        "cake",
+        "bread"
+      ],
+      "drawing_index": 57,
+      "form": "c",
+      "format": "native-128",
+      "item": 44,
+      "key_id": "6489844958101504",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "tent",
+        "whale",
+        "umbrella",
+        "car"
+      ],
+      "drawing_index": 60,
+      "form": "c",
+      "format": "metatiles-256",
+      "item": 45,
+      "key_id": "5941737941893120",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "car",
+        "octopus",
+        "frog",
+        "mushroom"
+      ],
+      "drawing_index": 56,
+      "form": "c",
+      "format": "strokes-5bit-cap64",
+      "item": 46,
+      "key_id": "4913683027197952",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "whale",
+        "pear",
+        "bread",
+        "octopus"
+      ],
+      "drawing_index": 63,
+      "form": "c",
+      "format": "metatiles-256",
+      "item": 47,
+      "key_id": "4944741797986304",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "cake",
+        "frog",
+        "tent",
+        "whale"
+      ],
+      "drawing_index": 60,
+      "form": "c",
+      "format": "metatiles-256",
+      "item": 48,
+      "key_id": "5036411516354560",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "car",
+        "umbrella",
+        "mushroom",
+        "helicopter"
+      ],
+      "drawing_index": 58,
+      "form": "d",
+      "format": "native-128",
+      "item": 1,
+      "key_id": "6528430306754560",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "octopus",
+        "tent",
+        "whale",
+        "pear"
+      ],
+      "drawing_index": 59,
+      "form": "d",
+      "format": "metatiles-256",
+      "item": 2,
+      "key_id": "6246421768437760",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "bread",
+        "frog",
+        "pear",
+        "octopus"
+      ],
+      "drawing_index": 63,
+      "form": "d",
+      "format": "grid32",
+      "item": 3,
+      "key_id": "6395043453599744",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "mushroom",
+        "whale",
+        "octopus",
+        "bread"
+      ],
+      "drawing_index": 60,
+      "form": "d",
+      "format": "strokes-5bit-cap64",
+      "item": 4,
+      "key_id": "5395192871911424",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "tent",
+        "umbrella",
+        "car",
+        "whale"
+      ],
+      "drawing_index": 57,
+      "form": "d",
+      "format": "grid32",
+      "item": 5,
+      "key_id": "6489844958101504",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "helicopter",
+        "frog",
+        "cake",
+        "mushroom"
+      ],
+      "drawing_index": 62,
+      "form": "d",
+      "format": "strokes-5bit-cap64",
+      "item": 6,
+      "key_id": "5143729511858176",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "tent",
+        "mushroom",
+        "umbrella",
+        "car"
+      ],
+      "drawing_index": 56,
+      "form": "d",
+      "format": "tiles-greedy-192",
+      "item": 7,
+      "key_id": "6629762426470400",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "cactus",
+        "cake",
+        "octopus",
+        "car"
+      ],
+      "drawing_index": 63,
+      "form": "d",
+      "format": "strokes-5bit-cap64",
+      "item": 8,
+      "key_id": "4944741797986304",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "cake",
+        "frog",
+        "whale",
+        "cactus"
+      ],
+      "drawing_index": 61,
+      "form": "d",
+      "format": "native-128",
+      "item": 9,
+      "key_id": "5000526745829376",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "helicopter",
+        "tent",
+        "car",
+        "bread"
+      ],
+      "drawing_index": 61,
+      "form": "d",
+      "format": "strokes-5bit-cap64",
+      "item": 10,
+      "key_id": "4650202470285312",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "pear",
+        "mushroom",
+        "umbrella",
+        "cake"
+      ],
+      "drawing_index": 63,
+      "form": "d",
+      "format": "native-128",
+      "item": 11,
+      "key_id": "5293374292623360",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "tent",
+        "bread",
+        "pear",
+        "cake"
+      ],
+      "drawing_index": 60,
+      "form": "d",
+      "format": "strokes-5bit-cap64",
+      "item": 12,
+      "key_id": "5691664561602560",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "tent",
+        "umbrella",
+        "octopus",
+        "car"
+      ],
+      "drawing_index": 62,
+      "form": "d",
+      "format": "metatiles-256",
+      "item": 13,
+      "key_id": "5067072839090176",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "cactus",
+        "mushroom",
+        "tent",
+        "bread"
+      ],
+      "drawing_index": 59,
+      "form": "d",
+      "format": "native-128",
+      "item": 14,
+      "key_id": "6367601766694912",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "octopus",
+        "bread",
+        "car",
+        "mushroom"
+      ],
+      "drawing_index": 62,
+      "form": "d",
+      "format": "tiles-greedy-192",
+      "item": 15,
+      "key_id": "4703408843915264",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "umbrella",
+        "tent",
+        "mushroom",
+        "cake"
+      ],
+      "drawing_index": 56,
+      "form": "d",
+      "format": "grid32",
+      "item": 16,
+      "key_id": "5129393649221632",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "bread",
+        "tent",
+        "cactus",
+        "helicopter"
+      ],
+      "drawing_index": 56,
+      "form": "d",
+      "format": "tiles-greedy-192",
+      "item": 17,
+      "key_id": "5836441739329536",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "umbrella",
+        "octopus",
+        "frog",
+        "tent"
+      ],
+      "drawing_index": 60,
+      "form": "d",
+      "format": "strokes-5bit-cap64",
+      "item": 18,
+      "key_id": "5036411516354560",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "frog",
+        "cake",
+        "mushroom",
+        "whale"
+      ],
+      "drawing_index": 57,
+      "form": "d",
+      "format": "metatiles-256",
+      "item": 19,
+      "key_id": "6170106839171072",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "tent",
+        "frog",
+        "mushroom",
+        "pear"
+      ],
+      "drawing_index": 58,
+      "form": "d",
+      "format": "grid32",
+      "item": 20,
+      "key_id": "5833870509342720",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "pear",
+        "cake",
+        "whale",
+        "cactus"
+      ],
+      "drawing_index": 56,
+      "form": "d",
+      "format": "grid32",
+      "item": 21,
+      "key_id": "4835974989217792",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "frog",
+        "octopus",
+        "whale",
+        "bread"
+      ],
+      "drawing_index": 57,
+      "form": "d",
+      "format": "metatiles-256",
+      "item": 22,
+      "key_id": "6335591262191616",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "bread",
+        "car",
+        "tent",
+        "umbrella"
+      ],
+      "drawing_index": 57,
+      "form": "d",
+      "format": "metatiles-256",
+      "item": 23,
+      "key_id": "4547985876713472",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "cake",
+        "pear",
+        "bread",
+        "helicopter"
+      ],
+      "drawing_index": 61,
+      "form": "d",
+      "format": "native-128",
+      "item": 24,
+      "key_id": "6615992262197248",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "mushroom",
+        "cactus",
+        "helicopter",
+        "car"
+      ],
+      "drawing_index": 58,
+      "form": "d",
+      "format": "metatiles-256",
+      "item": 25,
+      "key_id": "5435743939854336",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "bread",
+        "tent",
+        "cake",
+        "helicopter"
+      ],
+      "drawing_index": 60,
+      "form": "d",
+      "format": "tiles-greedy-192",
+      "item": 26,
+      "key_id": "5862530205351936",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "whale",
+        "car",
+        "octopus",
+        "mushroom"
+      ],
+      "drawing_index": 58,
+      "form": "d",
+      "format": "native-128",
+      "item": 27,
+      "key_id": "5442764227477504",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "octopus",
+        "umbrella",
+        "cake",
+        "pear"
+      ],
+      "drawing_index": 60,
+      "form": "d",
+      "format": "strokes-5bit-cap64",
+      "item": 28,
+      "key_id": "5941737941893120",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "umbrella",
+        "pear",
+        "car",
+        "octopus"
+      ],
+      "drawing_index": 57,
+      "form": "d",
+      "format": "strokes-5bit-cap64",
+      "item": 29,
+      "key_id": "5118634051502080",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "car",
+        "cactus",
+        "frog",
+        "octopus"
+      ],
+      "drawing_index": 60,
+      "form": "d",
+      "format": "native-128",
+      "item": 30,
+      "key_id": "4854782667784192",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "whale",
+        "mushroom",
+        "pear",
+        "tent"
+      ],
+      "drawing_index": 61,
+      "form": "d",
+      "format": "strokes-5bit-cap64",
+      "item": 31,
+      "key_id": "5809872702537728",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "bread",
+        "car",
+        "tent",
+        "octopus"
+      ],
+      "drawing_index": 58,
+      "form": "d",
+      "format": "grid32",
+      "item": 32,
+      "key_id": "6414266183712768",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "cactus",
+        "bread",
+        "whale",
+        "frog"
+      ],
+      "drawing_index": 62,
+      "form": "d",
+      "format": "grid32",
+      "item": 33,
+      "key_id": "5057932825722880",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "frog",
+        "mushroom",
+        "whale",
+        "pear"
+      ],
+      "drawing_index": 57,
+      "form": "d",
+      "format": "metatiles-256",
+      "item": 34,
+      "key_id": "5465204596932608",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "cake",
+        "cactus",
+        "whale",
+        "umbrella"
+      ],
+      "drawing_index": 63,
+      "form": "d",
+      "format": "tiles-greedy-192",
+      "item": 35,
+      "key_id": "6635160042733568",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "cactus",
+        "bread",
+        "whale",
+        "frog"
+      ],
+      "drawing_index": 60,
+      "form": "d",
+      "format": "metatiles-256",
+      "item": 36,
+      "key_id": "5930687091703808",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "bread",
+        "mushroom",
+        "car",
+        "cake"
+      ],
+      "drawing_index": 62,
+      "form": "d",
+      "format": "metatiles-256",
+      "item": 37,
+      "key_id": "5880690472124416",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "cactus",
+        "tent",
+        "cake",
+        "octopus"
+      ],
+      "drawing_index": 58,
+      "form": "d",
+      "format": "grid32",
+      "item": 38,
+      "key_id": "6076309300051968",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "bread",
+        "cake",
+        "mushroom",
+        "helicopter"
+      ],
+      "drawing_index": 58,
+      "form": "d",
+      "format": "native-128",
+      "item": 39,
+      "key_id": "5709194487398400",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "cake",
+        "tent",
+        "car",
+        "whale"
+      ],
+      "drawing_index": 56,
+      "form": "d",
+      "format": "native-128",
+      "item": 40,
+      "key_id": "4913683027197952",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "octopus",
+        "cake",
+        "frog",
+        "mushroom"
+      ],
+      "drawing_index": 63,
+      "form": "d",
+      "format": "tiles-greedy-192",
+      "item": 41,
+      "key_id": "6225153220411392",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "car",
+        "bread",
+        "frog",
+        "helicopter"
+      ],
+      "drawing_index": 60,
+      "form": "d",
+      "format": "tiles-greedy-192",
+      "item": 42,
+      "key_id": "5985342916132864",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "umbrella",
+        "whale",
+        "frog",
+        "mushroom"
+      ],
+      "drawing_index": 56,
+      "form": "d",
+      "format": "strokes-5bit-cap64",
+      "item": 43,
+      "key_id": "6475212172296192",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "bread",
+        "helicopter",
+        "mushroom",
+        "cake"
+      ],
+      "drawing_index": 61,
+      "form": "d",
+      "format": "native-128",
+      "item": 44,
+      "key_id": "5162343099006976",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "mushroom",
+        "pear",
+        "whale",
+        "helicopter"
+      ],
+      "drawing_index": 61,
+      "form": "d",
+      "format": "grid32",
+      "item": 45,
+      "key_id": "6101582380793856",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "cactus",
+        "helicopter",
+        "whale",
+        "mushroom"
+      ],
+      "drawing_index": 56,
+      "form": "d",
+      "format": "tiles-greedy-192",
+      "item": 46,
+      "key_id": "6196300720635904",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "pear",
+        "octopus",
+        "mushroom",
+        "umbrella"
+      ],
+      "drawing_index": 59,
+      "form": "d",
+      "format": "tiles-greedy-192",
+      "item": 47,
+      "key_id": "5957086661836800",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "whale",
+        "car",
+        "bread",
+        "helicopter"
+      ],
+      "drawing_index": 56,
+      "form": "d",
+      "format": "grid32",
+      "item": 48,
+      "key_id": "5987265987739648",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "car",
+        "tent",
+        "umbrella",
+        "frog"
+      ],
+      "drawing_index": 59,
+      "form": "e",
+      "format": "grid32",
+      "item": 1,
+      "key_id": "6367601766694912",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "pear",
+        "whale",
+        "car",
+        "bread"
+      ],
+      "drawing_index": 56,
+      "form": "e",
+      "format": "grid32",
+      "item": 2,
+      "key_id": "4913683027197952",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "octopus",
+        "whale",
+        "cake",
+        "mushroom"
+      ],
+      "drawing_index": 58,
+      "form": "e",
+      "format": "grid32",
+      "item": 3,
+      "key_id": "5709194487398400",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "tent",
+        "whale",
+        "cake",
+        "pear"
+      ],
+      "drawing_index": 57,
+      "form": "e",
+      "format": "strokes-5bit-cap64",
+      "item": 4,
+      "key_id": "6335591262191616",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "helicopter",
+        "mushroom",
+        "car",
+        "tent"
+      ],
+      "drawing_index": 56,
+      "form": "e",
+      "format": "metatiles-256",
+      "item": 5,
+      "key_id": "6196300720635904",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "helicopter",
+        "mushroom",
+        "frog",
+        "whale"
+      ],
+      "drawing_index": 61,
+      "form": "e",
+      "format": "native-128",
+      "item": 6,
+      "key_id": "4650202470285312",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "umbrella",
+        "octopus",
+        "bread",
+        "cactus"
+      ],
+      "drawing_index": 62,
+      "form": "e",
+      "format": "tiles-greedy-192",
+      "item": 7,
+      "key_id": "5057932825722880",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "umbrella",
+        "whale",
+        "mushroom",
+        "frog"
+      ],
+      "drawing_index": 56,
+      "form": "e",
+      "format": "native-128",
+      "item": 8,
+      "key_id": "6475212172296192",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "pear",
+        "octopus",
+        "tent",
+        "mushroom"
+      ],
+      "drawing_index": 57,
+      "form": "e",
+      "format": "native-128",
+      "item": 9,
+      "key_id": "5118634051502080",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "pear",
+        "frog",
+        "octopus",
+        "whale"
+      ],
+      "drawing_index": 59,
+      "form": "e",
+      "format": "metatiles-256",
+      "item": 10,
+      "key_id": "5957086661836800",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "helicopter",
+        "mushroom",
+        "cactus",
+        "umbrella"
+      ],
+      "drawing_index": 57,
+      "form": "e",
+      "format": "strokes-5bit-cap64",
+      "item": 11,
+      "key_id": "5465204596932608",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "cactus",
+        "car",
+        "pear",
+        "umbrella"
+      ],
+      "drawing_index": 61,
+      "form": "e",
+      "format": "grid32",
+      "item": 12,
+      "key_id": "5000526745829376",
+      "page": 1,
+      "unseen_class": true
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "mushroom",
+        "cake",
+        "cactus",
+        "helicopter"
+      ],
+      "drawing_index": 60,
+      "form": "e",
+      "format": "native-128",
+      "item": 13,
+      "key_id": "5691664561602560",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "car",
+        "whale",
+        "umbrella",
+        "frog"
+      ],
+      "drawing_index": 60,
+      "form": "e",
+      "format": "metatiles-256",
+      "item": 14,
+      "key_id": "5985342916132864",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "octopus",
+        "bread",
+        "pear",
+        "mushroom"
+      ],
+      "drawing_index": 61,
+      "form": "e",
+      "format": "grid32",
+      "item": 15,
+      "key_id": "5162343099006976",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "bread",
+        "helicopter",
+        "umbrella",
+        "frog"
+      ],
+      "drawing_index": 62,
+      "form": "e",
+      "format": "strokes-5bit-cap64",
+      "item": 16,
+      "key_id": "5067072839090176",
+      "page": 1,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "cactus",
+        "cake",
+        "mushroom",
+        "umbrella"
+      ],
+      "drawing_index": 56,
+      "form": "e",
+      "format": "tiles-greedy-192",
+      "item": 17,
+      "key_id": "4835974989217792",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "cactus",
+        "frog",
+        "car",
+        "tent"
+      ],
+      "drawing_index": 60,
+      "form": "e",
+      "format": "strokes-5bit-cap64",
+      "item": 18,
+      "key_id": "5930687091703808",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "cactus",
+        "helicopter",
+        "mushroom",
+        "umbrella"
+      ],
+      "drawing_index": 58,
+      "form": "e",
+      "format": "grid32",
+      "item": 19,
+      "key_id": "6528430306754560",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "umbrella",
+        "car",
+        "tent",
+        "mushroom"
+      ],
+      "drawing_index": 60,
+      "form": "e",
+      "format": "native-128",
+      "item": 20,
+      "key_id": "5941737941893120",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "cactus",
+        "whale",
+        "frog",
+        "umbrella"
+      ],
+      "drawing_index": 63,
+      "form": "e",
+      "format": "tiles-greedy-192",
+      "item": 21,
+      "key_id": "6395043453599744",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "cake",
+        "whale",
+        "frog",
+        "helicopter"
+      ],
+      "drawing_index": 62,
+      "form": "e",
+      "format": "strokes-5bit-cap64",
+      "item": 22,
+      "key_id": "5880690472124416",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "cake",
+      "captions": [
+        "cake",
+        "tent",
+        "octopus",
+        "cactus"
+      ],
+      "drawing_index": 63,
+      "form": "e",
+      "format": "metatiles-256",
+      "item": 23,
+      "key_id": "6225153220411392",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "whale",
+        "bread",
+        "helicopter",
+        "frog"
+      ],
+      "drawing_index": 57,
+      "form": "e",
+      "format": "strokes-5bit-cap64",
+      "item": 24,
+      "key_id": "6170106839171072",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "octopus",
+        "tent",
+        "mushroom",
+        "car"
+      ],
+      "drawing_index": 58,
+      "form": "e",
+      "format": "tiles-greedy-192",
+      "item": 25,
+      "key_id": "6076309300051968",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "cake",
+        "pear",
+        "tent",
+        "car"
+      ],
+      "drawing_index": 58,
+      "form": "e",
+      "format": "tiles-greedy-192",
+      "item": 26,
+      "key_id": "5833870509342720",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "tent",
+        "whale",
+        "car",
+        "bread"
+      ],
+      "drawing_index": 58,
+      "form": "e",
+      "format": "grid32",
+      "item": 27,
+      "key_id": "5442764227477504",
+      "page": 2,
+      "unseen_class": true
+    },
+    {
+      "answer": "pear",
+      "captions": [
+        "car",
+        "helicopter",
+        "octopus",
+        "pear"
+      ],
+      "drawing_index": 61,
+      "form": "e",
+      "format": "grid32",
+      "item": 28,
+      "key_id": "6615992262197248",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "pear",
+        "car",
+        "octopus",
+        "whale"
+      ],
+      "drawing_index": 58,
+      "form": "e",
+      "format": "tiles-greedy-192",
+      "item": 29,
+      "key_id": "6414266183712768",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "bread",
+        "cactus",
+        "frog",
+        "octopus"
+      ],
+      "drawing_index": 60,
+      "form": "e",
+      "format": "native-128",
+      "item": 30,
+      "key_id": "5395192871911424",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "whale",
+        "octopus",
+        "frog",
+        "helicopter"
+      ],
+      "drawing_index": 56,
+      "form": "e",
+      "format": "tiles-greedy-192",
+      "item": 31,
+      "key_id": "5987265987739648",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "helicopter",
+      "captions": [
+        "helicopter",
+        "bread",
+        "cake",
+        "tent"
+      ],
+      "drawing_index": 60,
+      "form": "e",
+      "format": "metatiles-256",
+      "item": 32,
+      "key_id": "5862530205351936",
+      "page": 2,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "pear",
+        "cake",
+        "octopus",
+        "tent"
+      ],
+      "drawing_index": 63,
+      "form": "e",
+      "format": "native-128",
+      "item": 33,
+      "key_id": "4944741797986304",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "tent",
+        "frog",
+        "car",
+        "cactus"
+      ],
+      "drawing_index": 58,
+      "form": "e",
+      "format": "strokes-5bit-cap64",
+      "item": 34,
+      "key_id": "5435743939854336",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "mushroom",
+      "captions": [
+        "pear",
+        "mushroom",
+        "cactus",
+        "tent"
+      ],
+      "drawing_index": 61,
+      "form": "e",
+      "format": "native-128",
+      "item": 35,
+      "key_id": "5809872702537728",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "octopus",
+        "frog",
+        "mushroom",
+        "tent"
+      ],
+      "drawing_index": 59,
+      "form": "e",
+      "format": "strokes-5bit-cap64",
+      "item": 36,
+      "key_id": "6246421768437760",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "tent",
+        "whale",
+        "helicopter",
+        "mushroom"
+      ],
+      "drawing_index": 56,
+      "form": "e",
+      "format": "metatiles-256",
+      "item": 37,
+      "key_id": "6629762426470400",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "frog",
+        "umbrella",
+        "bread",
+        "whale"
+      ],
+      "drawing_index": 56,
+      "form": "e",
+      "format": "metatiles-256",
+      "item": 38,
+      "key_id": "5836441739329536",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "bread",
+      "captions": [
+        "bread",
+        "car",
+        "octopus",
+        "frog"
+      ],
+      "drawing_index": 57,
+      "form": "e",
+      "format": "strokes-5bit-cap64",
+      "item": 39,
+      "key_id": "4547985876713472",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "cactus",
+      "captions": [
+        "whale",
+        "helicopter",
+        "cactus",
+        "frog"
+      ],
+      "drawing_index": 63,
+      "form": "e",
+      "format": "metatiles-256",
+      "item": 40,
+      "key_id": "6635160042733568",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "octopus",
+        "helicopter",
+        "frog",
+        "umbrella"
+      ],
+      "drawing_index": 63,
+      "form": "e",
+      "format": "grid32",
+      "item": 41,
+      "key_id": "5293374292623360",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "car",
+        "octopus",
+        "frog",
+        "mushroom"
+      ],
+      "drawing_index": 62,
+      "form": "e",
+      "format": "native-128",
+      "item": 42,
+      "key_id": "5143729511858176",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "whale",
+      "captions": [
+        "whale",
+        "cake",
+        "frog",
+        "bread"
+      ],
+      "drawing_index": 61,
+      "form": "e",
+      "format": "tiles-greedy-192",
+      "item": 43,
+      "key_id": "6101582380793856",
+      "page": 3,
+      "unseen_class": true
+    },
+    {
+      "answer": "frog",
+      "captions": [
+        "frog",
+        "helicopter",
+        "bread",
+        "car"
+      ],
+      "drawing_index": 60,
+      "form": "e",
+      "format": "grid32",
+      "item": 44,
+      "key_id": "4854782667784192",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "car",
+      "captions": [
+        "cake",
+        "pear",
+        "car",
+        "helicopter"
+      ],
+      "drawing_index": 57,
+      "form": "e",
+      "format": "tiles-greedy-192",
+      "item": 45,
+      "key_id": "6489844958101504",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "octopus",
+      "captions": [
+        "cactus",
+        "frog",
+        "octopus",
+        "mushroom"
+      ],
+      "drawing_index": 62,
+      "form": "e",
+      "format": "metatiles-256",
+      "item": 46,
+      "key_id": "4703408843915264",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "umbrella",
+      "captions": [
+        "bread",
+        "cactus",
+        "car",
+        "umbrella"
+      ],
+      "drawing_index": 56,
+      "form": "e",
+      "format": "tiles-greedy-192",
+      "item": 47,
+      "key_id": "5129393649221632",
+      "page": 3,
+      "unseen_class": false
+    },
+    {
+      "answer": "tent",
+      "captions": [
+        "cake",
+        "tent",
+        "bread",
+        "helicopter"
+      ],
+      "drawing_index": 60,
+      "form": "e",
+      "format": "native-128",
+      "item": 48,
+      "key_id": "5036411516354560",
+      "page": 3,
+      "unseen_class": true
+    }
+  ],
+  "note": "Answer key. Keep away from raters until all forms are collected.",
+  "schema": 1
+}

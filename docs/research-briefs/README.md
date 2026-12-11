@@ -10,3 +10,5 @@ These briefs ground the platform's next waves in published work. Each one review
 | [Evaluation and decision models](evals.md) | Add a value ladder beside the parity ladder, with confidence intervals, preregistered blinded human tests and authored controls. | A blinded caption-choice test of Imagine against the fixed silhouette, and a blinded Tin Roof playtest against a wind-aware rule. | To be filed |
 
 The owner's later decisions take precedence over any brief: fast graphics is the best picture in about 10 seconds and quality graphics the best in about 5 minutes, every generation runs as an on-console agent loop with tools and critics, and a wait companion acts out its real steps ([#81](https://github.com/pueo-labs/Tokens4NES/issues/81)).
+
+Results so far: graphics experiment E1, the representation ceiling with oracle encoding, has run on automatic proxies. Its human naming test is prepared but not run. [Results and limitations](../graphics-ceiling.md).

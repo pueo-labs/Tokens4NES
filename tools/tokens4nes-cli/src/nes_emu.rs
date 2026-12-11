@@ -144,7 +144,7 @@ pub struct RunResult {
     pub profile: Option<crate::profiler::Profiler>,
 }
 
-fn crc32_ieee(data: &[u8]) -> u32 {
+pub(crate) fn crc32_ieee(data: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &b in data {
         crc ^= b as u32;
