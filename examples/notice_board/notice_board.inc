@@ -640,8 +640,12 @@ nmi_handler:
     pla
     ; While a reply is generating, keep only the setting toggles (SELECT) and
     ; B. Action presses would otherwise all fire when the reply finishes.
+    ; A press that withdrew the request (B, or a board move during a guide
+    ; lookup) keeps its effect.
     ldy ZP_NB_LIVE
     beq @not_b_cancel_merge
+    ldy ZP_RT_CANCEL_REQ
+    bne @not_b_cancel_merge
     and #$60
 @not_b_cancel_merge:
     ora ZP_NB_PAD_NEW
