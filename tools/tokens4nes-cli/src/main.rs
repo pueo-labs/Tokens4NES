@@ -7,6 +7,7 @@ mod audit;
 mod roof;
 mod imagine;
 mod graphics_ceiling;
+mod raster_bench;
 mod voice_model;
 mod console_bench;
 mod convert;
@@ -137,6 +138,8 @@ VERIFICATION VERBS (100% Rust, zero Python):
   imagine fetch <directory> | train <directory> <new-model> | grade <directory> <model> | refine <directory> <new-model>
   graphics-ceiling <drawing-directory> <out-directory>
             Fetch pinned Quick Draw strokes and score oracle encodings per NES format (E1, #77)
+  raster-bench <drawing-directory> [--out report.json] [--work-dir dir] [--limit n]
+            Time the 6502 stroke rasterizer on held-out drawings with pixel parity (E2, #77)
   voice-study <CMUdict>
   mesen-imagine <model> --mesen <path>
   mesen-booth <CMUdict> --mesen <path>
@@ -1066,6 +1069,7 @@ fn main() -> ExitCode {
             [dir, out] => graphics_ceiling::run(Path::new(dir), Path::new(out)),
             _ => Err("graphics-ceiling <drawing-directory> <out-directory>".into()),
         },
+        "raster-bench" => raster_bench::run(&args[1..]),
         "console-bench" => console_bench::run(Path::new("."), &args[1..]),
         "player-check" => player::verify(Path::new(".")),
         "player" => player::run(Path::new("."), &args[1..]),
