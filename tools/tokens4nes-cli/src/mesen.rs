@@ -1082,7 +1082,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             }
             fs::write(&expected,fixture).map_err(|e|e.to_string())?;
             let run = run_mesen_case(binary,&roms["pulse_deck"], Script::Music,
-                mode,&expected,None,6250,120,None,mode,&receipt)?;
+                mode,&expected,None,5000,120,None,mode,&receipt)?;
             if run.exit_code!=code || run.receipt.trim()!=reason {
                 return Err(format!("{mode}: unexpected ({}): {}",run.exit_code,run.receipt));
             }
