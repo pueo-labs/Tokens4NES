@@ -9,6 +9,8 @@
 
 Screenshots come from the assembled NES ROMs in independent MesenCE or the Rust NES emulator. Native resolution is 256x240. Some screenshots are enlarged 3x with nearest-neighbor scaling. Later sections include controller recordings with audio, a blind listening panel and the ROM hashes. Physical NTSC evidence is tracked in [issue 3](https://github.com/pueo-labs/Tokens4NES/issues/3).
 
+[Harbor Signal and Dusk Field Notes](game-components.md) show the harbor beacon after both radio calls and the two developed field prints. The [native tile study](native-tile-study.md) pairs original game backgrounds with their best 192-entry reconstructions.
+
 ## Cartridge color gallery
 
 These native 256x240 frames come from ordinary controller sessions in the Rust NES emulator. Run `ricohlm-cli scene-check` after building the ROMs to recreate the PNGs under `build/game-art/`. The local filename identifies the cartridge. Each SHA-256 identifies the complete ROM, including its weights. Earlier recordings below retain the palettes and timing of their named builds.

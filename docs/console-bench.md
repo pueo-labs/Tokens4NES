@@ -17,6 +17,9 @@ In the stock run, “Hello” produced “was a little girl named Lily”. The f
 | --- | --- |
 | `console-bench voice <dictionary> [gallery]` | Predict six pad-entered or selected lines and compare the phone stream, visible mouth cells, APU gates, cancel and rest state. [Corpus and cartridge receipts](voice-booth.md). |
 | `console-bench imagine <decoder> [gallery]` | Type thirteen captions on the pad and verify every pixel block, actual pattern memory, palette selection, repeat, remix and cancel. [Images and held-out quality](imagine.md). |
+| `console-bench game-speech <dictionary> [gallery]` | Transmit both Harbor Signal calls. Check phone events, completion, mute and APU writes. [Speech receipt](game-speech-replay.json). |
+| `console-bench game-image <decoder> [gallery]` | Develop both Field Notes prints, cancel and compare decoded pixels, inks and the actual CHR display. [Image receipt](game-image-replay.json). |
+| `console-bench tiles [gallery]` | Fit on seven games and reconstruct three held-out backgrounds. Compare four entry counts, including the nonuniform and unseen patterns. [Scores and visual misses](native-tile-study.md). |
 | `console-bench decisions` | Four complete Tin Roof Rally matches, both partner modes and a planted incorrect model. |
 | `console-bench play` | Real input, matching screenshots, five-action adaptive pilot and bounded visible assistance. |
 | `console-bench routes` | Per-game reachable states, held and conflicting pad inputs, cancellations and recovery. |

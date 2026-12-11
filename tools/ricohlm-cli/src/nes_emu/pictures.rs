@@ -123,6 +123,7 @@ fn wait(n: &mut NesState) -> Result<(), String> {
 pub fn verify(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), String> {
     let bytes = imagine::load(model)?;
     let rom = imagine::bounded_file(&root.join("build/imagine_sxrom.nes"), 16 + 512 * 1024)?;
+    crate::nes2::verify_sxrom_bytes("imagine", &rom)?;
     if rom.get(16..16 + bytes.len()) != Some(bytes.as_slice()) {
         return Err("ROM and selected Imagine model differ".into());
     }
@@ -210,7 +211,7 @@ pub fn verify(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), Stri
             .iter()
             .map(|(a, b)| (a.as_path(), b.as_path()))
             .collect::<Vec<_>>();
-        crate::run_directory::publish(&pairs, true, None)?;
+        crate::run_directory::publish(&pairs, true, Some(model))?;
     }
     println!(
         "{}",

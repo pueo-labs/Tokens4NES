@@ -21,9 +21,9 @@ prepare_layout:
     ldy #0
 @op:
     lda rel_lo,y
-    sta ptr
+    sta layout_ptr
     lda rel_hi,y
-    sta ptr+1
+    sta layout_ptr+1
     sty opidx
     jsr match_word
     bcs @split
@@ -50,9 +50,9 @@ prepare_layout:
 @prefix:
     ldx #0
     lda unary_lo,y
-    sta ptr
+    sta layout_ptr
     lda unary_hi,y
-    sta ptr+1
+    sta layout_ptr+1
     sty opidx
     jsr match_word
     bcs @unary
@@ -74,7 +74,7 @@ match_word:
     stx restore_x
     ldy #0
 @cmp:
-    lda (ptr),y
+    lda (layout_ptr),y
     beq @yes
     cpx length
     bcs @no
@@ -132,11 +132,11 @@ compose:
     lsr
     lsr
     clc
-    adc #$6C
+    adc #>final_pixels
     sta lowptr+1
     lda #0
     sta pixptr
-    lda #$68
+    lda #>pixels
     sta pixptr+1
     lda #16
     sta row

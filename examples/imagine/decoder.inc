@@ -1,55 +1,13 @@
 .include "src/native_screen.inc"
-; One signed 1024-pixel feature vector at a time from MMC1. The high/low
-; accumulator pages and decoded pixels occupy 3 KiB of cartridge work RAM.
-mode=$10
+.include "src/imagine/state.inc"
+.include "src/imagine/table_macros.inc"
 kx=$11
 ky=$12
-length=$13
-seed=$14
-count=$15
-index=$16
-page=$17
-hash=$18
-previous=$19
-letter=$1A
-scan=$1B
-scratch=$1C
 oldkey=$1D
-src=$20
-lowptr=$22
-highptr=$24
-pixptr=$26
-sumlo=$28
-sumhi=$29
-bestlo=$2A
-besthi=$2B
-hue=$2C
-channel=$2D
-row=$2E
-col=$2F
 tile=$30
 bits=$31
-acc=$32
 quad=$33
 patch=$34
-xpos=$35
-ypos=$36
-layout=$37
-part=$38
-first_start=$39
-second_start=$3A
-limit=$3B
-split_pos=$3C
-opidx=$3D
-restore_x=$3E
-first_hue=$3F
-final_pixels=$6C00
-txt=$0380
-flags=$0400
-ids=$0500
-intlo=$6000
-inthi=$6400
-pixels=$6800
 
 game_boot:
     at $1000
@@ -334,280 +292,7 @@ focus_addr:
     sta ADDR
     rts
 
-begin:
-    jsr prepare_layout
-    lda #0
-    tax
-@clear_final:
-.repeat 4,Q
-    sta final_pixels+256*Q,x
-.endrepeat
-    inx
-    bne @clear_final
-setup_part:
-    lda #1
-    sta mode
-    lda #0
-    sta count
-    sta hash
-    sta previous
-    sta index
-    sta page
-    tax
-@clear:
-    sta intlo,x
-    sta intlo+$100,x
-    sta intlo+$200,x
-    sta intlo+$300,x
-    sta inthi,x
-    sta inthi+$100,x
-    sta inthi+$200,x
-    sta inthi+$300,x
-    sta flags,x
-    inx
-    bne @clear
-    lda first_start
-    sta scan
-@parse:
-    ldx scan
-    cpx limit
-    beq @end
-    inc scan
-    lda txt,x
-    cmp #' '
-    beq @space
-    sta letter
-    lda hash
-    asl
-    asl
-    clc
-    adc hash
-    clc
-    adc letter
-    sta hash
-    lda previous
-    beq @next
-    asl
-    asl
-    clc
-    adc previous
-    eor letter
-    jsr bucket
-@next:
-    lda letter
-    sta previous
-    jmp @parse
-@space:
-    jsr end_word
-    jmp @parse
-@end:
-    jsr end_word
-    lda seed
-    clc
-    adc #124
-    jsr add_id
-    lda #128
-    jsr add_id
-    rts
-end_word:
-    lda previous
-    beq @done
-    lda hash
-    eor #$55
-    jsr bucket
-    ldx seed
-    lda salts,x
-    eor hash
-    jsr bucket
-    lda #0
-    sta hash
-    sta previous
-@done:
-    rts
-bucket:
-    and #127
-    cmp #124
-    bcc add_id
-    sbc #124
-add_id:
-    tax
-    lda flags,x
-    bne @done
-    inc flags,x
-    txa
-    ldx count
-    sta ids,x
-    inc count
-@done:
-    rts
-
-bank:
-    ldx #5
-@write:
-    sta $E000
-    lsr
-    dex
-    bne @write
-    rts
-
-work:
-    ldx index
-    cpx count
-    bcs quantize
-    lda ids,x
-    pha
-    lsr
-    lsr
-    lsr
-    lsr
-    jsr bank
-    pla
-    and #15
-    asl
-    asl
-    clc
-    adc page
-    ora #$80
-    sta src+1
-    lda #0
-    sta src
-    jsr pointers
-    ldy #0
-@add:
-    lda (src),y
-    ldx #0
-    cmp #$80
-    bcc :+
-    dex
-:
-    clc
-    adc (lowptr),y
-    sta (lowptr),y
-    txa
-    adc (highptr),y
-    sta (highptr),y
-    iny
-    bne @add
-    inc page
-    lda page
-    cmp #4
-    bcc @done
-    lda #0
-    sta page
-    inc index
-@done:
-    rts
-pointers:
-    lda #0
-    sta lowptr
-    sta highptr
-    sta pixptr
-    lda page
-    ora #$60
-    sta lowptr+1
-    lda page
-    ora #$64
-    sta highptr+1
-    lda page
-    ora #$68
-    sta pixptr+1
-    rts
-quantize:
-    jsr pointers
-    ldy #0
-@pixel:
-    lda (highptr),y
-    bmi @dark
-    bne @light
-    lda (lowptr),y
-    cmp #17
-    bcc @dark
-    cmp #39
-    bcc @one
-    cmp #67
-    bcc @two
-@light:
-    lda #3
-    bne @store
-@two:
-    lda #2
-    bne @store
-@one:
-    lda #1
-    bne @store
-@dark:
-    lda #0
-@store:
-    sta (pixptr),y
-    iny
-    bne @pixel
-    inc page
-    lda page
-    cmp #4
-    bcc @done
-    jsr pick_ink
-    jmp compose
-@done:
-    rts
-pick_ink:
-    lda #8
-    jsr bank
-    lda #0
-    sta channel
-    sta bestlo
-    lda #$80
-    sta besthi
-@channel:
-    ldx channel
-    lda ink_lo,x
-    sta src
-    lda ink_hi,x
-    sta src+1
-    ldx #0
-    stx sumlo
-    stx sumhi
-@term:
-    ldy ids,x
-    lda (src),y
-    ldy #0
-    cmp #$80
-    bcc :+
-    dey
-:
-    clc
-    adc sumlo
-    sta sumlo
-    tya
-    adc sumhi
-    sta sumhi
-    inx
-    cpx count
-    bne @term
-    lda besthi
-    eor #$80
-    sta scratch
-    lda sumhi
-    eor #$80
-    cmp scratch
-    bcc @next
-    bne @better
-    lda sumlo
-    cmp bestlo
-    beq @next
-    bcc @next
-@better:
-    lda channel
-    sta hue
-    lda sumlo
-    sta bestlo
-    lda sumhi
-    sta besthi
-@next:
-    inc channel
-    lda channel
-    cmp #4
-    bne @channel
-    rts
+.include "src/imagine/kernel.inc"
 
 ; Rasterize any 32x32 two-bit output exactly. Every atlas tile represents
 ; four arbitrary palette indices at 4x magnification.
@@ -976,7 +661,9 @@ ink_label:.asciiz "INK PASS "
 legend:.byte "A REMIX","B EDIT "
 keys:.byte "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_!?."
 hex:.byte "0123456789ABCDEF"
-salts:.byte 0,31,62,93
+salts:
+    image_style_salts
+.delmacro image_style_salts
 key_lo:.byte $44,$84,$C4,$04,$44
 key_hi:.byte $21,$21,$21,$22,$22
 canvas_lo:
@@ -988,8 +675,11 @@ canvas_hi:
 .byte >($2108+32*R)
 .endrepeat
 attr_lo:.byte $D2,$DA,$E2,$EA
-ink_lo:.byte <$8400,<$8481,<$8502,<$8583
-ink_hi:.byte >$8400,>$8481,>$8502,>$8583
+ink_lo:
+    image_ink_addresses 0
+ink_hi:
+    image_ink_addresses 8
+.delmacro image_ink_addresses
 editor_palette:.byte $0F,$0C,$2C,$30,$0F,$02,$12,$32,$0F,$06,$16,$26,$0F,$07,$17,$27
 .byte $0F,$10,$20,$30,$0F,$09,$19,$29,$0F,$01,$21,$31,$0F,$06,$16,$36
 inks:
@@ -997,7 +687,7 @@ inks:
 .byte $0F,$07,$17,$27,$0F,$08,$18,$28,$0F,$07,$27,$38,$0F,$17,$28,$30
 .byte $0F,$09,$19,$29,$0F,$0A,$1A,$2A,$0F,$09,$29,$39,$0F,$19,$2A,$30
 .byte $0F,$01,$11,$21,$0F,$02,$12,$22,$0F,$0C,$2C,$31,$0F,$11,$21,$30
-.include "examples/imagine/layout.inc"
+.include "src/imagine/layout.inc"
 atlas:
 .repeat 256,T
   .repeat 2,P

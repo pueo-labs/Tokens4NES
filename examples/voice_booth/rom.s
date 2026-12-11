@@ -1,4 +1,14 @@
 .setcpu "6502"
+.include "src/game/speech_context.inc"
+.include "src/game/speech_apu.inc"
+
+; Pip holds a silent pause for three frames at a word boundary.
+.macro booth_boundary
+    jsr quiet
+    lda #3
+    sta countdown
+    rts
+.endmacro
 .segment "NES2HDR"
 .byte "NES",$1A,32,0,$12,$08,0,0,$90,$07,0,0,0,0
 .segment "BANK00"

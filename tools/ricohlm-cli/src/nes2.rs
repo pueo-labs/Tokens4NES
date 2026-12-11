@@ -3,6 +3,7 @@
 
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -237,6 +238,14 @@ pub fn verify_nes2_bytes(label: &str, data: &[u8]) -> Result<Nes2Report, String>
     })
 }
 
+pub(crate) fn verify_sxrom_bytes(label: &str, bytes: &[u8]) -> Result<(), String> {
+    let report = verify_nes2_bytes(label, bytes)?;
+    if report.mapper != 1 || !report.supported_profile {
+        return Err(format!("{label} requires the verified SXROM board profile"));
+    }
+    Ok(())
+}
+
 pub fn verify_nes2_file(path: &Path) -> Result<Nes2Report, String> {
     let data = fs::read(path).map_err(|e| format!("failed to read {}: {}", path.display(), e))?;
     verify_nes2_bytes(&path.display().to_string(), &data)
@@ -250,9 +259,30 @@ pub struct SegmentResidency {
     pub size_bytes: usize,
 }
 
+const MAX_LINKER_MAP_BYTES: u64 = 1024 * 1024;
+
 pub fn parse_ld65_map(path: &Path) -> Result<Vec<SegmentResidency>, String> {
-    let text = fs::read_to_string(path)
-        .map_err(|e| format!("failed to read linker map {}: {}", path.display(), e))?;
+    let metadata = fs::metadata(path).map_err(|e| format!("linker map {}: {e}", path.display()))?;
+    if !metadata.is_file() || metadata.len() > MAX_LINKER_MAP_BYTES {
+        return Err(format!(
+            "expected a regular linker map of at most {MAX_LINKER_MAP_BYTES} bytes: {}",
+            path.display()
+        ));
+    }
+    let file = fs::File::open(path).map_err(|e| format!("linker map {}: {e}", path.display()))?;
+    if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+        return Err(format!("expected a regular linker map: {}", path.display()));
+    }
+    let mut text = String::new();
+    file.take(MAX_LINKER_MAP_BYTES + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| format!("failed to read linker map {}: {e}", path.display()))?;
+    if text.len() as u64 > MAX_LINKER_MAP_BYTES {
+        return Err(format!(
+            "linker map exceeds {MAX_LINKER_MAP_BYTES} bytes: {}",
+            path.display()
+        ));
+    }
     let mut in_seg = false;
     let mut out = Vec::new();
     for line in text.lines() {
@@ -268,7 +298,7 @@ pub fn parse_ld65_map(path: &Path) -> Result<Vec<SegmentResidency>, String> {
             if trimmed.starts_with("Name") || trimmed.starts_with("---") {
                 continue;
             }
-            let parts: Vec<&str> = trimmed.split_whitespace().collect();
+            let parts: Vec<&str> = trimmed.split_whitespace().take(4).collect();
             if parts.len() >= 4 {
                 if let Ok(sz) = usize::from_str_radix(parts[3], 16) {
                     out.push(SegmentResidency {
@@ -341,4 +371,22 @@ pub fn extract_raw_payloads(
     }
 
     Ok((report, outputs))
+}
+
+#[cfg(test)]
+mod map_bounds_tests {
+    use super::*;
+    use crate::run_directory::RunDirectory;
+
+    #[test]
+    fn map_accepts_its_size_boundary_and_rejects_overflow_and_directories() {
+        let scratch = RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let map = scratch.0.join("game.map");
+        let file = fs::File::create(&map).unwrap();
+        file.set_len(MAX_LINKER_MAP_BYTES).unwrap();
+        assert!(parse_ld65_map(&map).unwrap().is_empty());
+        file.set_len(MAX_LINKER_MAP_BYTES + 1).unwrap();
+        assert!(parse_ld65_map(&map).unwrap_err().contains("at most"));
+        assert!(parse_ld65_map(&scratch.0).unwrap_err().contains("regular"));
+    }
 }

@@ -50,6 +50,7 @@ impl Drop for RunDirectory {
 
 // Stage each output on its destination filesystem. Preserve the previous set
 // on a publish error, including errors encountered while preparing a preview.
+// A protected input may be one file or a directory whose direct children are inputs.
 pub(crate) fn publish(
     files: &[(&Path, &Path)],
     replace: bool,
@@ -73,6 +74,12 @@ pub(crate) fn publish(
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         let parent = parent.canonicalize().map_err(|e| e.to_string())?;
         let destination = parent.join(name);
+        if source.as_ref() == Some(&destination) {
+            return Err(format!(
+                "output would replace its source: {}",
+                output.display()
+            ));
+        }
         if source.as_ref() == Some(&parent) || !destinations.insert(destination.clone()) {
             return Err(format!(
                 "choose distinct outputs outside the cartridge source directory: {}",
@@ -171,6 +178,24 @@ mod tests {
                 assert_eq!(fs::read(second).unwrap(), b"another writer");
             }
         }
+    }
+
+    #[test]
+    fn publishing_a_gallery_preserves_the_input_and_earlier_outputs() {
+        let scratch = RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let model = scratch.0.join("field-cat.png");
+        let preview = scratch.0.join("field-pair.png");
+        let staged = scratch.0.join("staged");
+        fs::write(&model, "original decoder").unwrap();
+        fs::write(&preview, "previous picture").unwrap();
+        fs::write(&staged, "new picture").unwrap();
+        let alias = scratch.0.join(".").join("field-cat.png");
+        let files = [(staged.as_path(), preview.as_path()), (&staged, &alias)];
+        assert!(publish(&files, true, Some(&model)).is_err());
+        assert_eq!(fs::read(&model).unwrap(), b"original decoder");
+        assert_eq!(fs::read(&preview).unwrap(), b"previous picture");
+        publish(&files[..1], true, Some(&model)).unwrap();
+        assert_eq!(fs::read(preview).unwrap(), b"new picture");
     }
 
     #[test]

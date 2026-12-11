@@ -189,6 +189,7 @@ fn replay(
 pub fn verify(root: &Path, dict: &Path, dest: Option<&Path>) -> Result<(), String> {
     let (model, _) = voice_model::train(dict)?;
     let rom = bounded_file(&root.join("build/voice_booth_sxrom.nes"), 524304)?;
+    crate::nes2::verify_sxrom_bytes("voice-booth", &rom)?;
     if rom.get(16..16 + model.len()) != Some(model.as_slice()) {
         return Err("ROM does not contain selected voice model".into());
     }
@@ -234,7 +235,7 @@ pub fn verify(root: &Path, dict: &Path, dest: Option<&Path>) -> Result<(), Strin
                 .map(|(a, b)| (a.as_path(), b.as_path()))
                 .collect::<Vec<_>>(),
             true,
-            None,
+            Some(dict),
         )?;
     }
     println!(

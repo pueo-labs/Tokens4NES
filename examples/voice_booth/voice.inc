@@ -13,6 +13,14 @@ ktmp=$1A
 address=$1C
 draft=$0380
 
+speech_text=draft
+speech_length=length
+speech_pos=index
+speech_phase=phase
+speech_tmp=ktmp
+speech_ptr=address
+speech_model=$8000
+
 game_boot:
     at $3F00
     ldx #0
@@ -259,63 +267,7 @@ advance:
     dec countdown
     rts
 @new:
-    ldx index
-    cpx length
-    bcc :+
-    jmp silence
-:
-    lda draft,x
-    jsr letter_id
-    cmp #26
-    bcc @letter
-    inc index
-    lda #0
-    sta phase
-    jsr quiet
-    lda #3
-    sta countdown
-    rts
-@letter:
-    clc
-    adc #$80
-    sta address+1
-    lda #0
-    sta address
-    sta ktmp
-    cpx #0
-    beq @next
-    lda draft-1,x
-    jsr class
-    asl
-    asl
-    asl
-    asl
-    sta ktmp
-@next:
-    inx
-    cpx length
-    bcs @fetch
-    lda draft,x
-    jsr class
-    ora ktmp
-    sta ktmp
-@fetch:
-    ldy ktmp
-    lda phase
-    bne @second
-    inc phase
-    jmp @read
-@second:
-    lda address+1
-    clc
-    adc #26
-    sta address+1
-    inc index
-    lda #0
-    sta phase
-@read:
-    lda (address),y
-    beq @new
+    speech_decode silence, booth_boundary
     sta phone
     tax
     inc events
@@ -323,49 +275,8 @@ advance:
     sta shape
     jsr paint_mouth
     ldx phone
-    lda noise,x
-    beq @voiced
-    sta $400E
-    lda #8
-    sta $4015
-    lda #$34
-    sta $400C
-    lda #$08
-    sta $400F
-    lda #2
-    sta countdown
-    rts
-@voiced:
-    lda #3
-    sta $4015
-    lda #$B7
-    sta $4000
-    lda #$31
-    sta $4004
-    lda pitch,x
-    sta $4002
-    lda formant,x
-    sta $4006
-    lda #$09
-    sta $4003
-    lda #$08
-    sta $4007
-    lda #4
-    sta countdown
-    rts
-letter_id:
-    sec
-    sbc #'A'
-    cmp #26
-    bcc :+
-    lda #26
-:
-    rts
-class:
-    jsr letter_id
-    tay
-    lda classes,y
-    rts
+    speech_apu_player countdown
+    speech_helpers
 silence:
     lda #0
     sta speaking
@@ -392,7 +303,7 @@ ready_label:.asciiz "READY "
 controls:.asciiz "A TYPE  B ERASE  SEL LINE"
 playback:.asciiz "START SPEAK   B CUT SOUND"
 keys:.byte "ABCDEFGHIJKLMNOPQRSTUVWXYZ .?!-'"
-classes:.byte 1,8,9,10,2,11,9,12,3,9,9,13,8,14,4,8,9,13,15,10,5,11,6,15,7,15,0
+    speech_alphabet
 script_lo:.byte <first,<second,<third
 script_hi:.byte >first,>second,>third
 first:.asciiz "MOON BEAM"

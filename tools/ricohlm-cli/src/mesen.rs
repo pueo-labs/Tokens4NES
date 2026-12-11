@@ -1256,7 +1256,7 @@ fn native_fixture(root: &Path, name: &str, model: &[u8], work: &Path) -> Result<
     if bytes.get(16..16+model.len()) != Some(model) {
         return Err(format!("{name} does not contain the selected model"));
     }
-    crate::nes2::verify_nes2_bytes(name,&bytes)?;
+    crate::nes2::verify_sxrom_bytes(name, &bytes)?;
     let path = work.join(name);
     fs::write(&path, bytes).map_err(|e|e.to_string())?;
     Ok(path)
@@ -1312,6 +1312,67 @@ pub fn run_voice_booth(root:&Path, binary:&Path, dict:&Path)->Result<(),String>{
             &work.0.join(format!("{case}.receipt")))?;
         if run.exit_code!=code ||run.receipt.trim()!=reason{return Err(format!("{case}: {} {}",run.exit_code,run.receipt))}
         println!("  [PASS] {case} {} {reason}",run.rom_sha);
+    }
+    Ok(())
+}
+
+/// Run the real second game consumers in independently configured emulator instances.
+pub fn run_game_components(
+    root: &Path,
+    binary: &Path,
+    image: &Path,
+    dict: &Path,
+) -> Result<(), String> {
+    let decoder = crate::imagine::load(image)?;
+    let pixels = crate::imagine::learn::picture(&decoder, "CAT", 0).pixels;
+    let (voice, _) = crate::voice_model::train(dict)?;
+    let phones =
+        crate::nes_emu::components::phrase(&voice, "SHIP THE BLUE LANTERN TO THE NORTH PIER");
+    let work = RunDirectory::create(&root.join("build"))?;
+    for (mode, name, model, expected) in [
+        (
+            "image-game",
+            "game_image_sxrom.nes",
+            decoder.as_slice(),
+            pixels.as_slice(),
+        ),
+        (
+            "speech-game",
+            "game_speech_sxrom.nes",
+            voice.as_slice(),
+            phones.as_slice(),
+        ),
+    ] {
+        let rom = native_fixture(root, name, model, &work.0)?;
+        for (tag, code, reason) in [
+            ("ok", 0, "game output verified"),
+            ("wrong", 3, "wrong game output"),
+        ] {
+            let case = format!("{mode}-{tag}");
+            let mut target = expected.to_vec();
+            if code != 0 {
+                target[0] ^= 1;
+            }
+            let fixture = work.0.join(format!("{case}.data"));
+            fs::write(&fixture, target).map_err(|e| e.to_string())?;
+            let run = run_mesen_case(
+                binary,
+                &rom,
+                &root.join("test/emu/mesen_game_components.lua"),
+                mode,
+                &fixture,
+                None,
+                720,
+                45,
+                None,
+                &case,
+                &work.0.join(format!("{case}.receipt")),
+            )?;
+            if run.exit_code != code || run.receipt.trim() != reason {
+                return Err(format!("{case}: {} {}", run.exit_code, run.receipt));
+            }
+            println!("  [PASS] {case} {} {reason}", run.rom_sha);
+        }
     }
     Ok(())
 }

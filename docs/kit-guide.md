@@ -6,6 +6,10 @@ This guide documents the reusable 6502 transformer runtime (`RICOHLM_ABI_VER = $
 
 This is an independent homebrew kit. Use your own game's identity and original or expressly cleared code, art, fonts, music and voice. NES and Famicom describe compatibility only. You do not need Nintendo ROMs, firmware, lockout code or assets. Keep generated ROMs and weights out of git. A successful emulator build or personal cart test does not clear redistribution. Follow the [homebrew release policy](homebrew-release-policy.md) before sharing a binary or making cartridges.
 
+## Add a voice or a generated picture
+
+Harbor Signal streams a call to the APU one phone at a time. Dusk Field Notes develops a print over several foreground calls and publishes it during vblank. Choose the component by its output and reserve its bank, memory and audio or display resources. [Game comparison and captures](game-components.md), [speech ABI](game-speech-component.md) and [picture ABI](game-image-component.md).
+
 ## 1. Runtime Boundary & Ownership
 
 Include [src/runtime/ricohlm_rt_bundle.inc](../src/runtime/ricohlm_rt_bundle.inc) once inside your fixed bank scope (`FIXED_A` / `FIXED_B` on SXROM, or `FIXED_B` on MMC5). It links the mapper driver, all integer 6502 kernels, `forward_pass`, `rom_selftest`, and `ricohlm_rt.inc`.

@@ -1,0 +1,614 @@
+{
+  "heldout": [
+    {
+      "results": [
+        {
+          "entries": 4,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 744,
+              "matching_pixels": 56062,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 216,
+              "exact_tiles": 0,
+              "matching_pixels": 8446,
+              "total_pixels": 13824
+            },
+            "unseen_nonuniform": {
+              "cells": 67,
+              "exact_tiles": 0,
+              "matching_pixels": 2124,
+              "total_pixels": 4288
+            }
+          },
+          "worst_cell": {
+            "column": 6,
+            "incorrect_pixels": 43,
+            "row": 10,
+            "token": 2
+          }
+        },
+        {
+          "entries": 64,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 798,
+              "matching_pixels": 58963,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 216,
+              "exact_tiles": 54,
+              "matching_pixels": 11347,
+              "total_pixels": 13824
+            },
+            "unseen_nonuniform": {
+              "cells": 67,
+              "exact_tiles": 0,
+              "matching_pixels": 2715,
+              "total_pixels": 4288
+            }
+          },
+          "worst_cell": {
+            "column": 6,
+            "incorrect_pixels": 35,
+            "row": 9,
+            "token": 39
+          }
+        },
+        {
+          "entries": 128,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 833,
+              "matching_pixels": 59405,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 216,
+              "exact_tiles": 89,
+              "matching_pixels": 11789,
+              "total_pixels": 13824
+            },
+            "unseen_nonuniform": {
+              "cells": 67,
+              "exact_tiles": 0,
+              "matching_pixels": 2733,
+              "total_pixels": 4288
+            }
+          },
+          "worst_cell": {
+            "column": 6,
+            "incorrect_pixels": 33,
+            "row": 10,
+            "token": 47
+          }
+        },
+        {
+          "entries": 192,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 850,
+              "matching_pixels": 59625,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 216,
+              "exact_tiles": 106,
+              "matching_pixels": 12009,
+              "total_pixels": 13824
+            },
+            "unseen_nonuniform": {
+              "cells": 67,
+              "exact_tiles": 0,
+              "matching_pixels": 2774,
+              "total_pixels": 4288
+            }
+          },
+          "worst_cell": {
+            "column": 6,
+            "incorrect_pixels": 33,
+            "row": 10,
+            "token": 47
+          }
+        }
+      ],
+      "source": {
+        "background_sha256": "7c78b9537891526c41b1d0c69425cc619301c429d59f841aba2756993ae41d84",
+        "frame": 750,
+        "rom": "turtle_sxrom.nes",
+        "rom_sha256": "41e76be55f425ef73f2c3d3a16b9f6f278884447002ba941706bc2509cf6c731",
+        "tile_stream_sha256": "c4fa86c6713b2eb4d6d179525e25f20b433487158dde12b9dade1aa714692e46",
+        "two_frame_taps": [
+          [
+            220,
+            128
+          ],
+          [
+            460,
+            32
+          ]
+        ]
+      }
+    },
+    {
+      "results": [
+        {
+          "entries": 4,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 644,
+              "matching_pixels": 56165,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 316,
+              "exact_tiles": 0,
+              "matching_pixels": 14949,
+              "total_pixels": 20224
+            },
+            "unseen_nonuniform": {
+              "cells": 241,
+              "exact_tiles": 0,
+              "matching_pixels": 11906,
+              "total_pixels": 15424
+            }
+          },
+          "worst_cell": {
+            "column": 20,
+            "incorrect_pixels": 40,
+            "row": 10,
+            "token": 0
+          }
+        },
+        {
+          "entries": 64,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 664,
+              "matching_pixels": 57555,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 316,
+              "exact_tiles": 20,
+              "matching_pixels": 16339,
+              "total_pixels": 20224
+            },
+            "unseen_nonuniform": {
+              "cells": 241,
+              "exact_tiles": 0,
+              "matching_pixels": 11946,
+              "total_pixels": 15424
+            }
+          },
+          "worst_cell": {
+            "column": 20,
+            "incorrect_pixels": 40,
+            "row": 10,
+            "token": 0
+          }
+        },
+        {
+          "entries": 128,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 678,
+              "matching_pixels": 57784,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 316,
+              "exact_tiles": 34,
+              "matching_pixels": 16568,
+              "total_pixels": 20224
+            },
+            "unseen_nonuniform": {
+              "cells": 241,
+              "exact_tiles": 0,
+              "matching_pixels": 11987,
+              "total_pixels": 15424
+            }
+          },
+          "worst_cell": {
+            "column": 4,
+            "incorrect_pixels": 36,
+            "row": 13,
+            "token": 106
+          }
+        },
+        {
+          "entries": 192,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 691,
+              "matching_pixels": 57887,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 316,
+              "exact_tiles": 47,
+              "matching_pixels": 16671,
+              "total_pixels": 20224
+            },
+            "unseen_nonuniform": {
+              "cells": 241,
+              "exact_tiles": 0,
+              "matching_pixels": 11989,
+              "total_pixels": 15424
+            }
+          },
+          "worst_cell": {
+            "column": 4,
+            "incorrect_pixels": 36,
+            "row": 13,
+            "token": 106
+          }
+        }
+      ],
+      "source": {
+        "background_sha256": "3f92e07e514d7d6ca65ca1549c0c9a94e527ec24acf69ff471393b73f1f31966",
+        "frame": 80,
+        "rom": "tin_roof_sxrom.nes",
+        "rom_sha256": "c8a9d38b0efb3d62ff6affb4925473892406526e831290a385f7de3161497e33",
+        "tile_stream_sha256": "2b8c3613ca172bd57c640deb1f607732f6da59cb96a2aab597d1a30731acf184",
+        "two_frame_taps": [
+          [
+            30,
+            16
+          ]
+        ]
+      }
+    },
+    {
+      "results": [
+        {
+          "entries": 4,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 739,
+              "matching_pixels": 55997,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 221,
+              "exact_tiles": 0,
+              "matching_pixels": 8701,
+              "total_pixels": 14144
+            },
+            "unseen_nonuniform": {
+              "cells": 88,
+              "exact_tiles": 0,
+              "matching_pixels": 3225,
+              "total_pixels": 5632
+            }
+          },
+          "worst_cell": {
+            "column": 13,
+            "incorrect_pixels": 44,
+            "row": 7,
+            "token": 2
+          }
+        },
+        {
+          "entries": 64,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 764,
+              "matching_pixels": 58316,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 221,
+              "exact_tiles": 25,
+              "matching_pixels": 11020,
+              "total_pixels": 14144
+            },
+            "unseen_nonuniform": {
+              "cells": 88,
+              "exact_tiles": 0,
+              "matching_pixels": 3368,
+              "total_pixels": 5632
+            }
+          },
+          "worst_cell": {
+            "column": 13,
+            "incorrect_pixels": 42,
+            "row": 7,
+            "token": 47
+          }
+        },
+        {
+          "entries": 128,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 802,
+              "matching_pixels": 58858,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 221,
+              "exact_tiles": 63,
+              "matching_pixels": 11562,
+              "total_pixels": 14144
+            },
+            "unseen_nonuniform": {
+              "cells": 88,
+              "exact_tiles": 0,
+              "matching_pixels": 3420,
+              "total_pixels": 5632
+            }
+          },
+          "worst_cell": {
+            "column": 2,
+            "incorrect_pixels": 36,
+            "row": 5,
+            "token": 2
+          }
+        },
+        {
+          "entries": 192,
+          "scores": {
+            "all": {
+              "cells": 960,
+              "exact_tiles": 819,
+              "matching_pixels": 59024,
+              "total_pixels": 61440
+            },
+            "nonuniform": {
+              "cells": 221,
+              "exact_tiles": 80,
+              "matching_pixels": 11728,
+              "total_pixels": 14144
+            },
+            "unseen_nonuniform": {
+              "cells": 88,
+              "exact_tiles": 0,
+              "matching_pixels": 3467,
+              "total_pixels": 5632
+            }
+          },
+          "worst_cell": {
+            "column": 2,
+            "incorrect_pixels": 36,
+            "row": 5,
+            "token": 2
+          }
+        }
+      ],
+      "source": {
+        "background_sha256": "0d9ad1344ef41117f5a42ccf6100c9c32db087f07cbc73cdb6762b5ad0bfe8d9",
+        "frame": 290,
+        "rom": "second_shift_sxrom.nes",
+        "rom_sha256": "f6367371f44d370b5252e216cdcd97967aa32a52f68f1b448f6efc47f5dd8899",
+        "tile_stream_sha256": "2eee87ae08c97d711f65f2a4a487f2db4c53963e104dcc1a4033772c58482c98",
+        "two_frame_taps": []
+      }
+    }
+  ],
+  "pooled": [
+    {
+      "entries": 4,
+      "pattern_bytes": 64,
+      "scores": {
+        "all": {
+          "cells": 2880,
+          "exact_tiles": 2127,
+          "matching_pixels": 168224,
+          "total_pixels": 184320
+        },
+        "nonuniform": {
+          "cells": 753,
+          "exact_tiles": 0,
+          "matching_pixels": 32096,
+          "total_pixels": 48192
+        },
+        "unseen_nonuniform": {
+          "cells": 396,
+          "exact_tiles": 0,
+          "matching_pixels": 17255,
+          "total_pixels": 25344
+        }
+      },
+      "vocabulary_sha256": "8b18957fd482d518e567a3963c2c51acca4c82e1c3638ab2fa31e42f40800701"
+    },
+    {
+      "entries": 64,
+      "pattern_bytes": 1024,
+      "scores": {
+        "all": {
+          "cells": 2880,
+          "exact_tiles": 2226,
+          "matching_pixels": 174834,
+          "total_pixels": 184320
+        },
+        "nonuniform": {
+          "cells": 753,
+          "exact_tiles": 99,
+          "matching_pixels": 38706,
+          "total_pixels": 48192
+        },
+        "unseen_nonuniform": {
+          "cells": 396,
+          "exact_tiles": 0,
+          "matching_pixels": 18029,
+          "total_pixels": 25344
+        }
+      },
+      "vocabulary_sha256": "f4f8f1bb585a1311b8e1caffa674c43bcb1538db694176294b020cc4f5b194fe"
+    },
+    {
+      "entries": 128,
+      "pattern_bytes": 2048,
+      "scores": {
+        "all": {
+          "cells": 2880,
+          "exact_tiles": 2313,
+          "matching_pixels": 176047,
+          "total_pixels": 184320
+        },
+        "nonuniform": {
+          "cells": 753,
+          "exact_tiles": 186,
+          "matching_pixels": 39919,
+          "total_pixels": 48192
+        },
+        "unseen_nonuniform": {
+          "cells": 396,
+          "exact_tiles": 0,
+          "matching_pixels": 18140,
+          "total_pixels": 25344
+        }
+      },
+      "vocabulary_sha256": "fc70ff6f5d083485f3dce01931d1f640d2a42a548106d0e8b30c48472ef7cc01"
+    },
+    {
+      "entries": 192,
+      "pattern_bytes": 3072,
+      "scores": {
+        "all": {
+          "cells": 2880,
+          "exact_tiles": 2360,
+          "matching_pixels": 176536,
+          "total_pixels": 184320
+        },
+        "nonuniform": {
+          "cells": 753,
+          "exact_tiles": 233,
+          "matching_pixels": 40408,
+          "total_pixels": 48192
+        },
+        "unseen_nonuniform": {
+          "cells": 396,
+          "exact_tiles": 0,
+          "matching_pixels": 18230,
+          "total_pixels": 25344
+        }
+      },
+      "vocabulary_sha256": "7a0d365a20f73e26a95cf3295b5d16a683b15049b85ff3dbe2338fdd1c677040"
+    }
+  ],
+  "schema": 1,
+  "training": [
+    {
+      "background_sha256": "905a72b3b972b13e8a9dc4aac83210b59fe092910f2e9d231dbd51ea3a59239b",
+      "frame": 210,
+      "rom": "midnight_signal_sxrom.nes",
+      "rom_sha256": "b805657cfd1806480a7ec9ac8b33e76352a796247c4e1cee51e260566630c249",
+      "tile_stream_sha256": "f8c2f2d2072fcdd2b42e518cd6b15715bf89c6a0e2889b08527b8a1077f38cdc",
+      "two_frame_taps": []
+    },
+    {
+      "background_sha256": "bcd6e59be82211bd934cd715f7512b3e0c6b17b0f92c6ffa8ab221d2d4aacd54",
+      "frame": 260,
+      "rom": "low_water_sxrom.nes",
+      "rom_sha256": "5e62df19ab355600f1e0ceb30cd0b512af61049e08bf3f47719eac7d61a9c2bf",
+      "tile_stream_sha256": "c29b9fb8d1580fe5f5840a1687e8fb18949087cccb2663317456449fba4b9f43",
+      "two_frame_taps": [
+        [
+          220,
+          1
+        ]
+      ]
+    },
+    {
+      "background_sha256": "0e4736e3ee3c90ec1381eb41a5a6ff3fee698cb257c1295ad4472b8758a3bc44",
+      "frame": 393,
+      "rom": "comet_dispatch_sxrom.nes",
+      "rom_sha256": "872f4fcfa6c4a20afe6e431ac76b0a293c9827786bb8ac9add7349bf4af308cd",
+      "tile_stream_sha256": "673ab3a7d2c13c254a1afac02ddc3eddfd6071c729bd7fbbbd06ccece275e2c4",
+      "two_frame_taps": [
+        [
+          231,
+          128
+        ],
+        [
+          243,
+          4
+        ],
+        [
+          281,
+          128
+        ],
+        [
+          293,
+          4
+        ],
+        [
+          331,
+          128
+        ]
+      ]
+    },
+    {
+      "background_sha256": "082900296c0827834e8674547b536e062b25d9e757f59a70f9fd99be0efc10d1",
+      "frame": 248,
+      "rom": "museum_sxrom.nes",
+      "rom_sha256": "2eb3fe4fedb31d4b663f27ea7ac8e251b604c81d4106ecad832a27065f3753a8",
+      "tile_stream_sha256": "65ebd764e76dc1ee0354d9f50f30609422d5a915c5a19a0585bfe6d35656195a",
+      "two_frame_taps": [
+        [
+          220,
+          4
+        ]
+      ]
+    },
+    {
+      "background_sha256": "84532658a809bc3ff0e49df9b663d41b9a09f9a3a1c67efc670f314aae433952",
+      "frame": 290,
+      "rom": "signal_chat_sxrom.nes",
+      "rom_sha256": "0019e5201c84481ea0c183148272bab5a453747c5e16e51ebe0f282ab8240ddf",
+      "tile_stream_sha256": "6e5b3fb84b7b358a9e5b377d997365765105f5e660f7ea1c5136572ca7e96903",
+      "two_frame_taps": [
+        [
+          220,
+          4
+        ]
+      ]
+    },
+    {
+      "background_sha256": "3142e07ed1c517f93390b34ba3c5b890f0822b947428c1866b29b4ef139a0ffa",
+      "frame": 480,
+      "rom": "prompt_painter_sxrom.nes",
+      "rom_sha256": "de7a9bcf160857706014cf7953e5b87045e35b2a684c38f6c61ff046550ea765",
+      "tile_stream_sha256": "1a97da8cb09f4ba9bbe5a282767e7818c6faf547c81e49200d95a40b9e790ce7",
+      "two_frame_taps": [
+        [
+          220,
+          2
+        ],
+        [
+          230,
+          128
+        ]
+      ]
+    },
+    {
+      "background_sha256": "6d53551fcf058f88b10bf117fafcbb2f6d618e294f1e16236a55764e32ce16ff",
+      "frame": 360,
+      "rom": "intermission_club_sxrom.nes",
+      "rom_sha256": "47f0665ccba9e530de619aa6fbd14a4a8da2a8e74a039b2a8e3be599220e3ccc",
+      "tile_stream_sha256": "dc538175dddf4d9b2c4a9097fa9bb8080bfc7b8782d317e584139b16d4d7b4be",
+      "two_frame_taps": [
+        [
+          230,
+          128
+        ]
+      ]
+    }
+  ],
+  "training_unique_patterns": 152
+}

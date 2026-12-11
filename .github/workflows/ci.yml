@@ -247,7 +247,7 @@ jobs:
           }' build/mesen-kit.md > build/kit-coverage.md
           sed -n '/<!-- kit-coverage-begin -->/,/<!-- kit-coverage-end -->/{ /<!--/!p; }' docs/verification.md | diff -u build/kit-coverage.md -
 
-      - name: Train and verify Imagine against two NES emulators
+      - name: Train and verify specialty cartridges and independent game callers
         run: |
           cli=tools/ricohlm-cli/target/release/ricohlm-cli
           work=$(mktemp -d)
@@ -271,16 +271,23 @@ jobs:
           done
           "$cli" mesen-imagine "$work/refined" --mesen ~/.local/mesen/Mesen
 
-      - name: Train and replay the native speaking portrait
-        run: |
-          cli=tools/ricohlm-cli/target/release/ricohlm-cli
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
           curl -fsSL --retry 2 --max-time 90 --max-filesize 3618488 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o "$work/dict"
           "$cli" voice-study "$work/dict" > "$work/study.json"
           diff -u docs/voice-study.json "$work/study.json"
           "$cli" build --target voice-booth --voice-dictionary "$work/dict" --out-dir build --force
-          "$cli" console-bench voice "$work/dict" "$work/gallery" > "$work/replay.json"
+          "$cli" console-bench voice "$work/dict" "$work/voice-gallery" > "$work/replay.json"
           diff -u docs/voice-booth-replay.json "$work/replay.json"
-          diff -qr docs/captures/voice-booth "$work/gallery"
+          diff -qr docs/captures/voice-booth "$work/voice-gallery"
           "$cli" mesen-booth "$work/dict" --mesen ~/.local/mesen/Mesen
+
+          "$cli" build --target game-image --image-model "$work/decoder" --out-dir build --force
+          "$cli" build --target game-speech --voice-dictionary "$work/dict" --out-dir build --force
+          "$cli" console-bench game-image "$work/decoder" "$work/game-gallery" > "$work/game-image.json"
+          "$cli" console-bench game-speech "$work/dict" "$work/game-gallery" > "$work/game-speech.json"
+          diff -u docs/game-image-replay.json "$work/game-image.json"
+          diff -u docs/game-speech-replay.json "$work/game-speech.json"
+          diff -qr docs/captures/game-components "$work/game-gallery"
+          "$cli" mesen-game-components "$work/decoder" "$work/dict" --mesen ~/.local/mesen/Mesen
+          "$cli" console-bench tiles "$work/tile-gallery" > "$work/tile-study.json"
+          diff -u docs/captures/tile-study/report.json "$work/tile-study.json"
+          diff -qr docs/captures/tile-study "$work/tile-gallery"

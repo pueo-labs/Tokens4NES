@@ -26,6 +26,12 @@ struct Case {
 
 pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     match args {
+        [kind,rest @ ..] if kind=="tiles" && rest.len()<=1 => crate::nes_emu::tile_study::run(root,rest.first().map(Path::new)),
+        [kind,input,rest @ ..] if rest.len()<=1 && matches!(kind.as_str(),"game-image"|"game-speech") => {
+            let dest=rest.first().map(Path::new);
+            if kind=="game-image" {crate::nes_emu::components::image(root,Path::new(input),dest)}
+            else {crate::nes_emu::components::speech(root,Path::new(input),dest)}
+        },
         [kind,model] if kind=="imagine"=>crate::nes_emu::pictures::verify(root,Path::new(model),None),
         [kind,model,dir] if kind=="imagine"=>crate::nes_emu::pictures::verify(root,Path::new(model),Some(Path::new(dir))),
         [kind,dict] if kind=="voice" => crate::nes_emu::voice_booth::verify(root,Path::new(dict),None),
@@ -41,7 +47,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         }
         [kind, model, manifest] if kind == "terminal" => terminal(root, Path::new(model), manifest),
         _ => Err(
-            "console-bench terminal [model manifest-or-stock] | play | music | display | routes | decisions [gallery] | imagine <decoder> [gallery] | voice <dictionary> [gallery]"
+            "console-bench terminal [model manifest-or-stock] | play | music | display | routes | decisions [gallery] | imagine <decoder> [gallery] | voice <dictionary> [gallery] | game-speech <dictionary> [gallery] | game-image <decoder> [gallery] | tiles [gallery]"
                 .into(),
         ),
     }

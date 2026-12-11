@@ -18,6 +18,8 @@ Native 256x240 frames from the assembled cartridges in the Rust NES emulator. Ea
 
 | Build target | What you can do | See it running |
 | --- | --- | --- |
+| `game-speech` | Transmit radio calls from a fishing boat and light the harbor beacon. | [Harbor Signal and its reusable speech reader](docs/game-speech-component.md) |
+| `game-image` | Take a field glass to two sites and develop both prints for your field book. | [Dusk Field Notes and its reusable picture decoder](docs/game-image-component.md) |
 | `voice-booth` | Type a line for Pip, an animated radio with a locally trained pronunciation model. | [Portrait, sample audio and controls](docs/voice-booth.md) |
 | `imagine` | Type a short description, draw on the NES and remix the picture. Includes a custom drawing-model trainer. | [Keyboard, full gallery and quality measurements](docs/imagine.md) |
 | `tin-roof` | Play doubles to five points with a learned partner or a rules-based partner. | [Court, match and controller guide](docs/tin-roof-rally.md) |
@@ -79,6 +81,8 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 - [Verification Receipts](docs/verification.md) - T0-T3 parity, MesenCE 2.2.1, `MS02` power-loss cuts, preflight, playtest & speedrun
 - [Harness & Evals](docs/harness-and-evals.md) - held-out PPL/BPB, 70-token throughput, decoding bake-off, KV-prefix cache, constrained agent
 - [NES student experiment](docs/nes-student.md) - training commands, held-out results and the faster authored control
+- [Choose a model for a game](docs/game-components.md) - playable examples, actual bank costs, controller screenshots and integration contracts
+- [Native tile study](docs/native-tile-study.md) - what 64, 128 or 192 learned tiles preserve on unseen game screens
 - [Custom speech, animated portraits and image models](docs/voice-and-pixel-research.md) - native representations, training sources and acceptance tests
 - [Voice coverage](docs/voice-coverage.md) - phoneme and APU coverage for the spoken captions
 - [Next Frontier](docs/next-frontier.md) - V2 6502-co-designed BitNet b1.58 / T-MAC LUT-GEMV, agentic NES architecture, and 2A03 speech

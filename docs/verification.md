@@ -386,3 +386,9 @@ Starting cold, an independent standard-I/O client using the documented protocol 
 * [Imagine](imagine.md) checks character entry, full-length drafts, replay, remix, CHR bitplanes, physical palette bytes and spatial composition. MesenCE independently reads the complete CAT canvas. The [quality grade](imagine-grade.json) uses held-out drawings and the [gallery](imagine.md#how-pictures-hold-up) includes every fixed prompt.
 
 The [Radio Booth study](voice-booth.md) adds six pad sessions, per-phone APU and visible mouth checks, an independent MesenCE route and a normal-speed recording. The independent voice and image checks each bind the complete selected model to one private ROM snapshot before running their positive and negative cases.
+
+## Wave 67 independently built game components
+
+The Rust bench compares the Harbor Signal phone tape and final display with the pronunciation reference, records frame-relative APU writes and checks cancellation and mute. Dusk Field Notes checks cancellation, collection progress, ink ramps, the 1,024 logical pixel values and their representation in the active CHR tiles. Each report identifies the ROM, linked model and PRG occupancy. The independent MesenCE replay reads the harbor tape and delivered label, or decodes the first field print directly from PPU memory. [Speech receipt](game-speech-replay.json), [image receipt](game-image-replay.json), [MesenCE controller and PPU checks](../test/emu/mesen_game_components.lua) and [native game screenshots](game-components.md).
+
+The host tile study fits on seven separate games and reports the best reconstruction achievable with reference pixels supplied on three held-out titles. Native PNGs and the JSON report reproduce from the console bench. [Results, split and reproduction command](native-tile-study.md).

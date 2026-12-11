@@ -60,7 +60,7 @@ DEVELOPER VERBS:
             [--check-repro] [--allow-custom-hashes] [--dry-run] [--json]
   build     --target <TARGET> --model <path> --tokenizer <path> [--out-dir <dir>]
             [--repo-root <dir>] [--student-manifest <file>] [--dry-run] [--force] [--json]
-            Targets: voice-booth (--voice-dictionary <CMUdict>) | imagine (--image-model <decoder>) | tin-roof | stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
+            Targets: voice-booth or game-speech (--voice-dictionary <CMUdict>) | imagine or game-image (--image-model <decoder>) | tin-roof | stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
                      midnight-ja | notice-board | museum | comet-dispatch |
                      signal-chat | signal-chat-mmc5 | prompt-painter | signal-voice |
                      intermission-club | intermission-club-mmc5 | low-water | low-water-mmc5 | nowhere-am | turtle |
@@ -116,6 +116,8 @@ VERIFICATION VERBS (100% Rust, zero Python):
   voice-study <CMUdict>
   mesen-imagine <model> --mesen <path>
   mesen-booth <CMUdict> --mesen <path>
+  mesen-game-components <decoder> <CMUdict> --mesen <path>
+  console-bench game-image <decoder> [gallery] | game-speech <CMUdict> [gallery] | tiles [gallery]
   console-bench decisions [gallery] | voice <CMUdict> [gallery] | imagine <decoder> [gallery]
   console-bench terminal [model manifest-or-stock] | play | music | display | routes
   speedrun  [--seed N] [--budget N] [--json]
@@ -496,9 +498,31 @@ fn kit_rom_name(cart: &str) -> String {
 
 fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str), String> {
     match target {
-        "voice-booth" => Ok(("examples/voice_booth/rom.s","cfg/sxrom.cfg","voice_booth_sxrom.nes")),
-        "imagine" => Ok(("examples/imagine/rom.s","cfg/sxrom.cfg","imagine_sxrom.nes")),
-        "tin-roof" => Ok(("examples/tin_roof/rom.s","cfg/sxrom.cfg","tin_roof_sxrom.nes")),
+        "game-speech" => Ok((
+            "examples/game_speech/rom.s",
+            "cfg/sxrom.cfg",
+            "game_speech_sxrom.nes",
+        )),
+        "game-image" => Ok((
+            "examples/game_image/rom.s",
+            "cfg/sxrom.cfg",
+            "game_image_sxrom.nes",
+        )),
+        "voice-booth" => Ok((
+            "examples/voice_booth/rom.s",
+            "cfg/sxrom.cfg",
+            "voice_booth_sxrom.nes",
+        )),
+        "imagine" => Ok((
+            "examples/imagine/rom.s",
+            "cfg/sxrom.cfg",
+            "imagine_sxrom.nes",
+        )),
+        "tin-roof" => Ok((
+            "examples/tin_roof/rom.s",
+            "cfg/sxrom.cfg",
+            "tin_roof_sxrom.nes",
+        )),
         "stock-sxrom" => Ok(("src/rom_sxrom.s", "cfg/sxrom.cfg", "ricohlm_sxrom.nes")),
         "stock-mmc5" => Ok(("src/rom_mmc5.s", "cfg/mmc5.cfg", "ricohlm_mmc5.nes")),
         "midnight-sxrom" => Ok(("src/rom_midnight_sxrom.s", "cfg/sxrom.cfg", "midnight_signal_sxrom.nes")),
@@ -614,23 +638,47 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let stage_rom = stage_dir.join(rom_name);
     let stage_map = stage_dir.join(format!("{}.map", target));
 
-    let expected = student_manifest.as_deref().map(foundry::student_identity).transpose()?;
-    let native = matches!(target.as_str(),"tin-roof"|"imagine"|"voice-booth");
-    if target!="imagine" && image_model.is_some(){return Err("--image-model requires --target imagine".into());}
-    if target!="voice-booth" && voice_dictionary.is_some(){return Err("--voice-dictionary requires the voice-booth target".into())}
+    let expected = student_manifest
+        .as_deref()
+        .map(foundry::student_identity)
+        .transpose()?;
+    let speech = matches!(target.as_str(), "voice-booth" | "game-speech");
+    let image = matches!(target.as_str(), "imagine" | "game-image");
+    let native = speech || image || target == "tin-roof";
+    if !image && image_model.is_some() {
+        return Err("--image-model requires an image target".into());
+    }
+    if !speech && voice_dictionary.is_some() {
+        return Err("--voice-dictionary requires a speech target".into());
+    }
     let mut native_model = Vec::new();
     let master_crc16 = if native {
-        if expected.is_some() || model.is_some() || tok.is_some() {return Err("omit transformer inputs when building a native pixel or decision model".into());}
-        native_model = if target=="voice-booth" {
-            let (payload,_) = voice_model::train(voice_dictionary.as_deref().ok_or("Voice Booth requires --voice-dictionary <cmudict file>")?)?;
+        if expected.is_some() || model.is_some() || tok.is_some() {
+            return Err(
+                "omit transformer inputs when building a native image, speech or decision model"
+                    .into(),
+            );
+        }
+        native_model = if speech {
+            let (payload, _) = voice_model::train(
+                voice_dictionary
+                    .as_deref()
+                    .ok_or("Voice Booth requires --voice-dictionary <cmudict file>")?,
+            )?;
             if !dry_run {
                 fs::create_dir_all(&stage_tables).map_err(|e|e.to_string())?;
                 fs::write(stage_tables.join("voice_context.bin"),&payload).map_err(|e|e.to_string())?;
             }
             payload
-        }else if target=="imagine" {
-            let payload=imagine::load(image_model.as_deref().ok_or("Imagine requires --image-model <local trained decoder>")?)?;
-            if !dry_run{imagine::stage(&payload,&stage_tables)?;}
+        } else if image {
+            let payload = imagine::load(
+                image_model
+                    .as_deref()
+                    .ok_or("Imagine requires --image-model <local trained decoder>")?,
+            )?;
+            if !dry_run {
+                imagine::stage(&payload, &stage_tables)?;
+            }
             payload
         }else if dry_run {roof::train()?}else{roof::stage(&stage_tables)?};
         convert::crc16_ccitt(&native_model, 0xffff)
@@ -708,21 +756,32 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         let rep = nes2::verify_nes2_file(&stage_rom)?;
         let rom_bytes=fs::read(&stage_rom).map_err(|e|e.to_string())?;
         if native {
-            if rom_bytes.get(16..16+native_model.len())!=Some(native_model.as_slice()) {return Err("linked native decision model differs from training".into());}
-        } else { for bank in (0..15).chain(16..=20) {
-            let packed=fs::read(stage_tables.join(format!("bank_{bank:02}.bin"))).map_err(|e|e.to_string())?;
-            let start=16+bank*16384;
-            if rom_bytes.get(start..start+packed.len())!=Some(packed.as_slice()){
-                return Err(format!("linked bank {bank} differs from the qualified conversion"));
+            if rom_bytes.get(16..16 + native_model.len()) != Some(native_model.as_slice()) {
+                return Err("linked native model differs from the selected payload".into());
             }
-        }
+        } else {
+            for bank in (0..15).chain(16..=20) {
+                let packed = fs::read(stage_tables.join(format!("bank_{bank:02}.bin")))
+                    .map_err(|e| e.to_string())?;
+                let start = 16 + bank * 16384;
+                if rom_bytes.get(start..start + packed.len()) != Some(packed.as_slice()) {
+                    return Err(format!(
+                        "linked bank {bank} differs from the qualified conversion"
+                    ));
+                }
+            }
         }
         let pf = preflight::run_preflight(&stage_rom, Some(&stage_map), None)?;
         if !pf.passed {
             return Err("staged ROM failed deep preflight; destination untouched".to_string());
         }
 
-        run_directory::publish(&[(&stage_rom,&out_rom),(&stage_map,&out_map)], force, None)?;
+        let native_input = image_model.as_deref().or(voice_dictionary.as_deref());
+        run_directory::publish(
+            &[(&stage_rom, &out_rom), (&stage_map, &out_map)],
+            force,
+            native_input,
+        )?;
         Ok(rep)
     })();
 
@@ -960,6 +1019,15 @@ fn main() -> ExitCode {
         "mesen-imagine" => match &args[1..] {
             [model,flag,binary] if flag=="--mesen" => mesen::run_imagine(Path::new("."),Path::new(binary),Path::new(model)),
             _ => Err("mesen-imagine <model> --mesen <path>".into())
+        },
+        "mesen-game-components" => match &args[1..] {
+            [image, dict, flag, bin] if flag == "--mesen" => mesen::run_game_components(
+                Path::new("."),
+                Path::new(bin),
+                Path::new(image),
+                Path::new(dict),
+            ),
+            _ => Err("mesen-game-components <decoder> <CMUdict> --mesen <path>".into()),
         },
         "mesen-booth" => match &args[1..] {
             [dict,flag,bin] if flag=="--mesen" => mesen::run_voice_booth(Path::new("."),Path::new(bin),Path::new(dict)),
