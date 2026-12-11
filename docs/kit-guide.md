@@ -174,3 +174,18 @@ The game maker defaults to `--palette scene` and chooses colors for the genre. F
 ## Reading Comet Dispatch from the screen
 
 During a Comet Dispatch controller session, send `{"op":"lane_view"}` with the latest sequence and frame. It returns a `lanes` object with the visible selected lane, comet lane and column, gate column and a flag for whether the displayed score already matches the displayed target. Lanes and columns start at zero. Each field comes from the native RGB frame. During a redraw, an absent or ambiguous marker or comet yields null. Before the rails appear, geometry is unavailable. The observation does not move the controller or run the clock. Ordinary Screen and Advance remain available throughout. [Matched controller routes](verification.md#wave-58-visible-dispatch-pilot).
+
+## Replay the published controller sessions
+
+These two synthetic traces use the same standard input as a live client. Notice Board selects the second posting and asks the archive for its time. Comet Dispatch replays the five presses found by the visible pilot, then checks the displayed goal at frame 323. A trace includes the frames with released buttons between presses. The matching reply file identifies the cartridge hash, NTSC region and protocol version and records every visible PNG digest. Use the emulator in this checkout to compare a session at the same revision.
+
+```bash
+cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
+bin=tools/ricohlm-cli/target/release/ricohlm-cli
+for game in notice_board comet_dispatch; do
+  "$bin" player "$game" < "test/player/$game.jsonl" > "build/$game.session.jsonl" || exit 1
+  diff -u "test/player/$game.expected.jsonl" "build/$game.session.jsonl" || exit 1
+done
+```
+
+For a later human comparison, keep the command stream and replies locally and record the revision, assistance mode and whether the player chose to pause or leave. The example routes and their timings come from automation. The comparison above checks emulated frames without wall-clock pacing. The player can also use the same inputs with `--pace`; the greeting then records that choice. [Notice Board inputs](../test/player/notice_board.jsonl) and [Comet Dispatch inputs](../test/player/comet_dispatch.jsonl).

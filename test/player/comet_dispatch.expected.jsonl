@@ -1,0 +1,15 @@
+{"cart":"comet_dispatch","frame":0,"next_seq":1,"paced":false,"region":"NTSC","rom_sha256":"872f4fcfa6c4a20afe6e431ac76b0a293c9827786bb8ac9add7349bf4af308cd","v":1}
+{"changed":true,"frame":120,"held":0,"screen_sha256":"0dc152ca40a3a9de6d438c2a0fa930aa41527de4cfec453beb30936d0b05a9e6","seq":1,"v":1}
+{"changed":true,"frame":224,"held":0,"screen_sha256":"403c13767a682dd4c26ed8f53ab38681e9c86328609b4888bc48f4762013e301","seq":2,"v":1}
+{"changed":false,"frame":225,"held":0,"screen_sha256":"403c13767a682dd4c26ed8f53ab38681e9c86328609b4888bc48f4762013e301","seq":3,"v":1}
+{"changed":true,"frame":231,"held":0,"screen_sha256":"aa1a347a50a3cb9026cbca74cca991a42451de012d7787fe6b51125f378f47ef","seq":4,"v":1}
+{"changed":true,"frame":232,"held":0,"screen_sha256":"f71e6efc54bf7a6234eec4ae3fbae0053f25796dfdf9ed31ccbc1eb63197653d","seq":5,"v":1}
+{"changed":true,"frame":270,"held":0,"screen_sha256":"7456707013fd35c0763d2a2c0aca19bc164104e6124fc4e0adb47f3751fc33d9","seq":6,"v":1}
+{"changed":true,"frame":271,"held":0,"screen_sha256":"88a9abda0e20bab40bb5a01ba7316537cf239aee0350cfd2009937e5c6aa79a3","seq":7,"v":1}
+{"changed":true,"frame":277,"held":0,"screen_sha256":"f23c3407e051f1f0a24d0b3dea530094e88d72efa666996cd293be5840accce8","seq":8,"v":1}
+{"changed":false,"frame":278,"held":0,"screen_sha256":"f23c3407e051f1f0a24d0b3dea530094e88d72efa666996cd293be5840accce8","seq":9,"v":1}
+{"changed":true,"frame":316,"held":0,"screen_sha256":"2aaae8eb2747f0001a17d498680119d0820bea601fdec0e9c0fc76161804c659","seq":10,"v":1}
+{"changed":false,"frame":317,"held":0,"screen_sha256":"2aaae8eb2747f0001a17d498680119d0820bea601fdec0e9c0fc76161804c659","seq":11,"v":1}
+{"changed":true,"frame":323,"held":0,"screen_sha256":"e810f50eb4f65e183a340378c0c341b2f1ceceef5762f95f8e698c7950d8539c","seq":12,"v":1}
+{"changed":false,"frame":323,"held":0,"lanes":{"comet":null,"gate_column":14,"score_matches_target":true,"selected_lane":2},"screen_sha256":"e810f50eb4f65e183a340378c0c341b2f1ceceef5762f95f8e698c7950d8539c","seq":13,"v":1}
+{"changed":false,"frame":323,"held":0,"screen_sha256":"e810f50eb4f65e183a340378c0c341b2f1ceceef5762f95f8e698c7950d8539c","seq":14,"v":1}

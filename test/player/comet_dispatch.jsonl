@@ -1,0 +1,14 @@
+{"seq":1,"frame":0,"action":{"op":"advance","mask":0,"frames":120}}
+{"seq":2,"frame":120,"action":{"op":"advance","mask":0,"frames":104}}
+{"seq":3,"frame":224,"action":{"op":"advance","mask":128,"frames":1}}
+{"seq":4,"frame":225,"action":{"op":"advance","mask":0,"frames":6}}
+{"seq":5,"frame":231,"action":{"op":"advance","mask":4,"frames":1}}
+{"seq":6,"frame":232,"action":{"op":"advance","mask":0,"frames":38}}
+{"seq":7,"frame":270,"action":{"op":"advance","mask":128,"frames":1}}
+{"seq":8,"frame":271,"action":{"op":"advance","mask":0,"frames":6}}
+{"seq":9,"frame":277,"action":{"op":"advance","mask":4,"frames":1}}
+{"seq":10,"frame":278,"action":{"op":"advance","mask":0,"frames":38}}
+{"seq":11,"frame":316,"action":{"op":"advance","mask":128,"frames":1}}
+{"seq":12,"frame":317,"action":{"op":"advance","mask":0,"frames":6}}
+{"seq":13,"frame":323,"action":{"op":"lane_view"}}
+{"seq":14,"frame":323,"action":{"op":"leave"}}

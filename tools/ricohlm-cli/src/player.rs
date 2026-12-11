@@ -385,6 +385,15 @@ pub fn verify(root: &Path) -> Result<(), String> {
         ),
     ] {
         let path = root.join("build").join(crate::kit_rom_name(cart));
+        let fixtures = root.join("test/player");
+        let requests = fs::read(fixtures.join(format!("{cart}.jsonl"))).map_err(|e| e.to_string())?;
+        let expected_wire = fs::read(fixtures.join(format!("{cart}.expected.jsonl")))
+            .map_err(|e| e.to_string())?;
+        let mut actual = Vec::new();
+        serve(&path, cart, false, requests.as_slice(), &mut actual)?;
+        if actual != expected_wire {
+            return Err(format!("{cart} public replay differs from its versioned fixture"));
+        }
         let rom = fs::read(&path).map_err(|e| e.to_string())?;
         if cart == "comet_dispatch" {
             let mut sample = PadSession::open(&rom)?;
