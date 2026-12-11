@@ -76,6 +76,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 
 - [Designing games with a model on the console](docs/model-game-design.md) - worked examples, hardware tradeoffs, and tests for whether the model improves play
 - [NES music replay](docs/music-replay.md) - token-conditioned harmony edits on Pulse Deck and Second Shift takes directed by rules or two native model decisions
+- [Hardware playtest guide](docs/playtest-guide.md) - build every cartridge, what to try on each and a notes template
 - [Capture Gallery](docs/captures.md) - native screenshots, MesenCE controller replays and uncut playthroughs and level-matched audio comparisons
 - [6502 Game-AI Kit Guide](docs/kit-guide.md) - runtime ABI, memory map, VBlank rules, and Notice Board starter
 - [Verification Receipts](docs/verification.md) - T0-T3 parity, MesenCE 2.2.1, `MS02` power-loss cuts, preflight, playtest & speedrun

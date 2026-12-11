@@ -94,7 +94,7 @@ ms_title_seed:
     .byte "WORLD: 412KHZ  CODE: K-04"
     PAD28 ms_title_seed
 ms_title_end:
-    .byte KA_E, KA_N, KA_TE, KA_DAK, KA_I, KA_N, KA_KU, KA_DAK, ":       0 / 2"
+    .byte KA_E, KA_N, KA_TE, KA_DAK, KA_I, KA_N, KA_KU, KA_DAK, ":         0/2"  ; count digit at index 18
     PAD28 ms_title_end
 ms_title_hint1:
     .byte "A:START  U/D:MODEL L/R:SEED"

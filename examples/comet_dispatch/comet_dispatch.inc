@@ -934,7 +934,7 @@ str_cd_play_on:  .byte "ORBITAL DISPATCH  RADIO: ON ", 0
 str_cd_play_off: .byte "ORBITAL DISPATCH  RADIO: OFF", 0
 str_cd_int_live: .byte "ON AIR... B:SKIP START:FLY  ", 0
 str_cd_int_done: .byte "SHIFT LOGGED (START=NEXT)   ", 0
-str_cd_int_off:  .byte "SHIFT LOGGED (RADIO OFF)    ", 0
-str_cd_ctrl:     .byte "U/D:LANE A:GATE SEL:LOG ST  ", 0
+str_cd_int_off:  .byte "SHIFT LOGGED (START=NEXT)   ", 0
+str_cd_ctrl:     .byte "U/D:LANE A:CATCH SEL:RADIO  ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

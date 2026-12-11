@@ -1725,10 +1725,10 @@ pub fn verify_research_roms(
             },
         )?;
         let nt_c = String::from_utf8_lossy(&r_can.nametable[0..960]);
-        if !nt_c.contains("NAP TIME") || r_day2.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_can.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+        if !nt_c.contains("THOUGHT CANCELLED") || r_day2.max_nmi_cyc > NTSC_VBLANK_BUDGET || r_can.max_nmi_cyc > NTSC_VBLANK_BUDGET {
             return Err(format!(
                 "TURTLE B-cancel or NMI check failed (nap={}, d2_nmi={}, can_nmi={}, row='{}')",
-                nt_c.contains("NAP TIME"),
+                nt_c.contains("THOUGHT CANCELLED"),
                 r_day2.max_nmi_cyc,
                 r_can.max_nmi_cyc,
                 String::from_utf8_lossy(&r_can.nametable[608..640])

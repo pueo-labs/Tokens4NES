@@ -1013,6 +1013,25 @@ nmi_handler:
     and #$BF
     sta ZP_NMI_TMP1
 @pad_q:
+.ifndef SECOND_SHIFT
+    ; A model step can hold the main loop for seconds. Tempo and mute only
+    ; touch RAM and the APU, so they take effect here on the press frame.
+    lda ZP_NMI_TMP1
+    and #$0C
+    beq :+
+    tax
+    jsr pd_handle_pad
+:
+    lda ZP_NMI_TMP1
+    and #$10
+    beq :+
+    tax
+    jsr pd_handle_pad
+:
+    lda ZP_NMI_TMP1
+    and #$E3
+    sta ZP_NMI_TMP1
+.endif
     lda ZP_NMI_TMP1
     ora ZP_PD_PAD_NEW
     sta ZP_PD_PAD_NEW
@@ -2073,7 +2092,7 @@ str_pd_thk2:    .byte "/5 [", 0
 .ifdef SECOND_SHIFT
 str_pd_paused:  .byte "DRAFT CANCELED            ",0
 .else
-str_pd_paused:  .byte "[AI PAUSED - BEAT LIVE!]  ", 0
+str_pd_paused:  .byte "[DRAFT DROPPED - BEAT ON] ", 0
 .endif
 str_pd_jon:     .byte $1B," AUTO-JAM: ON   EVOLVE:", 0
 str_pd_joff:    .byte $1B," AUTO-JAM: OFF  EVOLVE:", 0
@@ -2083,7 +2102,7 @@ str_pd_ctrl1: .byte "L/R:DRAFT +SEL:LIVE +B:RULES",0
 str_pd_ctrl2: .byte "U/D:HOOK SEL+UP:PIN B:UNDO",0
 .else
 str_pd_ctrl1:   .byte "L/R:VIBE U/D:BPM A:DROP     ", 0
-str_pd_ctrl2:   .byte "SEL+A:UNDO SEL+UP:PIN       ", 0
+str_pd_ctrl2:   .byte "SEL+A:UNDO SEL+UP:PIN B:JAM ", 0
 .endif
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

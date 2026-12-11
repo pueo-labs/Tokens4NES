@@ -49,6 +49,7 @@ PI_HASH_PAGE    = $022C ; 0..63 within a PRG bank
 PI_HASH_LO      = $022D
 PI_HASH_HI      = $022E
 PI_GUIDE_CMD     = $02BF ; NMI publishes one complete START chord while idle
+PI_RESET_ARM    = $02BE ; 1 = SYS B pressed once; the next B restores defaults
 PI_GUIDE_FACT    = $022F ; session harbor log: 0 unknown, 1 six, 2 nine
 PI_TOK_CNT      = $0230 ; encoded prompt token count
 PI_USER_BUF     = $0231 ; 16B user-typed ASCII prompt
@@ -281,6 +282,7 @@ pi_main:
 @next_tab:
     lda #0
     sta PI_EDIT_SYS
+    sta PI_RESET_ARM
     sta ZP_PI_KX
     sta ZP_PI_KY
     inc ZP_PI_TAB
@@ -771,6 +773,18 @@ pi_pad_bench:
 ; TAB 3: [SYS] Palette & SRAM Reset Panel
 ; -----------------------------------------------------------------------------
 pi_pad_sys:
+    ; Only a second B in a row resets. Any other button cancels the warning.
+    txa
+    and #$40
+    bne @sy_keep
+    lda PI_RESET_ARM
+    beq @sy_keep
+    lda #0
+    sta PI_RESET_ARM
+    lda ZP_PI_DIRTY
+    ora #$08
+    sta ZP_PI_DIRTY
+@sy_keep:
     txa
     and #$80
     beq @sy_b
@@ -788,8 +802,18 @@ pi_pad_sys:
     bne :+
     jmp pi_main
 :
+    lda PI_RESET_ARM
+    bne @sy_reset
+    lda #1
+    sta PI_RESET_ARM
+    lda ZP_PI_DIRTY
+    ora #$08
+    sta ZP_PI_DIRTY
+    jmp pi_main
+@sy_reset:
     ; Reset defaults cleanly
     lda #0
+    sta PI_RESET_ARM
     sta PI_PRESET
     sta PI_SAMPLE_TOP4
     sta PI_PAL_AMBER
@@ -1036,6 +1060,7 @@ pi_step_live:
     sta ZP_PI_R_HEAD
     sta ZP_PI_R_TAIL
     sta PI_VOICE_LEN
+    jsr pi_sync_sampling            ; a cancelled bench must not leave Top-4 on
     lda ZP_PI_DIRTY
     ora #$34                        ; clear output + restore Row 15 status bar!
     sta ZP_PI_DIRTY
@@ -1530,6 +1555,29 @@ nmi_handler:
     lda pi_tab_hi,x
     sta ZP_PI_PTR+1
     jsr pi_puts
+    ; The two hint rows describe the active tab only.
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$02
+    sta PPUADDR
+    ldx ZP_PI_TAB
+    lda pi_keys_lo,x
+    sta ZP_PI_PTR
+    lda pi_keys_hi,x
+    sta ZP_PI_PTR+1
+    jsr pi_puts
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$42
+    sta PPUADDR
+    ldx ZP_PI_TAB
+    lda pi_ctrl_lo,x
+    sta ZP_PI_PTR
+    lda pi_ctrl_hi,x
+    sta ZP_PI_PTR+1
+    jsr pi_puts
     jmp @done
 
     ; P4: Main Interactive Area - Keyboard on CHAT, Settings on AGENT, Stats on BENCH/SYS ($08)
@@ -1657,9 +1705,14 @@ nmi_handler:
     lda #$62
     sta PPUADDR
     lda #<str_sy_l2
+    ldx #>str_sy_l2
+    ldy PI_RESET_ARM
+    beq :+
+    lda #<str_sy_arm
+    ldx #>str_sy_arm
+:
     sta ZP_PI_PTR
-    lda #>str_sy_l2
-    sta ZP_PI_PTR+1
+    stx ZP_PI_PTR+1
     jsr pi_puts
     jmp @done
 
@@ -2250,7 +2303,26 @@ pi_draw_kbd_row:
     inx
     cpx #13
     bne @kc_lp
+    ; Cover the two columns that wider AGENT and SYS rows leave behind.
+    lda #' '
+    sta PPUDATA
+    sta PPUDATA
     pla
+    cmp #2
+    bne @kc_ret
+    ; The CHAT tab has no row 23; wipe the BENCH and SYS CRC line.
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    lda #' '
+    ldx #28
+@kc_clr:
+    sta PPUDATA
+    dex
+    bne @kc_clr
+@kc_ret:
     rts
 
 pi_puts:
@@ -2357,10 +2429,10 @@ sy2:            .byte "She ", 0      ; ORACLE: narrator prefix
 
 pi_prn_lo:      .byte <pn0, <pn1, <pn2, <pn3
 pi_prn_hi:      .byte >pn0, >pn1, >pn2, >pn3
-pn0:            .byte "STORYTELLER  ", 0
-pn1:            .byte "SCOUT (One)  ", 0
-pn2:            .byte "ORACLE (She) ", 0
-pn3:            .byte "CUSTOM [SRAM]", 0
+pn0:            .byte "STORYTELLER    ", 0
+pn1:            .byte "SCOUT (One)    ", 0
+pn2:            .byte "ORACLE (She)   ", 0
+pn3:            .byte "CUSTOM [SRAM]  ", 0
 
 pi_tl_lo:       .byte <tl0, <tl1, <tl2, <tl3, <tl4
 pi_tl_hi:       .byte >tl0, >tl1, >tl2, >tl3, >tl4
@@ -2412,7 +2484,8 @@ str_bm_crc:     .byte "CRC:0x", 0
 str_bm_sat:     .byte "   RES SAT:", 0
 str_bm_pad2:    .byte "      ", 0
 str_sy_l1:      .byte "2A03 1.79MHZ BASE STORY LLM ", 0
-str_sy_l2:      .byte "TIP:USE ! , . | A:PAL B:RST ", 0
+str_sy_l2:      .byte "A:PALETTE  B:RESET SETTINGS ", 0
+str_sy_arm:     .byte "B AGAIN = RESET ALL SETTINGS", 0
 pi_guide_lo: .byte <pi_no_fact,<pi_six,<pi_nine,<pi_clear_fact,<pi_log_six,<pi_log_nine
 pi_guide_hi: .byte >pi_no_fact,>pi_six,>pi_nine,>pi_clear_fact,>pi_log_six,>pi_log_nine
 pi_no_fact: .asciiz "GUIDE: NO BELL TIME FILED."
@@ -2421,8 +2494,16 @@ pi_nine: .asciiz "HARBOR LOG: BELL AT NINE."
 pi_clear_fact: .asciiz "HARBOR LOG CLEARED."
 pi_log_six: .asciiz "FILED: BELL AT SIX."
 pi_log_nine: .asciiz "CORRECTED: BELL AT NINE."
-str_pi_guide_keys: .asciiz "CHAT ST+UP:LOG ST+R:LOOKUP"
-str_pi_ctrl:    .byte "SEL:TAB A:KEY/GO ST:RUN B:BS", 0
+str_pi_guide_keys: .asciiz "CHAT ST+UP:LOG ST+R:LOOKUP  "
+str_pi_ctrl:    .byte "SEL:TAB A:KEY ST:SEND B:BS  ", 0
+str_pi_blank:   .byte "                            ", 0
+str_pi_ctrl1:   .byte "SEL:TAB U/D:ROW A/L/R:CHANGE", 0
+str_pi_ctrl2:   .byte "SEL:TAB A:RUN B:LABEL D:MODE", 0
+str_pi_ctrl3:   .byte "SEL:TAB A:PALETTE B:RESET   ", 0
+pi_keys_lo: .byte <str_pi_guide_keys, <str_pi_blank, <str_pi_blank, <str_pi_blank
+pi_keys_hi: .byte >str_pi_guide_keys, >str_pi_blank, >str_pi_blank, >str_pi_blank
+pi_ctrl_lo: .byte <str_pi_ctrl, <str_pi_ctrl1, <str_pi_ctrl2, <str_pi_ctrl3
+pi_ctrl_hi: .byte >str_pi_ctrl, >str_pi_ctrl1, >str_pi_ctrl2, >str_pi_ctrl3
 
 .include "src/kernels/dac_speech.inc"
 .include "src/runtime/ricohlm_rt_bundle.inc"

@@ -234,6 +234,11 @@ ic_main:
     sta ZP_IC_COL
     sta ZP_IC_R_HEAD
     sta ZP_IC_R_TAIL
+    ; Request the clear before pushing text, so the NMI never draws joke
+    ; characters that a later clear would erase.
+    lda ZP_IC_DIRTY
+    ora #$04
+    sta ZP_IC_DIRTY
     ldx IC_WARM_IDX
     lda ic_warm_lo,x
     sta ZP_XPTR
@@ -247,9 +252,6 @@ ic_main:
     lda #0
     sta IC_WARM_IDX
 :
-    lda ZP_IC_DIRTY
-    ora #$04                        ; clear stage tag line for warm-up joke
-    sta ZP_IC_DIRTY
     jmp ic_main
 
 @chk_sel:
@@ -1046,8 +1048,8 @@ wm1:            .byte "[MIC] IT SAW A NAKED BUS! ", 0
 wm2:            .byte "[MIC] TAP TAP... ANYBODY? ", 0
 
 str_ic_title:    .byte "  ",$15,$14," INTERMISSION CLUB ",$14,$15,"   ", 0
-str_ic_rm_fam:   .byte $1E," ROOM: ALL-AGES  (CURATED) ", 0
-str_ic_rm_ah:    .byte $1E," ROOM: AFTER HOURS (EDGY)  ", 0
+str_ic_rm_fam:   .byte $1E," ROOM: ALL-AGES   SEL:ROOM ", 0
+str_ic_rm_ah:    .byte $1E," ROOM: AFTER HOURS SEL:ROOM", 0
 str_ic_prop_lbl: .byte "PROP (L/R): ", 0
 str_ic_grv_lbl:  .byte "GRIPE (U/D):", 0
 str_ic_live_pfx: .byte "COMIC: ", 0
@@ -1061,6 +1063,6 @@ ic_late_show: .byte "[AUTH] BILL THE MIC.      ",0
 str_ic_skip:     .byte "COMIC: [BACKSTAGE CUE!]   ", 0
 str_ic_mon:      .byte "MIC: LIVE IMPROV (ST:MODE)  ", 0
 str_ic_moff:     .byte "MIC: SCRIPTED    (ST:MODE)  ", 0
-str_ic_ctrl:     .byte "A:SET U+A:SHORT B:CUT SEL:RM", 0
+str_ic_ctrl:     .byte "A:SET U+A:QUICK B:JOKE      ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

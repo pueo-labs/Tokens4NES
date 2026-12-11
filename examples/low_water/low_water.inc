@@ -31,6 +31,7 @@ ZP_LW_PAD_NEW   = $B9
 ZP_LW_PAD_OLD   = $BA
 ZP_LW_PTR       = $BB   ; 2B ($BB-$BC)
 ZP_LW_SPOKE     = $BD   ; bitmask of villagers spoken to after decision
+ZP_LW_ARM       = $BE   ; 1 = START pressed once; the next START erases progress
 
 LW_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
 
@@ -156,6 +157,19 @@ lw_main:
     pla
     tax
 
+    ; Any button other than START disarms a pending erase and restores the hint.
+    and #$10
+    bne @keep_arm
+    lda ZP_LW_ARM
+    beq @keep_arm
+    lda #0
+    sta ZP_LW_ARM
+    lda ZP_LW_DIRTY
+    ora #$10
+    sta ZP_LW_DIRTY
+@keep_arm:
+    txa
+
     ; RIGHT ($01): walk right on village map
     and #$01
     beq @chk_l
@@ -205,11 +219,23 @@ lw_main:
     jmp lw_main
 
 @chk_start:
-    ; START ($10): reset village world state cleanly (explicit replay!)
+    ; START ($10): erase the village decision. The first press only arms it and
+    ; shows a warning; a second START in a row erases, any other button cancels.
     txa
     and #$10
     beq @chk_b
+    lda ZP_LW_ARM
+    bne @erase
+    lda #1
+    sta ZP_LW_ARM
+    jsr lw_sfx_gate
+    lda ZP_LW_DIRTY
+    ora #$10
+    sta ZP_LW_DIRTY
+    jmp lw_main
+@erase:
     lda #0
+    sta ZP_LW_ARM
     sta ZP_LW_DECISION
     sta ZP_LW_SPOKE
     jsr lw_sram_save
@@ -1129,9 +1155,14 @@ nmi_handler:
     lda #$42
     sta PPUADDR
     lda #<str_lw_ctrl
+    ldx #>str_lw_ctrl
+    ldy ZP_LW_ARM
+    beq :+
+    lda #<str_lw_erase
+    ldx #>str_lw_erase
+:
     sta ZP_LW_PTR
-    lda #>str_lw_ctrl
-    sta ZP_LW_PTR+1
+    stx ZP_LW_PTR+1
     jsr lw_puts
     jmp @done
 
@@ -1391,7 +1422,7 @@ lw_px2:          .byte "INN: He", 0
 lw_rm3: .byte "[AUTH] FERRY BY LAMPLIGHT.",0
 lw_px3: .byte "DOCK LIT: One",0
 lw_p3: .word 1,385
-lw_rm4: .byte "[AUTH] DOCK LIT. BEDS SAFE.",0
+lw_rm4: .byte "[AUTH] DOCK LIT, BEDS SAFE",0
 lw_px4: .byte "DOCK SAFE: Tim",0
 lw_p4: .word 1,326
 lw_rm5: .byte "[AUTH] FERRY UP. BEDS LIT.",0
@@ -1405,5 +1436,6 @@ str_lw_skip:     .byte "INN: [QUIET NIGHT TONIGHT]", 0
 str_lw_mon:      .byte "GOSSIP: LIVE (SEL:QUIET)    ", 0
 str_lw_moff:     .byte "GOSSIP: QUIET (SEL:LIVE)    ", 0
 str_lw_ctrl:     .byte "L/R:WALK A:TALK B:LAMP/GATE ", 0
+str_lw_erase:    .byte "START AGAIN = ERASE VILLAGE ", 0
 
 .include "src/runtime/ricohlm_rt_bundle.inc"

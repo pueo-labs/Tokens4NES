@@ -1586,7 +1586,7 @@ str_tr_sky:     .byte "  ",$12,"      ",$13,"      ",$12,"      ",$12,"   ", 0
 str_tr_day:     .byte $1F,"DAY:", 0
 str_tr_stp:     .byte "  STEP:", 0
 str_tr_clv:     .byte "  ", $18, ":", 0
-str_tr_skip:    .byte "MOSS: [NAP TIME - SKIPPED]", 0
+str_tr_skip:    .byte "MOSS: [THOUGHT CANCELLED] ", 0
 str_tr_au0:     .byte "MOSS: POND LOOKS COZY.    ", 0
 str_tr_au1:     .byte "MOSS: WARM INSIDE SHELL.  ", 0
 str_tr_mon:     .byte "THOUGHTS: DREAM (SEL:CALM)  ", 0

@@ -239,6 +239,9 @@ mm_main:
 
 @chk_a:
     ; A ($80): Inspect exhibit -> authored deterministic clue
+    ; A solved case keeps its SOLVED line until B moves on; A and RIGHT wait.
+    lda ZP_MM_STATE
+    bne @chk_start
     txa
     and #$80
     beq @chk_right
@@ -547,8 +550,13 @@ nmi_handler:
     pha
 @no_c:
     pla
+    ; While a reply is generating only B (cancel) acts. Dropping other presses
+    ; keeps them from firing all at once when the reply finishes.
+    ldy ZP_MM_LIVE
+    bne @no_c_live
     ora ZP_MM_PAD_NEW
     sta ZP_MM_PAD_NEW
+@no_c_live:
 
     ; Priority 1: Palette
     lda ZP_MM_DIRTY
@@ -959,13 +967,13 @@ str_mm_title:     .byte $FE," MUSEUM OF MISSING THINGS ", 0
 str_ex0:          .byte "CASE A: BRASS SUNDIAL   ", 0
 str_ex1:          .byte "CASE B: GLASS OWL       ", 0
 str_ex2:          .byte "CASE C: IRON VAULT KEY  ", 0
-str_st_intro:     .byte "A:INSPECT  RIGHT:REPORT MISS", 0
+str_st_intro:     .byte "WHICH CASE LOST ITS OBJECT? ", 0
 str_st_wrong:     .byte "WRONG CASE - CHECK CLUES!   ", 0
 str_st_solved:    .byte "SOLVED! CASE CLOSED (B:NEXT)", 0
 str_mm_mon:       .byte "CURATOR: ON  (START=CAPTION)", 0
-str_mm_mbusy:     .byte "CURATOR: ON  (WRITING.. B=X)", 0
+str_mm_mbusy:     .byte "CURATOR: WRITING... (B=STOP)", 0
 str_mm_moff:      .byte "CURATOR: OFF (AUTHORED NOTE)", 0
-str_mm_ctrl:      .byte "U/D A:CLUE R:SOLVE ST:GUIDE ", 0
+str_mm_ctrl:      .byte "A:LOOK R:ACCUSE SEL:CURATOR ", 0
 str_cf0:          .byte "NOTE: SUNDIAL DATED 1884.", 0
 str_cf1:          .byte "NOTE: OWL BLOWN IN VENICE.", 0
 str_cf2:          .byte "NOTE: KEY FORGED IN IRON.", 0

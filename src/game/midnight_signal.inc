@@ -780,6 +780,20 @@ render_current_screen:
     sta PPUCTRL
     sta PPUMASK
     jsr ppu_clear_nt0
+    ; The title art colors attribute row 1 for the beam. Story screens put a
+    ; header there, so keep its color boundary at column 8, after "ACT n:".
+    lda ZP_GAME_STATE
+    beq @title_attrs
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$C9
+    sta PPUADDR
+    lda #$AA
+    sta PPUDATA
+    lda #$55
+    sta PPUDATA
+@title_attrs:
 
     lda ZP_GAME_STATE
     beq @r_title
@@ -1101,7 +1115,7 @@ render_current_screen:
     stx ZP_PLO
     sty ZP_PLO+1
     lda #$22
-    ldx #$A2
+    ldx #$E2                        ; row 23: a clear row below both options
     jsr ppu_write_str28
     lda #<ms_a1_hint
     sta ZP_PLO
@@ -1714,6 +1728,8 @@ nmi_handler:
     ; If currently generating in Act 1 Listen, pressing B requests safe layer-boundary cancel!
     lda ZP_RUNNING
     beq @not_run
+    lda ZP_VIEW_MODE                ; in the inspector B is the palette key
+    bne @not_run
     lda ZP_PAD_NEW
     and #BTN_B
     beq @not_run
@@ -2136,7 +2152,7 @@ run_act1_burst:
     sta PPUMASK
     lda #3
     sta ZP_SFX_REQ
-    rts
+    jmp ms_flush_pad
 
 @burst_cancelled:
     lda #1
@@ -2169,6 +2185,11 @@ run_act1_burst:
     lda #$0E
     sta PPUMASK
 @burst_done:
+    ; Presses queued while the burst ran would otherwise skip the listen
+    ; screen as soon as main_loop resumes. Main owns the tail, so this is safe.
+ms_flush_pad:
+    lda ZP_PAD_HEAD
+    sta ZP_PAD_TAIL
     rts
 
 ; Checked fragment copy using rt_get_fragment(ZP_GAME_JOB_ID) (rejects stale IDs!)

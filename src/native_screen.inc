@@ -12,8 +12,12 @@ edge=$03
 old=$04
 
 vblank:
+    ; Clear a flag left from a vblank that compute work overran, so the
+    ; caller gets a whole fresh vblank instead of its last few hundred cycles.
     bit PPUSTATUS
-    bpl vblank
+@wait:
+    bit PPUSTATUS
+    bpl @wait
     rts
 reset:
     sei
@@ -25,9 +29,25 @@ reset:
     sta PPUMASK
     lda #$40
     sta $4017
+    ; MMC1 registers are undefined at power-on on real boards. Set control to
+    ; 8K CHR, PRG mode 3 and horizontal mirroring, CHR0 to 0 so A18 selects
+    ; the lower 256 KiB, then PRG bank 0. Emulators start these at zero, so
+    ; only a console exposes a missing write.
     lda #$80
     sta $8000
+    lda #$0F
+    ldx #5
+@ctrl:
+    sta $8000
+    lsr a
+    dex
+    bne @ctrl
     lda #0
+    ldx #5
+@chr0:
+    sta $A000
+    dex
+    bne @chr0
     ldx #5
 @mapper:
     sta $E000

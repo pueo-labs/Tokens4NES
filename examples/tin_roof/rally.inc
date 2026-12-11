@@ -110,11 +110,23 @@ game_boot:
     jmp @render
 @over:
     lda edge
-    and #$90
+    and #$40
+    beq :+
+    lda #0
+    sta mode
+    jsr draw_title
+    jmp @render
+:
+    lda edge
+    and #$10
     beq @render
     jsr new_match
 @render:
     jsr finish_frame
+    lda mode
+    cmp #1
+    bne @loop
+    jsr sprites
     jmp @loop
 
 draw_title:
@@ -412,6 +424,11 @@ paint:
     lda note_hi,x
     sta ptr+1
     jsr print
+    rts
+
+; Sprite positions are plain RAM. The main loop builds them after the OAM DMA
+; and scroll writes, so the return path loop never delays those past vblank.
+sprites:
     ; Shuttle descends diagonally toward the marked receiving lane.
     lda return_kind
     beq @in_path
@@ -561,7 +578,17 @@ game_over:
 @loss:
     label_at $2166,lost_text
 @again:
-    label_at $21C6,again_text
+    label_at $21A6,score_text
+    at $21AB
+    lda home
+    ora #'0'
+    sta DATA
+    at $21B7
+    lda away
+    ora #'0'
+    sta DATA
+    label_at $2206,again_text
+    label_at $2246,title_text
     rts
 chime:
     lda #1
@@ -600,6 +627,7 @@ cue_text: .asciiz "CALL:"
 won_text: .asciiz "ROOF CHAMPIONS!"
 lost_text: .asciiz "VISITORS WIN"
 again_text: .asciiz "START  PLAY AGAIN"
+title_text: .asciiz "B      CHANGE PARTNER"
 n0:.asciiz "WATCH THE PENNANT "
 n1:.asciiz "CLEAN WINNER      "
 n2:.asciiz "TOO EARLY         "
