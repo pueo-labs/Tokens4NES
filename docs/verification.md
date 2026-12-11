@@ -377,3 +377,10 @@ The gallery check compares the published PNG bytes and all fourteen ROM hashes, 
 The Comet pilot watches the displayed rail, comet silhouette and lane pointer. It changes lanes when the two markers differ and opens the gate when the comet reaches the visible gate. Its stopping condition compares the two displayed score digits against the displayed target. Neither the starting frame nor the ROM's wave schedule specifies a controller action. The matched baseline receives full PNGs. The companion receives the same geometry described by `lane_view`. Both use regular pad presses with sampled release intervals.
 
 Starting cold, an independent standard-I/O client using the documented protocol reached 30/30 at frame 323 in five presses in both modes. It opened the gate on frames 224, 270 and 316 and moved Down on 231 and 277. Including line endings and the final observation, the complete-frame replies used 138,200 bytes and the companion replies used 18,222. These are observation bytes, excluding pad acknowledgements. Two later starting frames, 175 and 208, also reached 30/30 in both modes. A duplicated silhouette in a test frame must suppress the reported comet. These are automated controller runs. Fresh-player understanding and preference remain open.
+
+
+## Model foundry, console bench and native specialty cartridges
+
+* [Public-text student](external-student.md) and [refinement study](model-refinement.md) identify training data, held-out splits, competing checkpoints and the selected deployment.
+* [Console bench](console-bench.md) records controller input and generation on the two stock mapper profiles. [Tin Roof Rally](tin-roof-rally.md) checks a compact decision model on all nine court states and finishes matches against the rules comparison.
+* [Imagine](imagine.md) checks character entry, full-length drafts, replay, remix, CHR bitplanes, physical palette bytes and spatial composition. MesenCE independently reads the complete CAT canvas. The [quality grade](imagine-grade.json) uses held-out drawings and the [gallery](imagine.md#how-pictures-hold-up) includes every fixed prompt.

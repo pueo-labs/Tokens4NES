@@ -83,7 +83,7 @@ jobs:
           tools/ricohlm-cli/target/release/ricohlm-cli doctor --model models/stories260K.bin --tokenizer models/tok512.bin
           tools/ricohlm-cli/target/release/ricohlm-cli audit
 
-      - name: Stage 1 & 4/5 - Rust Converter Reproducibility & Build All 21 NES 2.0 ROMs
+      - name: Stage 1 & 4/5 - Rust Converter Reproducibility & Build the Standard NES 2.0 Cartridge Set
         run: tools/ricohlm-cli/target/release/ricohlm-cli build-all
 
       - name: Stage 2 - T0 6502 Kernel Parity & Cycle Benchmark (sim65 -c)
