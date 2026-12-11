@@ -66,6 +66,8 @@ DEVELOPER VERBS:
             train --corpus <jsonl> --out <new-dir> [--warm-start <stock>] [--seed N]
                   [--updates N] [--batch N] [--stop-after N] [--resume <step-dir>]
             phrase-corpus <phrases-or-viewer-page> <new-jsonl> [--nvidia-activities]
+            fresh-phrases <new-viewer-page> <previous-jsonl> <new-jsonl>
+            refine <jsonl> <new-directory>
             phrase-eval <jsonl> <model> <manifest-or-stock> <tokenizer> <dev|test>
             scene-corpus <new-jsonl> | scene-replay <step-dir> | teacher-check <panel-jsonl>
             scene-eval <jsonl> <model> <manifest-or-stock> <tokenizer> <train|dev|test>
@@ -803,6 +805,8 @@ fn cmd_foundry(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     match args[0].as_str() {
+        "refine" if args.len()==3 => foundry::refine::run(Path::new(&args[1]),Path::new(&args[2])),
+        "fresh-phrases" if args.len()==4 => foundry::phrases::write_corpus(Path::new(&args[1]),Path::new(&args[3]), &ref_model::Tokenizer::load(Path::new("models/tok512.bin"))?,true,Some(Path::new(&args[2]))),
         "phrase-corpus" if args.len()==3 || (args.len()==4 && args[3]=="--nvidia-activities") => foundry::phrases::corpus(Path::new(&args[1]),Path::new(&args[2]), &ref_model::Tokenizer::load(Path::new("models/tok512.bin"))?, args.len()==4),
         "phrase-eval" if args.len()==6 => foundry::phrases::evaluate(Path::new(&args[1]),Path::new(&args[2]),&args[3],Path::new(&args[4]),&args[5]),
         "scene-replay" if args.len()==2 => training_checks::replay_checkpoint(&env::current_dir().map_err(|e|e.to_string())?,Path::new("models/tok512.bin"),Path::new(&args[1])),

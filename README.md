@@ -26,7 +26,7 @@ Native 256x240 frames from the assembled cartridges in the Rust NES emulator. Ea
 
 The stock checkpoint and tokenizer come from tinyllamas. This project implements the on-cart inference kernels, scheduling, controller, game logic and APU routines in 6502 assembly. The host-side Rust game maker scaffolds and verifies cartridge projects. It runs on the development computer. The console uses its own bounded actions, including Notice Board's lookup and Second Shift's edits. [Prior art](docs/prior-art.md), [native agent design](docs/native-agent-research.md) and [game maker guide](docs/kit-guide.md).
 
-Train your own cartridge-fit model from local text or a public dataset, then compare its held-out output to stock. [Public-text student and build instructions](docs/external-student.md).
+Train your own cartridge-fit model from local text or a public dataset, then compare its held-out output to stock. [Public-text student and build instructions](docs/external-student.md) and [repeatable model refinement](docs/model-refinement.md).
 
 Compare stock and custom models on the same controller prompts, then run the game, music and rendering workloads. [NES console bench](docs/console-bench.md).
 

@@ -65,6 +65,26 @@ fn project_page(data: &str) -> Result<String, String> {
 }
 
 pub fn corpus(input: &Path, output: &Path, tok: &Tokenizer, nvidia: bool) -> Result<(), String> {
+    write_corpus(input, output, tok, nvidia, None)
+}
+
+pub fn write_corpus(
+    input: &Path,
+    output: &Path,
+    tok: &Tokenizer,
+    nvidia: bool,
+    previous: Option<&Path>,
+) -> Result<(), String> {
+    let old = match previous {
+        Some(path) => parse_corpus_jsonl(&fs::read_to_string(path).map_err(|e| e.to_string())?)?,
+        None => Vec::new(),
+    };
+    let previous_families: BTreeSet<_> = old.iter().map(|row| row.family.as_str()).collect();
+    let mut seen_grams: Vec<_> = old
+        .iter()
+        .map(|row| super::trigrams(&format!("{}{}", row.prompt, row.completion)))
+        .collect();
+    let mut excluded_overlap = 0usize;
     let source = fs::read_to_string(input).map_err(|e| e.to_string())?;
     let raw = if nvidia {
         project_page(&source)?
@@ -83,6 +103,10 @@ pub fn corpus(input: &Path, output: &Path, tok: &Tokenizer, nvidia: bool) -> Res
             continue;
         }
         let family = phrase.split_whitespace().next().unwrap();
+        if previous_families.contains(family) {
+            excluded_overlap += 1;
+            continue;
+        }
         for (i, _) in phrase.match_indices(' ') {
             let (prefix, completion) = phrase.split_at(i);
             let mut prompt = prefix.to_owned();
@@ -95,6 +119,17 @@ pub fn corpus(input: &Path, output: &Path, tok: &Tokenizer, nvidia: bool) -> Res
                 || !(4..=8).contains(&(tok.continuation(completion).len() - 1))
             {
                 continue;
+            }
+            if previous.is_some() {
+                let grams = super::trigrams(phrase);
+                if seen_grams
+                    .iter()
+                    .any(|known| super::jaccard(&grams, known) >= 0.80)
+                {
+                    excluded_overlap += 1;
+                    break;
+                }
+                seen_grams.push(grams);
             }
             let part = split(family);
             *counts.entry(part).or_insert(0usize) += 1;
@@ -139,7 +174,7 @@ pub fn corpus(input: &Path, output: &Path, tok: &Tokenizer, nvidia: bool) -> Res
     fs::hard_link(staged, output).map_err(|e| e.to_string())?;
     println!(
         "{}",
-        json!({"input_lines":raw.lines().count(),"projection_sha256":sha256_hex(raw.as_bytes()),"unique_phrases":phrases.len(),"accepted":counts,"corpus_sha256":sha256_hex(records.as_bytes())})
+        json!({"input_lines":raw.lines().count(),"projection_sha256":sha256_hex(raw.as_bytes()),"unique_phrases":phrases.len(),"excluded_overlap":excluded_overlap,"accepted":counts,"corpus_sha256":sha256_hex(records.as_bytes())})
     );
     Ok(())
 }
@@ -151,6 +186,17 @@ pub fn evaluate(
     tokenizer: &Path,
     part: &str,
 ) -> Result<(), String> {
+    println!("{}", score(path, model, identity, tokenizer, part)?);
+    Ok(())
+}
+
+pub(super) fn score(
+    path: &Path,
+    model: &Path,
+    identity: &str,
+    tokenizer: &Path,
+    part: &str,
+) -> Result<serde_json::Value, String> {
     if !matches!(part, "dev" | "test") {
         return Err("choose dev or test".into());
     }
@@ -179,6 +225,8 @@ pub fn evaluate(
     let mut exact = 0;
     let mut base_exact = 0;
     let mut eos = 0;
+    let mut bounded_nonempty = 0;
+    let mut immediate_eos = 0;
     let mut positions = 0;
     let mut nll = 0.;
     for row in rows.iter().filter(|r| r.split.as_deref() == Some(part)) {
@@ -196,6 +244,14 @@ pub fn evaluate(
             .collect();
         exact += usize::from(ids == target);
         eos += usize::from(stop.is_some());
+        immediate_eos += usize::from(stop == Some(0));
+        if let Some(n @ 4..=8) = stop {
+            bounded_nonempty += usize::from(
+                tok.decode_ids(&ids[..n])
+                    .bytes()
+                    .any(|c| c.is_ascii_graphic()),
+            );
+        }
         base_exact += usize::from(row.completion == baseline);
         count += 1;
         integer.reset_cache();
@@ -216,11 +272,9 @@ pub fn evaluate(
     if count == 0 {
         return Err("empty held-out set".into());
     }
-    println!(
-        "{}",
-        json!({"split":part,"rows":count,"positions":positions,"target_bits_per_token":nll/(positions as f64*std::f64::consts::LN_2),"exact_including_eos":exact,"eos_within_budget":eos,"training_mode_suffix":baseline,"baseline_exact":base_exact,"corpus_sha256":sha256_hex(raw.as_bytes()),"model_sha256":hash})
-    );
-    Ok(())
+    Ok(
+        json!({"split":part,"rows":count,"positions":positions,"target_bits_per_token":nll/(positions as f64*std::f64::consts::LN_2),"exact_including_eos":exact,"eos_within_budget":eos,"four_to_eight_visible_then_eos":bounded_nonempty,"immediate_eos":immediate_eos,"training_mode_suffix":baseline,"baseline_exact":base_exact,"corpus_sha256":sha256_hex(raw.as_bytes()),"model_sha256":hash}),
+    )
 }
 
 #[cfg(test)]

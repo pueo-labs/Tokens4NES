@@ -6,6 +6,7 @@
 //! untrained smoke control). Never calls any cloud/network API and never disables stock SHA-256.
 
 pub mod phrases;
+pub mod refine;
 use crate::convert::convert_stock_checkpoint;
 use crate::nes2::sha256_hex;
 use crate::ref_model::{IntTransformer, MAX_POS, Tokenizer};

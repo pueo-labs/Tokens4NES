@@ -60,7 +60,7 @@ The open issues also describe player journeys beyond their original checkboxes. 
 | 59. Publish portable controller traces | Freeze both pilot routes after wave 58 so future play sessions can use the same controls and ROM identities (#50). | [Inputs, complete replies and local comparison](docs/kit-guide.md#replay-the-published-controller-sessions). |
 | 60. Train from public text | Project licensed data into actual keyboard and output budgets (#68). | [Held-out measurements and student build](docs/external-student.md). |
 | 61. Establish the console bench | Compare frozen terminal prompts, mapper results, gameplay and music under a shared workload definition (#69). | [Controller measurements and workload guide](docs/console-bench.md). |
-| 62. Refine against the cartridge | Use the frozen bench to select checkpoints on development cases before opening held-out data (#70). | Reproducible selection, stop behavior and an explicit retain-or-replace result. |
+| 62. Refine against the cartridge | Use the frozen bench to select checkpoints on development cases before opening held-out data (#70). | [Reproducible study and deployment decision](docs/model-refinement.md). |
 | 63. Build Tin Roof Rally | Apply the bench to a compact decision-only model and a complete cooperative sports game (#71). | Full matches, visible partner decisions, rules control and native captures. |
 | 64. Build Imagine | Train a compact text-conditioned pixel decoder and accept free text on a cartridge keyboard (#72). | Complete predetermined image gallery, no prompt menu, repeat-seed pixel parity and unseen-prompt results. |
 
