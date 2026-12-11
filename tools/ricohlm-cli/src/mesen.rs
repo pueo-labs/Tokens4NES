@@ -370,13 +370,6 @@ pub fn run_mesen_suite(
         n6.exit_code
     );
 
-    for (name, expected, code, reason) in [("roof-match","VISITORS WIN",0,"completed match and restarted"),("roof-wrong","ROOF CHAMPIONS!",3,"wrong match outcome")] {
-        let fixture=work.join(format!("{name}.txt"));
-        fs::write(&fixture,expected).map_err(|e|e.to_string())?;
-        let run=run_mesen_case(mesen_bin,&repo_root.join("build/tin_roof_sxrom.nes"),&repo_root.join("test/emu/mesen_roof.lua"),"roof",&fixture,None,2300,35,None,name,&work.join(format!("{name}.receipt")))?;
-        if run.exit_code!=code || run.receipt.trim()!=reason{return Err(format!("{name} failed: {} {}",run.exit_code,run.receipt));}
-        println!("  [PASS] {name} {} {reason}",run.rom_sha);
-    }
     verify_stock_editor(repo_root, mesen_bin, work, &sxrom, &mmc5)?;
     verify_story_cards(repo_root, mesen_bin, work, &sxrom, &mmc5)?;
 
@@ -842,6 +835,19 @@ pub fn run_mesen_midnight_suite(
 }
 
 /// Read-only independent replay of the kit's ordinary Port 1 paths.
+fn verify_roof(repo_root: &Path, mesen_bin: &Path, work: &Path) -> Result<String,String> {
+    let mut hash = String::new();
+    for (name, expected, code, reason) in [("roof-match","VISITORS WIN",0,"completed match and restarted"),("roof-wrong","ROOF CHAMPIONS!",3,"wrong match outcome")] {
+        let fixture=work.join(format!("{name}.txt"));
+        fs::write(&fixture,expected).map_err(|e|e.to_string())?;
+        let run=run_mesen_case(mesen_bin,&repo_root.join("build/tin_roof_sxrom.nes"),&repo_root.join("test/emu/mesen_roof.lua"),"roof",&fixture,None,2300,35,None,name,&work.join(format!("{name}.receipt")))?;
+        if run.exit_code!=code || run.receipt.trim()!=reason{return Err(format!("{name} failed: {} {}",run.exit_code,run.receipt));}
+        println!("  [PASS] {name} {} {reason}",run.rom_sha);
+        hash = run.rom_sha;
+    }
+    Ok(hash)
+}
+
 pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(), String> {
     use crate::ref_model::IntTransformer;
     use std::fmt::Write;
@@ -868,6 +874,13 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
                 entry.insert(stage_rom(&scratch.0, &path)?.0)
             }
         };
+        // This cartridge uses its own decision engine and complete-match probe.
+        if *name == "tin_roof" {
+            let sha = verify_roof(root, binary, &scratch.0)?;
+            writeln!(report, "| {name} | {route} | `{sha}` | complete match and restart | 0 | none | wrong outcome rejected |").unwrap();
+            passed += 1;
+            continue;
+        }
         let mut accepted = None;
         let mut pads = String::new();
         for tap in taps.split_whitespace() {
