@@ -43,3 +43,4 @@ second_shift|authored|2400|-|220:20|TAKE FINISHED / A REPLAY
 pulse_deck|cancel|900|-|450:40|AUTO-JAM: OFF
 pi_harness|live|6400|403|215:80 230:40 245:10|[TOOL:
 pi_harness|cancel|900|-|245:10 450:40|CANCELLED
+tin_roof|authored|1750|-|220:20 240:10|VISITORS WIN

@@ -1160,7 +1160,7 @@ mod isolation_tests {
             let (source, _, rom) = crate::target_spec(target).unwrap();
             if !source.starts_with("examples/") { continue; }
             let name = rom.strip_suffix("_sxrom.nes").unwrap_or_else(|| rom.strip_suffix(".nes").unwrap());
-            if name == "second_shift" {
+            if matches!(name, "second_shift" | "tin_roof") {
                 expected.insert((name, "authored"));
                 continue;
             }
