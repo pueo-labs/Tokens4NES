@@ -180,10 +180,9 @@ During a Comet Dispatch controller session, send `{"op":"lane_view"}` with the l
 These two synthetic traces use the same standard input as a live client. Notice Board selects the second posting and asks the archive for its time. Comet Dispatch replays the five presses found by the visible pilot, then checks the displayed goal at frame 323. A trace includes the frames with released buttons between presses. The matching reply file identifies the cartridge hash, NTSC region and protocol version and records every visible PNG digest. Use the emulator in this checkout to compare a session at the same revision.
 
 ```bash
-cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
-bin=tools/ricohlm-cli/target/release/ricohlm-cli
+cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
 for game in notice_board comet_dispatch; do
-  "$bin" player "$game" < "test/player/$game.jsonl" > "build/$game.session.jsonl" || exit 1
+  cli player "$game" < "test/player/$game.jsonl" > "build/$game.session.jsonl" || exit 1
   diff -u "test/player/$game.expected.jsonl" "build/$game.session.jsonl" || exit 1
 done
 ```
