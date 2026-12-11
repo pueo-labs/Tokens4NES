@@ -638,13 +638,14 @@ nmi_handler:
     sta ZP_RT_CANCEL_REQ
 @not_b_cancel:
     pla
-    ; While a reply is generating only B (cancel) acts. Dropping other presses
-    ; keeps them from firing all at once when the reply finishes.
+    ; While a reply is generating, keep only the setting toggles (SELECT) and
+    ; B. Action presses would otherwise all fire when the reply finishes.
     ldy ZP_NB_LIVE
-    bne @not_b_cancel_live
+    beq @not_b_cancel_merge
+    and #$60
+@not_b_cancel_merge:
     ora ZP_NB_PAD_NEW
     sta ZP_NB_PAD_NEW
-@not_b_cancel_live:
 
     ; Priority 1: Palette load
     lda ZP_NB_DIRTY

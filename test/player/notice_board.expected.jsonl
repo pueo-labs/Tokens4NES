@@ -1,4 +1,4 @@
-{"cart":"notice_board","frame":0,"next_seq":1,"paced":false,"region":"NTSC","rom_sha256":"e5eea645bf16faf9a24a07e1a285f75a390d36e1f1b7f29829712c22567277d9","v":1}
+{"cart":"notice_board","frame":0,"next_seq":1,"paced":false,"region":"NTSC","rom_sha256":"f9d9dfa4e5080eb38804c93d63d30ab0463561d3398d84dcc39e633454334251","v":1}
 {"changed":true,"frame":120,"held":0,"screen_sha256":"0dc152ca40a3a9de6d438c2a0fa930aa41527de4cfec453beb30936d0b05a9e6","seq":1,"v":1}
 {"changed":true,"frame":200,"held":0,"screen_sha256":"4d7f0dd1f7252cdfa7abfb5008be9818806739e9e8beb44c51aa6a1d885000b6","seq":2,"v":1}
 {"changed":false,"frame":201,"held":0,"screen_sha256":"4d7f0dd1f7252cdfa7abfb5008be9818806739e9e8beb44c51aa6a1d885000b6","seq":3,"v":1}

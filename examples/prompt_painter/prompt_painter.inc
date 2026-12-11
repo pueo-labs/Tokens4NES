@@ -900,13 +900,14 @@ nmi_handler:
     pha
 @nc:
     pla
-    ; While a reply is generating only B (cancel) acts. Dropping other presses
-    ; keeps them from firing all at once when the reply finishes.
+    ; While a reply is generating, keep only the setting toggles (SELECT) and
+    ; B. Action presses would otherwise all fire when the reply finishes.
     ldy ZP_PP_LIVE
-    bne @nc_live
+    beq @nc_merge
+    and #$60
+@nc_merge:
     ora ZP_PP_PAD_NEW
     sta ZP_PP_PAD_NEW
-@nc_live:
 
     ; P1: Palette (Green for Clear/Mist, Amber for Storm!)
     lda ZP_PP_DIRTY
