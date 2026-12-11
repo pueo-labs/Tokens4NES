@@ -2,7 +2,7 @@
 
 This page records experiment E1 of the [console-native language model brief](research-briefs/language.md) ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)). It measures where the stock `stories260K` cartridges spend their cycles routine by routine, fits small linear cost models to those measurements, and checks the models by leaving out each matrix shape or context length in turn.
 
-Every figure here is labeled **[measured]** (counted by the profiler in the Rust NES emulator) or **[fit]** (a least-squares coefficient or a prediction from one). All speed figures come from the stock ROMs on the Rust NES 2.0 emulator with **T2 parity 80/80 exact on both SXROM and MMC5** (greedy preset 0, BOS prompt, every token and CRC-16 compared with the host integer reference). No figure here is a real-hardware claim.
+Every figure here is labeled **[measured]** (counted by the profiler in the Rust NES emulator), **[fit]** (a least-squares coefficient or a prediction from one) or **[predicted]** (a whole-token figure for a geometry that has no ROM). All speed figures come from the stock ROMs on the Rust NES 2.0 emulator with **T2 parity 80/80 exact on both SXROM and MMC5** (greedy preset 0, BOS prompt, every token and CRC-16 compared with the host integer reference). No figure here is a real-hardware claim.
 
 ## How it was measured
 
@@ -123,4 +123,123 @@ These are consequences of the fitted per-unit costs above. They are not measured
 4. **Bank switching and sampling are negligible** (under 0.25% each). Bank layout should be chosen for ROM fit, not speed.
 5. **NMI is a flat 6.05% on both mappers** at every context length.
 
-Limitations: the brief's E1 asked for fits on synthetic geometries with two held out. This run uses only the shapes in stories260K, so leave-one-shape-out covers 4 row counts (32, 64, 128, 172) and columns of 16 to 172. It does not test a d = 32 model or a vocabulary other than 512. Building synthetic-geometry ROMs is the next step before these coefficients drive `foundry cost`. Softmax, attention and the zero-column count depend on activations, so they vary with prompt and model. This run used one prompt.
+Limitations: the brief's E1 asked for fits on synthetic geometries with two held out. This run uses only the shapes in stories260K, so leave-one-shape-out covers 4 row counts (32, 64, 128, 172) and columns of 16 to 172. It does not test a d = 32 model or a vocabulary other than 512. The [synthetic geometries](#synthetic-geometries) section below tests these coefficients on 49 other shapes. Softmax, attention and the zero-column count depend on activations, so they vary with prompt and model. This run used one prompt.
+
+## Synthetic geometries
+
+The fits above saw only stories260K shapes. This section runs the same cartridge kernels on shapes the stock model does not have and asks whether the E1 coefficients carry over before the geometry search (E4) relies on them.
+
+### Method
+
+`tokens4nes-cli profile-synth` links a small test harness around the unmodified kernels: `test/cost/synth_sxrom.s` and `test/cost/synth_mmc5.s` with the shared glue in `test/cost/synth_body.inc`, linked with the real `cfg/sxrom.cfg` and `cfg/mmc5.cfg`. The harness is test glue only and is never part of a cartridge, and its image is written to `build/profile/synth/`. For each job the host writes seeded weights into PRG-ROM banks of the linked image, writes a job descriptor and inputs into PRG-RAM, boots the image in the Rust NES emulator with the same routine profiler as `profile`, and reads results back. NMI stays disabled. Cycles are the profiler's per-call samples, counted exactly as for the stock ROMs (JSR and RTS included, matvec ops grouped as zero, passes, finish and rescale).
+
+- **Matvec grid.** Rows and columns each in {16, 32, 48, 64, 96, 128, 172}: 49 shapes, 3 target zero-column fractions (0, 0.25, 0.5), 2 seeds, so 294 ops per mapper. Weight and per-row scale bytes are drawn from the shipped stories260K tables, so their magnitudes and the carry and page-crossing cycles they cause follow the real distribution. Activations are rounded Gaussian int8 (sd 40) with one element at +/-127, plus the forced zero columns. Each op is split into passes that fit one 16 KiB bank window, the same constraint the cartridge has (two passes for 96x172, for 128 rows with more than 128 columns and for 172 rows with more than 95 columns). The rescale uses m_x in 128..255, e_x in 12..14 and out_q = 11, which gives a mean right shift of 10.3 per row.
+- **Vector kernels.** `quantize_vec_i16` and `swiglu_q11` at lengths {16, 24, 32, 48, 64, 96, 128, 172} (quantize at three input spreads), `rope_inplace` at 1, 2, 3, 4, 6 and 8 groups of 8 dimensions (position 17), and `softmax_u8` at 13 lengths from 1 to 84 at three score spreads, which varies the number of nonzero probabilities.
+- **Parity.** Every synthetic op is compared with `IntTransformer::matvec_qsq_kernel` (24-bit accumulators) and `matvec_rescale_raw` (int16 outputs), and every vector call with the matching Rust integer reference function. The run stops on the first mismatch. All 294 ops and 77 vector calls per mapper were exact. This is kernel-level parity on synthetic inputs, not a parity tier for any model.
+- **Stock overlap.** The command also profiles the stock ROMs in-process (80 tokens, T2 80/80 exact on both mappers here), so the stock-only E1 fit, the stock ops and the synthetic ops come from the same emulator and profiler.
+
+Reproduce (about 4 minutes of host time on a loaded machine with 80 stock tokens; `--quick` runs a 3x3 grid in seconds):
+
+    tokens4nes-cli build-all
+    tokens4nes-cli profile-synth --seeds 2 --stock-tokens 80
+
+The JSON report (`build/profile/synth-geometry.json`) holds every synthetic op and vector call, all coefficients, every held-out group and the full prediction breakdowns.
+
+### The E1 stock fit on synthetic shapes [fit vs measured]
+
+The E1 op model (a*rows*nz + b*rows + c*nz + d, fitted on stock ops: SXROM a = 66.82, b = 967.5, c = -86.7, d = 13,666) predicting each synthetic shape's total cycles. Rows down, columns across, error in percent:
+
+SXROM:
+
+| rows \ cols | 16 | 32 | 48 | 64 | 96 | 128 | 172 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 16 | +26.4 | +13.6 | +7.5 | +3.2 | -2.1 | -4.8 | -7.3 |
+| 32 | +10.0 | +5.8 | +2.8 | +1.4 | -0.7 | -1.5 | -2.5 |
+| 48 | +4.6 | +2.3 | +0.9 | +0.6 | 0.0 | -0.8 | -1.1 |
+| 64 | +0.9 | +0.9 | +0.4 | +0.2 | +0.2 | -0.1 | -0.2 |
+| 96 | -2.2 | -1.2 | -0.5 | -0.1 | +0.2 | +0.5 | +0.6 |
+| 128 | -3.2 | -2.2 | -1.1 | +0.1 | +0.5 | +0.8 | +1.4 |
+| 172 | -4.6 | -2.3 | -0.9 | -0.8 | +0.2 | +0.6 | +1.1 |
+
+MMC5 (a = 49.16, b = 412.4, c = -222.3, d = 20,600):
+
+| rows \ cols | 16 | 32 | 48 | 64 | 96 | 128 | 172 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 16 | +61.4 | +31.0 | +16.7 | +6.9 | -4.3 | -10.3 | -15.5 |
+| 32 | +24.3 | +12.5 | +6.2 | +2.6 | -1.8 | -3.6 | -5.6 |
+| 48 | +10.9 | +5.7 | +2.2 | +1.4 | -0.4 | -1.6 | -2.5 |
+| 64 | +2.3 | +1.8 | +1.0 | 0.0 | +0.3 | -0.2 | -0.7 |
+| 96 | -4.3 | -2.4 | -1.3 | -0.3 | +0.6 | +0.9 | +1.2 |
+| 128 | -7.2 | -4.5 | -2.3 | 0.0 | +0.8 | +1.6 | +2.7 |
+| 172 | -10.2 | -4.7 | -2.1 | -1.5 | +0.6 | +1.5 | +2.7 |
+
+**The E1 fit does not meet the 10% target off the stock shapes.** It holds 47 of 49 shapes on SXROM (mean absolute 2.6%) and 40 of 49 on MMC5 (mean 5.9%). It fails where ops are small: 16x16 is over-predicted by 26% on SXROM and 61% on MMC5. The cause is the intercept. Stock ops are all large, so the fit trades per-row cost (b = 967 on SXROM, 412 on MMC5, against about 1,160 and 700 measured below) for a 13.7K or 20.6K fixed cost per op, and a negative per-column term. With 64 or more rows and 32 or more columns it stays within 2.3% on SXROM and 4.7% on MMC5. Errors by zero fraction are all within 0.8%. The stock pass model and the stock rescale model extrapolate well: their totals over all synthetic passes and rescales are off by -0.1% and +1.3% on SXROM and by -1.9% and +2.3% on MMC5.
+
+### Refit with an identifiable rows*cols term [fit]
+
+Fitted on the 294 synthetic ops plus the 3,120 stock ops of the 80-token run. "Relative" weighting divides each row by its measured cycles, so small and large shapes count equally. Errors are the held-out group's total cycles, fitted on everything else.
+
+| model | mapper | coefficients | leave-one-shape-out worst (mean) | leave-one-row-count-out worst | leave-one-col-count-out worst |
+|---|---|---|---:|---:|---:|
+| a*rows*nz + b*rows + c*nz + d, relative | SXROM | 63.69, 1,160.4, 128.8, 275 | 1.42% (0.31%) | 0.90% | 0.65% |
+| same | MMC5 | 44.48, 699.0, 106.0, 265 | 2.22% (0.58%) | 1.42% | 1.83% |
+| a*rows*nz + b*rows*cols + c*rows + d*nz + e*cols + f, relative | SXROM | 64.33, -0.69, 1,167.0, 84.2, 47.5, -175 | 1.02% (0.28%) | 0.92% | 0.72% |
+| same | MMC5 | 45.29, -0.87, 706.9, 57.4, 51.9, -218 | 1.94% (0.48%) | 1.45% | 1.96% |
+| same two forms, ordinary least squares | SXROM / MMC5 | (see JSON) | 3.9% / 9.9% (16x16) | 0.93% / 1.52% | 0.88% / 2.40% |
+| brief form a*rows*cols + b*rows + c*cols + d, relative, dense ops only | SXROM / MMC5 | 57.5, 1,492, 197, -4,369 / 40.0, 945, 156, -3,219 | 14.5% / 17.3% (172x16) | 2.0% / 2.1% | 11.7% / 13.7% |
+| brief form, all ops | SXROM / MMC5 | | 24% / 25% | 22% / 22% | 25% / 28% |
+
+What this shows:
+
+- **The 10% target holds for the refit.** Every held-out shape, row count and column count is within 2.3% on both mappers with the nz forms and relative weighting. With ordinary least squares the worst held-out shape is 16x16 on MMC5 at 9.9%, just inside the target, because large ops dominate the fit.
+- **The rows*cols term is now identifiable and is about zero** (-0.7 cycles on SXROM, -0.9 on MMC5). A skipped zero column costs nothing per row. It costs about 47 to 52 cycles for the column loop (the e*cols term), and a nonzero column costs another 57 to 84 for stub patching. The brief's rows*cols form has no nz term and misses whenever activations have zero columns. Even on dense ops it reaches 14 to 17% on narrow shapes, so `foundry cost` should use the nz form.
+- **Per-MAC cost matches the bare kernel.** 64.3 cycles per MAC on SXROM against 64.45 in `sim65` (docs/math.md 3.4), and 45.3 on MMC5 against the 46 estimate there.
+- **Per output row** a full op costs about 1,160 to 1,167 cycles on SXROM and 700 to 707 on MMC5 [fit]. Rescale alone is 1,100.8*rows + 3 on SXROM and 612.2*rows + 31 on MMC5 [fit, synthetic], within 0.2% and 0.3% of the stock per-row figures. The rescale cost depends on the shift: 845.9 + 25.0*shift cycles per row on SXROM and 357.4 + 25.0*shift on MMC5 [fit], one 25-cycle loop per bit in `rshift32_round_u_to_i16`. Real models with other scale exponents will move this term.
+
+### sim65 and in-ROM cycles
+
+Both the synthetic harness and the stock profile run in the Rust emulator with NMI time excluded from routine samples, so the comparison is direct. Fitted on synthetic ops only, the full relative model predicts the in-ROM stock op totals within 0.6% on SXROM (128x64 +0.6%, 172x64 -0.3%, 32x64 -0.3%, 64x172 +0.1%, 64x64 -0.6%) and within 1.0% on MMC5. Inner loops run from the same RAM stubs in both, and the bank switches between W2 passes are outside the op samples in both, so no correction is needed at op level. The SXROM per-MAC coefficient agrees with the T0 `sim65 -c` figure to 0.2%. Outside the ops, NMI is 6.1% of every stock token and bank switching at most 0.2% [measured]; the token predictions below apply the NMI share as a factor.
+
+### Vector kernels [fit, synthetic]
+
+| kernel | SXROM | MMC5 | worst held-out length | stock-only fit on synthetic calls | synthetic fit on stock calls |
+|---|---|---|---:|---:|---:|
+| `quantize_vec_i16` (len) | 726.5*len + 221 | 402.6*len + 217 | 10.0% / 2.2% | -0.1% / -0.3% total | +0.1% / +0.3% total |
+| `swiglu_q11` (len) | 2,305.6*len + 156 | 1,980.4*len + 26 | 1.4% / 2.0% | not identifiable (stock has len 172 only) | +0.5% / +0.6% |
+| `rope_inplace` (groups of 8 dims) | 16,211*g - 106 | 16,031*g - 106 | 2.1% | -0.1% | +0.3% |
+| `softmax_u8` (len, nnz) | 128.9*len + 466.3*nnz + 496 | same within 1 cycle | 17.7% (len 1) | +0.0% total, 128% at len 1 | +3.7% / +3.8% |
+
+Quantize cost depends on the input spread as well as the length: single calls differ from the line by up to 17%, and the SXROM worst held-out length is 10.0%. Softmax has the same short-length bend as the stock fit; its totals agree.
+
+### Whole-token predictions for candidate geometries [predicted]
+
+These are model predictions. No ROM exists for any candidate except stock, so none has a parity tier. Composition per token, per mapper:
+
+- matvec ops from the full relative fit above, with every op from the geometry (Q, K, V, Wo, W1, W3, W2 per layer and the tied classifier as 128-row chunks) and the stock nonzero-column fraction 0.973;
+- 7 quantize calls per layer plus one (two RMSNorm tails, K, V, Q, attention output, SwiGLU output) from the synthetic fit;
+- SwiGLU and RoPE from the synthetic fits (RoPE skipped at t = 1);
+- softmax per head from the synthetic fit, with nonzero probabilities per head-position taken from the stock run at the same t;
+- attention glue from the stock fit (a*t + b*nnz over 40 head-positions per position, c over 5 layers), plus, for head width above 8, an extrapolated per-dimension cost: about 106 cycles of score-loop glue and 90.5 of value-loop glue per element counted from `src/model/forward.inc`, plus two `mul8x8_u` calls (196.2 cycles each on SXROM and 28.0 on MMC5, measured in the stock profile);
+- RMSNorm at the stock per-call cost scaled by d/64 (the kernel is fixed at 64 elements, so this is an assumption), sampling scaled by V/512, other glue by L*d, bank switching by L;
+- divided by (1 - 0.061) for NMI.
+
+Check against the stock ROM [predicted vs measured, T2 80/80]: SXROM t = 1 28.68M against 27.83M measured (+3.0%), t = 24 34.80M against 34.88M (-0.2%), t = 80 46.70M against 46.24M (+1.0%). MMC5 +2.6%, +0.1% and +1.0%. The worst token over t = 1..80 is +3.0% on SXROM and +2.6% on MMC5, both at t = 1.
+
+| candidate (brief section 4.2) | V | d | L | heads x width / KV | FFN | SXROM t = 1 | SXROM t = 24 | MMC5 t = 1 | MMC5 t = 24 | brief estimate at t = 24 (SXROM / MMC5) |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---|
+| A stories260K (measured: 15.55 / 19.49 / 10.85 / 13.23 s) | 512 | 64 | 5 | 8x8 / 32 | 172 | 16.0 s | 19.4 s | 11.1 s | 13.2 s | 20.5 / 14.3 |
+| B A with V = 256 | 256 | 64 | 5 | 8x8 / 32 | 172 | 15.2 s | 18.6 s | 10.6 s | 12.7 s | 19.5 / about 13.5 |
+| C deep-thin | 256 | 48 | 8 | 6x8 / 16 | 128 | 15.1 s | 19.1 s | 10.5 s | 13.0 s | 18.0 / n/c |
+| E fast, 2 heads | 256 | 48 | 4 | 2x24 / 24 | 128 | 8.1 s | 9.9 s | 5.6 s | 6.7 s | 8.3 / n/c |
+| H tiny | 128 | 32 | 4 | 2x16 / 16 | 96 | 4.8 s | 6.0 s | 3.3 s | 4.0 s | 4.3 / n/c |
+| cn1 proposal | 256 | 64 | 4 | 2x32 / 32 | 128 | 10.5 s | 12.9 s | 7.3 s | 8.7 s | 11.7 / 8.3 |
+
+All candidate seconds per token in this table are **[predicted]**; only the stock row in parentheses is measured (T2 80/80). The predictions are slower than the brief's estimates for every narrow candidate: H by 40%, E by 20%, cn1 by 10% on SXROM. The brief's flat cost per weight MAC undercounts per-row work, which is a larger share when d is small. The predicted cn1 speedup over stock at t = 24 is 1.50x on SXROM and 1.53x on MMC5, against the brief's 1.75x. The per-row term (1,167 cycles per output row on SXROM) is 32% of the predicted matvec cycles for H, against 20% for stock.
+
+### Limitations
+
+- The matvec, quantize, SwiGLU, RoPE and softmax costs are measured on synthetic shapes. Attention scores and value sums are inlined in `forward_pass` with head width 8, so no other head width can be run without new kernel code. Their cost for width 16 to 32 is extrapolated from a source count, and it is a large share of the E and cn1 predictions (3.0M and 3.8M cycles at t = 24 on SXROM). RMSNorm is fixed at 64 elements and is scaled linearly.
+- The rescale per-row cost depends on scale exponents, and the zero-column count, softmax density and attention density depend on the model and prompt. Candidates reuse stock densities.
+- Data-dependent costs use stock weight bytes and a Gaussian activation shape; a trained console-native model may differ. The rescale shift alone moves 25 cycles per row per bit.
+- The predictions assume the stock forward structure (two RMSNorms per layer, SwiGLU, tied classifier in 128-row chunks, one KV slot per position). MQA, experts or recurrent blocks change that structure and are not modeled.
+- Cartridge-level checks of any candidate require building it with full T0 to T3 parity on both mappers.

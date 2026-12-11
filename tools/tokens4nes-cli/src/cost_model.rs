@@ -69,17 +69,17 @@ pub fn least_squares(x: &[Vec<f64>], y: &[f64]) -> Result<Vec<f64>, String> {
     Ok((0..k).map(|i| a[i][k] / a[i][i] / scale[i]).collect())
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
+pub(crate) fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 /// One observation: group key (shape or context length), features, measured cycles.
-type Obs = (String, Vec<f64>, f64);
+pub(crate) type Obs = (String, Vec<f64>, f64);
 
 /// Fit on all observations, then hold out each group in turn and predict it from a
 /// fit on the others. Reports the error of the group's total predicted cycles and the
 /// per-observation mean and max absolute percentage errors.
-fn fit_and_validate(name: &str, terms: &[&str], obs: &[Obs]) -> Value {
+pub(crate) fn fit_and_validate(name: &str, terms: &[&str], obs: &[Obs]) -> Value {
     let x: Vec<Vec<f64>> = obs.iter().map(|o| o.1.clone()).collect();
     let y: Vec<f64> = obs.iter().map(|o| o.2).collect();
     let coef = match least_squares(&x, &y) {
@@ -130,22 +130,22 @@ fn fit_and_validate(name: &str, terms: &[&str], obs: &[Obs]) -> Value {
     })
 }
 
-fn round3(v: f64) -> f64 {
+pub(crate) fn round3(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0
 }
 
-const ACCUM: [&str; 4] = [
+pub(crate) const ACCUM: [&str; 4] = [
     "matvec_qsq_accum_pass",
     "matvec_qsq_accum_strided",
     "matvec_mmc5_accum_pass",
     "matvec_mmc5_accum_strided",
 ];
-const ZERO: [&str; 2] = ["matvec_zero_acc", "matvec_mmc5_zero_acc"];
-const FINISH: [&str; 2] = ["matvec_qsq_finish_bias", "matvec_mmc5_finish_corr"];
-const RESCALE: &str = "matvec_rescale_rows";
+pub(crate) const ZERO: [&str; 2] = ["matvec_zero_acc", "matvec_mmc5_zero_acc"];
+pub(crate) const FINISH: [&str; 2] = ["matvec_qsq_finish_bias", "matvec_mmc5_finish_corr"];
+pub(crate) const RESCALE: &str = "matvec_rescale_rows";
 const SAMPLING: [&str; 5] = ["argmax_512", "sample_top4_temp", "apply_rep_penalty", "stock_apply_dry", "dry_penalize"];
 
-fn category(name: &str) -> u8 {
+pub(crate) fn category(name: &str) -> u8 {
     if ACCUM.contains(&name) || (name.starts_with("RAM_") && name.contains("STUB")) {
         CAT_MATVEC_ACCUM
     } else if ZERO.contains(&name) || FINISH.contains(&name) || name == RESCALE {
@@ -169,7 +169,7 @@ fn category(name: &str) -> u8 {
     }
 }
 
-fn sampled(name: &str) -> bool {
+pub(crate) fn sampled(name: &str) -> bool {
     let c = category(name);
     (c != CAT_NONE && c != CAT_BANK && !name.contains("STUB"))
         || name == "run_matvec_single"
@@ -220,15 +220,15 @@ fn assemble_with_labels(repo: &Path, target: &str, work: &Path) -> Result<(PathB
     Ok((rom, lbl, sha256_hex(&ours)))
 }
 
-struct MapperRun {
-    label: &'static str,
-    sha: String,
-    prof: Profiler,
-    token_cycles: Vec<u64>,
-    parity: usize,
+pub(crate) struct MapperRun {
+    pub label: &'static str,
+    pub sha: String,
+    pub prof: Profiler,
+    pub token_cycles: Vec<u64>,
+    pub parity: usize,
 }
 
-fn profile_mapper(
+pub(crate) fn profile_mapper(
     repo: &Path,
     work: &Path,
     target: &str,
@@ -263,22 +263,22 @@ fn profile_mapper(
     Ok(MapperRun { label, sha, parity: res.tokens.len(), prof, token_cycles })
 }
 
-fn name_of<'a>(p: &'a Profiler, s: &CallSample) -> &'a str {
+pub(crate) fn name_of<'a>(p: &'a Profiler, s: &CallSample) -> &'a str {
     &p.map.names[s.routine as usize]
 }
 
 /// A full matvec operation: zero accumulators, one or more accumulate passes,
 /// finish (bias or correction) and rescale, grouped in call order.
-struct MatvecOp {
-    rows: f64,
-    cols: f64,
-    nz: f64,
-    cycles: f64,
+pub(crate) struct MatvecOp {
+    pub rows: f64,
+    pub cols: f64,
+    pub nz: f64,
+    pub cycles: f64,
 }
 
 /// Nonzero attention probabilities per token: softmax_u8 calls div24_prob_u8 once per
 /// nonzero weight, and the V sum skips zero weights.
-fn token_nonzero_probs(p: &Profiler) -> Vec<f64> {
+pub(crate) fn token_nonzero_probs(p: &Profiler) -> Vec<f64> {
     let mut v = vec![0.0; p.tokens.len()];
     for s in p.samples.iter().filter(|s| name_of(p, s) == "softmax_u8") {
         if let Some(x) = v.get_mut(s.token) {
@@ -288,7 +288,7 @@ fn token_nonzero_probs(p: &Profiler) -> Vec<f64> {
     v
 }
 
-fn matvec_ops(p: &Profiler) -> Vec<MatvecOp> {
+pub(crate) fn matvec_ops(p: &Profiler) -> Vec<MatvecOp> {
     let mut ops = Vec::new();
     let mut cur: Option<MatvecOp> = None;
     for s in &p.samples {
@@ -311,7 +311,7 @@ fn matvec_ops(p: &Profiler) -> Vec<MatvecOp> {
     ops
 }
 
-fn fits_for(run: &MapperRun) -> Value {
+pub(crate) fn fits_for(run: &MapperRun) -> Value {
     let p = &run.prof;
     let accum: Vec<&CallSample> = p.samples.iter().filter(|s| ACCUM.contains(&name_of(p, s))).collect();
     let key = |r: f64, c: f64| format!("{}x{}", r, c);
