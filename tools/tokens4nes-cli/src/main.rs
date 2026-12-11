@@ -1,4 +1,4 @@
-//! ricohlm-cli: Offline, Python-free Rust developer & verification CLI for ricohlm.
+//! tokens4nes-cli: Offline, Python-free Rust developer & verification CLI for tokens4nes.
 //!
 //! All maintained host utilities and test suites live here in pure Rust (6502 on cart, Rust on host).
 
@@ -43,10 +43,10 @@ use std::process::{Command, ExitCode};
 
 fn print_help() {
     println!(
-        "ricohlm-cli 0.5.0 - offline Rust developer & verification CLI for ricohlm
+        "tokens4nes-cli 0.5.0 - offline Rust developer & verification CLI for Tokens4NES
 
 USAGE:
-  ricohlm-cli <VERB> [OPTIONS]
+  tokens4nes-cli <VERB> [OPTIONS]
 
 DEVELOPER VERBS:
   doctor    [--model <path>] [--tokenizer <path>] [--json]
@@ -238,7 +238,7 @@ fn cmd_doctor(args: &[String]) -> Result<(), String> {
             opt_str_json(&tok_sha),
         );
     } else {
-        println!("ricohlm doctor (read-only):");
+        println!("Tokens4NES doctor (read-only):");
         println!("  ca65  : {}", ca65.as_deref().unwrap_or("MISSING (install pinned cc65 toolchain)"));
         println!("  ld65  : {}", ld65.as_deref().unwrap_or("MISSING (install pinned cc65 toolchain)"));
         println!("  sim65 : {}", sim65.as_deref().unwrap_or("MISSING (install pinned cc65 toolchain)"));
@@ -355,7 +355,7 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
     }
 
     if !rep.supported_profile {
-        return Err("ROM does not match a verified supported ricohlm hardware profile".to_string());
+        return Err("ROM does not match a verified supported Tokens4NES hardware profile".to_string());
     }
     Ok(())
 }
@@ -525,8 +525,8 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
             "cfg/sxrom.cfg",
             "tin_roof_sxrom.nes",
         )),
-        "stock-sxrom" => Ok(("src/rom_sxrom.s", "cfg/sxrom.cfg", "ricohlm_sxrom.nes")),
-        "stock-mmc5" => Ok(("src/rom_mmc5.s", "cfg/mmc5.cfg", "ricohlm_mmc5.nes")),
+        "stock-sxrom" => Ok(("src/rom_sxrom.s", "cfg/sxrom.cfg", "tokens4nes_sxrom.nes")),
+        "stock-mmc5" => Ok(("src/rom_mmc5.s", "cfg/mmc5.cfg", "tokens4nes_mmc5.nes")),
         "midnight-sxrom" => Ok(("src/rom_midnight_sxrom.s", "cfg/sxrom.cfg", "midnight_signal_sxrom.nes")),
         "midnight-mmc5" => Ok(("src/rom_midnight_mmc5.s", "cfg/mmc5.cfg", "midnight_signal_mmc5.nes")),
         "midnight-ja" => Ok(("src/rom_midnight_ja_sxrom.s", "cfg/sxrom.cfg", "midnight_signal_ja_sxrom.nes")),
@@ -732,7 +732,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             .arg("-o")
             .arg(&stage_obj)
             .output()
-            .map_err(|e| format!("failed to invoke ca65: {} (run `ricohlm-cli doctor`)", e))?;
+            .map_err(|e| format!("failed to invoke ca65: {} (run `tokens4nes-cli doctor`)", e))?;
         if !ca_out.status.success() {
             let err_txt = String::from_utf8_lossy(&ca_out.stderr);
             return Err(format!("ca65 assembly failed:\n{}", err_txt.trim()));
@@ -805,7 +805,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         println!("  ROM SHA-256 : {}", rep.rom_sha256);
         println!("  PRG SHA-256 : {}", rep.prg_sha256);
         println!("  Linker Map  : {}", out_map.display());
-        println!("  Next step   : open {} in MesenCE, or run `ricohlm-cli rom-check {} --map {}`", out_rom.display(), out_rom.display(), out_map.display());
+        println!("  Next step   : open {} in MesenCE, or run `tokens4nes-cli rom-check {} --map {}`", out_rom.display(), out_rom.display(), out_map.display());
     }
     Ok(())
 }
@@ -903,7 +903,7 @@ fn build_all_present(repo_root: &Path, model: &Path, tok: &Path) -> Result<(), S
 
 fn cmd_foundry(args: &[String]) -> Result<(), String> {
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
-        println!("ricohlm-cli foundry <prepare | train | smoke-export | eval> [OPTIONS]");
+        println!("tokens4nes-cli foundry <prepare | train | smoke-export | eval> [OPTIONS]");
         return Ok(());
     }
     match args[0].as_str() {
@@ -1381,7 +1381,7 @@ fn main() -> ExitCode {
             })()
         }
         other => Err(format!(
-            "unknown command '{}'. Run `ricohlm-cli --help` to see available verbs.",
+            "unknown command '{}'. Run `tokens4nes-cli --help` to see available verbs.",
             other
         )),
     };
@@ -1475,7 +1475,7 @@ mod tests {
 
     #[test]
     fn rejects_bad_checkpoint_sha256() {
-        let tmp = env::temp_dir().join("ricohlm_test_bad_sha");
+        let tmp = env::temp_dir().join("tokens4nes_test_bad_sha");
         let _ = fs::create_dir_all(&tmp);
         let m = tmp.join("bad_model.bin");
         let t = tmp.join("bad_tok.bin");
@@ -1488,7 +1488,7 @@ mod tests {
 
     #[test]
     fn rejects_wrong_checkpoint_shape() {
-        let tmp = env::temp_dir().join("ricohlm_test_bad_shape");
+        let tmp = env::temp_dir().join("tokens4nes_test_bad_shape");
         let _ = fs::create_dir_all(&tmp);
         let m = tmp.join("bad_shape.bin");
         let t = tmp.join("tok.bin");
@@ -1505,7 +1505,7 @@ mod tests {
 
     #[test]
     fn rejects_nan_weights() {
-        let tmp = env::temp_dir().join("ricohlm_test_nan");
+        let tmp = env::temp_dir().join("tokens4nes_test_nan");
         let _ = fs::create_dir_all(&tmp);
         let m = tmp.join("nan_model.bin");
         let t = tmp.join("tok.bin");
@@ -1533,7 +1533,7 @@ mod tests {
 
     #[test]
     fn foundry_rejects_near_copy_leakage_and_truncation() {
-        let tmp = env::temp_dir().join("ricohlm_test_foundry");
+        let tmp = env::temp_dir().join("tokens4nes_test_foundry");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
         // Minimal 512-entry tokenizer with single-byte ASCII fallback
@@ -1625,7 +1625,7 @@ mod tests {
 
     #[test]
     fn emu_rejects_zero_prg_and_unsupported_mapper() {
-        let tmp = env::temp_dir().join("ricohlm_test_emu_sec");
+        let tmp = env::temp_dir().join("tokens4nes_test_emu_sec");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -1654,7 +1654,7 @@ mod tests {
 
     #[test]
     fn ref_model_rejects_malformed_tokenizer_and_table_defs() {
-        let tmp = env::temp_dir().join("ricohlm_test_ref_sec");
+        let tmp = env::temp_dir().join("tokens4nes_test_ref_sec");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -1681,7 +1681,7 @@ mod tests {
 
     #[test]
     fn kv_snapshot_roundtrip_and_rejects_corrupt() {
-        let tmp = env::temp_dir().join("ricohlm_test_kv_snap");
+        let tmp = env::temp_dir().join("tokens4nes_test_kv_snap");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -1714,7 +1714,7 @@ mod tests {
 
     #[test]
     fn preflight_catches_bad_mmc5_mode3_reset_and_passes_clean_twin() {
-        let tmp = env::temp_dir().join("ricohlm_test_preflight");
+        let tmp = env::temp_dir().join("tokens4nes_test_preflight");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 

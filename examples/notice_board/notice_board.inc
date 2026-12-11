@@ -1,8 +1,8 @@
 ; =============================================================================
-; Village Notice Board - Minimal Example Consumer of ricohlm_rt.inc (Issue #12)
+; Village Notice Board - Minimal Example Consumer of tokens4nes_rt.inc (Issue #12)
 ; =============================================================================
 ; Completely independent of Midnight Signal. Demonstrates how any NES homebrew
-; game integrates the reusable 6502 transformer runtime (RICOHLM_ABI_VER = $01):
+; game integrates the reusable 6502 transformer runtime (TOKENS4NES_ABI_VER = $01):
 ;   1. Call rt_init once on boot (verifies ROM CRCs, sets RT_READY or RT_ERROR).
 ;   2. Keep all game state in ZP $B0-$BF; never touch mapper regs inside NMI.
 ;   3. On A press, call rt_begin_job (bounded 4-token rumor) or show authored
@@ -1056,7 +1056,7 @@ str_nb_ctrl:   .byte "A:POST L:WHO R:WHEN SEL:MODE", 0
 ; =============================================================================
 ; Include Reusable 6502 Transformer Runtime Bundle (One-Line Integration!)
 ; =============================================================================
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"
 
 .include "examples/notice_board/guide_choice.inc"
 .include "examples/notice_board/action_head.inc"

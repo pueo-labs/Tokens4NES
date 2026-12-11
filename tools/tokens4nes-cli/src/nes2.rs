@@ -179,7 +179,7 @@ pub fn verify_nes2_bytes(label: &str, data: &[u8]) -> Result<Nes2Report, String>
                 }
             } else {
                 ok = false;
-                notes.push("SXROM ricohlm profile requires 512 KiB PRG-ROM".to_string());
+                notes.push("SXROM Tokens4NES profile requires 512 KiB PRG-ROM".to_string());
             }
             if !ok {
                 notes.push(

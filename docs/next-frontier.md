@@ -1,6 +1,6 @@
 # Next Frontier: 6502 Co-Design, Late-2026 Agentic NES Architecture, and 2A03 Speech
 
-`ricohlm` completely inverts modern LLM bottlenecks. On a datacenter GPU, inference is memory-bandwidth bound: ALUs sit idle waiting for weights to stream from HBM. On a 1.79 MHz Ricoh 2A03 with no hardware multiply instruction, inference is 100% compute-bound, and every cycle in the inner multiply-accumulate (MAC) loop dominates wall-clock latency.
+Tokens4NES completely inverts modern LLM bottlenecks. On a datacenter GPU, inference is memory-bandwidth bound: ALUs sit idle waiting for weights to stream from HBM. On a 1.79 MHz Ricoh 2A03 with no hardware multiply instruction, inference is 100% compute-bound, and every cycle in the inner multiply-accumulate (MAC) loop dominates wall-clock latency.
 
 This document captures the verified unmodified `stories260K` limits alongside the research frontier for (1) pushing unmodified checkpoints further, (2) co-designing a V2 ternary model specifically for the 6502, (3) translating late-2026 agentic systems engineering onto 8-bit cartridge hardware, and (4) advancing stock-2A03 speech synthesis.
 
@@ -41,25 +41,25 @@ A recurrent layer would change the state and attention costs. It needs its own t
 
 ## 3. Translating Late-2026 Agentic Systems Engineering to the NES
 
-Small constrained models punch far above their parameter count when surrounded by strict systems engineering rather than raw prompting. `ricohlm` already proves several of these patterns on-cart and in `tools/ricohlm-cli/`, with clear next extensions:
+Small constrained models punch far above their parameter count when surrounded by strict systems engineering rather than raw prompting. Tokens4NES already proves several of these patterns on-cart and in `tools/tokens4nes-cli/`, with clear next extensions:
 
 1. **Context Engineering's Four Levers (Write, Select, Compress, Isolate):**
    - **Write:** Persist structured game facts outside the context window in transactional battery-backed PRG-RAM (`$6F80-$6FFF`, disjoint from the `$7000-$7FFF` KV cache), as shipped in Midnight Signal (`MS02`), Low Water (`LW01`), Nowhere AM (`NA01`), Turtle (`TR01`), and `PI-6502` (`PI01`).
    - **Select:** Inject only the minimal state-conditioned prompt prefix (2-12 tokens) needed for the current scene or NPC rather than replaying full history.
-   - **Compress (Without Breaking KV Prefix Hits):** Rewriting the start of a prompt destroys KV-cache reuse. Keep a byte-identical static prefix and cap/trim the tail instead. `ricohlm-cli`'s bit-exact `RKV1` KV-prefix cache already proves a **`3.60x` prefill TTFT speedup** (`18 -> 5` tokens, `CRC=0x8AFD`).
+   - **Compress (Without Breaking KV Prefix Hits):** Rewriting the start of a prompt destroys KV-cache reuse. Keep a byte-identical static prefix and cap/trim the tail instead. `tokens4nes-cli`'s bit-exact `RKV1` KV-prefix cache already proves a **`3.60x` prefill TTFT speedup** (`18 -> 5` tokens, `CRC=0x8AFD`).
    - **Isolate:** Separate rooms, modes, or sub-tasks into isolated context runs so noisy intermediate text never leaks (enforced by Intermission Club's room-switch wipe and the hardened `#22` runtime ABI).
 2. **Zero-Cost ROM KV-Cache "Skills":**
    Precomputing static KV-cache blocks for reusable persona/tool prefixes in PRG-ROM banks allows switching an agent's active "Skill" with a single mapper bank switch instead of spending 15-30 seconds of 6502 prefill.
 3. **PRG-RAM Multi-Agent "Bot Teams" (Supervisor / Narrator / Curator):**
-   Every game cartridge in `ricohlm` already splits responsibilities between a **60 Hz deterministic 6502 Supervisor** (owns rules, puzzles, physics, saves, and cancellation) and a **bounded asynchronous LLM Narrator** (owns diegetic texture and radio/rumor color). With 32 KiB of banked PRG-RAM (4 x 8 KiB banks), a future cartridge can isolate separate KV workspaces per role (Supervisor, Narrator, Tactical Director, and Battery-Save Curator) and wake background generation during idle or travel screens.
+   Every game cartridge in Tokens4NES already splits responsibilities between a **60 Hz deterministic 6502 Supervisor** (owns rules, puzzles, physics, saves, and cancellation) and a **bounded asynchronous LLM Narrator** (owns diegetic texture and radio/rumor color). With 32 KiB of banked PRG-RAM (4 x 8 KiB banks), a future cartridge can isolate separate KV workspaces per role (Supervisor, Narrator, Tactical Director, and Battery-Save Curator) and wake background generation during idle or travel screens.
 4. **Grammar-Constrained Decoding (GCD) at the Q9 Logit Layer:**
-   Tiny models hallucinate malformed JSON (`0/1` unconstrained in Eval 5). Masking invalid tokens directly over the Q9 logit buffer guarantees structurally valid tool calls (**`4/4` = 100% valid dispatch** inside `75/84` tokens in `ricohlm-cli agent`), directly portable to the 6502 sampling kernel.
+   Tiny models hallucinate malformed JSON (`0/1` unconstrained in Eval 5). Masking invalid tokens directly over the Q9 logit buffer guarantees structurally valid tool calls (**`4/4` = 100% valid dispatch** inside `75/84` tokens in `tokens4nes-cli agent`), directly portable to the 6502 sampling kernel.
 
 ---
 
 ## 4. Stock-2A03 Speech Synthesis Hierarchy (Zero Expansion Chips)
 
-`ricohlm` explores progressive pure-6502 speech synthesis on the stock Ricoh 2A03 without hardware DMC DMA (avoiding OAM/controller read glitches) and without expansion audio chips:
+Tokens4NES explores progressive pure-6502 speech synthesis on the stock Ricoh 2A03 without hardware DMC DMA (avoiding OAM/controller read glitches) and without expansion audio chips:
 
 1. **Tier 1 - Stock 2A03 Pulse/Triangle/Noise Formant Phonemes (`examples/signal_voice/`):**
    Maps generated ASCII text to Pulse1/Pulse2/Triangle/Noise formant cues serialized cleanly after inference.

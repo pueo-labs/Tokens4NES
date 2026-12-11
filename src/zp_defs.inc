@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm Shared Zero-Page and RAM Layout
+; Tokens4NES Shared Zero-Page and RAM Layout
 ; =============================================================================
 ; Shared by both sim65 T0 kernel test harnesses and the SXROM / MMC5 NES ROMs.
 ; All addresses stay inside stock 2A03 internal RAM ($0000-$07FF).

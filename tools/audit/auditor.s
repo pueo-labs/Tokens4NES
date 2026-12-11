@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm Language-Rule & Hardware-Honesty Auditor (100% 6502 Assembly)
+; Tokens4NES Language-Rule & Hardware-Honesty Auditor (100% 6502 Assembly)
 ; =============================================================================
 ; Runs natively under sim65 using paravirtualized host file I/O ($FFF4-$FFF9),
 ; with zero cc65 C runtime library linked.

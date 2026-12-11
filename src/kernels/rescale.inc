@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm MatVec Row Rescaler (100% 6502 Assembly)
+; Tokens4NES MatVec Row Rescaler (100% 6502 Assembly)
 ; =============================================================================
 ; Converts signed 24-bit accumulators RAM_ACC0..2[0..ZP_NOUT-1] into signed
 ; int16 Q-format outputs at (ZP_YPTR), matching ref_model.rs::matvec_rescale

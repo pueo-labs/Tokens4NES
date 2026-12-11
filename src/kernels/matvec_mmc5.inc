@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm MMC5 Hardware-Multiplier Matrix-Vector Kernel (100% 6502 Assembly)
+; Tokens4NES MMC5 Hardware-Multiplier Matrix-Vector Kernel (100% 6502 Assembly)
 ; =============================================================================
 ; Uses the stock Nintendo MMC5 unsigned 8x8 -> 16-bit multiplier ($5205/$5206)
 ; with the exact sign-split zero-skipping identity (docs/math.md section 3.2):

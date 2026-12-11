@@ -1,4 +1,4 @@
-//! Pure-Rust host reference models for ricohlm (FloatTransformer + bit-exact IntTransformer).
+//! Pure-Rust host reference models for Tokens4NES (FloatTransformer + bit-exact IntTransformer).
 //!
 //! Every integer operation in IntTransformer mirrors the 6502 assembly kernels bit-for-bit.
 

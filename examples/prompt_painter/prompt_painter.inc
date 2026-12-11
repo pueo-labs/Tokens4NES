@@ -1,7 +1,7 @@
 ; =============================================================================
 ; NES Prompt Painter - Tile Scene Grammar + Live stories260K (Issue #6, 6502)
 ; =============================================================================
-; Separate SXROM companion research cart built on src/runtime/ricohlm_rt_bundle.inc.
+; Separate SXROM companion research cart built on src/runtime/tokens4nes_rt_bundle.inc.
 ;   - D-pad prompt composer:
 ;       UP/DOWN    : Subject (0=LIGHTHOUSE, 1=HARBOR, 2=MOUNTAIN)
 ;       LEFT/RIGHT : Weather (0=STORM, 1=CLEAR, 2=MIST)
@@ -1278,4 +1278,4 @@ str_pp_busy:  .byte "PAINTING SCENE...  (B:STOP) ", 0
 str_pp_gram:  .byte "STYLE: CLASSIC GRAMMAR      ", 0
 str_pp_ctrl:  .byte "A:PAINT SEL+A:SAVE +B:LOAD  ", 0
 
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"

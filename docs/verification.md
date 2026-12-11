@@ -1,6 +1,6 @@
 # Emulator and Model Verification Receipts
 
-These are scoped technical receipts verified by the pure-Rust host toolchain (`tools/ricohlm-cli`), the pure-6502 language-rule auditor (`tools/audit/auditor.s` under `sim65`), and the independent external desktop emulator **MesenCE 2.2.1** ([test/emu/mesen_verify.lua](../test/emu/mesen_verify.lua), [test/emu/mesen_midnight.lua](../test/emu/mesen_midnight.lua)). They are **not** physical-console evidence; Stage 6 physical NES/Famicom board proof is tracked separately in [#3](https://github.com/pueo-labs/ricohlm/issues/3).
+These are scoped technical receipts verified by the pure-Rust host toolchain (`tools/tokens4nes-cli`), the pure-6502 language-rule auditor (`tools/audit/auditor.s` under `sim65`), and the independent external desktop emulator **MesenCE 2.2.1** ([test/emu/mesen_verify.lua](../test/emu/mesen_verify.lua), [test/emu/mesen_midnight.lua](../test/emu/mesen_midnight.lua)). They are **not** physical-console evidence; Stage 6 physical NES/Famicom board proof is tracked separately in [#3](https://github.com/pueo-labs/Tokens4NES/issues/3).
 
 For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM decoding bake-offs (`Min-P` + `DRY`), KV-prefix caching, and constrained agent telemetry, see [docs/harness-and-evals.md](harness-and-evals.md) and [docs/eval-receipts.json](eval-receipts.json).
 
@@ -9,45 +9,45 @@ For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM 
 | Verification Tier | Target | Status | Measured Result |
 | --- | --- | --- | --- |
 | Language-rule audit | Pure 6502 `tools/audit/auditor.s` under `sim65` | **PASS** | 0 violations across all 57 `src/` and `examples/` files; 5/5 planted violations caught (`R1`..`R5`) |
-| Converter reproducibility | Rust `ricohlm-cli convert` (`stories260K.bin` + `tok512.bin`) | **PASS** | SHA-256 verified (`b0a507e7...` / `037cb335...`); 2 runs byte-identical; 20 PRG banks, master CRC-16 `0x7432`, mean Frobenius err `0.610%` |
-| Deep ROM Preflight (#29) | `ricohlm-cli rom-check` across the built NES 2.0 ROMs | **PASS** | **CI checks every top-level build image** (`PF01`..`PF05`: NES 2.0 header, SXROM mirror & MMC5 Mode 3 `$E000-$FFFF` boot vectors, map residency, manifest digests, honest `not_checked` boundaries) |
-| **T0** kernel + Kit ABI (#22) | All 6502 kernels (`src/kernels/`) + `ricohlm_rt.inc` under `sim65 -c` | **PASS** | Bit-for-bit exact vs pure-Rust `IntTransformer`; `matvec_qsq` = **64.45 cycles/MAC**; `#22` ABI lifecycle exact (`not-ready`, `badarg`, `ctx-full`, `busy-preserve`, `read-once`, `cancel`, `256-wrap`) |
+| Converter reproducibility | Rust `tokens4nes-cli convert` (`stories260K.bin` + `tok512.bin`) | **PASS** | SHA-256 verified (`b0a507e7...` / `037cb335...`); 2 runs byte-identical; 20 PRG banks, master CRC-16 `0x7432`, mean Frobenius err `0.610%` |
+| Deep ROM Preflight (#29) | `tokens4nes-cli rom-check` across the built NES 2.0 ROMs | **PASS** | **CI checks every top-level build image** (`PF01`..`PF05`: NES 2.0 header, SXROM mirror & MMC5 Mode 3 `$E000-$FFFF` boot vectors, map residency, manifest digests, honest `not_checked` boundaries) |
+| **T0** kernel + Kit ABI (#22) | All 6502 kernels (`src/kernels/`) + `tokens4nes_rt.inc` under `sim65 -c` | **PASS** | Bit-for-bit exact vs pure-Rust `IntTransformer`; `matvec_qsq` = **64.45 cycles/MAC**; `#22` ABI lifecycle exact (`not-ready`, `badarg`, `ctx-full`, `busy-preserve`, `read-once`, `cancel`, `256-wrap`) |
 | **T3** model fidelity | Pure-Rust `IntTransformer` vs `FloatTransformer` (240 pos, 5 prompts) | **PASS** | **96.67% top-1** (`232/240`), **0.004820 nats mean KL**, **0.039468 max KL**, **0 residual saturations** |
-| **T1 + T2** Stock SXROM | `ricohlm_sxrom.nes` (Mapper 1, mirrored banks 15 & 31) | **PASS** | 285/285 layers & 40/40 tokens exact across 5 presets; **17.17 s/tok** (`bos_only`) / **24.24 s/tok** mean; worst NMI **2,180 cyc** `[Rust NES 2.0 emu]` |
-| **T1 + T2** Stock MMC5 | `ricohlm_mmc5.nes` (Mapper 5 Mode 3 `$FFE0` stub, sign-split `$5205/$5206`) | **PASS** | 285/285 layers & 40/40 tokens exact across 5 presets; **12.14 s/tok** (`bos_only`) / **17.12 s/tok** mean (**1.42x speedup**); worst NMI **2,200 cyc** `[Rust NES 2.0 emu]` |
-| **MesenCE 2.2.1 Stock (#5)** | External MesenCE 2.2.1 (`ricohlm-cli mesen-verify`) | **PASS** | **10/10 cases passed:** Stock SXROM & fixed MMC5 Mode 3 pass strict `token-only` + `controller` (`Terminal->Inspector->Terminal` + PPU NT2 + Amber `$17` + pixel PNG diff) + **6/6 fail-closed negative controls** |
-| **MesenCE 2.2.1 Midnight (#19)** | External MesenCE 2.2.1 (`ricohlm-cli mesen-midnight`) | **PASS** | **Original eight cases:** EN SXROM `MODEL OFF` Ending 1 & Ending 2 (held-START safe, pixel-distinct PNGs), EN SXROM `MODEL ON` live 4/4 (`CRC=0xCA20`) -> Ending 1, mid-inference `B`-cancel -> 0 stale tokens -> Ending 2, `MS02` Amber+`MODEL OFF` cold reload across 2 launches, wrong-ending reject (`rc=4`), EN MMC5 Mode 3 Ending 1, JA SXROM smoke. The extended suite checks a fresh preference profile, both JA authored endings, a live JA burst, B-cancel and rejection of both an incorrect CRC and missing kana. |
-| **Evals 1-6** (ML & Systems) | `ricohlm-cli eval` ([docs/eval-receipts.json](eval-receipts.json)) | **PASS** | Held-out 8 passages (394 pos): **PPL 5.707 vs 5.721** (`dPPL=-0.014`, **100.00% Top-5**); 70-tok all-4-RAM-bank stress (`CRC=0x7CA3`): **SXROM 16.19s TTFT / 21.87 s/tok**, **MMC5 11.49s TTFT / 15.08 s/tok (1.45x)**; **3.60x** `RKV1` KV-prefix speedup; **4/4** constrained Q9 agent dispatch; **Eval 6** Creative Bench (`STD` 1/4, `JOKE` 4/4, `POEM` 4/4, `TALE` 3/4 unique, `0` sat) |
-| Fail-closed pad replay | `ricohlm-cli replay` (SXROM + MMC5 Mode 3) | **PASS** | Zero-RAM-injection controller replay + `SELECT`->NT2 & `B`->Amber + 4/4 fail-closed negative controls; worst NMI **1,824 / 1,906 cyc** |
+| **T1 + T2** Stock SXROM | `tokens4nes_sxrom.nes` (Mapper 1, mirrored banks 15 & 31) | **PASS** | 285/285 layers & 40/40 tokens exact across 5 presets; **17.17 s/tok** (`bos_only`) / **24.24 s/tok** mean; worst NMI **2,180 cyc** `[Rust NES 2.0 emu]` |
+| **T1 + T2** Stock MMC5 | `tokens4nes_mmc5.nes` (Mapper 5 Mode 3 `$FFE0` stub, sign-split `$5205/$5206`) | **PASS** | 285/285 layers & 40/40 tokens exact across 5 presets; **12.14 s/tok** (`bos_only`) / **17.12 s/tok** mean (**1.42x speedup**); worst NMI **2,200 cyc** `[Rust NES 2.0 emu]` |
+| **MesenCE 2.2.1 Stock (#5)** | External MesenCE 2.2.1 (`tokens4nes-cli mesen-verify`) | **PASS** | **10/10 cases passed:** Stock SXROM & fixed MMC5 Mode 3 pass strict `token-only` + `controller` (`Terminal->Inspector->Terminal` + PPU NT2 + Amber `$17` + pixel PNG diff) + **6/6 fail-closed negative controls** |
+| **MesenCE 2.2.1 Midnight (#19)** | External MesenCE 2.2.1 (`tokens4nes-cli mesen-midnight`) | **PASS** | **Original eight cases:** EN SXROM `MODEL OFF` Ending 1 & Ending 2 (held-START safe, pixel-distinct PNGs), EN SXROM `MODEL ON` live 4/4 (`CRC=0xCA20`) -> Ending 1, mid-inference `B`-cancel -> 0 stale tokens -> Ending 2, `MS02` Amber+`MODEL OFF` cold reload across 2 launches, wrong-ending reject (`rc=4`), EN MMC5 Mode 3 Ending 1, JA SXROM smoke. The extended suite checks a fresh preference profile, both JA authored endings, a live JA burst, B-cancel and rejection of both an incorrect CRC and missing kana. |
+| **Evals 1-6** (ML & Systems) | `tokens4nes-cli eval` ([docs/eval-receipts.json](eval-receipts.json)) | **PASS** | Held-out 8 passages (394 pos): **PPL 5.707 vs 5.721** (`dPPL=-0.014`, **100.00% Top-5**); 70-tok all-4-RAM-bank stress (`CRC=0x7CA3`): **SXROM 16.19s TTFT / 21.87 s/tok**, **MMC5 11.49s TTFT / 15.08 s/tok (1.45x)**; **3.60x** `RKV1` KV-prefix speedup; **4/4** constrained Q9 agent dispatch; **Eval 6** Creative Bench (`STD` 1/4, `JOKE` 4/4, `POEM` 4/4, `TALE` 3/4 unique, `0` sat) |
+| Fail-closed pad replay | `tokens4nes-cli replay` (SXROM + MMC5 Mode 3) | **PASS** | Zero-RAM-injection controller replay + `SELECT`->NT2 & `B`->Amber + 4/4 fail-closed negative controls; worst NMI **1,824 / 1,906 cyc** |
 | Midnight Signal EN/JA (#20/#21/#24) | `midnight_signal_{sxrom,mmc5,ja_sxrom}.nes` | **PASS** | 2x2 "Correction for the Record" discrepancy, dual-slot transactional `MS02` save (**17/17 byte-boundary power-loss cuts** + legacy `MS01 -> Slot B` migration + corrupt SRAM recovery), SPSC pad queue + zero-blank cursor; confirm->TTFT **29.73s SXROM / 21.13s MMC5**; worst NMI dropped to **1,247 / 1,252 / 366 cyc** |
-| Zero-Cost Playtest & Speedrun (#25) | `ricohlm-cli playtest` & `ricohlm-cli speedrun` | **PASS** | 4/4 2x2 graph coverage + 8/8 1-frame tap phase sweep (`0` dropped edges) + held-START + Inspector roundtrip + planted-failure reject (`1.19s`); Speedrun: Midnight Signal `322f -> 238f` (saved `84f`), Comet Dispatch `336f -> 323f` (score `30/30`), 2/2 reject controls OK (`4.50s`) |
+| Zero-Cost Playtest & Speedrun (#25) | `tokens4nes-cli playtest` & `tokens4nes-cli speedrun` | **PASS** | 4/4 2x2 graph coverage + 8/8 1-frame tap phase sweep (`0` dropped edges) + held-START + Inspector roundtrip + planted-failure reject (`1.19s`); Speedrun: Midnight Signal `322f -> 238f` (saved `84f`), Comet Dispatch `336f -> 323f` (score `30/30`), 2/2 reject controls OK (`4.50s`) |
 | Reusable 6502 Kit Games | `notice_board`, `museum`, `comet_dispatch` (SXROM) | **PASS** | Bit-exact live tokens, identical Case 0 solve (`MM01`) and 60 Hz score (`30/30`, `CD01`) with `MODEL: ON` vs `OFF`; worst NMI **1,408 / 1,928 / 1,363 cyc** |
 | Research & Prototype Carts (#6/#7/#10/#26/#27/#28/#31 + TURTLE + PULSE DECK + PI-6502) | `signal_chat`, `prompt_painter`, `signal_voice`, `intermission_club`, `low_water`, `nowhere_am`, `turtle`, `pulse_deck`, `pi_harness` (SXROM) | **PASS** | Midnight Desk motif conditioning + safe `START` Desk Menu + `MD01` Remember/Forget + `REQ:08/84` (`1,783` cyc); Prompt Painter repeat-seed exact + 122-tile diff (`1,782` cyc); Signal Voice 30 vs 26 2A03 phoneme writes (`1,843` cyc); Intermission Club 3-beat live + idle `B` backstage mic warm-up + `CLASSIFIED MEMO` refusal + 2-room isolation (`1,385` cyc); Low Water `LW01` Ferry vs Seed Beds + witness memory + dynamic water + 2A03 RPG SFX + live rumor (`1,327` cyc); Nowhere AM 3/3 cold editions (`#01->#18->#35`) + L/R AM dial static tuning + 3-beat show + **962 click-free `$4011` DAC formant writes** + Mute=0 DAC (`1,687` cyc); TURTLE 2bpp pond + pentatonic chimes + `START` cozy nap + `TR01` multi-day `DAY:01->DAY:02` + 4/4 live + `B`-cancel (`1,783` cyc); **PULSE DECK** autonomous 4/4 LLM evolution (`EVOLVE:04`) + continuous 4-ch 2A03 EDM with 60 Hz envelopes & 808 Triangle kick (`P1=594 P2=490 TRI=761 NOI=488`) + House/Trance/Chill/Techno + Drop/B-pause (`1,405` cyc); **PI-6502** D-pad keyboard + on-cart `tok512` encoder + 4/4 live + token-ID tool dispatch + **962 `$4011` DAC voice writes** + `PI01` Agent Maker SRAM + live `STD`/`JOKE`/`POEM`/`TALE` BENCH (`1,972` cyc) |
-| Agentic NES Game Maker | `ricohlm-cli game-maker` + [skills/ricohlm-game-maker/SKILL.md](../skills/ricohlm-game-maker/SKILL.md) | **PASS** | Offline `scaffold` + `tokenize` + `verify` + closed-loop `create --provider mock` (Iter 1 `ca65` syntax error -> Iter 2 auto-repair PASS: 4/4 live tokens, `1,705` cyc NMI, `898` `$4011` DAC writes); supports local Ollama, LM Studio/llama.cpp, and BYOK OpenRouter |
-| Custom Cart Foundry (#2) | `ricohlm-cli foundry` (`prepare`, `smoke-export`, `eval`) | **PASS** | Offline JSONL family-split + exact/near-copy leakage rejection + 84-token truncation check + deterministic smoke export + custom manifest SHA-256 verification + frozen eval (0 saturations) |
-| Physical NES Silicon | Real NTSC console + period mapper board ([#3](https://github.com/pueo-labs/ricohlm/issues/3)) | **NOT RUN** | Requires physical board build & console capture |
+| Agentic NES Game Maker | `tokens4nes-cli game-maker` + [skills/tokens4nes-game-maker/SKILL.md](../skills/tokens4nes-game-maker/SKILL.md) | **PASS** | Offline `scaffold` + `tokenize` + `verify` + closed-loop `create --provider mock` (Iter 1 `ca65` syntax error -> Iter 2 auto-repair PASS: 4/4 live tokens, `1,705` cyc NMI, `898` `$4011` DAC writes); supports local Ollama, LM Studio/llama.cpp, and BYOK OpenRouter |
+| Custom Cart Foundry (#2) | `tokens4nes-cli foundry` (`prepare`, `smoke-export`, `eval`) | **PASS** | Offline JSONL family-split + exact/near-copy leakage rejection + 84-token truncation check + deterministic smoke export + custom manifest SHA-256 verification + frozen eval (0 saturations) |
+| Physical NES Silicon | Real NTSC console + period mapper board ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)) | **NOT RUN** | Requires physical board build & console capture |
 
 ## Pure-Rust Verification Commands (Zero Python)
 
-All host utilities, conversion, float/int references, `sim65` T0/audit drivers, cycle-accurate NES 2.0 emulation, controller replay tests, deep ROM preflight, playtest/speedrun bench, ML/systems evals, local runner & constrained agent, MesenCE drivers, PNG capture generation, custom foundry utilities, and hygiene checks live in [tools/ricohlm-cli/](../tools/ricohlm-cli/).
+All host utilities, conversion, float/int references, `sim65` T0/audit drivers, cycle-accurate NES 2.0 emulation, controller replay tests, deep ROM preflight, playtest/speedrun bench, ML/systems evals, local runner & constrained agent, MesenCE drivers, PNG capture generation, custom foundry utilities, and hygiene checks live in [tools/tokens4nes-cli/](../tools/tokens4nes-cli/).
 
 ```bash
 # Run the Rust host tests
-cargo test --manifest-path tools/ricohlm-cli/Cargo.toml
+cargo test --manifest-path tools/tokens4nes-cli/Cargo.toml
 
 # Run the entire end-to-end 21-target verification pipeline in one command
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- all
 
 # Run Evals 1-5 (held-out PPL/BPB, 70-tok stress, decoding bake-off, cycle profile, KV-prefix, agent)
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- eval --out docs/eval-receipts.json
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- eval --out docs/eval-receipts.json
 
 # Run independent MesenCE 2.2.1 suites (stock #5 + Midnight Signal #19)
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- mesen-verify --mesen /path/to/Mesen
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- mesen-midnight --mesen /path/to/Mesen
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- mesen-kit --mesen /path/to/Mesen
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- mesen-verify --mesen /path/to/Mesen
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- mesen-midnight --mesen /path/to/Mesen
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- mesen-kit --mesen /path/to/Mesen
 ```
 
-For all commands and cartridge targets, run `ricohlm-cli --help`. The [kit guide](kit-guide.md) covers the starter, generator and controller session.
+For all commands and cartridge targets, run `tokens4nes-cli --help`. The [kit guide](kit-guide.md) covers the starter, generator and controller session.
 
 ## Toolchain & Upstream Pins
 
@@ -61,7 +61,7 @@ For all commands and cartridge targets, run `ricohlm-cli --help`. The [kit guide
 Pass the official standalone Linux x64 MesenCE 2.2.1 executable to `mesen-verify --mesen <path>` or `mesen-midnight --mesen <path>`. The driver copies the executable into a private directory under `build/` and enables Lua file access in that copy. Build the cartridge images first. Each invocation owns its settings, save files, working directory, captures and receipts. Only the paired preference reload shares its Midnight Signal profile. A separate cold launch checks the default model setting. Successful and failed runs clean up their scratch. With `--save-captures`, verified gallery images are published after the suite passes.
 
 
-Run `ricohlm-cli mesen-kit --mesen /path/to/Mesen` after `build-all`. Use `--cart notice_board` for one cartridge. The driver takes expected token IDs and rolling CRCs from the integer reference, drives Port 1, checks the final nametable and records results after case identity validation. Every live route has a wrong-CRC control. The Notice Board wrong-screen control keeps every token correct and requires the controller verdict to fail. The full report is written to `build/mesen-kit.md` and published in the GitHub Actions job summary.
+Run `tokens4nes-cli mesen-kit --mesen /path/to/Mesen` after `build-all`. Use `--cart notice_board` for one cartridge. The driver takes expected token IDs and rolling CRCs from the integer reference, drives Port 1, checks the final nametable and records results after case identity validation. Every live route has a wrong-CRC control. The Notice Board wrong-screen control keeps every token correct and requires the controller verdict to fail. The full report is written to `build/mesen-kit.md` and published in the GitHub Actions job summary.
 
 Signal Voice's authored route plays its chime. PULSE DECK starts inference automatically and its cancel route returns to the running beat with Auto off. Agent Studio offers cancellation and agent settings, with no authored substitute for a generated chat response.
 
@@ -154,7 +154,7 @@ Agent Studio and PULSE DECK cover live and cancelled inference. The remaining te
 
 ## Wave 39 scene and arithmetic baselines
 
-Run `ricohlm-cli scene-check` after `build-all`. Each Rust-emulator route reads a title at frame 210, an inference screen at 700 and the four-token result by frame 6000. The tool expands every packed 2x2 tile dictionary and checks all 960 original tile indices plus the 64 attribute bytes. It also counts distinct referenced 2bpp patterns, evaluates active OAM scanline occupancy at each snapshot and records the peak completed NMI interval from boot through each observation.
+Run `tokens4nes-cli scene-check` after `build-all`. Each Rust-emulator route reads a title at frame 210, an inference screen at 700 and the four-token result by frame 6000. The tool expands every packed 2x2 tile dictionary and checks all 960 original tile indices plus the 64 attribute bytes. It also counts distinct referenced 2bpp patterns, evaluates active OAM scanline occupancy at each snapshot and records the peak completed NMI interval from boot through each observation.
 
 | T2 four-token controller route | Unique title metatiles | Packed title including attributes | Peak NMI through frame 6000 | Peak frame |
 | --- | ---: | ---: | ---: | ---: |
@@ -173,7 +173,7 @@ At 12 seconds into the exact-ROM SXROM recording the act heading, authored clue,
 
 ## Wave 40 decoding and action scoring
 
-Press Down on the stock cart to cycle the Inspector penalty glyph through idle (-), repetition (R) and DRY (D). Use `ricohlm-cli run --dry --prompt "Once upon a time"` for the host equivalent. The existing SRAM mode byte retains its old meanings for 0 and 1. A CRC-valid 2 restores DRY and unknown values restore the default. DRY needs the prompt token IDs. An RKV1 prefix snapshot only carries the cached vectors.
+Press Down on the stock cart to cycle the Inspector penalty glyph through idle (-), repetition (R) and DRY (D). Use `tokens4nes-cli run --dry --prompt "Once upon a time"` for the host equivalent. The existing SRAM mode byte retains its old meanings for 0 and 1. A CRC-valid 2 restores DRY and unknown values restore the default. DRY needs the prompt token IDs. An RKV1 prefix snapshot only carries the cached vectors.
 
 With seeded greedy decoding and two ordinary Down presses, T2 matched the host for all 24 outputs on each of the five stock presets on both mappers. T0 whole-fixture costs were 324 cycles for an empty history and 31,465 for 84 identical IDs, including harness I/O. Thus the extra inner work against the empty control on the all-identical case was 31,141 cycles per sampling call. The prompt/history copy is outside this kernel fixture.
 
@@ -188,7 +188,7 @@ On identical Mill and Harbor controller inputs, the three-action SXROM classifie
 
 ## Wave 41 reference games
 
-Run `ricohlm-cli kit`, `research` and `mesen-kit --mesen /path/to/Mesen`. The independent kit report identifies each accepted image by its full SHA-256. The [controller recordings](captures.md#controller-recordings-at-original-ntsc-pace) play at original NTSC pace.
+Run `tokens4nes-cli kit`, `research` and `mesen-kit --mesen /path/to/Mesen`. The independent kit report identifies each accepted image by its full SHA-256. The [controller recordings](captures.md#controller-recordings-at-original-ntsc-pace) play at original NTSC pace.
 
 - **Museum.** Inspecting a stand stores a mark beside its silhouette. START compares only already inspected marks and conditions the live curator voice on the last inspected exhibit. Six authored clue tables determine the verdict. MesenCE checks all eighteen clue strings, the retained marks, a wrong accusation, the correct solution, and case wrap with the curator on and off in different inspection orders. A planted wrong clue fails. The linker map places each fixed mirror at `$C000..$EDFF` (11,776 bytes). Three additional consumer RAM bytes hold inspected exhibits, last inspection and the hint's evidence mask. Three original tiles use 48 CHR bytes.
 - **Comet Dispatch.** The real-time routing loop owns the gates, lane warning, score and last missed lane. The radio records the actual shift fact before choosing one of three sign-off prompts. B skips and START requests the next flight during the sign-off. MesenCE observes the expected lane and score after each critical pad edge. The same perfect run scores 30 with radio on and off. Missing the last catch scores 20 and displays LOST LOW. Removing the first lane change fails at frame 244.
@@ -223,7 +223,7 @@ The emcee sips coffee while the tag is pending. The cartridge recognizes complet
 
 **TURTLE.** Movement, feeding and tucking are serviced from NMI while the foreground runs inference. The four journal tokens still match the integer oracle under T2. Finishing or cancelling the job saves the movements completed during that request. The emulator checks each input edge and the persisted counters. The six-action T2 run peaked at 1,828 CPU cycles in NMI against the 2,273-cycle NTSC vblank budget. Dropping either a nibble or the final tuck fails at its own observation frame.
 
-**Signal Voice.** Right repeats the last completed caption. Starting another request clears replay eligibility until its final token. The host derives the sound table from both fixed-bank copies in the assembled cartridge, checks both generated captions, compares replay timing and verifies the silent route. Regenerate the checked table after an intentional sound change with `ricohlm-cli voice-check --write`. [Speech table and golden traces](voice-coverage.md)
+**Signal Voice.** Right repeats the last completed caption. Starting another request clears replay eligibility until its final token. The host derives the sound table from both fixed-bank copies in the assembled cartridge, checks both generated captions, compares replay timing and verifies the silent route. Regenerate the checked table after an intentional sound change with `tokens4nes-cli voice-check --write`. [Speech table and golden traces](voice-coverage.md)
 
 ## Wave 43 music controls
 
@@ -231,7 +231,7 @@ Pulse Deck starts with seed zero. Hold Select and press Right to advance the see
 
 Second Shift starts a four-section techno performance at boot. The written hook and bass remain audible through the break and return. The rules arranger can change an offbeat answer. Start mutes, Select+Up pins and A after the ending replays from the first bar. The room atlas is original to this cartridge. Both builds use the same native sequencer and the four stock APU channels.
 
-Run `ricohlm-cli music-check` after `build-all` to verify the frozen event digests, four accepted proposals, clock continuity, locked voices and full replay after pin and mute. The [music receipts](music-replay.md) and [matched recordings](captures.md#music-at-native-tempo) document the baseline for a later model-directed Second Shift take.
+Run `tokens4nes-cli music-check` after `build-all` to verify the frozen event digests, four accepted proposals, clock continuity, locked voices and full replay after pin and mute. The [music receipts](music-replay.md) and [matched recordings](captures.md#music-at-native-tempo) document the baseline for a later model-directed Second Shift take.
 
 ## Wave 45 Second Shift
 
@@ -249,7 +249,7 @@ The retained prefix is BOS plus the last twelve accepted IDs from the prompt and
 
 Studio's prompt tab has a session harbor log. Hold Up and press Start to file or correct the bell time. Hold Right and press Start to look it up. An empty log yields an explicit abstention. The lookup reads the last filed fact immediately and leaves the prompt draft intact. The live model continues to own generated text. The guide's source and result are visible in the reply box. The emulator suite types into the draft, changes the harbor fact twice, clears the log, cancels a live job and checks the text and length after each lookup.
 
-Run `ricohlm-cli card-check`, `ricohlm-cli studio-guide` and `ricohlm-cli mesen-verify --cards --mesen <path>` after `build-all`. The Studio correction, lookup, cancellation and cold-reload routes peaked at 1,406 NMI cycles in the Rust NES emulator. The exact Studio ROM SHA-256 is `82c8260fdda03308640934cadf695c2aafba7a7653bec366f5cebdc3b2df8ec1`. The stock recordings and Studio session use [unmodified emulator playback](captures.md#stock-postcards-and-studio-lookup).
+Run `tokens4nes-cli card-check`, `tokens4nes-cli studio-guide` and `tokens4nes-cli mesen-verify --cards --mesen <path>` after `build-all`. The Studio correction, lookup, cancellation and cold-reload routes peaked at 1,406 NMI cycles in the Rust NES emulator. The exact Studio ROM SHA-256 is `82c8260fdda03308640934cadf695c2aafba7a7653bec366f5cebdc3b2df8ec1`. The stock recordings and Studio session use [unmodified emulator playback](captures.md#stock-postcards-and-studio-lookup).
 
 MesenCE 2.2.1 measured the following NTSC frames. T2 passed for each emitted ID and CRC through the first whole visible phrase, then again for the first continuation token from the bounded recalled prefix. A deliberately incorrect first ID failed on SXROM.
 
@@ -264,7 +264,7 @@ The player changes the twist, changes it back, edits and erases an added charact
 
 ## Wave 47 save and recall
 
-Run `ricohlm-cli memory-check` after `build-all`. It drives the cartridges with pad input, cold boots their battery images and compares the visible text, world state and stock inference receipts. [Ordinary controller recordings](captures.md#three-games-that-remember).
+Run `tokens4nes-cli memory-check` after `build-all`. It drives the cartridges with pad input, cold boots their battery images and compares the visible text, world state and stock inference receipts. [Ordinary controller recordings](captures.md#three-games-that-remember).
 
 | Cartridge | What the player can do | What the replay checks |
 | --- | --- | --- |
@@ -280,7 +280,7 @@ On the Desk two-turn T2 replay the first reply token arrived after 3,469 frames 
 
 ## Wave 48 harbor editing and dispatch
 
-Run `ricohlm-cli edit-check` and `ricohlm-cli starter-check` after `build-all`. [Four controller recordings](captures.md#edited-postcards-and-dispatch-shifts).
+Run `tokens4nes-cli edit-check` and `tokens4nes-cli starter-check` after `build-all`. [Four controller recordings](captures.md#edited-postcards-and-dispatch-shifts).
 
 **Notice Board.** The original posting ROM hashes to `789f343f2e48780237e8b492fda90eb73ffdda850b4715f2f036533400bddbb6`. Changing the documented opening time from dawn to noon produces `cce14c4b4b65be133f5c76b943935578e1d76e0cbf9a4618f3d02c0db3cd2d92`. The pad replay cancels a real request, visits the pier, then reopens the correct mill passage after returning. Four stock-generated tokens retain T2 parity in both builds. The gull and harbor buoy use two original sprites in the second pattern table.
 
@@ -304,7 +304,7 @@ On the repeated hook, changing the brief changes the first answer operation and 
 
 ## Wave 50 playtest and render work
 
-The kit fuzzer now varies hold duration and onset independently on each tap using a repeatable seed derived from the route. The fixed one-frame sweeps, held buttons and cancellation under conflicting input still run. Across 16 cartridge profiles, 218 variations passed the required screen, request lifecycle, token and interrupt checks. Use `ricohlm-cli playtest` to reproduce the per-title results.
+The kit fuzzer now varies hold duration and onset independently on each tap using a repeatable seed derived from the route. The fixed one-frame sweeps, held buttons and cancellation under conflicting input still run. Across 16 cartridge profiles, 218 variations passed the required screen, request lifecycle, token and interrupt checks. Use `tokens4nes-cli playtest` to reproduce the per-title results.
 
 Generated games cold-boot each of six directed menu edges with the model disabled. The verifier selects the destination through the controller and checks its authored line, cursor position, visit count and frame budget. A separate route cancels a live scene and continues to the next one. The protected live route compares the selected prompt against the integer reference for all four tokens and checksums.
 

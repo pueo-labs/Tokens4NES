@@ -1,7 +1,7 @@
 ; =============================================================================
 ; PULSE DECK - Endless LLM-Driven 2A03 Electronica Groovebox (100% 6502)
 ; =============================================================================
-; Independent SXROM NES cartridge built on src/runtime/ricohlm_rt_bundle.inc.
+; Independent SXROM NES cartridge built on src/runtime/tokens4nes_rt_bundle.inc.
 ; Architecture:
 ;   - 60 Hz NMI Real-Time 4-Channel 2A03 Synthesizer (ZERO mapper writes!):
 ;       Pulse 1  ($4000-$4003): Lead synth / acid line / chord stabs
@@ -2105,4 +2105,4 @@ str_pd_ctrl1:   .byte "L/R:VIBE U/D:BPM A:DROP     ", 0
 str_pd_ctrl2:   .byte "SEL+A:UNDO SEL+UP:PIN B:JAM ", 0
 .endif
 
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"

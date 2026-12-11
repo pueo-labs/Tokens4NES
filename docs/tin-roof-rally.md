@@ -7,7 +7,7 @@ Meet the shuttle on a rooftop at sunset. Left and Right move between three recei
 Build the decision cartridge from the repository root with ca65 and ld65 on PATH. The builder trains its own small landing policy. All game logic and inference on cartridge are original 6502 assembly.
 
 ```bash
-cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
+cli() { cargo run --quiet --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- "$@"; }
 cli build --target tin-roof --out-dir build
 cli console-bench decisions
 ```

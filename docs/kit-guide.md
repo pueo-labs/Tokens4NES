@@ -1,6 +1,6 @@
-# ricohlm 6502 Game-AI Kit Guide
+# Tokens4NES 6502 Game-AI Kit Guide
 
-This guide documents the reusable 6502 transformer runtime (`RICOHLM_ABI_VER = $01`) introduced for Issue #12 and shows how to integrate stock `stories260K` inference into an unrelated NES homebrew ROM using only ca65 assembly and the offline Rust CLI (`tools/ricohlm-cli`).
+This guide documents the reusable 6502 transformer runtime (`TOKENS4NES_ABI_VER = $01`) introduced for Issue #12 and shows how to integrate stock `stories260K` inference into an unrelated NES homebrew ROM using only ca65 assembly and the offline Rust CLI (`tools/tokens4nes-cli`).
 
 ## Before you build or share a cart
 
@@ -12,7 +12,7 @@ Harbor Signal streams a call to the APU one phone at a time. Dusk Field Notes de
 
 ## 1. Runtime Boundary & Ownership
 
-Include [src/runtime/ricohlm_rt_bundle.inc](../src/runtime/ricohlm_rt_bundle.inc) once inside your fixed bank scope (`FIXED_A` / `FIXED_B` on SXROM, or `FIXED_B` on MMC5). It links the mapper driver, all integer 6502 kernels, `forward_pass`, `rom_selftest`, and `ricohlm_rt.inc`.
+Include [src/runtime/tokens4nes_rt_bundle.inc](../src/runtime/tokens4nes_rt_bundle.inc) once inside your fixed bank scope (`FIXED_A` / `FIXED_B` on SXROM, or `FIXED_B` on MMC5). It links the mapper driver, all integer 6502 kernels, `forward_pass`, `rom_selftest`, and `tokens4nes_rt.inc`.
 
 | Resource | Owner | Notes |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Include [src/runtime/ricohlm_rt_bundle.inc](../src/runtime/ricohlm_rt_bundle.inc
 - To cancel an active inference job from `nmi_handler` (for example on a `B` button press), write `1` to `ZP_RT_CANCEL_REQ` (`$A7`). The runtime checks `ZP_RT_CANCEL_REQ` at every transformer layer boundary (5 layers per token, so cancel latency is at most 1/5th of a token) and discards any uncommitted fragment.
 - Keep your NMI handler strictly under the 2,273-cycle NTSC VBlank budget. Split large nametable redraws across multiple frames using dirty flags (see [examples/notice_board/notice_board.inc](../examples/notice_board/notice_board.inc), worst-case NMI = 1,402 cycles).
 
-## 2. Public ABI (`RICOHLM_ABI_VER = $01`)
+## 2. Public ABI (`TOKENS4NES_ABI_VER = $01`)
 
 States stored in `ZP_RT_STATE`:
 
@@ -53,9 +53,9 @@ Entry points (hardened lifecycle, Issue #22):
 4. `rt_get_fragment`: Pass your saved `req_id` in `A`. Read-once consumption: returns byte length in `A` (`PRG_TOK_BUF` holds NUL-terminated ASCII) and clears `ZP_RT_FRAG_LEN` to `0` ONLY if `req_id` matches and the job was not cancelled; subsequent reads for the same fragment return `0`.
 5. `rt_cancel`: Explicitly aborts an in-flight job, clears `ZP_RT_FRAG_LEN`, and invalidates pending fragments.
 
-All lifecycle invariants (not-ready, badarg, ctx-full, busy-preserve, read-once, cancel, and 256-request epoch wrap) are verified in a standalone 6502 `sim65` ABI suite (`ricohlm-cli t0`).
+All lifecycle invariants (not-ready, badarg, ctx-full, busy-preserve, read-once, cancel, and 256-request epoch wrap) are verified in a standalone 6502 `sim65` ABI suite (`tokens4nes-cli t0`).
 
-The portable [ABI v1 lifecycle fixture](../test/abi/lifecycle-v1.txt) defines eight ordered cases for the T0 runner. A header gives the decimal ABI version and case count. Each remaining row names a case and its hexadecimal observations. Admission rows record carry, return value and state where sampled. Busy refusal also records the active pointer low byte and prompt length. Read-once records the wrong-handle, matching-handle and repeated read lengths. Cancel records the subsequent read length. Wrap records the minimum and final handles across 256 admissions. A missing row, changed expectation or extra output fails `ricohlm-cli t0`.
+The portable [ABI v1 lifecycle fixture](../test/abi/lifecycle-v1.txt) defines eight ordered cases for the T0 runner. A header gives the decimal ABI version and case count. Each remaining row names a case and its hexadecimal observations. Admission rows record carry, return value and state where sampled. Busy refusal also records the active pointer low byte and prompt length. Read-once records the wrong-handle, matching-handle and repeated read lengths. Cancel records the subsequent read length. Wrap records the minimum and final handles across 256 admissions. A missing row, changed expectation or extra output fails `tokens4nes-cli t0`.
 
 ## 3. Minimal Consumer Example: Village Notice Board
 
@@ -70,56 +70,56 @@ Assuming you have `ca65`, `ld65`, `cargo`, and local `models/stories260K.bin` + 
 
 1. Check your local toolchain and verified input SHA-256 hashes (read-only):
    ```sh
-   cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+   cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
      doctor --model models/stories260K.bin --tokenizer models/tok512.bin
    ```
 2. Edit one authored fallback line or prompt token ID inside the clearly marked `BEGIN / END EDITABLE SCENE DATA` block in [examples/notice_board/notice_board.inc](../examples/notice_board/notice_board.inc) (for example `str_fb0` or `nb_p0`). The tested edit replaces `MILL OPENS AT DAWN.` with `MILL OPENS AT NOON.` in `str_fb0`. Select then A shows the new posting. Right cites the same revised time with source M1.
 3. Rebuild the ROM completely Python-free into a fresh directory (non-clobber default, staged atomically before publish, safe with spaces in paths):
    ```sh
-   cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+   cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
      build --target notice-board \
      --model models/stories260K.bin --tokenizer models/tok512.bin \
      --out build/my_notice
    ```
 4. Run deep offline ROM preflight (`#29`) on the built ROM and linker map:
    ```sh
-   cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+   cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
      rom-check build/my_notice/notice_board_sxrom.nes --map build/my_notice/notice-board.map
    ```
 5. Optionally extract raw PRG/CHR chip payloads for flashcart or programmer workflows:
    ```sh
-   cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+   cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
      pack build/my_notice/notice_board_sxrom.nes --out-dir build/payloads --dry-run
    ```
 
-Run `ricohlm-cli starter-check` after `build-all` to repeat the edit in an isolated checkout with spaces in its paths. It rebuilds both versions, reads both postings and cited times using controller input, and compares four live tokens with the integer reference. Notice Board has seven direct runtime calls in its consumer source: one initialization, two admissions, one step and three read-once fragment reads. Cancellation writes the runtime request flag at the input boundary. The screen, queue and artwork are consumer code.
+Run `tokens4nes-cli starter-check` after `build-all` to repeat the edit in an isolated checkout with spaces in its paths. It rebuilds both versions, reads both postings and cited times using controller input, and compares four live tokens with the integer reference. Notice Board has seven direct runtime calls in its consumer source: one initialization, two admissions, one step and three read-once fragment reads. Cancellation writes the runtime request flag at the input boundary. The screen, queue and artwork are consumer code.
 
 ## 5. Additional Reference Games Using the Same Kit
 
 - **Museum of Missing Things** ([examples/museum/museum.inc](../examples/museum/museum.inc), Issue #13): 3-exhibit authored logic mystery where the model is strictly an optional live tour-guide caption (`MODEL: ON / OFF`) and has zero authority over clues or puzzle solutions.
-- **Comet Dispatch** ([examples/comet_dispatch/comet_dispatch.inc](../examples/comet_dispatch/comet_dispatch.inc), Issue #14): 60 Hz real-time orbital routing action game that runs pure deterministic 6502 gameplay at full speed and invokes `ricohlm_rt.inc` strictly in a serial intermission sign-off (cancelable with `B`, skip/off via `SELECT`).
+- **Comet Dispatch** ([examples/comet_dispatch/comet_dispatch.inc](../examples/comet_dispatch/comet_dispatch.inc), Issue #14): 60 Hz real-time orbital routing action game that runs pure deterministic 6502 gameplay at full speed and invokes `tokens4nes_rt.inc` strictly in a serial intermission sign-off (cancelable with `B`, skip/off via `SELECT`).
 - **Midnight Desk** ([examples/signal_chat/signal_chat.inc](../examples/signal_chat/signal_chat.inc), Issues #10 & #26): original-character chat desk with player Motif conditioning (`BELL`/`BOAT`/`STAR`), explicit `REQ:06/84` budget, and safe `B`-cancel.
 - **Intermission Club** ([examples/intermission_club/intermission_club.inc](../examples/intermission_club/intermission_club.inc), Issue #27): 2-room comedy showcase (`ALL-AGES` vs `AFTER HOURS`) with room-switch stage isolation and callback loop.
 - **Low Water Village** ([examples/low_water/low_water.inc](../examples/low_water/low_water.inc), Issue #28): walkable 4-location RPG village with Ferry vs Seed Beds consequence memory (`LW01` SRAM) and history-conditioned Inn rumors.
 - **Nowhere AM** ([examples/nowhere_am/nowhere_am.inc](../examples/nowhere_am/nowhere_am.inc), Issue #31): procedural radio (`NA01` dual-slot monotonic boot counter across 64 editions, `SELECT` `#00` repro) + pure-6502 `$4011` 7-bit DAC formant speech (`src/kernels/dac_speech.inc`).
 - **TURTLE: A Very Slow Journey** ([examples/turtle/turtle.inc](../examples/turtle/turtle.inc)): cozy multi-day 2bpp pond journey (`TR01` SRAM) celebrating the 6502's 15-22 s/token pace.
 - **PULSE DECK** ([examples/pulse_deck/pulse_deck.inc](../examples/pulse_deck/pulse_deck.inc)): endless autonomous 4-channel 2A03 electronica groovebox (House, Trance, Chill, Techno) whose 16-step melody, harmony arps, and chord progressions continuously evolve from live `stories260K` tokens while the 60 Hz NMI synthesizer pumps uninterrupted.
-- **Ricoh Agent Studio** ([examples/pi_harness/pi_harness.inc](../examples/pi_harness/pi_harness.inc)): on-cart agent harness featuring a 3-row D-pad keyboard, live on-cart 6502 SentencePiece `tok512` encoder, pulsing 60 Hz `THINKING L1/5..L5/5` progress bar, System Prompt & Agent Maker (`PI01` battery SRAM), Q9 tool dispatch, automatic `$4011` 7-bit DAC read-aloud speech, and a live 60 Hz Benchmark tab with `STD`, `JOKE`, `POEM`, and `TALE` modes (`TTFT`, `4-TOK`, `CRC`, `RES SAT`).
+- **6502 Agent Studio** ([examples/pi_harness/pi_harness.inc](../examples/pi_harness/pi_harness.inc)): on-cart agent harness featuring a 3-row D-pad keyboard, live on-cart 6502 SentencePiece `tok512` encoder, pulsing 60 Hz `THINKING L1/5..L5/5` progress bar, System Prompt & Agent Maker (`PI01` battery SRAM), Q9 tool dispatch, automatic `$4011` 7-bit DAC read-aloud speech, and a live 60 Hz Benchmark tab with `STD`, `JOKE`, `POEM`, and `TALE` modes (`TTFT`, `4-TOK`, `CRC`, `RES SAT`).
 
-## 6. Agentic NES Game Maker (`ricohlm-cli game-maker` + Skill)
+## 6. Agentic NES Game Maker (`tokens4nes-cli game-maker` + Skill)
 
-To build a brand-new 6502 LLM NES game with a local coding model (Ollama, LM Studio, llama.cpp, vLLM), OpenRouter, or any coding agent that reads skills, use [skills/ricohlm-game-maker/SKILL.md](../skills/ricohlm-game-maker/SKILL.md) together with `ricohlm-cli game-maker`:
+To build a brand-new 6502 LLM NES game with a local coding model (Ollama, LM Studio, llama.cpp, vLLM), OpenRouter, or any coding agent that reads skills, use [skills/tokens4nes-game-maker/SKILL.md](../skills/tokens4nes-game-maker/SKILL.md) together with `tokens4nes-cli game-maker`:
 
 ```bash
 # 1. Offline starter scaffold + exact tok512 prompt lookup + closed-loop verify
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
   game-maker scaffold --name moon_garden --title "MOON GARDEN" --genre cozy --voice --sram --out build/moon_garden
 
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
   game-maker verify --source build/moon_garden --capture build/moon_garden-output/preview.png --json
 
 # 2. Automated self-healing loop with local Ollama (zero cloud spend)
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
   game-maker create \
   --idea "A nocturnal botanical radio station on a quiet island" \
   --name moon_garden --genre cozy --voice --sram \
@@ -127,7 +127,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
   --out build/moon_garden --capture build/moon_garden-output/preview.png
 
 # 3. Or with OpenRouter (reads OPENROUTER_API_KEY via curl stdin config, never in argv)
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
   game-maker create \
   --idea "A noir detective switchboard with live 6502 clues" \
   --name switchboard --genre mystery --palette amber --sram \
@@ -149,7 +149,7 @@ The harbor sprites and tide animation live in the Notice Board consumer. The fir
 
 ## Play through a local controller session
 
-Build the ROMs, then run `ricohlm-cli player notice_board` or `ricohlm-cli player comet_dispatch`. Each opens the ordinary SXROM image in the Rust NES emulator. A local client reads and writes one JSON object per line on standard I/O. The greeting identifies protocol version 1, the ROM SHA-256, NTSC timing, the initial frame and next sequence number. The emulator waits for a command. Add `--pace` to advance the emulator at NTSC speed during each requested interval. It replies at the end of the interval. Request a single frame followed by Screen for frame-by-frame animation.
+Build the ROMs, then run `tokens4nes-cli player notice_board` or `tokens4nes-cli player comet_dispatch`. Each opens the ordinary SXROM image in the Rust NES emulator. A local client reads and writes one JSON object per line on standard I/O. The greeting identifies protocol version 1, the ROM SHA-256, NTSC timing, the initial frame and next sequence number. The emulator waits for a command. Add `--pace` to advance the emulator at NTSC speed during each requested interval. It replies at the end of the interval. Request a single frame followed by Screen for frame-by-frame animation.
 
 For Notice Board use Down to choose a posting, Select to change between the town crier and the archive, A to read, Left for who and Right for when. For Comet use Up or Down to change lanes and A to open the gate. The screen displays the incoming comet and the score. Both work with the same pad bits.
 
@@ -184,7 +184,7 @@ During a Comet Dispatch controller session, send `{"op":"lane_view"}` with the l
 These two synthetic traces use the same standard input as a live client. Notice Board selects the second posting and asks the archive for its time. Comet Dispatch replays the five presses found by the visible pilot, then checks the displayed goal at frame 323. A trace includes the frames with released buttons between presses. The matching reply file identifies the cartridge hash, NTSC region and protocol version and records every visible PNG digest. Use the emulator in this checkout to compare a session at the same revision.
 
 ```bash
-cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
+cli() { cargo run --quiet --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- "$@"; }
 for game in notice_board comet_dispatch; do
   cli player "$game" < "test/player/$game.jsonl" > "build/$game.session.jsonl" || exit 1
   diff -u "test/player/$game.expected.jsonl" "build/$game.session.jsonl" || exit 1

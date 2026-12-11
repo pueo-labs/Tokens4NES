@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm Fixed-Bank Core (Included in Bank 15 & Bank 31 on SXROM, Bank 31 on MMC5)
+; Tokens4NES Fixed-Bank Core (Included in Bank 15 & Bank 31 on SXROM, Bank 31 on MMC5)
 ; =============================================================================
 ; 100% hand-written ca65 6502 assembly. Zero cc65 runtime library.
 ; =============================================================================

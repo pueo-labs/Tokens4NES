@@ -1253,7 +1253,7 @@ fn test_rt_abi_lifecycle(repo_root: &Path) -> Result<(), String> {
         r#"{SIM65_PV_PREAMBLE}
 .segment "CODE"
 .include "src/kernels/crc16.inc"
-; Minimal stubs so ricohlm_rt.inc compiles standalone without linking a full ROM
+; Minimal stubs so tokens4nes_rt.inc compiles standalone without linking a full ROM
 mapper_init:
 mapper_set_prg_bank:
 mapper_set_ram_bank:
@@ -1265,7 +1265,7 @@ sample_top4_temp:
 tok_decode_to_buf:
     clc
     rts
-.include "src/runtime/ricohlm_rt.inc"
+.include "src/runtime/tokens4nes_rt.inc"
 {SIM65_PV_IO}
 test_start:
     ldx #$FF

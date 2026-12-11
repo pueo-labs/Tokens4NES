@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm Softmax Kernel (100% 6502 Assembly)
+; Tokens4NES Softmax Kernel (100% 6502 Assembly)
 ; =============================================================================
 ; Exact bit-for-bit equivalent of ref_model.rs::softmax_u8:
 ;   Input:  ZP_XPTR = signed int16 Q6 scores[0..ZP_LEN-1] (ZP_LEN in 1..84)

@@ -1,6 +1,6 @@
 -- Follow the visible title, finish a hands-off match and start the next one.
 local frame, phase, tap = 0, "title", false
-local want = assert(io.open(os.getenv("RICOHLM_EXPECT_FILE"),"r"))
+local want = assert(io.open(os.getenv("TOKENS4NES_EXPECT_FILE"),"r"))
 local outcome = assert(want:read("*l"))
 want:close()
 local function visible(addr, text)
@@ -10,11 +10,11 @@ local function visible(addr, text)
     return true
 end
 local function finish(code, msg)
-    local r=assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"),"w"))
+    local r=assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"),"w"))
     r:write(msg,"\n");r:close()
-    local p=assert(io.open(os.getenv("RICOHLM_PROOF_FILE"),"w"))
-    p:write(table.concat({"mesen-case-v1",os.getenv("RICOHLM_MODE"),os.getenv("RICOHLM_CAPTURE_PFX"),
-        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("RICOHLM_ROM_SHA256")},"\n"),"\n")
+    local p=assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"),"w"))
+    p:write(table.concat({"mesen-case-v1",os.getenv("TOKENS4NES_MODE"),os.getenv("TOKENS4NES_CAPTURE_PFX"),
+        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("TOKENS4NES_ROM_SHA256")},"\n"),"\n")
     p:close();emu.stop(code)
 end
 emu.addEventCallback(function()

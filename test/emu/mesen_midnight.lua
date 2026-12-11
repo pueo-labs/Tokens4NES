@@ -1,5 +1,5 @@
 -- =============================================================================
--- ricohlm Independent MesenCE 2.2.1 Midnight Signal Game Verifier (Issue #19)
+-- Tokens4NES Independent MesenCE 2.2.1 Midnight Signal Game Verifier (Issue #19)
 -- =============================================================================
 -- Drives Port 1 strictly via emu.eventType.inputPolled with ZERO writes to
 -- emulated memory. Verifies rendered screens (PNG bytes + nametable text),
@@ -7,17 +7,17 @@
 -- post-cancel tokens, both distinct endings, and fail-closed wrong-ending check.
 --
 -- Environment variables:
---   RICOHLM_INPUT_FILE    : required pad plan ("<frame> <hex_mask>")
---   RICOHLM_EXPECT_ENDING : expected ending index (0, 1, or -1 for smoke/title)
---   RICOHLM_EXPECT_TOKENS : expected generated token count (-1 = ignore, 0 = none, 4 = 4 exact)
---   RICOHLM_EXPECT_CRC    : optional hex CRC-16 of final emitted token (e.g. 0xCA20)
---   RICOHLM_EXPECT_TEXT   : optional substring that must appear in NT0 at finish
---   RICOHLM_EXPECT_AMBER  : "1" to require Amber palette ($17) observed on boot/title
---   RICOHLM_EXPECT_CANCEL : "1" to require ZP_GAME_CANCELLED ($B9) == 1 with 0 tokens
---   RICOHLM_MAX_FRAMES    : hard frame limit (default 6800)
---   RICOHLM_CAPTURE_DIR   : optional directory to save title/choice/listen/ending PNGs
---   RICOHLM_CAPTURE_PFX   : capture filename prefix
---   RICOHLM_RECEIPT_FILE  : optional JSON receipt output path
+--   TOKENS4NES_INPUT_FILE    : required pad plan ("<frame> <hex_mask>")
+--   TOKENS4NES_EXPECT_ENDING : expected ending index (0, 1, or -1 for smoke/title)
+--   TOKENS4NES_EXPECT_TOKENS : expected generated token count (-1 = ignore, 0 = none, 4 = 4 exact)
+--   TOKENS4NES_EXPECT_CRC    : optional hex CRC-16 of final emitted token (e.g. 0xCA20)
+--   TOKENS4NES_EXPECT_TEXT   : optional substring that must appear in NT0 at finish
+--   TOKENS4NES_EXPECT_AMBER  : "1" to require Amber palette ($17) observed on boot/title
+--   TOKENS4NES_EXPECT_CANCEL : "1" to require ZP_GAME_CANCELLED ($B9) == 1 with 0 tokens
+--   TOKENS4NES_MAX_FRAMES    : hard frame limit (default 6800)
+--   TOKENS4NES_CAPTURE_DIR   : optional directory to save title/choice/listen/ending PNGs
+--   TOKENS4NES_CAPTURE_PFX   : capture filename prefix
+--   TOKENS4NES_RECEIPT_FILE  : optional JSON receipt output path
 --
 -- Exit codes:
 --   0 = PASS
@@ -28,17 +28,17 @@
 --   6 = frame timeout
 -- =============================================================================
 
-local input_file     = os.getenv("RICOHLM_INPUT_FILE") or ""
-local exp_ending     = tonumber(os.getenv("RICOHLM_EXPECT_ENDING") or "-1")
-local exp_tokens     = tonumber(os.getenv("RICOHLM_EXPECT_TOKENS") or "-1")
-local exp_crc        = tonumber(os.getenv("RICOHLM_EXPECT_CRC") or "0")
-local exp_text       = os.getenv("RICOHLM_EXPECT_TEXT") or ""
-local exp_amber      = (os.getenv("RICOHLM_EXPECT_AMBER") or "0") == "1"
-local exp_cancel     = (os.getenv("RICOHLM_EXPECT_CANCEL") or "0") == "1"
-local max_frames     = tonumber(os.getenv("RICOHLM_MAX_FRAMES") or "6800")
-local capture_dir    = os.getenv("RICOHLM_CAPTURE_DIR") or ""
-local capture_pfx    = os.getenv("RICOHLM_CAPTURE_PFX") or "ms"
-local receipt_file   = os.getenv("RICOHLM_RECEIPT_FILE") or ""
+local input_file     = os.getenv("TOKENS4NES_INPUT_FILE") or ""
+local exp_ending     = tonumber(os.getenv("TOKENS4NES_EXPECT_ENDING") or "-1")
+local exp_tokens     = tonumber(os.getenv("TOKENS4NES_EXPECT_TOKENS") or "-1")
+local exp_crc        = tonumber(os.getenv("TOKENS4NES_EXPECT_CRC") or "0")
+local exp_text       = os.getenv("TOKENS4NES_EXPECT_TEXT") or ""
+local exp_amber      = (os.getenv("TOKENS4NES_EXPECT_AMBER") or "0") == "1"
+local exp_cancel     = (os.getenv("TOKENS4NES_EXPECT_CANCEL") or "0") == "1"
+local max_frames     = tonumber(os.getenv("TOKENS4NES_MAX_FRAMES") or "6800")
+local capture_dir    = os.getenv("TOKENS4NES_CAPTURE_DIR") or ""
+local capture_pfx    = os.getenv("TOKENS4NES_CAPTURE_PFX") or "ms"
+local receipt_file   = os.getenv("TOKENS4NES_RECEIPT_FILE") or ""
 
 local frame_count    = 0
 local failed         = false
@@ -53,7 +53,7 @@ local first_listen_f = -1
 local first_tok_f    = -1
 local first_visible_f = -1
 local expected_trace = {}
-local trace_path = os.getenv("RICOHLM_ANSWER_TRACE")
+local trace_path = os.getenv("TOKENS4NES_ANSWER_TRACE")
 if trace_path then
     for row in io.lines(trace_path) do
         local pos,id,crc = row:match("^(%d+) (%d+) (%d+)$")
@@ -146,11 +146,11 @@ local function write_receipt(status, reason)
         read_cpu(0x00B9)
     ))
     f:close()
-    local proof_path = os.getenv("RICOHLM_PROOF_FILE")
+    local proof_path = os.getenv("TOKENS4NES_PROOF_FILE")
     if proof_path then
         local proof = assert(io.open(proof_path, "w"))
         proof:write(table.concat({"mesen-case-v1", "midnight", capture_pfx, status,
-            emu.getRomInfo().path, os.getenv("RICOHLM_ROM_SHA256")}, "\n"), "\n")
+            emu.getRomInfo().path, os.getenv("TOKENS4NES_ROM_SHA256")}, "\n"), "\n")
         proof:close()
     end
 end
@@ -174,7 +174,7 @@ end
 -- Parse strict pad plan (required!)
 local function load_pad_plan(path)
     if path == "" then
-        fail(2, "missing RICOHLM_INPUT_FILE")
+        fail(2, "missing TOKENS4NES_INPUT_FILE")
         return false
     end
     local f = io.open(path, "r")

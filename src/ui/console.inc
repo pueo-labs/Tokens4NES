@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm Dual-View 60 Hz Phosphor CRT Console & Controller UI (6502 Assembly)
+; Tokens4NES Dual-View 60 Hz Phosphor CRT Console & Controller UI (6502 Assembly)
 ; =============================================================================
 ; Strict period-hardware look (PRINCIPLES.md):
 ;   - Phosphor Green ($0F black, $1A/$2A/$3A greens) OR
@@ -22,7 +22,7 @@
 ;   - Reads ONLY internal RAM ($0000-$07FF) and PPU/APU/Controller registers.
 ; =============================================================================
 
-; Curated Receipt Presets (exact tok512 IDs matching tools/ricohlm-cli/src/ref_model.rs)
+; Curated Receipt Presets (exact tok512 IDs matching tools/tokens4nes-cli/src/ref_model.rs)
 preset_count = 5
 
 preset_ptrs_lo:

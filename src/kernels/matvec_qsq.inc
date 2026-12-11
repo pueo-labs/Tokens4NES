@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm Optimized Quarter-Squares Matrix-Vector Kernel (100% 6502 Assembly)
+; Tokens4NES Optimized Quarter-Squares Matrix-Vector Kernel (100% 6502 Assembly)
 ; =============================================================================
 ; Computes exact 24-bit signed dot products:
 ;   acc[i] = sum_{j=0..nin-1} x_q[j] * (w_col[j, i] - 128)   for i = 0..nout-1

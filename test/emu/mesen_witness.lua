@@ -1,4 +1,4 @@
-local mode = os.getenv("RICOHLM_MODE")
+local mode = os.getenv("TOKENS4NES_MODE")
 local japanese = mode:find("ja",1,true) ~= nil
 local retune = mode:find("retune",1,true) ~= nil
 local wrong = mode:find("wrong",1,true) ~= nil
@@ -9,12 +9,12 @@ if japanese then taps[250]="down" else taps[480]="down" end
 if retune then taps[435]="right" end
 local function finish(code,msg)
     done=true
-    local f=assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"),"w"))
+    local f=assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"),"w"))
     f:write(msg,"\n")
     f:close()
-    local p=assert(io.open(os.getenv("RICOHLM_PROOF_FILE"),"w"))
-    p:write(table.concat({"mesen-case-v1",mode,os.getenv("RICOHLM_CAPTURE_PFX"),
-        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("RICOHLM_ROM_SHA256")},"\n"),"\n")
+    local p=assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"),"w"))
+    p:write(table.concat({"mesen-case-v1",mode,os.getenv("TOKENS4NES_CAPTURE_PFX"),
+        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("TOKENS4NES_ROM_SHA256")},"\n"),"\n")
     p:close()
     emu.stop(code)
 end

@@ -1,6 +1,6 @@
 -- Read each completed postcard's 240 PPU tiles after normal controller input.
-local mode=os.getenv("RICOHLM_MODE")
-local fixture=assert(io.open(os.getenv("RICOHLM_EXPECT_FILE"),"r"))
+local mode=os.getenv("TOKENS4NES_MODE")
+local fixture=assert(io.open(os.getenv("TOKENS4NES_EXPECT_FILE"),"r"))
 local expected={}
 for row in fixture:lines() do
     local s,w,crc=row:match("^(%d) (%d) (%x%x%x%x)$")
@@ -13,11 +13,11 @@ local frame,index,start,tap,emits,done=0,1,220,nil,0,false
 local last_emit=0
 local function finish(code,msg)
     done=true
-    local f=assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"),"w"))
+    local f=assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"),"w"))
     f:write(msg,"\n");f:close()
-    local p=assert(io.open(os.getenv("RICOHLM_PROOF_FILE"),"w"))
-    p:write(table.concat({"mesen-case-v1",mode,os.getenv("RICOHLM_CAPTURE_PFX"),
-        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("RICOHLM_ROM_SHA256")},"\n"),"\n")
+    local p=assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"),"w"))
+    p:write(table.concat({"mesen-case-v1",mode,os.getenv("TOKENS4NES_CAPTURE_PFX"),
+        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("TOKENS4NES_ROM_SHA256")},"\n"),"\n")
     p:close();emu.stop(code)
 end
 local cb=(emu.memCallbackType and emu.memCallbackType.write) or emu.callbackType.write

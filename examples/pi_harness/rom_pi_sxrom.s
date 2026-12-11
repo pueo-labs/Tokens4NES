@@ -1,5 +1,5 @@
 ; =============================================================================
-; Ricoh Agent Studio, On-Cart Keyboard, $4011 Voice & Bench (SXROM)
+; 6502 Agent Studio, On-Cart Keyboard, $4011 Voice & Bench (SXROM)
 ; =============================================================================
 .setcpu "6502"
 PAD_CHECK_INDEX = 1

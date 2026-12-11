@@ -1,10 +1,10 @@
 //! Prefix-Cached Local Runner & Constrained Logit-Guided Agent Harness (pure Rust).
 //!
 //! Demonstrates how to run a 260K-parameter int8 NES transformer seriously:
-//!   1. `ricohlm-cli run`: Run arbitrary prompts on the bit-exact 6502 integer
+//!   1. `tokens4nes-cli run`: Run arbitrary prompts on the bit-exact 6502 integer
 //!      transformer with optional battery-RAM-style KV-prefix snapshotting (`RKV1`),
 //!      top-K/temperature/repetition-penalty controls, and exact CRC-16 receipts.
-//!   2. `ricohlm-cli agent`: Deterministic constrained logit-guided agent loop that
+//!   2. `tokens4nes-cli agent`: Deterministic constrained logit-guided agent loop that
 //!      caches the system prompt in KV RAM, scores bounded tool actions using exact
 //!      Q9 logits via KV-cache branching, enforces the 84-token (32 KiB PRG-RAM)
 //!      context window, and executes deterministic tools with zero JSON-parse failures.

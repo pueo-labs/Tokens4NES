@@ -1,7 +1,7 @@
 ; =============================================================================
 ; Intermission Club - NES Basement Comedy & Storytelling Prototype (Issue #27)
 ; =============================================================================
-; Independent SXROM reference cartridge built on ricohlm_rt_bundle.inc.
+; Independent SXROM reference cartridge built on tokens4nes_rt_bundle.inc.
 ; Features:
 ;   - Pad-first 3-press suggestion: Prop (L/R) + Grievance (U/D) + A Perform!
 ;   - Two isolated rooms (SELECT): ALL-AGES (default) vs AFTER HOURS (explicit,
@@ -1065,4 +1065,4 @@ str_ic_mon:      .byte "MIC: LIVE IMPROV (ST:MODE)  ", 0
 str_ic_moff:     .byte "MIC: SCRIPTED    (ST:MODE)  ", 0
 str_ic_ctrl:     .byte "A:SET U+A:QUICK B:JOKE      ", 0
 
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"

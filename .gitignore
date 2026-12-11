@@ -1,6 +1,6 @@
 # Build output
 /build/
-/tools/ricohlm-cli/target/
+/tools/tokens4nes-cli/target/
 *.o
 *.lst
 *.map

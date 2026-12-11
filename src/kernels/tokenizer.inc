@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm On-ROM tok512 BPE Tokenizer & Decoder (100% 6502 Assembly)
+; Tokens4NES On-ROM tok512 BPE Tokenizer & Decoder (100% 6502 Assembly)
 ; =============================================================================
 ; Reads packed tok512 vocabulary directly from PRG-ROM Bank 20 ($8000-$BFFF):
 ;   $8000-$81FF : offsets_lo[512]

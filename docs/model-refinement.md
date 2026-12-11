@@ -1,6 +1,6 @@
 # Refine a model for the NES
 
-Run `ricohlm-cli foundry refine <corpus.jsonl> <new-directory>` from the repository root. It trains two initializations, compares the stock model and eight checkpoints using the integer decoder, and writes the selection before opening the test partition. The published study contains the frozen corpus, training protocol, optimizer checkpoints, model manifests, development comparisons and held-out report. Existing destinations are rejected.
+Run `tokens4nes-cli foundry refine <corpus.jsonl> <new-directory>` from the repository root. It trains two initializations, compares the stock model and eight checkpoints using the integer decoder, and writes the selection before opening the test partition. The published study contains the frozen corpus, training protocol, optimizer checkpoints, model manifests, development comparisons and held-out report. Existing destinations are rejected.
 
 With seed 1337 and batch 16, the two arms train for 80 updates with checkpoints at 25, 50, 75 and 80. Candidates first qualify by ending at least half of the development replies within nine outputs. Among those in the same qualification group, more exact completed replies wins, followed by lower integer bits per target token. Exact ties retain the first candidate in the recorded order. A separate deployment decision retains stock unless development exact completions improve and at least half of the replies contain four to eight visible tokens before EOS. Stopping immediately earns no credit toward that deployment condition.
 
@@ -9,7 +9,7 @@ With seed 1337 and batch 16, the two arms train for 80 updates with checkpoints 
 First generate the original 100-row cohort using the [public-data recipe](external-student.md). Fetch the next nine pages of the same revision. The examples below use curl and jq to collect the inputs. All training, filtering and evaluation use the repository's Rust CLI.
 
 ```bash
-cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
+cli() { cargo run --quiet --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- "$@"; }
 study=build/refinement
 mkdir -p "$study"
 rev=5b4cd35ab46490c1da1bd2b5a2324d6f871be180

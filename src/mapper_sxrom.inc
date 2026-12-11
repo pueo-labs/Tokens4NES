@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm SXROM (Mapper 1, MMC1) Period Hardware Driver (100% 6502 Assembly)
+; Tokens4NES SXROM (Mapper 1, MMC1) Period Hardware Driver (100% 6502 Assembly)
 ; =============================================================================
 ; Hardware-honest SXROM register programming:
 ;   - Control ($8000): $0F (8 KiB CHR mode, PRG mode 3 fixed $C000-$FFFF, H-mirror)

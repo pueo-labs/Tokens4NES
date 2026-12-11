@@ -1,4 +1,4 @@
-local mode=os.getenv("RICOHLM_MODE")
+local mode=os.getenv("TOKENS4NES_MODE")
 local frame,emits,dac,tap,done=0,0,0,nil,false
 local pads={}
 local function ram(a) return emu.read(a,emu.memType.nesDebug) end
@@ -9,10 +9,10 @@ local function text(a,n)
 end
 local function finish(code,msg)
     done=true
-    local f=assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"),"w"));f:write(msg,"\n");f:close()
-    local p=assert(io.open(os.getenv("RICOHLM_PROOF_FILE"),"w"))
-    p:write(table.concat({"mesen-case-v1",mode,os.getenv("RICOHLM_CAPTURE_PFX"),
-        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("RICOHLM_ROM_SHA256")},"\n"),"\n")
+    local f=assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"),"w"));f:write(msg,"\n");f:close()
+    local p=assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"),"w"))
+    p:write(table.concat({"mesen-case-v1",mode,os.getenv("TOKENS4NES_CAPTURE_PFX"),
+        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("TOKENS4NES_ROM_SHA256")},"\n"),"\n")
     p:close();emu.stop(code)
 end
 local cb=(emu.memCallbackType and emu.memCallbackType.write) or emu.callbackType.write
@@ -22,7 +22,7 @@ emu.addMemoryCallback(function(_,v)
 end,cb,0x4f)
 emu.addMemoryCallback(function() if frame>210 then dac=dac+1 end end,cb,0x4011)
 local function matches_reference()
-    local f=assert(io.open(os.getenv("RICOHLM_EXPECT_FILE"),"r"))
+    local f=assert(io.open(os.getenv("TOKENS4NES_EXPECT_FILE"),"r"))
     local expected=f:read("*l"); f:close()
     return table.concat(ids,",")==expected
 end

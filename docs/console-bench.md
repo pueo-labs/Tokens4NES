@@ -3,7 +3,7 @@
 The terminal panel types four prompts through Port 1, starting each one from cold boot, on SXROM and MMC5. It checks the visible draft before pressing Start. The on-cart tokenizer IDs, generated IDs, positions and running CRCs must match the host integer reference. A changed expected token must fail. The JSON on the final output line records both cartridge hashes, tokenizer and model identities, panel and emulator hashes, greedy decoding and the eight-output budget. These are NTSC emulator measurements at T2.
 
 ```bash
-cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
+cli() { cargo run --quiet --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- "$@"; }
 cli console-bench terminal
 cli console-bench terminal build/public-phrases/warm/step-000080/student.bin \
   build/public-phrases/warm/step-000080/manifest.json

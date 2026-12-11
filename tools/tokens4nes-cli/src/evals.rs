@@ -1,4 +1,4 @@
-//! Serious Pure-Rust LLM Evaluation & Harness Telemetry Suite (`ricohlm-cli eval`).
+//! Serious Pure-Rust LLM Evaluation & Harness Telemetry Suite (`tokens4nes-cli eval`).
 //!
 //! Measures real ML & systems metrics on the 6502 transformer and compiled NES 2.0 ROMs:
 //!   1. Held-out TinyStories Perplexity (PPL), Cross-Entropy (nats), Bits-Per-Byte (BPB),
@@ -197,8 +197,8 @@ pub fn run_full_evals(
     println!("\n=== EVAL 2: Full 70-Token All-4-PRG-RAM-Bank Stress Eval (Compiled SXROM & MMC5) ===");
     let n_stress = 70usize;
     let exp70 = i_model.expected_tuples(&[1], n_stress);
-    let sxrom = repo_root.join("build/ricohlm_sxrom.nes");
-    let mmc5 = repo_root.join("build/ricohlm_mmc5.nes");
+    let sxrom = repo_root.join("build/tokens4nes_sxrom.nes");
+    let mmc5 = repo_root.join("build/tokens4nes_mmc5.nes");
     let sx_sha = sha256_hex(&fs::read(&sxrom).map_err(|e| e.to_string())?);
     let m5_sha = sha256_hex(&fs::read(&mmc5).map_err(|e| e.to_string())?);
 

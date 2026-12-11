@@ -1,7 +1,7 @@
 ; =============================================================================
 ; Nowhere AM - Fresh Procedural & Spoken NES Radio Prototype (Issue #31)
 ; =============================================================================
-; Independent SXROM reference cart on ricohlm_rt_bundle.inc.
+; Independent SXROM reference cart on tokens4nes_rt_bundle.inc.
 ;   - Transactional dual-slot monotonic boot counter ("NA01" at $6F80 / $6FC0)
 ;     steps with coprime stride (+17 mod 64) across 64 distinct non-repeating
 ;     Versioned Edition Cards (4 Towns x 4 Callsigns x 4 Local Rules) on every
@@ -571,7 +571,7 @@ na_validate_slot:
     bcs @bad
     iny
     lda (ZP_PLO),y
-    cmp #RICOHLM_ABI_VER
+    cmp #TOKENS4NES_ABI_VER
     bne @bad
     ldy #10
     lda (ZP_PLO),y
@@ -714,7 +714,7 @@ na_save_boot_counter:
     lda ZP_NA_ED_ID
     sta (ZP_PLO),y
     iny
-    lda #RICOHLM_ABI_VER
+    lda #TOKENS4NES_ABI_VER
     sta (ZP_PLO),y
     jsr crc16_init
     ldy #0
@@ -1379,4 +1379,4 @@ na_code_keys:   .byte "U/D HI L/R LO A:SET B:EXIT  ",0
 str_na_ctrl:    .byte "A:AIR L/R:TUNE B:CODE U:MUTE", 0
 
 .include "src/kernels/dac_speech.inc"
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"

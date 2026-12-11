@@ -1,9 +1,9 @@
 # Math on a 6502
 
-This document specifies the exact integer forward pass ricohlm runs, derives every bound it relies on, and records measured parity and cycle counts alongside their assumptions. Each figure carries one of these tags:
+This document specifies the exact integer forward pass Tokens4NES runs, derives every bound it relies on, and records measured parity and cycle counts alongside their assumptions. Each figure carries one of these tags:
 
 - **[source]** read from a primary source, linked.
-- **[measured]** measured directly by committed tooling (`sim65 -c`, `tools/ricohlm-cli/src/ref_model.rs`, or the headless NES harness) or recorded pre-repo spikes (Appendix B).
+- **[measured]** measured directly by committed tooling (`sim65 -c`, `tools/tokens4nes-cli/src/ref_model.rs`, or the headless NES harness) or recorded pre-repo spikes (Appendix B).
 - **[derived]** follows from the algebra on this page.
 - **[estimate]** arithmetic on stated assumptions, not a measurement.
 
@@ -167,7 +167,7 @@ During multi-token prompt prefill (`pos + 1 < prompt_len`), downstream callers d
 
 ## 4. Nonlinearities and tables
 
-All tables are generated deterministically by `ricohlm-cli convert` (`tools/ricohlm-cli/src/convert.rs`) from closed-form functions and checksummed with CRC-16/CCITT.
+All tables are generated deterministically by `tokens4nes-cli convert` (`tools/tokens4nes-cli/src/convert.rs`) from closed-form functions and checksummed with CRC-16/CCITT.
 
 - **RMSNorm.** For all-zero Q11 input, return zero bytes and scale. Otherwise choose a common binary shift from the largest absolute component. Round signed values to nearest (ties away from zero), and clamp to signed bytes in `[-127,127]`. Accumulate their squared magnitudes in 24 bits, with `ss <= 64 * 127^2 = 1,032,256`.
   - Shift the sum by powers of four to obtain a mantissa M in [256,1023] and exponent k. Right shifts discard low bits, so M approximates ss / 4^k. Look up r = round(32768 / sqrt(M)). LUT rounding contributes at most half an integer unit.
@@ -191,7 +191,7 @@ All tables are generated deterministically by `ricohlm-cli convert` (`tools/rico
   - **Repetition penalty (optional):** for each token ID in the recent history window, divide positive logits by penalty factor (e.g. `1.2x` via `* 213 >> 8`) or multiply negative logits by `1.2x` (`* 307 >> 8`).
   - **Top-K + Temperature sampling (optional):** find top `K` logits (`K in {4, 8, 16}`), scale differences by inverse temperature `1/T` into `1/64` nat units, reuse the exact same `exp(-k/64)` softmax table, and draw from the cumulative distribution using a 16-bit Galois LFSR (`poly = $B400`, printed as 4 hex digits on screen).
 - **Receipt Checksum (CRC-16/CCITT):**
-  - Polynomial `$1021`, initial value `$FFFF`, updated with each emitted token ID as 2 bytes (low byte, then high byte). Displayed live on screen and checked identically by `tools/ricohlm-cli/src/ref_model.rs`.
+  - Polynomial `$1021`, initial value `$FFFF`, updated with each emitted token ID as 2 bytes (low byte, then high byte). Displayed live on screen and checked identically by `tools/tokens4nes-cli/src/ref_model.rs`.
   - **Implementation:** `src/kernels/crc16.inc` updates one byte at a time without lookup tables. With `t = CRC_HI xor byte` and `x = t xor (t >> 4)`, the new high byte is `CRC_LO xor ((x << 4) and $FF) xor (x >> 3)` and the new low byte is `((x << 5) and $FF) xor x`. This is the 16-bit identity `CRC' = (CRC << 8) xor (x << 12) xor (x << 5) xor x` for polynomial `$1021`. All intermediates are bytes, so there is no overflow case. One call costs 73 cycles including JSR and RTS. The inlined page loop used by the cold-boot check costs 71 cycles per byte. Checking Banks 19 and 20 (32 KiB) takes about 2.33 M cycles, and the first visible title frame moved from frame 190 to frame 90 in the Rust NES emulator. T0 compares both entry points with the bitwise host CRC over 1 KiB of seeded bytes that include `$00`, `$FF`, `$80` and `$01`.
 
 ## 5. Memory map summary
@@ -230,7 +230,7 @@ Error enters at five places: weight rounding (2.1), block-float scale encoding (
 
 ### Measured T3 Results (full integer reference vs llama2.c float reference) **[measured]**
 
-Run via `cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- t3` over all 5 receipt prompts (240 teacher-forced positions):
+Run via `cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- t3` over all 5 receipt prompts (240 teacher-forced positions):
 
 | metric | declared gate | measured result | status |
 |---|---|---|---|
@@ -244,7 +244,7 @@ Run via `cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- t3`
 
 ### Measured T1 + T2 Dual-Mapper ROM Receipts **[measured, headless NES-2.0 harness]**
 
-Run via `cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- t1t2` on compiled `ricohlm_sxrom.nes` (Mapper 1) and `ricohlm_mmc5.nes` (Mapper 5):
+Run via `cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- t1t2` on compiled `tokens4nes_sxrom.nes` (Mapper 1) and `tokens4nes_mmc5.nes` (Mapper 5):
 
 | suite | mapper | T1 layer parity | T2 token + CRC-16 parity | cold-boot self-test | avg cycles/tok | avg sec/tok (NTSC) |
 |---|---|---|---|---|---:|---:|

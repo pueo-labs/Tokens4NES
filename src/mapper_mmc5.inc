@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm EWROM (Mapper 5, MMC5) Period Hardware Driver (100% 6502 Assembly)
+; Tokens4NES EWROM (Mapper 5, MMC5) Period Hardware Driver (100% 6502 Assembly)
 ; =============================================================================
 ; Hardware-honest EWROM register programming:
 ;   - $5100 = $01 : PRG mode 1 ($6000 8K RAM, $8000 16K ROM, $C000 16K fixed ROM)

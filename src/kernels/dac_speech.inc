@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm Pure-6502 2A03 $4011 7-Bit DAC Formant Speech Engine (SAM-Class)
+; Tokens4NES Pure-6502 2A03 $4011 7-Bit DAC Formant Speech Engine (SAM-Class)
 ; =============================================================================
 ; Synthesizes speech-like formants directly onto the stock Ricoh 2A03 7-bit DAC
 ; ($4011) with ZERO hardware DMC DMA (no controller glitches, no expansion chip).

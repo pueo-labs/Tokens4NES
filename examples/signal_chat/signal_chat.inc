@@ -1,7 +1,7 @@
 ; =============================================================================
 ; Midnight Desk - Compact Original-Character Chat Mode (Issue #10, 100% 6502)
 ; =============================================================================
-; Standalone SXROM ROM built on src/runtime/ricohlm_rt_bundle.inc.
+; Standalone SXROM ROM built on src/runtime/tokens4nes_rt_bundle.inc.
 ;   - Deterministic host facts (HOST: MARA / 412KHZ) strictly separated from
 ;     generated text.
 ;   - 3 live stock-model quick-reply intents + 1 explicit unsupported request:
@@ -656,7 +656,7 @@ sc_sram_load:
     cmp PRG_SAVE_HDR+9
     bne @def
     lda PRG_SAVE_HDR+7
-    cmp #RICOHLM_ABI_VER
+    cmp #TOKENS4NES_ABI_VER
     bne @def
     lda PRG_SAVE_HDR+6
     and #$3F
@@ -732,7 +732,7 @@ sc_sram_sync:
     ldx SC_CALLSIGN
     lda sc_call_ver,x
     sta PRG_SAVE_HDR+6
-    lda #RICOHLM_ABI_VER
+    lda #TOKENS4NES_ABI_VER
     sta PRG_SAVE_HDR+7
     jsr crc16_init
     ldy #0
@@ -1282,4 +1282,4 @@ str_f1:         .byte "[AUTH] BOAT IN HARBOR FOG.", 0
 str_f2:         .byte "[AUTH] STAR OVER THE CAPE.", 0
 str_f3:         .byte "[AUTH] NO EXTERNAL FEED.  ", 0
 
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"
