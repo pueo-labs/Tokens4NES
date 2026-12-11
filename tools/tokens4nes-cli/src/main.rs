@@ -24,6 +24,7 @@ mod nes2;
 mod nes_emu;
 mod playtest;
 mod player;
+mod stats;
 mod shots;
 mod preflight;
 mod ref_model;

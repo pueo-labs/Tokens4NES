@@ -206,7 +206,7 @@ See [architecture.md](architecture.md) sections 2 and 3 for the complete bank-by
 Assumptions, all **[estimate]** until replaced by Stage 2 / Stage 4 / Stage 5 measurements:
 
 - CPU clock: `1,789,773 Hz` NTSC **[source]** ([nesdev CPU](https://www.nesdev.org/wiki/CPU)).
-- Frame: `29,780.5` CPU cycles; NMI UI update budgeted at `<= 2,200` cycles/frame, leaving `92.6%` CPU for inference.
+- Frame: `29,780.5` CPU cycles; NMI UI update planned at `<= 2,200` cycles/frame, leaving `92.6%` CPU for inference. The enforced limit is the `2,273`-cycle NTSC vblank; the measured stock peak is `2,214` on SXROM and `2,206` on MMC5 ([eval receipt](eval-receipts.json)), above the planning figure and 59 cycles inside the hard limit.
 - Non-MAC overhead (norms, softmax, RoPE, rescales, bank switches): ~15% on top of MAC cycles.
 
     seconds per token = MACs(t) * cycles_per_MAC * 1.15 / (1,789,773 * 0.926)
@@ -236,7 +236,7 @@ Run via `cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- 
 |---|---|---|---|
 | Residual saturation count (Q4.11) | `0` | **0** (peak residual `9.4805` vs `16.0` max) | PASS |
 | Other saturation count (Q6.9 Q/K/logits, SwiGLU, RoPE) | `0` | **0** (peak Q/K `32.5469` vs `64.0` max) | PASS |
-| Teacher-forced top-1 agreement | `>= 92.0%` | **232 / 240 (96.67%)** | PASS |
+| Teacher-forced top-1 agreement | `>= 92.0%` | **232 / 240 (96.67%)**, 95% Wilson interval 93.56% to 98.30% | PASS |
 | Mean KL divergence | `<= 0.050` nats | **0.004820** nats | PASS |
 | Max KL divergence | `<= 0.500` nats | **0.039468** nats | PASS |
 | Max logit difference | recorded | **1.4799** | recorded |
