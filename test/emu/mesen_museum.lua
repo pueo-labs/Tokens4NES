@@ -69,7 +69,7 @@ for c=1,6 do
         return ram(0xb3)==1 and ram(0x6f84)==2^case-1 and line(0x21a2):find("SOLVED!",1,true),"verdict"
     end)
     add("b",function()
-        return ram(0xb0)==case%6 and ram(0x200)==0 and line(0x21a2):find("A:INSPECT",1,true),"case reset"
+        return ram(0xb0)==case%6 and ram(0x200)==0 and line(0x21a2):find("WHICH CASE LOST ITS OBJECT?",1,true),"case reset"
     end)
 end
 local function finish(code,msg)
