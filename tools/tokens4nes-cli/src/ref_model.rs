@@ -226,19 +226,19 @@ impl Tokenizer {
 }
 
 pub struct FloatTransformer {
-    emb: Vec<f32>,
-    rms_att: Vec<f32>,
-    wq: Vec<f32>,
-    wk: Vec<f32>,
-    wv: Vec<f32>,
-    wo: Vec<f32>,
-    rms_ffn: Vec<f32>,
-    w1: Vec<f32>,
-    w2: Vec<f32>,
-    w3: Vec<f32>,
-    rms_final: Vec<f32>,
-    key_cache: Vec<f32>,
-    val_cache: Vec<f32>,
+    pub(crate) emb: Vec<f32>,
+    pub(crate) rms_att: Vec<f32>,
+    pub(crate) wq: Vec<f32>,
+    pub(crate) wk: Vec<f32>,
+    pub(crate) wv: Vec<f32>,
+    pub(crate) wo: Vec<f32>,
+    pub(crate) rms_ffn: Vec<f32>,
+    pub(crate) w1: Vec<f32>,
+    pub(crate) w2: Vec<f32>,
+    pub(crate) w3: Vec<f32>,
+    pub(crate) rms_final: Vec<f32>,
+    pub(crate) key_cache: Vec<f32>,
+    pub(crate) val_cache: Vec<f32>,
 }
 
 fn rmsnorm_f32(x: &[f32], w: &[f32]) -> Vec<f32> {
@@ -607,6 +607,9 @@ impl CorpusOracle {
         }
         Ok(Self(model))
     }
+
+    /// The extended model, for host ablations that reuse its tables and full-story RoPE.
+    pub(crate) fn into_inner(self) -> IntTransformer { self.0 }
 
     pub(crate) fn step(&mut self, token: usize, pos: usize) -> (Vec<i16>, usize) {
         if pos == 0 { self.0.reset_cache(); }

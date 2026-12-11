@@ -6,7 +6,8 @@ use std::path::Path;
 const FIXTURE: &str = include_str!("../../../test/corpus/tinystories-validation.txt");
 const HASH: &str = "8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab";
 
-pub fn evaluate(tok: &Tokenizer, model: &Path, tables: &Path) -> Result<String, String> {
+/// The frozen 300-story stream: story texts and their BOS-prefixed token IDs.
+pub(crate) fn frozen_stream(tok: &Tokenizer) -> Result<(Vec<&'static str>, Vec<Vec<usize>>), String> {
     if sha256_hex(FIXTURE.as_bytes()) != HASH {
         return Err("validation fixture checksum mismatch".into());
     }
@@ -22,6 +23,13 @@ pub fn evaluate(tok: &Tokenizer, model: &Path, tables: &Path) -> Result<String, 
     {
         return Err("unexpected corpus or tokenizer geometry".into());
     }
+    Ok((stories, encoded))
+}
+
+pub fn evaluate(tok: &Tokenizer, model: &Path, tables: &Path) -> Result<String, String> {
+    let (stories, encoded) = frozen_stream(tok)?;
+    let bytes: usize = stories.iter().map(|s| s.len()).sum();
+    let positions: usize = encoded.iter().map(|ids| ids.len() - 1).sum();
     let mut rows = Vec::new();
     for (label, limit) in [("full_story_host", 512), ("cart_context_blocks", MAX_POS)] {
         let mut float = FloatTransformer::load(model)?;

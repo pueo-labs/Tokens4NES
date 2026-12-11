@@ -11,6 +11,7 @@ mod voice_model;
 mod console_bench;
 mod convert;
 mod corpus_eval;
+mod eval_ablation;
 mod cost_model;
 mod evals;
 mod foundry;
@@ -113,6 +114,11 @@ VERIFICATION VERBS (100% Rust, zero Python):
   research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
   eval      Run full LLM evals (held-out PPL/BPB, 70-tok all-4-RAM-bank stress,
             decoding bake-off, on-ROM Top-4+RepPen parity, TTFT/TPS telemetry)
+  eval-ablation [--model <path>] [--tokenizer <path>] [--tables <dir>] [--out <json>]
+            [--stories N] [--threads N]
+            Walk the 300-story set from float to the cart integer rule one stage at a time (#54).
+            Without --tables, converts the stock checkpoint into build/eval_ablation_tables.
+            Default output build/eval-ablation.json.
   mesen-verify --mesen <path> [--save-captures | --cards]
             Run strict mode-separated independent MesenCE 2.2.1 stock suite (#5)
   card-check  Replay written postcards and cancellation at stock token sampling
@@ -1191,6 +1197,34 @@ fn main() -> ExitCode {
             }
             evals::run_full_evals(&root, &model, &tok, &root.join("tables"), out_json.as_deref())
         }
+        "eval-ablation" => (|| {
+            let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
+            let mut tables: Option<PathBuf> = None;
+            let mut out = root.join("build/eval-ablation.json");
+            let (mut stories, mut threads) = (300usize, std::thread::available_parallelism().map_or(4, |n| n.get()));
+            let mut i = 1;
+            while i < args.len() {
+                let val = args.get(i + 1).cloned();
+                match (args[i].as_str(), val) {
+                    ("--tables", Some(v)) => tables = Some(PathBuf::from(v)),
+                    ("--out", Some(v)) => out = PathBuf::from(v),
+                    ("--stories", Some(v)) => stories = v.parse().map_err(|_| "--stories needs a number")?,
+                    ("--threads", Some(v)) => threads = v.parse().map_err(|_| "--threads needs a number")?,
+                    ("--model" | "--tokenizer" | "--repo-root", Some(_)) => {}
+                    (other, _) => return Err(format!("eval-ablation: unexpected argument {other}")),
+                }
+                i += 2;
+            }
+            let tables = match tables {
+                Some(t) => t,
+                None => {
+                    let t = root.join("build/eval_ablation_tables");
+                    convert::convert_stock_checkpoint(&model, &tok, &t, false, false)?;
+                    t
+                }
+            };
+            eval_ablation::run(&model, &tok, &tables, &out, stories, threads)
+        })(),
         "card-check" => verify::verify_card_controls(Path::new(".")),
         "performance-check" => game_checks::check_performance_cues(Path::new(".")),
         "edit-check" => (|| {
