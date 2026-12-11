@@ -1,6 +1,6 @@
 # Emulator and Model Verification Receipts
 
-These are scoped technical receipts verified by the pure-Rust host toolchain (`tools/tokens4nes-cli`), the pure-6502 language-rule auditor (`tools/audit/auditor.s` under `sim65`), and the independent external desktop emulator **MesenCE 2.2.1** ([test/emu/mesen_verify.lua](../test/emu/mesen_verify.lua), [test/emu/mesen_midnight.lua](../test/emu/mesen_midnight.lua)). They are **not** physical-console evidence; Stage 6 physical NES/Famicom board proof is tracked separately in [#3](https://github.com/pueo-labs/Tokens4NES/issues/3).
+These are scoped technical receipts verified by the pure-Rust host toolchain (`tools/tokens4nes-cli`), the pure-6502 language-rule auditor (`tools/audit/auditor.s` under `sim65`), and the independent external desktop emulator **MesenCE 2.2.1** (one generic driver, [test/emu/mesen_driver.lua](../test/emu/mesen_driver.lua), with every check and verdict in [mesen_cases.rs](../tools/tokens4nes-cli/src/mesen_cases.rs)). They are **not** physical-console evidence; Stage 6 physical NES/Famicom board proof is tracked separately in [#3](https://github.com/pueo-labs/Tokens4NES/issues/3).
 
 For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM decoding bake-offs (`Min-P` + `DRY`), KV-prefix caching, and constrained agent telemetry, see [docs/harness-and-evals.md](harness-and-evals.md) and [docs/eval-receipts.json](eval-receipts.json).
 
@@ -59,6 +59,35 @@ For all commands and cartridge targets, run `tokens4nes-cli --help`. The [kit gu
 ### Independent emulator isolation
 
 Pass the official standalone Linux x64 MesenCE 2.2.1 executable to `mesen-verify --mesen <path>` or `mesen-midnight --mesen <path>`. The driver copies the executable into a private directory under `build/` and enables Lua file access in that copy. Build the cartridge images first. Each invocation owns its settings, save files, working directory, captures and receipts. Only the paired preference reload shares its Midnight Signal profile. A separate cold launch checks the default model setting. Successful and failed runs clean up their scratch. With `--save-captures`, verified gallery images are published after the suite passes.
+
+### One generic MesenCE driver
+
+MesenCE can only be scripted in Lua. The repository therefore keeps exactly one Lua file, `test/emu/mesen_driver.lua`, and it is test-only. It knows no game, address, expected value or verdict. `tokens4nes-cli` launches MesenCE on it with two named pipes and sends line commands: run N frames, set the Port 1 buttons, read CPU, PPU or palette bytes, read an `emu.getState()` field, save a screenshot, report the loaded ROM path, watch CPU writes to an address (with bytes read inside the write), and stop with an exit code. At the end of every frame the driver reports the frame number and the watched writes. Because the driver waits inside frame callbacks while Rust judges a frame, each disposable profile raises MesenCE's per-callback `ScriptTimeout` to 3600 seconds; the `--timeout` wall clock still bounds every run, and a callback that MesenCE aborts anyway breaks the protocol and fails the case. Every input schedule, adaptive wait, observation and verdict is Rust in `tools/tokens4nes-cli/src/mesen_cases.rs`; the pipe protocol is `mesen_link.rs`. The receipt, the identity proof (loaded ROM path and SHA-256) and the process exit code are checked as before, and the exit code must equal the code the Rust case requested.
+
+Each former per-test script maps to one Rust case function. Frames, addresses, values, exit codes and receipt messages are unchanged, so the receipts and negative-control messages compared by `mesen.rs` and CI are identical. Unit tests in `mesen_cases.rs` replay synthetic emulators that must fail with each control's message.
+
+| Former script | Rust case | Checks preserved |
+| --- | --- | --- |
+| `mesen_verify.lua` | `verify` | Token-only, controller and kit modes; `(pos, id, crc)` tuples from `$4F` writes, self-test 1, zero saturation, extra-token and premature `$FF` failures; pad-plan parsing (missing, malformed, unordered, no press and release: exit 2); Terminal, Inspector, Terminal phases from `$88`, `ppu.tmpVideoRamAddr` and frame 210, Amber from `ppu.paletteRam1` or `$87`, captures at +4 and +10 frames, drain of 12 frames and PNG inequality; kit lifecycle from `$A0`, nametable screen text and receipt `kit-observation-v1`; timeout exit 6 |
+| `mesen_midnight.lua` | `midnight` | Pad rows, `$4F` token trace with position, ID and CRC, self-test and saturation on emit; title, act, listen, ending and cancel frames from `$B0`, `$80`, `$B9`; captures at +4, +12 and +6 frames; final self-test, Amber, cancel with zero tokens, visible fragment, token count, final CRC, ending, NT0 text or title-safe kana tiles and the Mi and Shi glyph rows |
+| `mesen_stock_editor.lua` | `stock_editor` | Editor screen at `$20A2`, typed prompt at `$20E2`, prompt IDs at `$67D0`, first token and CRC, fragment at `$2082`, cancel back to the draft, stale token after cancel, 18000-frame limit and the timing receipt lines |
+| `mesen_story_cards.lua` | `story_cards` | Card feedback within 3 frames, menu walk, prompt edit, every generated card token and CRC, phrase on screen, retained context at `$6FD0`, kept phrase at `$2282`, continuation token, late-token failure, 41000-frame limit and the timing receipt line |
+| `mesen_witness.lua` | `witness` | Taps per mode, route state `$B0`, `$9D`, `$9C` at frame 610 and the 28-byte station row at `$22C2` |
+| `mesen_roof.lua` | `roof` | Title, outcome text at `$2166`, restart and court rows, 2300-frame limit |
+| `mesen_painter.lua` | `painter` | Scene taps, completion gate (`$B4`, `$B7`, 40 frames after the fourth emission), draft selection `$B0`, `$B1`, sky and lighthouse pattern bytes and the CRC-16 of each 24 by 10 postcard |
+| `mesen_museum.lua` | `museum` | Every step's button and check: cursor, model toggle, wrong accusation, clue text, clue tray marks, hint marks and inspected prompt, hint cancel, verdict bits `$6F84`, case reset; 10 or 220 settle frames |
+| `mesen_comet.lua` | `comet` | Taps per mode, adaptive rescue tap, gameplay edges at frames 136, 144, 186 and 194, score, saved score and missed lane, sign-off text and emission count |
+| `mesen_guide.lua` | `guide` | Ten routed lookups with board, nametable text, proposed action `$202`, admitted request, stale pier fact, wrong source passage and per-step emission count |
+| `mesen_studio.lua` | `studio` | Every 30-frame action, the seven editor fields per checked step and the encoded token IDs at `$200` |
+| `mesen_music.lua` | `music` | Score revisions at `$263` on the same frame as a downbeat at `$264`, token ID, step and note per revision |
+| `mesen_producer.lua` | `producer` | Request handle and cancel at `$A0`, draft tokens, return score at `$279`, stops at `$265`, floor silence at `$4015` and bar spacing of 111 to 113 frames at `$264` |
+| `mesen_scenarios.lua` | `scenarios` | Turtle motion at frames 305 to 555, journal tokens and saves, firefly visit, reed hop lane, club room tags and cancellation, radio editions, zero DAC writes at `$4011` after frame 210, battery carried between cold boots |
+| `mesen_imagine.lua` | `imagine` | Typed CAT at frame 115 and all 256 picture tiles at frame 240 |
+| `mesen_voice_booth.lua` | `booth` | Event count `$19`, phone `$17` and both mouth tiles per event, rest pose and the 240-frame limit |
+| `mesen_game_components.lua` | `game_components` | Speech length, phones and DELIVERED label; every image pixel from the pattern table |
+| `mesen_packed_head.lua` | `packed_head` | Working frame, then all 512 signed accumulators at `$6000` against the same generator |
+
+One bound was added: a scenario that reaches no verdict now stops with exit 6 at its frame limit instead of waiting for the MesenCE wall-clock timeout.
 
 
 Run `tokens4nes-cli mesen-kit --mesen /path/to/Mesen` after `build-all`. Use `--cart notice_board` for one cartridge. The driver takes expected token IDs and rolling CRCs from the integer reference, drives Port 1, checks the final nametable and records results after case identity validation. Every live route has a wrong-CRC control. The Notice Board wrong-screen control keeps every token correct and requires the controller verdict to fail. The full report is written to `build/mesen-kit.md` and published in the GitHub Actions job summary.
@@ -391,6 +420,6 @@ The [Radio Booth study](voice-booth.md) adds six pad sessions, per-phone APU and
 
 ## Wave 67 independently built game components
 
-The Rust bench compares the Harbor Signal phone tape and final display with the pronunciation reference, records frame-relative APU writes and checks cancellation and mute. Dusk Field Notes checks cancellation, collection progress, ink ramps, the 1,024 logical pixel values and their representation in the active CHR tiles. Each report identifies the ROM, linked model and PRG occupancy. The independent MesenCE replay reads the harbor tape and delivered label, or decodes the first field print directly from PPU memory. [Speech receipt](game-speech-replay.json), [image receipt](game-image-replay.json), [MesenCE controller and PPU checks](../test/emu/mesen_game_components.lua) and [native game screenshots](game-components.md).
+The Rust bench compares the Harbor Signal phone tape and final display with the pronunciation reference, records frame-relative APU writes and checks cancellation and mute. Dusk Field Notes checks cancellation, collection progress, ink ramps, the 1,024 logical pixel values and their representation in the active CHR tiles. Each report identifies the ROM, linked model and PRG occupancy. The independent MesenCE replay reads the harbor tape and delivered label, or decodes the first field print directly from PPU memory. [Speech receipt](game-speech-replay.json), [image receipt](game-image-replay.json), [MesenCE controller and PPU checks](../tools/tokens4nes-cli/src/mesen_cases.rs) and [native game screenshots](game-components.md).
 
 The host tile study fits on seven separate games and reports the best reconstruction achievable with reference pixels supplied on three held-out titles. Native PNGs and the JSON report reproduce from the console bench. [Results, split and reproduction command](native-tile-study.md).

@@ -21,6 +21,8 @@ mod training_checks;
 mod scene_student;
 mod game_maker;
 mod mesen;
+mod mesen_cases;
+mod mesen_link;
 mod run_directory;
 mod nes2;
 mod nes_emu;

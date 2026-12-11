@@ -4,9 +4,9 @@ A reference platform for machine learning on the NES. Language, text-to-graphics
 
 ## Layout and seams
 - Product: `src/` and `examples/` (ca65 6502 assembly only) and `cfg/` (ld65 linker configs).
-- Tooling, never linked into the ROM: `tools/tokens4nes-cli/` (all maintained host utilities, converter, float/int references, T0 `sim65` runner, cycle-accurate NES 2.0 emulator, controller replay suites, foundry utility, and hygiene checker in pure Rust), `tools/audit/auditor.s` (language-rule auditor, pure 6502 under `sim65`), and `test/emu/mesen_verify.lua` (MesenCE Lua verifier).
+- Tooling, never linked into the ROM: `tools/tokens4nes-cli/` (all maintained host utilities, converter, float/int references, T0 `sim65` runner, cycle-accurate NES 2.0 emulator, controller replay suites, foundry utility, and hygiene checker in pure Rust), `tools/audit/auditor.s` (language-rule auditor, pure 6502 under `sim65`), and `test/emu/mesen_driver.lua` (the one generic MesenCE driver; test-only Lua because MesenCE scripts only in Lua; every MesenCE check and verdict lives in `tokens4nes-cli`).
 - Sources of truth: `README.md`, `ROADMAP.md`, `docs/math.md`, `docs/research.md`, `docs/verification.md`. Source, tests and linker configs outrank prose.
-- All maintained host utility code and tests use Rust ([#15](https://github.com/pueo-labs/Tokens4NES/issues/15)). The repository is 6502 on cart and Rust on host, with no Python or other in-repo host fallback. This does not change the 6502 cartridge rule.
+- All maintained host utility code and tests use Rust ([#15](https://github.com/pueo-labs/Tokens4NES/issues/15)). The repository is 6502 on cart and Rust on host, with no Python or other in-repo host fallback. This does not change the 6502 cartridge rule. The single Lua file is the generic MesenCE driver; never add game logic, expected values or verdicts to it.
 - Agent scratch directory: `.agents/` (gitignored).
 
 <!-- agent-baseline v1. Shared across repositories. Edit the canonical copy, not this block. -->
