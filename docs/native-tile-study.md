@@ -20,14 +20,14 @@ Each scene uses one original project's English SXROM image. The emulator starts 
 | --- | --- | ---: | --- |
 | Train | midnight_signal | 210 | None |
 | Train | low_water | 260 | Right 220 |
-| Train | comet_dispatch | 393 | A 231, Down 243, A 281, Down 293, A 331 |
+| Train | comet_dispatch | 293 | A 131, Down 143, A 181, Down 193, A 231 |
 | Train | museum | 248 | Down 220 |
 | Train | signal_chat | 290 | Down 220 |
 | Train | prompt_painter | 480 | Left 220, A 230 |
 | Train | intermission_club | 360 | A 230 |
-| Test | turtle | 750 | A 220, Select 460 |
+| Test | turtle | 650 | A 120, Select 360 |
 | Test | tin_roof | 80 | Start 30 |
-| Test | second_shift | 290 | None |
+| Test | second_shift | 190 | None |
 
 ## Fitting and scoring
 

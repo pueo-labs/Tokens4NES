@@ -121,17 +121,17 @@
       ],
       "source": {
         "background_sha256": "7c78b9537891526c41b1d0c69425cc619301c429d59f841aba2756993ae41d84",
-        "frame": 750,
+        "frame": 650,
         "rom": "turtle_sxrom.nes",
-        "rom_sha256": "01463e65cae3973edbd5253aa01a99c2cb84720c3582851a649b01cf08d29bf8",
+        "rom_sha256": "00168bf8f5fd8d4c18ce65775ba3e0a81f55546331e7357fa5f4f6955715ab9f",
         "tile_stream_sha256": "c4fa86c6713b2eb4d6d179525e25f20b433487158dde12b9dade1aa714692e46",
         "two_frame_taps": [
           [
-            220,
+            120,
             128
           ],
           [
-            460,
+            360,
             32
           ]
         ]
@@ -391,9 +391,9 @@
       ],
       "source": {
         "background_sha256": "0d9ad1344ef41117f5a42ccf6100c9c32db087f07cbc73cdb6762b5ad0bfe8d9",
-        "frame": 290,
+        "frame": 190,
         "rom": "second_shift_sxrom.nes",
-        "rom_sha256": "f6367371f44d370b5252e216cdcd97967aa32a52f68f1b448f6efc47f5dd8899",
+        "rom_sha256": "b074e135b0c9b2ec56c902fc3c216babebdbb3eddb880f79fc622a0227f444d9",
         "tile_stream_sha256": "2eee87ae08c97d711f65f2a4a487f2db4c53963e104dcc1a4033772c58482c98",
         "two_frame_taps": []
       }
@@ -507,7 +507,7 @@
       "background_sha256": "905a72b3b972b13e8a9dc4aac83210b59fe092910f2e9d231dbd51ea3a59239b",
       "frame": 210,
       "rom": "midnight_signal_sxrom.nes",
-      "rom_sha256": "19ec819a01804cac23955bd6254037de48ce24a5bd09c8fba60d0228d6fdcd6e",
+      "rom_sha256": "fb3baca4471028c3331ea2da6ac77ad2e1c904a0d9ef50e0772ed016a59c32c4",
       "tile_stream_sha256": "f8c2f2d2072fcdd2b42e518cd6b15715bf89c6a0e2889b08527b8a1077f38cdc",
       "two_frame_taps": []
     },
@@ -515,7 +515,7 @@
       "background_sha256": "bcd6e59be82211bd934cd715f7512b3e0c6b17b0f92c6ffa8ab221d2d4aacd54",
       "frame": 260,
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "915cf0a26150858798f4f5445b2d152bbfa13641b9319b0f71cd63d1803dd103",
+      "rom_sha256": "15d08d299b9bc6d7b43ee125fbd13b69f59e432f8147e4ee0120ed865cbf38ba",
       "tile_stream_sha256": "c29b9fb8d1580fe5f5840a1687e8fb18949087cccb2663317456449fba4b9f43",
       "two_frame_taps": [
         [
@@ -526,29 +526,29 @@
     },
     {
       "background_sha256": "995545f67eaacee402b9f5b4bc19088ae607a4f3b7f51ba1c2662aaa49c5f87f",
-      "frame": 393,
+      "frame": 293,
       "rom": "comet_dispatch_sxrom.nes",
-      "rom_sha256": "21f4ce3f86d5f41aae3a6b99cf1bfd49de8e9523e71dd0c4bae5851c81619037",
+      "rom_sha256": "28711b7060c47bc99a8d1ab9d624d3a0375601ebd36f7085bce797c5c5f32994",
       "tile_stream_sha256": "19ee7ade59c8ad0716fd029678920a8634365b23522401c7b56c2ab54ce0c5e3",
       "two_frame_taps": [
         [
+          131,
+          128
+        ],
+        [
+          143,
+          4
+        ],
+        [
+          181,
+          128
+        ],
+        [
+          193,
+          4
+        ],
+        [
           231,
-          128
-        ],
-        [
-          243,
-          4
-        ],
-        [
-          281,
-          128
-        ],
-        [
-          293,
-          4
-        ],
-        [
-          331,
           128
         ]
       ]
@@ -557,7 +557,7 @@
       "background_sha256": "feeb51745c4b3329eb693d642ea6ba6bcf3fa8a09f87ba5af7215b7993262631",
       "frame": 248,
       "rom": "museum_sxrom.nes",
-      "rom_sha256": "92e147e5fcb06d01c7aebf17b45dd6b9e90da8954d33dc095dacdc1d21cba9fd",
+      "rom_sha256": "9b94f86d55fcfce7ec4c75398f5e28632fa65f45d102c04aa160d298a3b4dbbd",
       "tile_stream_sha256": "62d0f11b6b8c8b7e1756c26bc4e58d01c7b1fc047a98cd9e9b0e3566b364b7a4",
       "two_frame_taps": [
         [
@@ -570,7 +570,7 @@
       "background_sha256": "7fcc542f9e315a9ca2deed5a07728db96da611cfbfd7b37ab406b2daec0cb65e",
       "frame": 290,
       "rom": "signal_chat_sxrom.nes",
-      "rom_sha256": "a0f0ec58ede6c7d0b1aa9048793847b00d6fa47362a7ec189f8a722b9b453798",
+      "rom_sha256": "e90abb836807ee4060bbe85bf4cfa4ff3558e0ba8ff7ae23275187946ca666be",
       "tile_stream_sha256": "7ab786d290588045d68a7dd1f6f65951efffbc904320a538fcebc692ce699bbe",
       "two_frame_taps": [
         [
@@ -583,7 +583,7 @@
       "background_sha256": "04e4cf18aa511b5d870b507099a6fa7ef86f4f9a17ca637e7d37e7abd9d12e61",
       "frame": 480,
       "rom": "prompt_painter_sxrom.nes",
-      "rom_sha256": "f307d3cd366e1cc3854dba081ebcd2fbc34e6470cc96b62b04be28337deb6f19",
+      "rom_sha256": "959d8fd316beec7a723ed9c22e0b2223ad261928531812af91f42549dd5c19cf",
       "tile_stream_sha256": "58c97df82efd5d7c5523e9ea3c138a05ff23520672dba91da3d33e7af85d5352",
       "two_frame_taps": [
         [
@@ -600,7 +600,7 @@
       "background_sha256": "10e7dfd9bdaec95042fc46cde04b364361bf1307dbb368f4ca850038e130cf06",
       "frame": 360,
       "rom": "intermission_club_sxrom.nes",
-      "rom_sha256": "681f9b0cf2e0deb3fe285cbfd7f7ba4ffaf6ccb8b34116b85ee9abc7588ad54c",
+      "rom_sha256": "114298d29edb82199038816c9a3b708908cb28ff539ad06a11e125954c965303",
       "tile_stream_sha256": "b3b6cdd4a19b3074d8ce96abce4ce5d775233cb65250ac597bb9f707eec1b137",
       "two_frame_taps": [
         [

@@ -24,9 +24,9 @@ const TRAIN: &[Scene] = &[
     ("intermission_club", 360, &[(230, 128)]),
 ];
 const TEST: &[Scene] = &[
-    ("turtle", 750, &[(220, 128), (460, 32)]),
+    ("turtle", 650, &[(120, 128), (360, 32)]),
     ("tin_roof", 80, &[(30, 16)]),
-    ("second_shift", 290, &[]),
+    ("second_shift", 190, &[]),
 ];
 const SOLID: [Tile; 4] = [[0; 16], planes(255, 0), planes(0, 255), [255; 16]];
 

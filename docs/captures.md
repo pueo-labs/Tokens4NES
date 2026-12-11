@@ -23,7 +23,7 @@ These native 256x240 frames come from ordinary controller sessions in the Rust N
 | [midnight_signal_ja_sxrom](captures/game-art/midnight_signal_ja_sxrom.png) | 210 | 6 | `3849e961182fbd3afecd10f6b92349cc915fa42aa4c2ed5f3132426396f9c3d8` |
 | [turtle_sxrom](captures/game-art/turtle_sxrom.png) | 650 | 11 | `00168bf8f5fd8d4c18ce65775ba3e0a81f55546331e7357fa5f4f6955715ab9f` |
 | [low_water_sxrom](captures/game-art/low_water_sxrom.png) | 260 | 11 | `15d08d299b9bc6d7b43ee125fbd13b69f59e432f8147e4ee0120ed865cbf38ba` |
-| [notice_board_sxrom](captures/game-art/notice_board_sxrom.png) | 148 | 11 | `3747051ec124b2ce93e507b7fc57f78f5dee8c4f92a592bd9e03f6a54b888027` |
+| [notice_board_sxrom](captures/game-art/notice_board_sxrom.png) | 148 | 11 | `269269507cb77f89f51922c2da98d0c414c1d733e7437897f75ede3f46a33104` |
 | [comet_dispatch_sxrom](captures/game-art/comet_dispatch_sxrom.png) | 293 | 5 | `28711b7060c47bc99a8d1ab9d624d3a0375601ebd36f7085bce797c5c5f32994` |
 | [museum_sxrom](captures/game-art/museum_sxrom.png) | 248 | 4 | `9b94f86d55fcfce7ec4c75398f5e28632fa65f45d102c04aa160d298a3b4dbbd` |
 | [signal_chat_sxrom](captures/game-art/signal_chat_sxrom.png) | 290 | 4 | `e90abb836807ee4060bbe85bf4cfa4ff3558e0ba8ff7ae23275187946ca666be` |
