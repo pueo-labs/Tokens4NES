@@ -1474,8 +1474,11 @@ pub fn run_t3_fidelity_suite(
     let mut kl_vals = Vec::new();
     let mut max_logit_diff = 0.0f64;
     let mut receipts = Vec::new();
+    let mut per_prompt = Vec::new();
+    let mut kl_per_prompt = Vec::new();
 
     for &(name, text) in &RECEIPT_PROMPTS {
+        let (start_matches, start_pos, start_kl) = (top1_matches, total_pos, kl_vals.len());
         f_model.reset_cache();
         i_model.reset_cache();
         let prompt_ids = tok.encode(text, true, false);
@@ -1526,6 +1529,8 @@ pub fn run_t3_fidelity_suite(
                 tf_ids.push(f_top1);
             }
         }
+        per_prompt.push((top1_matches - start_matches, total_pos - start_pos));
+        kl_per_prompt.push(kl_vals[start_kl..].to_vec());
 
         i_model.reset_cache();
         f_model.reset_cache();
@@ -1575,7 +1580,15 @@ pub fn run_t3_fidelity_suite(
         "  Top-1 agreement:   {}/{} ({:.2}%)  [gate >= 92.0%]",
         top1_matches, total_pos, top1_pct
     );
+    let (w_lo, w_hi) = crate::stats::wilson(top1_matches, total_pos, crate::stats::Z95);
+    let (b_lo, b_hi) = crate::stats::cluster_bootstrap(&per_prompt, 10_000, 0x7433);
+    println!(
+        "  Top-1 95% interval: {:.2}% to {:.2}% (Wilson, positions independent); {:.2}% to {:.2}% (bootstrap over {} prompts)",
+        100.0 * w_lo, 100.0 * w_hi, 100.0 * b_lo, 100.0 * b_hi, per_prompt.len()
+    );
     println!("  KL mean:           {:.6} nats  [gate <= 0.050]", kl_mean);
+    let (k_lo, k_hi) = crate::stats::cluster_bootstrap_mean(&kl_per_prompt, 10_000, 0x7433);
+    println!("  KL mean 95% interval: {:.6} to {:.6} nats (bootstrap over prompts)", k_lo, k_hi);
     println!("  KL max:            {:.6} nats  [gate <= 0.500]", kl_max);
     println!("  Max logit diff:    {:.4}", max_logit_diff);
     println!(

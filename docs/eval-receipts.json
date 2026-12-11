@@ -1,12 +1,12 @@
 {
-  "schema_version": "1.2",
-  "validation_300": [{"context":"full_story_host","stories":300,"bytes":141668,"positions":66296,"fixture_sha256":"8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab","float_bpb":0.817696,"int_bpb":0.823991,"top1_pct":95.4537,"top5_pct":99.9925,"kl_float_to_int_nats":0.008589,"residual_saturations":4},
-{"context":"cart_context_blocks","stories":300,"bytes":141668,"positions":66296,"fixture_sha256":"8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab","float_bpb":0.913047,"int_bpb":0.918953,"top1_pct":95.0766,"top5_pct":99.9909,"kl_float_to_int_nats":0.008247,"residual_saturations":12}],
+  "schema_version": "1.3",
+  "validation_300": [{"context":"full_story_host","stories":300,"bytes":141668,"positions":66296,"fixture_sha256":"8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab","float_bpb":0.817696,"int_bpb":0.823991,"top1_pct":95.4537,"top5_pct":99.9925,"kl_float_to_int_nats":0.008589,"residual_saturations":4,"top1_pct_ci95":[95.2845,95.6170],"int_bpb_ci95":[0.805992,0.842113],"bpb_gap_ci95":[0.005606,0.007009],"interval":"percentile bootstrap over 300 stories, 10000 resamples, seed 0x7433"},
+{"context":"cart_context_blocks","stories":300,"bytes":141668,"positions":66296,"fixture_sha256":"8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab","float_bpb":0.913047,"int_bpb":0.918953,"top1_pct":95.0766,"top5_pct":99.9909,"kl_float_to_int_nats":0.008247,"residual_saturations":12,"top1_pct_ci95":[94.8956,95.2549],"int_bpb_ci95":[0.900048,0.938172],"bpb_gap_ci95":[0.005220,0.006625],"interval":"percentile bootstrap over 300 stories, 10000 resamples, seed 0x7433"}],
   "model_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
   "tokenizer_sha256": "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312",
-  "packed_tables_sha256": "8bcd96069e84be54419ed0f0bdd15e98c1159ecd8d21160d0881a0d0b2eb8af5",
-  "sxrom_rom_sha256": "6c2b084c8d59770938f2dae7a0832df143c8f4997cb50ae773910a87f2c4857b",
-  "mmc5_rom_sha256": "d99554069ad8225e2ebdba602483a27f570a677a6dc843d870ea7d82ea40e0e2",
+  "packed_tables_sha256": "b6d9e8507c64b76b0f7c364b6be087dfa8dbfbfb27d00a691464868ff211e670",
+  "sxrom_rom_sha256": "9064efdb6408d37f91246d38670836f7797756e576f7d084f88093aa6697de81",
+  "mmc5_rom_sha256": "d730b3d8ff70f3dfd91f7199e9285a6870585fdd8ac0f36afa8cfb93474470df",
   "held_out_eval": {
     "passages": 8,
     "positions": 394,
@@ -25,8 +25,8 @@
     "residual_saturations": 0
   },
   "kv_70tok_stress": [
-    {"mapper":"SXROM","tokens":70,"final_crc":"0x7CA3","ttft_sec":15.542,"bank0_s_tok":17.325,"bank1_s_tok":19.609,"bank2_s_tok":22.211,"bank3_s_tok":24.126,"mean_s_tok":20.729,"tps":0.04824,"max_nmi_cyc":2194},
-    {"mapper":"MMC5","tokens":70,"final_crc":"0x7CA3","ttft_sec":10.841,"bank0_s_tok":12.104,"bank1_s_tok":13.327,"bank2_s_tok":14.707,"bank3_s_tok":15.717,"mean_s_tok":13.914,"tps":0.07187,"max_nmi_cyc":2193}
+    {"mapper":"SXROM","tokens":70,"final_crc":"0x7CA3","ttft_sec":15.550,"bank0_s_tok":17.334,"bank1_s_tok":19.618,"bank2_s_tok":22.222,"bank3_s_tok":24.138,"mean_s_tok":20.740,"tps":0.04822,"max_nmi_cyc":2214},
+    {"mapper":"MMC5","tokens":70,"final_crc":"0x7CA3","ttft_sec":10.847,"bank0_s_tok":12.110,"bank1_s_tok":13.335,"bank2_s_tok":14.716,"bank3_s_tok":15.726,"mean_s_tok":13.922,"tps":0.07183,"max_nmi_cyc":2206}
   ],
   "decoding_bakeoff": [
     {"strategy":"greedy","distinct_2":0.8929,"distinct_3":0.9238,"repeat_3gram_pct":7.62,"float_oracle_nll":0.5214,"float_oracle_ppl":1.684},
@@ -39,14 +39,14 @@
     {"strategy":"minp0.10_t0.9+DRY","distinct_2":0.9301,"distinct_3":0.9663,"repeat_3gram_pct":3.37,"float_oracle_nll":0.7640,"float_oracle_ppl":2.147}
   ],
   "interactive_midnight_signal": {
-    "sxrom_confirm_to_ttft_sec": 28.936,
-    "sxrom_4tok_burst_sec": 76.990,
+    "sxrom_confirm_to_ttft_sec": 28.952,
+    "sxrom_4tok_burst_sec": 77.007,
     "mmc5_confirm_to_ttft_sec": 20.350,
-    "mmc5_4tok_burst_sec": 54.161
+    "mmc5_4tok_burst_sec": 54.177
   },
   "cycle_profile_70tok_pct": {
-    "sxrom": {"att": 43.87, "ffn": 45.96, "lm_head": 8.01, "emb": 0.08, "sample": 0.11, "nmi": 4.23, "boot_idle": 0.23},
-    "mmc5": {"att": 41.25, "ffn": 48.29, "lm_head": 8.15, "emb": 0.08, "sample": 0.16, "nmi": 4.22, "boot_idle": 0.33}
+    "sxrom": {"att": 43.92, "ffn": 46.02, "lm_head": 8.02, "emb": 0.08, "sample": 0.11, "nmi": 4.29, "boot_idle": 0.10},
+    "mmc5": {"att": 41.33, "ffn": 48.38, "lm_head": 8.16, "emb": 0.08, "sample": 0.16, "nmi": 4.28, "boot_idle": 0.15}
   },
   "agent_and_prefix_eval": {
     "prefix_len": 13,

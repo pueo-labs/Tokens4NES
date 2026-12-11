@@ -19,7 +19,7 @@ Evaluated teacher-forced across the 8 fixed project regression passages (394 tok
 | Cross-Entropy (nats) | `1.7441` | `1.7416` | `-0.0025` |
 | Perplexity (PPL) | `5.721` | `5.707` | `-0.014` (negligible quantization loss) |
 | Bits Per Byte (BPB) | `1.218` | `1.216` | `-0.002` |
-| Top-1 Token Agreement | 100.00% | **94.92%** (`374/394`) | exceeds 92% gate |
+| Top-1 Token Agreement | 100.00% | **94.92%** (`374/394`), 95% Wilson interval 92.29% to 96.69% | above the 92% gate; the interval only just clears it |
 | Top-5 Token Agreement | 100.00% | **100.00%** (`394/394`) | exact top-5 preservation |
 | KL Divergence (mean / max) | 0 | `0.008199` / `0.067396` nats | well below `0.050` / `0.500` gates |
 | Residual Saturations | 0 | **0** | zero Q4.11 clipping |
@@ -30,6 +30,15 @@ The second table uses the first 300 clipped validation excerpts. It scores 66,29
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Full excerpt | 0.817696 | 0.823991 | 95.4537% | 99.9925% | 0.008589 | 4 |
 | Blocks of 84 | 0.913047 | 0.918953 | 95.0766% | 99.9909% | 0.008247 | 12 |
+
+Intervals resample whole stories (percentile bootstrap, 10,000 resamples, fixed seed), because positions inside one story are not independent:
+
+| Host context | Top 1, 95% interval | Integer BPB, 95% interval | Integer minus float BPB, 95% interval |
+| --- | ---: | ---: | ---: |
+| Full excerpt | 95.28% to 95.62% | 0.8060 to 0.8421 | 0.0056 to 0.0070 |
+| Blocks of 84 | 94.90% to 95.25% | 0.9000 to 0.9382 | 0.0052 to 0.0066 |
+
+**Which top-1 figure to cite.** Three sets report float-to-integer top-1 agreement, and they answer different questions. The 300-story figure (95.45%, 66,296 positions) is the headline estimate: it is the largest held-out set and its interval is narrow. The T3 figure (96.67%, 240 positions from five receipt prompts) is a regression gate, and its Wilson interval of 93.56% to 98.30% is too wide to compare models. The 8-passage figure (94.92%, 394 positions) is a smoke check whose 92.29% to 96.69% interval only just clears the 92% gate. Cite the set with the number, and compare models only on the 300-story set or larger.
 
 Ties prefer the lowest token ID. KL uses both vocabulary softmax distributions without smoothing. The full-excerpt float BPB rounds to the comparison value 0.8177. Integer BPB is 0.36% above 0.8210. The independently built SNES Rust reference reproduced all six full-excerpt metrics in the first row on the same corpus. The original NumPy notebook and its exact inputs remain unavailable. The historical comparison's 96.85% top-1 and 0.0044 KL remain unreproduced. [Cross-console comparison](https://github.com/pueo-labs/Tokens4NES/issues/54)
 

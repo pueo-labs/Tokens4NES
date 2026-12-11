@@ -28,7 +28,10 @@ pub fn evaluate(tok: &Tokenizer, model: &Path, tables: &Path) -> Result<String, 
         let mut integer = CorpusOracle::load(tables, limit != MAX_POS)?;
         let (mut bits_f, mut bits_i, mut kl) = (0.0, 0.0, 0.0);
         let (mut top1, mut top5, mut saturations) = (0, 0, 0);
-        for ids in &encoded {
+        // Per-story totals for intervals that resample whole stories.
+        let (mut story_top1, mut story_bpb, mut story_gap) = (Vec::new(), Vec::new(), Vec::new());
+        for (ids, story) in encoded.iter().zip(&stories) {
+            let (start_top1, start_f, start_i) = (top1, bits_f, bits_i);
             for (index, pair) in ids.windows(2).enumerate() {
                 let pos = index % limit;
                 if pos == 0 {
@@ -59,17 +62,25 @@ pub fn evaluate(tok: &Tokenizer, model: &Path, tables: &Path) -> Result<String, 
                 top1 += usize::from(rank == 0);
                 top5 += usize::from(rank < 5);
             }
+            let len = story.len() as f64;
+            story_top1.push(((top1 - start_top1) as f64, (ids.len() - 1) as f64));
+            story_bpb.push((bits_i - start_i, len));
+            story_gap.push(((bits_i - start_i) - (bits_f - start_f), len));
         }
         if ![bits_f, bits_i, kl].iter().all(|v| v.is_finite()) {
             return Err(format!("nonfinite validation result for {label}"));
         }
+        let (t_lo, t_hi) = crate::stats::cluster_bootstrap_ratio(&story_top1, 10_000, 0x7433);
+        let (b_lo, b_hi) = crate::stats::cluster_bootstrap_ratio(&story_bpb, 10_000, 0x7433);
+        let (g_lo, g_hi) = crate::stats::cluster_bootstrap_ratio(&story_gap, 10_000, 0x7433);
         let row = format!(
-            r#"{{"context":"{label}","stories":300,"bytes":{bytes},"positions":{positions},"fixture_sha256":"{HASH}","float_bpb":{:.6},"int_bpb":{:.6},"top1_pct":{:.4},"top5_pct":{:.4},"kl_float_to_int_nats":{:.6},"residual_saturations":{saturations}}}"#,
+            r#"{{"context":"{label}","stories":300,"bytes":{bytes},"positions":{positions},"fixture_sha256":"{HASH}","float_bpb":{:.6},"int_bpb":{:.6},"top1_pct":{:.4},"top5_pct":{:.4},"kl_float_to_int_nats":{:.6},"residual_saturations":{saturations},"top1_pct_ci95":[{:.4},{:.4}],"int_bpb_ci95":[{:.6},{:.6}],"bpb_gap_ci95":[{:.6},{:.6}],"interval":"percentile bootstrap over 300 stories, 10000 resamples, seed 0x7433"}}"#,
             bits_f / bytes as f64,
             bits_i / bytes as f64,
             100.0 * top1 as f64 / positions as f64,
             100.0 * top5 as f64 / positions as f64,
-            kl / positions as f64
+            kl / positions as f64,
+            100.0 * t_lo, 100.0 * t_hi, b_lo, b_hi, g_lo, g_hi
         );
         println!("{row}");
         rows.push(row);
