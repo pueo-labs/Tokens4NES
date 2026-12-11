@@ -61,7 +61,7 @@ The open issues also describe player journeys beyond their original checkboxes. 
 | 60. Train from public text | Project licensed data into actual keyboard and output budgets (#68). | [Held-out measurements and student build](docs/external-student.md). |
 | 61. Establish the console bench | Compare frozen terminal prompts, mapper results, gameplay and music under a shared workload definition (#69). | [Controller measurements and workload guide](docs/console-bench.md). |
 | 62. Refine against the cartridge | Use the frozen bench to select checkpoints on development cases before opening held-out data (#70). | [Reproducible study and deployment decision](docs/model-refinement.md). |
-| 63. Build Tin Roof Rally | Apply the bench to a compact decision-only model and a complete cooperative sports game (#71). | Full matches, visible partner decisions, rules control and native captures. |
+| 63. Build Tin Roof Rally | Apply the bench to a compact decision-only model and a complete cooperative sports game (#71). | [Match results, policy and native screenshots](docs/tin-roof-rally.md). |
 | 64. Build Imagine | Train a compact text-conditioned pixel decoder and accept free text on a cartridge keyboard (#72). | Complete predetermined image gallery, no prompt menu, repeat-seed pixel parity and unseen-prompt results. |
 
 ### Native inference and agent work across the waves

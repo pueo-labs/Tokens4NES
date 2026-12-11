@@ -30,6 +30,8 @@ Train your own cartridge-fit model from local text or a public dataset, then com
 
 Compare stock and custom models on the same controller prompts, then run the game, music and rendering workloads. [NES console bench](docs/console-bench.md).
 
+Play a complete rooftop doubles match with a 12-byte learned partner. [Tin Roof Rally and controller guide](docs/tin-roof-rally.md).
+
 ## What varies during play?
 
 The terminal runs the transformer one token at a time. What comes next depends on the prompt, previous tokens and decoding settings. Greedy decoding repeats a run exactly. Sampling can choose among plausible next tokens, and a fixed seed makes that choice reproducible. The parity checks replay the same conditions so a difference between the NES and the reference exposes a bug. [Decoder comparisons](docs/harness-and-evals.md) and [6502 numerical rules](docs/math.md).

@@ -370,6 +370,13 @@ pub fn run_mesen_suite(
         n6.exit_code
     );
 
+    for (name, expected, code, reason) in [("roof-match","VISITORS WIN",0,"completed match and restarted"),("roof-wrong","ROOF CHAMPIONS!",3,"wrong match outcome")] {
+        let fixture=work.join(format!("{name}.txt"));
+        fs::write(&fixture,expected).map_err(|e|e.to_string())?;
+        let run=run_mesen_case(mesen_bin,&repo_root.join("build/tin_roof_sxrom.nes"),&repo_root.join("test/emu/mesen_roof.lua"),"roof",&fixture,None,2300,35,None,name,&work.join(format!("{name}.receipt")))?;
+        if run.exit_code!=code || run.receipt.trim()!=reason{return Err(format!("{name} failed: {} {}",run.exit_code,run.receipt));}
+        println!("  [PASS] {name} {} {reason}",run.rom_sha);
+    }
     verify_stock_editor(repo_root, mesen_bin, work, &sxrom, &mmc5)?;
     verify_story_cards(repo_root, mesen_bin, work, &sxrom, &mmc5)?;
 

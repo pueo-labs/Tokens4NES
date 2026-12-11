@@ -357,3 +357,7 @@ Digits 0, 1 and 2 encode zero, plus one and minus one. The first activation uses
 <!-- /packed-head-results -->
 
 Parity is at kernel level on both mapper ROMs. The Rust NES emulator checks every signed row against a Rust dot product, each visited weight bank, and every entry in each generated lookup table. Counts include reset, mapper setup, building the table, storing results and signaling completion. Lookup is faster on these full synthetic heads. Direct five-trit packing uses the fewest weight bytes. Neither result measures game quality or full-model tokens per second. Run `packed-head-check --mesen /path/to/Mesen` for the independent arithmetic replay and the deliberately wrong last row on both mappers.
+
+## Tin Roof Rally landing policy
+
+Two integer perceptrons predict ordered lane boundaries. Each signed score adds one of three launch contributions and one of three wind contributions. The trained model stores six bytes per boundary. The builder verifies every combination against its physical landing and the controller suite checks all nine native predictions. Current signed sums lie within -127 to 127, without carry into the sign bit. [Training cases and match evidence](tin-roof-rally.md).

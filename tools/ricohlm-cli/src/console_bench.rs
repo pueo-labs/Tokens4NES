@@ -26,6 +26,8 @@ struct Case {
 
 pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     match args {
+        [kind] if kind=="decisions" => crate::nes_emu::roof::verify(root,None),
+        [kind,dir] if kind=="decisions" => crate::nes_emu::roof::verify(root,Some(Path::new(dir))),
         [kind] if kind == "play" => crate::player::verify(root),
         [kind] if kind == "music" => crate::music_checks::verify(root, false),
         [kind] if kind == "display" => crate::scene_profile::run(root),
