@@ -10,6 +10,7 @@ mod voice_model;
 mod console_bench;
 mod convert;
 mod corpus_eval;
+mod cost_model;
 mod evals;
 mod foundry;
 mod backprop;
@@ -27,6 +28,7 @@ mod player;
 mod stats;
 mod shots;
 mod preflight;
+mod profiler;
 mod ref_model;
 mod starter_checks;
 mod scene_profile;
@@ -90,6 +92,9 @@ VERIFICATION VERBS (100% Rust, zero Python):
   t0        Run T0 6502 kernel parity & cycle benchmark suite under sim65 -c
   t3        Run T3 integer vs float model fidelity gate (240 positions, 5 prompts)
   build-all Convert + assemble + link + NES 2.0 verify all present ROM targets
+  profile   [--tokens N] [--out <report.json>] [--work-dir <dir>]
+            Profile stock SXROM and MMC5 per routine (ld65 labels), check T2 parity, fit
+            and leave-one-out validate the cost model (default 8 tokens, build/profile/)
   t1t2      Run T1 per-layer & T2 per-token parity on stock SXROM & MMC5 ROMs
   replay    Run Wave 6 fail-closed pad replay + 4 mandatory negative controls
   midnight  Run Waves 7-9 Midnight Signal EN/JA + SRAM + cancel + fallback suite
@@ -1133,6 +1138,7 @@ fn main() -> ExitCode {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             ref_model::run_t3_fidelity_suite(&model, &tok, &root.join("tables"), 48)
         }
+        "profile" => cost_model::run_profile(&args[1..]),
         "build-all" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             build_all_present(&root, &model, &tok)
