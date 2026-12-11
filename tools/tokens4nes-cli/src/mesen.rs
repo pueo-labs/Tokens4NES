@@ -1,7 +1,8 @@
 //! Independent MesenCE 2.2.1 Runner (Issue #5, pure Rust, kept outside normal build).
 //!
 //! Invokes a pinned local MesenCE 2.2.1 binary (--testrunner) with a disposable settings
-//! directory (AllowIoOsAccess=true, Port1=NesController) against test/emu/mesen_verify.lua.
+//! directory (AllowIoOsAccess=true, Port1=NesController) running the one generic driver,
+//! test/emu/mesen_driver.lua. Case logic and verdicts live in mesen_cases.rs.
 //! Verifies BOTH tokens4nes_sxrom.nes AND tokens4nes_mmc5.nes in separate token-only and
 //! controller modes, plus all 6 mandatory fail-closed negative controls.
 
@@ -10,6 +11,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::mesen_cases::{Case, MidnightExpect, Script};
+use crate::mesen_link::Link;
 use crate::run_directory::RunDirectory;
 
 fn prepare_disposable_cfg(cfg: &Path, source: &Path) -> Result<(), String> {
@@ -114,10 +117,11 @@ fn stage_rom(cfg: &Path, rom: &Path) -> Result<(PathBuf, String), String> {
     Ok((path, hash))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_mesen_case(
     source: &Path,
     rom_path: &Path,
-    lua_path: &Path,
+    script: Script,
     mode: &str,
     expect_file: &Path,
     input_file: Option<&Path>,
@@ -127,14 +131,15 @@ fn run_mesen_case(
     cap_pfx: &str,
     receipt_file: &Path,
 ) -> Result<MesenRun, String> {
-    run_mesen_case_with_battery(source, rom_path, lua_path, mode, expect_file, input_file,
+    run_mesen_case_with_battery(source, rom_path, script, mode, expect_file, input_file,
         max_frames, timeout_sec, cap_dir, cap_pfx, receipt_file, None)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_mesen_case_with_battery(
     source: &Path,
     rom_path: &Path,
-    lua_path: &Path,
+    script: Script,
     mode: &str,
     expect_file: &Path,
     input_file: Option<&Path>,
@@ -157,47 +162,57 @@ fn run_mesen_case_with_battery(
         fs::create_dir_all(&saves).map_err(|e| e.to_string())?;
         fs::write(saves.join(format!("{sha}.sav")), bytes).map_err(|e| e.to_string())?;
     }
-    let abs_lua = fs::canonicalize(lua_path)
-        .map_err(|e| format!("canonicalize {}: {}", lua_path.display(), e))?;
+    let case = Case {
+        mode: mode.into(),
+        expect: expect_file.to_path_buf(),
+        input: input_file.map(Path::to_path_buf),
+        max_frames,
+        cap_dir: cap_dir.map(Path::to_path_buf),
+        cap_pfx: cap_pfx.into(),
+        scratch: cfg_dir.clone(),
+        midnight: None,
+    };
+    execute(&cfg_dir, &abs_rom, &sha, timeout_sec, script, &case, receipt_file)
+}
 
-    let mut cmd = portable_command(&cfg_dir);
+/// Run one case through the generic driver, then write its receipt and identity
+/// proof exactly where the per-test scripts used to.
+fn execute(
+    cfg_dir: &Path, rom: &Path, sha: &str, timeout_sec: u32, script: Script, case: &Case, receipt_file: &Path,
+) -> Result<MesenRun, String> {
+    let mut cmd = portable_command(cfg_dir);
     cmd.arg("--testrunner")
-        .arg(format!("--timeout={}", timeout_sec))
-        .arg(&abs_rom)
-        .arg(&abs_lua)
+        .arg(format!("--timeout={timeout_sec}"))
+        .arg(rom)
         .env("SDL_AUDIODRIVER", "dummy")
-        .env("SDL_VIDEODRIVER", "dummy")
-        .env("TOKENS4NES_MODE", mode)
-        .env("TOKENS4NES_EXPECT_FILE", expect_file)
-        .env("TOKENS4NES_MAX_FRAMES", max_frames.to_string())
-        .env("TOKENS4NES_CAPTURE_PFX", cap_pfx)
-        .env("TOKENS4NES_RECEIPT_FILE", receipt_file)
-        .env("TOKENS4NES_PROOF_FILE", receipt_file.with_extension("proof"))
-        .env("TOKENS4NES_ROM_SHA256", &sha);
-
-    if let Some(inp) = input_file {
-        cmd.env("TOKENS4NES_INPUT_FILE", inp);
-    } else {
-        cmd.env("TOKENS4NES_INPUT_FILE", "");
+        .env("SDL_VIDEODRIVER", "dummy");
+    let mut link = Link::launch(cmd, cfg_dir, receipt_file)?;
+    let verdict = match crate::mesen_cases::run(script, &mut link, case) {
+        Ok(verdict) => verdict,
+        Err(err) => {
+            let recent = link.transcript().iter().rev().take(6).rev().cloned().collect::<Vec<_>>().join("; ");
+            let _ = link.stop(70);
+            return Err(format!("{} ({script:?}): {err} [last commands: {recent}]", case.cap_pfx));
+        }
+    };
+    let loaded = link.rom_path()?;
+    let code = link.stop(verdict.code)?;
+    if code != verdict.code {
+        return Err(format!("{}: MesenCE exited {code} after the case requested {}", case.cap_pfx, verdict.code));
     }
-    if let Some(cd) = cap_dir {
-        cmd.env("TOKENS4NES_CAPTURE_DIR", cd);
-    } else {
-        cmd.env("TOKENS4NES_CAPTURE_DIR", "");
-    }
-
-    let status = cmd
-        .status()
-        .map_err(|e| format!("failed to launch MesenCE at {}: {}", cfg_dir.display(), e))?;
-    let code = status.code().unwrap_or(-1);
-    read_case_result(receipt_file, code, mode, cap_pfx, &abs_rom, &sha)
+    fs::write(receipt_file, &verdict.receipt).map_err(|e| format!("write receipt: {e}"))?;
+    let outcome = if code == 0 { "pass" } else { "fail" };
+    fs::write(receipt_file.with_extension("proof"),
+        format!("mesen-case-v1\n{}\n{}\n{outcome}\n{loaded}\n{sha}\n", case.mode, case.cap_pfx))
+        .map_err(|e| format!("write proof: {e}"))?;
+    read_case_result(receipt_file, code, &case.mode, &case.cap_pfx, rom, sha)
 }
 
 pub fn check_packed_head(root: &Path, binary: &Path, rom: &Path, width: usize, wrong: bool) -> Result<(), String> {
     let scratch = RunDirectory::create(&root.join("build"))?;
     let mode = format!("head-{width}-{}", if wrong { "wrong" } else { "exact" });
     let receipt = scratch.0.join("receipt");
-    let r = run_mesen_case(binary, rom, &root.join("test/emu/mesen_packed_head.lua"),
+    let r = run_mesen_case(binary, rom, Script::PackedHead,
         &mode, &receipt, None, 2000, 60, None, &mode, &receipt)?;
     let (code, detail) = if wrong { (3, "wrong accumulator 511") } else { (0, "512 exact accumulators") };
     if r.exit_code != code || r.receipt.trim() != detail {
@@ -217,7 +232,7 @@ pub fn run_mesen_suite(
     }
     let sxrom = repo_root.join("build/tokens4nes_sxrom.nes");
     let mmc5 = repo_root.join("build/tokens4nes_mmc5.nes");
-    let lua = repo_root.join("test/emu/mesen_verify.lua");
+    let lua = Script::Verify;
     if !sxrom.exists() || !mmc5.exists() {
         return Err("Build tokens4nes_sxrom.nes and tokens4nes_mmc5.nes first (`tokens4nes-cli build-all`)".to_string());
     }
@@ -259,7 +274,7 @@ pub fn run_mesen_suite(
 
     // 1. SXROM token-only
     let r1 = run_mesen_case(
-        mesen_bin, &sxrom, &lua, "token-only", &expect4, None, 6000, 45, None, "sx_t",
+        mesen_bin, &sxrom, lua, "token-only", &expect4, None, 6000, 45, None, "sx_t",
         &work.join("r_sx_tok.json"),
     )?;
     if r1.exit_code != 0 {
@@ -269,7 +284,7 @@ pub fn run_mesen_suite(
 
     // 2. FIXED MMC5 token-only
     let r2 = run_mesen_case(
-        mesen_bin, &mmc5, &lua, "token-only", &expect4, None, 6000, 45, None, "m5_t",
+        mesen_bin, &mmc5, lua, "token-only", &expect4, None, 6000, 45, None, "m5_t",
         &work.join("r_m5_tok.json"),
     )?;
     if r2.exit_code != 0 {
@@ -279,7 +294,7 @@ pub fn run_mesen_suite(
 
     // 3. SXROM controller mode (Terminal -> Inspector w/ live Top-4 -> Amber -> Terminal w/ live text)
     let r3 = run_mesen_case(
-        mesen_bin, &sxrom, &lua, "controller", &expect4, Some(&pad_sx), 6000, 45,
+        mesen_bin, &sxrom, lua, "controller", &expect4, Some(&pad_sx), 6000, 45,
         Some(&cap_dir), "mesen_sxrom", &work.join("r_sx_ctrl.json"),
     )?;
     if r3.exit_code != 0 {
@@ -289,7 +304,7 @@ pub fn run_mesen_suite(
 
     // 4. FIXED MMC5 controller mode
     let r4 = run_mesen_case(
-        mesen_bin, &mmc5, &lua, "controller", &expect4, Some(&pad_m5), 6000, 45,
+        mesen_bin, &mmc5, lua, "controller", &expect4, Some(&pad_m5), 6000, 45,
         Some(&cap_dir), "mesen_mmc5", &work.join("r_m5_ctrl.json"),
     )?;
     if r4.exit_code != 0 {
@@ -302,7 +317,7 @@ pub fn run_mesen_suite(
     let bad_crc = work.join("bad_crc.txt");
     fs::write(&bad_crc, "0 403 0x4097\n1 407 0x7FEE\n2 261 0xEB53\n3 378 0x516D\n").map_err(|e| e.to_string())?;
     let n1 = run_mesen_case(
-        mesen_bin, &sxrom, &lua, "token-only", &bad_crc, None, 6000, 30, None, "n1",
+        mesen_bin, &sxrom, lua, "token-only", &bad_crc, None, 6000, 30, None, "n1",
         &work.join("r_n1.json"),
     )?;
     if n1.exit_code != 3 {
@@ -314,7 +329,7 @@ pub fn run_mesen_suite(
     let swapped = work.join("swapped.txt");
     fs::write(&swapped, "1 407 0x7FEE\n0 403 0x4096\n2 261 0xEB53\n3 378 0x516D\n").map_err(|e| e.to_string())?;
     let n2 = run_mesen_case(
-        mesen_bin, &sxrom, &lua, "token-only", &swapped, None, 6000, 30, None, "n2",
+        mesen_bin, &sxrom, lua, "token-only", &swapped, None, 6000, 30, None, "n2",
         &work.join("r_n2.json"),
     )?;
     if n2.exit_code != 3 {
@@ -324,7 +339,7 @@ pub fn run_mesen_suite(
 
     // Neg 3: Frame timeout (500 frames < 4352 frames)
     let n3 = run_mesen_case(
-        mesen_bin, &sxrom, &lua, "token-only", &expect4, None, 500, 30, None, "n3",
+        mesen_bin, &sxrom, lua, "token-only", &expect4, None, 500, 30, None, "n3",
         &work.join("r_n3.json"),
     )?;
     if n3.exit_code != 6 {
@@ -335,7 +350,7 @@ pub fn run_mesen_suite(
     // Neg 4: Missing/unreadable pad file in controller mode
     let missing_pad = work.join("does_not_exist.txt");
     let n4 = run_mesen_case(
-        mesen_bin, &sxrom, &lua, "controller", &expect4, Some(&missing_pad), 6000, 20, None, "n4",
+        mesen_bin, &sxrom, lua, "controller", &expect4, Some(&missing_pad), 6000, 20, None, "n4",
         &work.join("r_n4.json"),
     )?;
     if n4.exit_code != 2 {
@@ -347,7 +362,7 @@ pub fn run_mesen_suite(
     let bad_pad = work.join("malformed_pad.txt");
     fs::write(&bad_pad, "not_a_frame garbage\n").map_err(|e| e.to_string())?;
     let n5 = run_mesen_case(
-        mesen_bin, &sxrom, &lua, "controller", &expect4, Some(&bad_pad), 6000, 20, None, "n5",
+        mesen_bin, &sxrom, lua, "controller", &expect4, Some(&bad_pad), 6000, 20, None, "n5",
         &work.join("r_n5.json"),
     )?;
     if n5.exit_code != 2 {
@@ -359,7 +374,7 @@ pub fn run_mesen_suite(
     let no_sel_pad = work.join("no_select_pad.txt");
     fs::write(&no_sel_pad, "250 0x08\n254 0x00\n").map_err(|e| e.to_string())?;
     let n6 = run_mesen_case(
-        mesen_bin, &sxrom, &lua, "controller", &expect4, Some(&no_sel_pad), 4600, 45, None, "n6",
+        mesen_bin, &sxrom, lua, "controller", &expect4, Some(&no_sel_pad), 4600, 45, None, "n6",
         &work.join("r_n6.json"),
     )?;
     if n6.exit_code != 5 {
@@ -398,7 +413,7 @@ fn verify_stock_editor(root: &Path, mesen: &Path, work: &Path, sxrom: &Path, mmc
     if cold.selftest != 2 {
         return Err(format!("damaged Bank 22 produced cold self-test {}", cold.selftest));
     }
-    let script = root.join("test/emu/mesen_stock_editor.lua");
+    let script = Script::StockEditor;
     for (name, rom, wrong) in [("sx-editor", sxrom, false), ("m5-editor", mmc5, false), ("sx-bad-id", sxrom, true)] {
         let mut fixture = String::new();
         for prompt in ["A", "Ab", "Ab#"] {
@@ -411,7 +426,7 @@ fn verify_stock_editor(root: &Path, mesen: &Path, work: &Path, sxrom: &Path, mmc
         }
         let expect = work.join(format!("{name}-expected.txt"));
         fs::write(&expect, fixture).map_err(|e| e.to_string())?;
-        let run = run_mesen_case(mesen, rom, &script, "stock-editor", &expect, None, 18000,
+        let run = run_mesen_case(mesen, rom, script, "stock-editor", &expect, None, 18000,
             120, None, name, &work.join(format!("{name}.txt")))?;
         let (code, reason) = if wrong { (3, "prompt ID mismatch: A") } else { (0, "stock editor passed") };
         if run.exit_code != code || run.receipt.lines().next() != Some(reason) {
@@ -491,7 +506,7 @@ fn verify_story_cards(
             let run = run_mesen_case(
                 mesen,
                 rom,
-                &root.join("test/emu/mesen_story_cards.lua"),
+                Script::StoryCards,
                 &mode,
                 &expected,
                 None,
@@ -519,7 +534,6 @@ fn verify_story_cards(
 fn run_midnight_mesen_case(
     cfg_dir: &Path,
     rom_path: &Path,
-    lua_path: &Path,
     input_file: &Path,
     exp_ending: i32,
     exp_tokens: i32,
@@ -537,43 +551,25 @@ fn run_midnight_mesen_case(
         return Err(format!("Case receipt path already occupied: {}", receipt_file.display()));
     }
     let (abs_rom, sha) = stage_rom(cfg_dir, rom_path)?;
-    let abs_lua = fs::canonicalize(lua_path)
-        .map_err(|e| format!("canonicalize {}: {}", lua_path.display(), e))?;
-
-    let mut cmd = portable_command(cfg_dir);
-    cmd.arg("--testrunner")
-        .arg(format!("--timeout={}", timeout_sec))
-        .arg(&abs_rom)
-        .arg(&abs_lua)
-        .env("SDL_AUDIODRIVER", "dummy")
-        .env("SDL_VIDEODRIVER", "dummy")
-        .env("TOKENS4NES_INPUT_FILE", input_file)
-        .env("TOKENS4NES_EXPECT_ENDING", exp_ending.to_string())
-        .env("TOKENS4NES_EXPECT_TOKENS", exp_tokens.to_string())
-        .env("TOKENS4NES_EXPECT_CRC", format!("0x{:04X}", exp_crc))
-        .env("TOKENS4NES_EXPECT_TEXT", exp_text)
-        .env("TOKENS4NES_EXPECT_AMBER", if exp_amber { "1" } else { "0" })
-        .env("TOKENS4NES_EXPECT_CANCEL", if exp_cancel { "1" } else { "0" })
-        .env("TOKENS4NES_MAX_FRAMES", max_frames.to_string())
-        .env("TOKENS4NES_CAPTURE_PFX", cap_pfx)
-        .env("TOKENS4NES_RECEIPT_FILE", receipt_file)
-        .env("TOKENS4NES_PROOF_FILE", receipt_file.with_extension("proof"))
-        .env("TOKENS4NES_ROM_SHA256", &sha);
-    if exp_tokens > 0 {
-        cmd.env("TOKENS4NES_ANSWER_TRACE", receipt_file.with_file_name("answer-tokens.txt"));
-    } else {
-        cmd.env_remove("TOKENS4NES_ANSWER_TRACE");
-    }
-    if let Some(cd) = cap_dir {
-        cmd.env("TOKENS4NES_CAPTURE_DIR", cd);
-    } else {
-        cmd.env("TOKENS4NES_CAPTURE_DIR", "");
-    }
-    let status = cmd
-        .status()
-        .map_err(|e| format!("failed to launch MesenCE: {}", e))?;
-    let code = status.code().unwrap_or(-1);
-    read_case_result(receipt_file, code, "midnight", cap_pfx, &abs_rom, &sha)
+    let case = Case {
+        mode: "midnight".into(),
+        expect: PathBuf::new(),
+        input: Some(input_file.to_path_buf()),
+        max_frames,
+        cap_dir: cap_dir.map(Path::to_path_buf),
+        cap_pfx: cap_pfx.into(),
+        scratch: cfg_dir.to_path_buf(),
+        midnight: Some(MidnightExpect {
+            ending: exp_ending,
+            tokens: exp_tokens,
+            crc: exp_crc,
+            text: exp_text.into(),
+            amber: exp_amber,
+            cancel: exp_cancel,
+            trace: (exp_tokens > 0).then(|| receipt_file.with_file_name("answer-tokens.txt")),
+        }),
+    };
+    execute(cfg_dir, &abs_rom, &sha, timeout_sec, Script::Midnight, &case, receipt_file)
 }
 
 /// Independent MesenCE 2.2.1 Midnight Signal Full-Game Verification Suite (#19).
@@ -588,7 +584,6 @@ pub fn run_mesen_midnight_suite(
     let sx_en = repo_root.join("build/midnight_signal_sxrom.nes");
     let m5_en = repo_root.join("build/midnight_signal_mmc5.nes");
     let sx_ja = repo_root.join("build/midnight_signal_ja_sxrom.nes");
-    let lua = repo_root.join("test/emu/mesen_midnight.lua");
     if !sx_en.exists() || !m5_en.exists() || !sx_ja.exists() {
         return Err("Build Midnight Signal ROMs first (`tokens4nes-cli build-all`)".to_string());
     }
@@ -620,7 +615,7 @@ pub fn run_mesen_midnight_suite(
     )
     .map_err(|e| e.to_string())?;
     let r1 = run_midnight_mesen_case(
-        &cfg1, &sx_en, &lua, &pad_off_e1, 0, 0, 0, "CORRECTION FILED", false, false,
+        &cfg1, &sx_en, &pad_off_e1, 0, 0, 0, "CORRECTION FILED", false, false,
         345, 30, Some(&cap_dir), "mesen_ms_e1", &work.join("r1.json"),
     )?;
     if r1.exit_code != 0 {
@@ -638,7 +633,7 @@ pub fn run_mesen_midnight_suite(
     )
     .map_err(|e| e.to_string())?;
     let r2 = run_midnight_mesen_case(
-        &cfg2, &sx_en, &lua, &pad_off_e2, 1, 0, 0, "RAW ENTRY KEPT", false, false,
+        &cfg2, &sx_en, &pad_off_e2, 1, 0, 0, "RAW ENTRY KEPT", false, false,
         370, 30, Some(&cap_dir), "mesen_ms_e2", &work.join("r2.json"),
     )?;
     if r2.exit_code != 0 {
@@ -661,7 +656,7 @@ pub fn run_mesen_midnight_suite(
     )
     .map_err(|e| e.to_string())?;
     let r3 = run_midnight_mesen_case(
-        &cfg3, &sx_en, &lua, &pad_on_live, 0, 4, 0xCA20, "CORRECTION FILED", false, false,
+        &cfg3, &sx_en, &pad_on_live, 0, 4, 0xCA20, "CORRECTION FILED", false, false,
         6120, 60, Some(&cap_dir), "mesen_ms_live", &work.join("r3.json"),
     )?;
     if r3.exit_code != 0 {
@@ -679,7 +674,7 @@ pub fn run_mesen_midnight_suite(
     )
     .map_err(|e| e.to_string())?;
     let r4 = run_midnight_mesen_case(
-        &cfg4, &sx_en, &lua, &pad_cancel, 1, 0, 0, "RAW ENTRY KEPT", false, true,
+        &cfg4, &sx_en, &pad_cancel, 1, 0, 0, "RAW ENTRY KEPT", false, true,
         800, 30, None, "ms_cancel", &work.join("r4.json"),
     )?;
     if r4.exit_code != 0 {
@@ -693,7 +688,7 @@ pub fn run_mesen_midnight_suite(
     let pad_pref = work.join("pad_pref.txt");
     fs::write(&pad_pref, "220 0x40\n224 0x00\n240 0x08\n244 0x00\n").map_err(|e| e.to_string())?;
     let r5a = run_midnight_mesen_case(
-        &cfg5, &sx_en, &lua, &pad_pref, -1, 0, 0, "RADIO AI: OFF", true, false,
+        &cfg5, &sx_en, &pad_pref, -1, 0, 0, "RADIO AI: OFF", true, false,
         270, 30, None, "ms_pref_a", &work.join("r5a.json"),
     )?;
     if r5a.exit_code != 0 {
@@ -702,7 +697,7 @@ pub fn run_mesen_midnight_suite(
     let pad_idle = work.join("pad_idle.txt");
     fs::write(&pad_idle, "220 0x00\n").map_err(|e| e.to_string())?;
     let r5b = run_midnight_mesen_case(
-        &cfg5, &sx_en, &lua, &pad_idle, -1, 0, 0, "RADIO AI: OFF", true, false,
+        &cfg5, &sx_en, &pad_idle, -1, 0, 0, "RADIO AI: OFF", true, false,
         240, 30, None, "ms_pref_b", &work.join("r5b.json"),
     )?;
     if r5b.exit_code != 0 {
@@ -713,7 +708,7 @@ pub fn run_mesen_midnight_suite(
     let cold_cfg = work.join("cfg_pref_control");
     prepare_disposable_cfg(&cold_cfg, mesen_bin)?;
     let cold = run_midnight_mesen_case(
-        &cold_cfg, &sx_en, &lua, &pad_idle, -1, 0, 0, "RADIO AI: ON", false, false,
+        &cold_cfg, &sx_en, &pad_idle, -1, 0, 0, "RADIO AI: ON", false, false,
         240, 30, None, "ms_pref_cold", &work.join("cold.json"),
     )?;
     if cold.exit_code != 0 {
@@ -724,7 +719,7 @@ pub fn run_mesen_midnight_suite(
     let cfg6 = work.join("cfg_neg_wrong_end");
     prepare_disposable_cfg(&cfg6, mesen_bin)?;
     let r6 = run_midnight_mesen_case(
-        &cfg6, &sx_en, &lua, &pad_off_e1, 1, 0, 0, "RAW ENTRY KEPT", false, false,
+        &cfg6, &sx_en, &pad_off_e1, 1, 0, 0, "RAW ENTRY KEPT", false, false,
         345, 30, None, "ms_neg", &work.join("r6.json"),
     )?;
     if r6.exit_code != 4 {
@@ -736,7 +731,7 @@ pub fn run_mesen_midnight_suite(
     let cfg7 = work.join("cfg_m5");
     prepare_disposable_cfg(&cfg7, mesen_bin)?;
     let r7 = run_midnight_mesen_case(
-        &cfg7, &m5_en, &lua, &pad_off_e1, 0, 0, 0, "CORRECTION FILED", false, false,
+        &cfg7, &m5_en, &pad_off_e1, 0, 0, 0, "CORRECTION FILED", false, false,
         345, 30, None, "ms_m5", &work.join("r7.json"),
     )?;
     if r7.exit_code != 0 {
@@ -750,7 +745,7 @@ pub fn run_mesen_midnight_suite(
     let pad_ja = work.join("pad_ja.txt");
     fs::write(&pad_ja, "220 0x80\n224 0x00\n").map_err(|e| e.to_string())?;
     let r8 = run_midnight_mesen_case(
-        &cfg8, &sx_ja, &lua, &pad_ja, -1, 0, 0, "ACT 1", false, false,
+        &cfg8, &sx_ja, &pad_ja, -1, 0, 0, "ACT 1", false, false,
         250, 30, None, "ms_ja", &work.join("r8.json"),
     )?;
     if r8.exit_code != 0 {
@@ -765,7 +760,7 @@ pub fn run_mesen_midnight_suite(
     ] {
         let cfg = work.join(case);
         prepare_disposable_cfg(&cfg, mesen_bin)?;
-        let result = run_midnight_mesen_case(&cfg, &sx_ja, &lua, pads, ending, count, crc,
+        let result = run_midnight_mesen_case(&cfg, &sx_ja, pads, ending, count, crc,
             tiles, false, cancel, frames, 90, Some(&cap_dir), case, &work.join(format!("{case}.json")))?;
         if result.exit_code != code || (code == 3 && !result.receipt.contains("final CRC mismatch: got 0xCA20 expected 0xCA21")) {
             return Err(format!("{case}: unexpected result ({}): {}", result.exit_code, result.receipt));
@@ -782,7 +777,7 @@ pub fn run_mesen_midnight_suite(
         let cfg = work.join(case);
         prepare_disposable_cfg(&cfg, mesen_bin)?;
         let result = run_midnight_mesen_case(
-            &cfg, &sx_ja, &lua, pads, ending, 0, 0, tiles, false, false, frames, 30,
+            &cfg, &sx_ja, pads, ending, 0, 0, tiles, false, false, frames, 30,
             Some(&cap_dir), case, &work.join(format!("{case}.json")),
         )?;
         if result.exit_code != expected_code {
@@ -800,7 +795,7 @@ pub fn run_mesen_midnight_suite(
     fs::write(&damaged, bad_glyph).map_err(|e| e.to_string())?;
     let cfg = work.join("cfg_bad_glyph");
     prepare_disposable_cfg(&cfg, mesen_bin)?;
-    let run = run_midnight_mesen_case(&cfg, &damaged, &lua, &pad_off_e1, 0, 0, 0,
+    let run = run_midnight_mesen_case(&cfg, &damaged, &pad_off_e1, 0, 0, 0,
         "tiles:9F9493", false, false, 345, 30, None, "ja_bad_glyph", &work.join("bad_glyph.json"))?;
     if run.exit_code != 4 || !run.receipt.contains("wrong kana glyph pattern in PPU") {
         return Err(format!("damaged kana pattern escaped detection: {}", run.receipt));
@@ -812,7 +807,7 @@ pub fn run_mesen_midnight_suite(
         (&sx_en,"witness-retune",false),(&sx_ja,"witness-ja-wrong",true)
     ] {
         let receipt=work.join(format!("{mode}.txt"));
-        let result=run_mesen_case(mesen_bin,rom,&repo_root.join("test/emu/mesen_witness.lua"),
+        let result=run_mesen_case(mesen_bin,rom,Script::Witness,
             mode,&receipt,None,700,30,None,mode,&receipt)?;
         let (code,reason)=if negative {(3,"witness mismatch")} else {(0,"station row exact")};
         if result.exit_code!=code || result.receipt.trim()!=reason {return Err(format!("{mode}: {}",result.receipt));}
@@ -840,7 +835,7 @@ fn verify_roof(repo_root: &Path, mesen_bin: &Path, work: &Path) -> Result<String
     for (name, expected, code, reason) in [("roof-match","VISITORS WIN",0,"completed match and restarted"),("roof-wrong","ROOF CHAMPIONS!",3,"wrong match outcome")] {
         let fixture=work.join(format!("{name}.txt"));
         fs::write(&fixture,expected).map_err(|e|e.to_string())?;
-        let run=run_mesen_case(mesen_bin,&repo_root.join("build/tin_roof_sxrom.nes"),&repo_root.join("test/emu/mesen_roof.lua"),"roof",&fixture,None,2300,35,None,name,&work.join(format!("{name}.receipt")))?;
+        let run=run_mesen_case(mesen_bin,&repo_root.join("build/tin_roof_sxrom.nes"),Script::Roof,"roof",&fixture,None,2300,35,None,name,&work.join(format!("{name}.receipt")))?;
         if run.exit_code!=code || run.receipt.trim()!=reason{return Err(format!("{name} failed: {} {}",run.exit_code,run.receipt));}
         println!("  [PASS] {name} {} {reason}",run.rom_sha);
         hash = run.rom_sha;
@@ -855,7 +850,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
     let executable_sha = sha256_hex(&fs::read(binary).map_err(|e| format!("read MesenCE: {e}"))?);
     let scratch = RunDirectory::create(&root.join("build"))?;
     let mut reference = IntTransformer::load(&root.join("tables"))?;
-    let script = root.join("test/emu/mesen_verify.lua");
+    let script = Script::Verify;
     let mut report = format!("# Independent kit controller receipts\n\nMesen executable SHA-256: `{executable_sha}`.\n\n| Cartridge | Route | ROM SHA-256 | Frames | Tokens | Final CRC | Negative controls |\n| --- | --- | --- | ---: | ---: | --- | --- |\n");
     let mut special = String::new();
     let mut passed = 0;
@@ -915,7 +910,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             let case_dir = RunDirectory::create(&scratch.0)?;
             let expect_file = case_dir.0.join("expect.txt");
             fs::write(&expect_file, expected).map_err(|e| e.to_string())?;
-            let run = run_mesen_case(binary, &rom, &script, &format!("kit-{route}"),
+            let run = run_mesen_case(binary, &rom, script, &format!("kit-{route}"),
                 &expect_file, Some(&pad_file), frames, 90, None, &case, &case_dir.0.join("case.json"))?;
             if run.exit_code != code {
                 return Err(format!("{case}: expected {code}, got {}: {}", run.exit_code, run.receipt));
@@ -961,7 +956,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
     }
     if cart.is_none_or(|name| name == "prompt_painter") {
         let rom = &roms["prompt_painter"];
-        let script = root.join("test/emu/mesen_painter.lua");
+        let script = Script::Painter;
         let mut scenes = Vec::new();
         for subject in 0..3 {
             for weather in 0..3 {
@@ -994,7 +989,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             }
             fs::write(&expected,data).map_err(|e| e.to_string())?;
             let receipt = scratch.0.join(format!("{mode}.txt"));
-            let run = run_mesen_case(binary,rom,&script,mode,&expected,None,60000,240,None,mode,&receipt)?;
+            let run = run_mesen_case(binary,rom,script,mode,&expected,None,60000,240,None,mode,&receipt)?;
             if run.exit_code != code || run.receipt.trim() != reason {
                 return Err(format!("{mode}: unexpected receipt ({}): {}",run.exit_code,run.receipt));
             }
@@ -1003,19 +998,19 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         }
     }
     for (name, script, mode, code, reason) in [
-        ("museum","mesen_museum.lua","museum-on",0,"six cases, eighteen clues and six wrong accusations passed"),
-        ("museum","mesen_museum.lua","museum-off",0,"six cases, eighteen clues and six wrong accusations passed"),
-        ("museum","mesen_museum.lua","museum-wrong-clue",5,"clue mismatch at step 9"),
-        ("comet_dispatch","mesen_comet.lua","comet-on",0,"all gameplay edges and shift fact verified"),
-        ("comet_dispatch","mesen_comet.lua","comet-off",0,"all gameplay edges and shift fact verified"),
-        ("comet_dispatch","mesen_comet.lua","comet-rescue",0,"all gameplay edges and shift fact verified"),
-        ("comet_dispatch","mesen_comet.lua","comet-rescue-off",0,"all gameplay edges and shift fact verified"),
-        ("comet_dispatch","mesen_comet.lua","comet-missed",0,"all gameplay edges and shift fact verified"),
-        ("comet_dispatch","mesen_comet.lua","comet-dropped-input",5,"gameplay edge mismatch at frame 144"),
+        ("museum",Script::Museum,"museum-on",0,"six cases, eighteen clues and six wrong accusations passed"),
+        ("museum",Script::Museum,"museum-off",0,"six cases, eighteen clues and six wrong accusations passed"),
+        ("museum",Script::Museum,"museum-wrong-clue",5,"clue mismatch at step 9"),
+        ("comet_dispatch",Script::Comet,"comet-on",0,"all gameplay edges and shift fact verified"),
+        ("comet_dispatch",Script::Comet,"comet-off",0,"all gameplay edges and shift fact verified"),
+        ("comet_dispatch",Script::Comet,"comet-rescue",0,"all gameplay edges and shift fact verified"),
+        ("comet_dispatch",Script::Comet,"comet-rescue-off",0,"all gameplay edges and shift fact verified"),
+        ("comet_dispatch",Script::Comet,"comet-missed",0,"all gameplay edges and shift fact verified"),
+        ("comet_dispatch",Script::Comet,"comet-dropped-input",5,"gameplay edge mismatch at frame 144"),
     ] {
         if cart.is_some_and(|selected| selected != name) { continue; }
         let receipt = scratch.0.join(format!("{mode}.txt"));
-        let run = run_mesen_case(binary, &roms[name], &root.join("test/emu").join(script),
+        let run = run_mesen_case(binary, &roms[name], script,
             mode, &receipt, None, 7000, 120, None, mode, &receipt)?;
         if run.exit_code != code || run.receipt.trim() != reason {
             return Err(format!("{mode}: unexpected receipt ({}): {}", run.exit_code, run.receipt));
@@ -1025,13 +1020,13 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
     }
     if cart.is_none_or(|name| name == "notice_board") {
         let rom = &roms["notice_board"];
-        let script = root.join("test/emu/mesen_guide.lua");
+        let script = Script::Guide;
         for (mode, code, reason) in [
             ("guide", 0, "two current facts, revoked query, no match and authored lookup passed"),
             ("guide-wrong-fact", 5, "wrong source passage at step 4"),
         ] {
             let receipt = scratch.0.join(format!("{mode}.txt"));
-            let run = run_mesen_case(binary, &rom, &script, mode, &receipt, None,
+            let run = run_mesen_case(binary, &rom, script, mode, &receipt, None,
                 20000, 120, None, mode, &receipt)?;
             if run.exit_code != code || run.receipt.trim() != reason {
                 return Err(format!("{mode} failed ({}): {}", run.exit_code, run.receipt));
@@ -1042,7 +1037,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
     }
     if cart.is_none_or(|name| name == "pi_harness") {
         let rom = &roms["pi_harness"];
-        let script = root.join("test/emu/mesen_studio.lua");
+        let script = Script::Studio;
         let tok = crate::ref_model::Tokenizer::load(&root.join("models/tok512.bin"))?;
         for (mode, code, reason) in [
             ("studio-tokens", 0, "SYS save/cancel and Chat presets passed"),
@@ -1060,7 +1055,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
                 writeln!(fixture, "{prompt}|{list}").unwrap();
             }
             fs::write(&expected, fixture).map_err(|e| e.to_string())?;
-            let run = run_mesen_case(binary, &rom, &script, mode, &expected, None,
+            let run = run_mesen_case(binary, &rom, script, mode, &expected, None,
                 2500, 35, None, mode, &receipt)?;
             if run.exit_code != code || run.receipt.trim() != reason {
                 return Err(format!("{mode}: unexpected receipt ({}): {}", run.exit_code, run.receipt));
@@ -1083,7 +1078,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
                 writeln!(fixture,"{id} {step} {value}").unwrap();
             }
             fs::write(&expected,fixture).map_err(|e|e.to_string())?;
-            let run = run_mesen_case(binary,&roms["pulse_deck"], &root.join("test/emu/mesen_music.lua"),
+            let run = run_mesen_case(binary,&roms["pulse_deck"], Script::Music,
                 mode,&expected,None,6250,120,None,mode,&receipt)?;
             if run.exit_code!=code || run.receipt.trim()!=reason {
                 return Err(format!("{mode}: unexpected ({}): {}",run.exit_code,run.receipt));
@@ -1102,7 +1097,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             ("producer-missing-cancel",5,"admitted request never canceled"),
         ]{
             let receipt=scratch.0.join(format!("{mode}.txt"));
-            let run=run_mesen_case(binary,&roms["second_shift"],&root.join("test/emu/mesen_producer.lua"),mode,&receipt,None,6500,120,None,mode,&receipt)?;
+            let run=run_mesen_case(binary,&roms["second_shift"],Script::Producer,mode,&receipt,None,6500,120,None,mode,&receipt)?;
             if run.exit_code!=code || run.receipt.trim()!=reason {
                 return Err(format!("{mode}: unexpected ({}): {}",run.exit_code,run.receipt.trim()));
             }
@@ -1110,7 +1105,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             println!("  [PASS] {mode} {}",run.rom_sha);
         }
     }
-    let script = root.join("test/emu/mesen_scenarios.lua");
+    let script = Script::Scenarios;
     let mut battery = None;
     for (cart_name, mode, prompt, code, reason) in [
         ("turtle", "turtle-visit", 403, 0, "firefly approached and hovered over the turtle"),
@@ -1136,7 +1131,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         fs::write(&expected, ids).map_err(|e| e.to_string())?;
         let cold_boot = mode.starts_with("radio-boot-");
         let initial = if cold_boot { battery.as_deref() } else { None };
-        let run = run_mesen_case_with_battery(binary, &roms[cart_name], &script, mode, &expected,
+        let run = run_mesen_case_with_battery(binary, &roms[cart_name], script, mode, &expected,
             None, 7000, 120, None, mode, &receipt, initial)?;
         if run.exit_code != code || run.receipt.trim() != reason {
             return Err(format!("{mode}: unexpected receipt ({}): {}", run.exit_code, run.receipt));
@@ -1232,9 +1227,11 @@ mod isolation_tests {
             let cfg = sandbox.0.join("portable");
             prepare_disposable_cfg(&cfg, &binary).unwrap();
             assert!(portable_command(&cfg).status().unwrap().success());
-            let result = run_mesen_case(&binary, &binary, &binary, "token-only", &binary,
+            let result = run_mesen_case(&binary, &binary, Script::Verify, "token-only", &binary,
                 None, 2, 5, None, "fake", &sandbox.0.join("receipt"));
-            assert!(result.err().unwrap().contains("Missing Mesen case receipt"));
+            // A process that never speaks the driver protocol cannot produce a verdict.
+            assert!(result.err().unwrap().contains("MesenCE exited with code 0 at frame 0"));
+            assert!(!sandbox.0.join("receipt").exists());
             fs::copy("/bin/false", cfg.join("Mesen")).unwrap();
             assert!(!portable_command(&cfg).status().unwrap().success());
             fs::remove_file(cfg.join("Mesen")).unwrap();
@@ -1281,7 +1278,7 @@ pub fn run_imagine(root: &Path, binary: &Path, model: &Path) -> Result<(), Strin
         if code != 0 { tiles[0] ^= 1; }
         fs::write(&expect,&tiles).map_err(|e| e.to_string())?;
         let run = run_mesen_case(binary,&rom,
-            &root.join("test/emu/mesen_imagine.lua"),"imagine",&expect,None,420,30,None,name,
+            Script::Imagine,"imagine",&expect,None,420,30,None,name,
             &scratch.0.join(format!("{name}.receipt")))?;
         if run.exit_code != code || run.receipt.trim() != reason {
             return Err(format!("Imagine {name}: {} {}",run.exit_code,run.receipt));
@@ -1308,7 +1305,7 @@ pub fn run_voice_booth(root:&Path, binary:&Path, dict:&Path)->Result<(),String>{
         let fixture=work.0.join(format!("{case}.txt"));
         fs::write(&fixture,data).map_err(|e|e.to_string())?;
         let run=run_mesen_case(binary,&rom,
-            &root.join("test/emu/mesen_voice_booth.lua"),"booth",&fixture,None,300,30,None,case,
+            Script::Booth,"booth",&fixture,None,300,30,None,case,
             &work.0.join(format!("{case}.receipt")))?;
         if run.exit_code!=code ||run.receipt.trim()!=reason{return Err(format!("{case}: {} {}",run.exit_code,run.receipt))}
         println!("  [PASS] {case} {} {reason}",run.rom_sha);
@@ -1358,7 +1355,7 @@ pub fn run_game_components(
             let run = run_mesen_case(
                 binary,
                 &rom,
-                &root.join("test/emu/mesen_game_components.lua"),
+                Script::GameComponents,
                 mode,
                 &fixture,
                 None,
