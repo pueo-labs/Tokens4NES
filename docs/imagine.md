@@ -42,15 +42,14 @@ The fixed silhouette wins on both cohorts. Shape overlap rewards shared ink near
 From the repository root, with Cargo, curl and the cc65 tools installed:
 
 ```sh
-cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
-cli=tools/ricohlm-cli/target/release/ricohlm-cli
+cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
 work=$(mktemp -d)
-"$cli" imagine fetch "$work/drawings"
-"$cli" imagine train "$work/drawings" "$work/decoder"
-"$cli" build --target imagine --image-model "$work/decoder" --out-dir build
-"$cli" console-bench imagine "$work/decoder" "$work/gallery"
-"$cli" imagine grade "$work/drawings" "$work/decoder"
-"$cli" mesen-imagine "$work/decoder" --mesen /path/to/Mesen
+cli imagine fetch "$work/drawings"
+cli imagine train "$work/drawings" "$work/decoder"
+cli build --target imagine --image-model "$work/decoder" --out-dir build
+cli console-bench imagine "$work/decoder" "$work/gallery"
+cli imagine grade "$work/drawings" "$work/decoder"
+cli mesen-imagine "$work/decoder" --mesen /path/to/Mesen
 ```
 
 Open `build/imagine_sxrom.nes` to play. Only the fetch step needs the drawing server. The emulator bench types each prompt from cold boot, checks every visible tile, palette quadrant and CHR atlas bitplane, and exercises repeat, remix and cancel. MesenCE independently types CAT, reads the displayed tiles and rejects a wrong expected tile. CI rebuilds the decoder and compares the full panel, grade and screenshot directory to the checked-in versions. [Per-prompt timing and pixel, screen, model and ROM hashes](imagine-pixels.json) and [cartridge math](math.md#imagine-pixel-decoder).
