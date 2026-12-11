@@ -54,6 +54,22 @@ fn check_picture(n: &NesState, img: &imagine::learn::Picture) -> Result<(), Stri
     {
         return Err("cartridge chose another ink".into());
     }
+    // Physical PPU palette bytes are independent of the CPU's selected ink.
+    const INKS: [[u8; 16]; 4] = [
+        [15, 6, 22, 54, 15, 7, 22, 38, 15, 6, 38, 55, 15, 22, 39, 48],
+        [15, 7, 23, 39, 15, 8, 24, 40, 15, 7, 39, 56, 15, 23, 40, 48],
+        [15, 9, 25, 41, 15, 10, 26, 42, 15, 9, 41, 57, 15, 25, 42, 48],
+        [15, 1, 17, 33, 15, 2, 18, 34, 15, 12, 44, 49, 15, 17, 33, 48],
+    ];
+    for index in 0..16 {
+        let color = match (index >= 8, img.second) {
+            (true, Some(second)) => INKS[second][index - 8],
+            _ => INKS[img.first][index],
+        };
+        if n.palette[index] != color {
+            return Err(format!("wrong PPU ink at {index}"));
+        }
+    }
     for y in 0..16 {
         for x in 0..16 {
             let i = y * 64 + x * 2;
@@ -123,6 +139,13 @@ pub fn verify(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), Stri
         let mut n = NesState::from_bytes(&rom, RunConfig::default())?;
         step(&mut n, 0, 40)?;
         type_text(&mut n, prompt)?;
+        if prompt.len() == 24 {
+            // The next key press must preserve the full visible draft.
+            tap(&mut n, 128)?;
+            if &n.nametable[0x103..0x11b] != prompt.as_bytes() {
+                return Err("full draft changed on a 25th key press".into());
+            }
+        }
         let start = n.frame_count;
         tap(&mut n, 16)?;
         wait(&mut n)?;
