@@ -1,0 +1,1328 @@
+{
+  "stock": {
+    "context_limit": 84,
+    "controller_driver_sha256": "6a2aaf4c3a9d1d54d74b89756d6d99bf27899f243daaa2879868403b477e1cf4",
+    "decoding": "greedy",
+    "emulator": "ricohlm-cli",
+    "emulator_source_sha256": "7602d6de7fe7cbdb7cbeb797f4b0872cb86912e29392788d1c5e8d80b6390a4f",
+    "max_output_tokens_including_eos": 8,
+    "model_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
+    "panel_sha256": "48cbd9668892d0b51ca36a432f4977e585719ca29b72bf82f050382e5a3d05e3",
+    "protocol": "cold-boot-pad-editor-v1",
+    "region": "NTSC",
+    "results": [
+      {
+        "cases": [
+          {
+            "eos": false,
+            "first_glyph_frames": 3649,
+            "first_token_frames": 3648,
+            "input_ids": [
+              1,
+              346,
+              306,
+              414
+            ],
+            "last_token_frames": 11012,
+            "parity": "T2 pass",
+            "prompt": "Hello",
+            "submit_frame": 478,
+            "task": "greeting",
+            "text": "was a little girl named Lily",
+            "tokens": [
+              [
+                3,
+                286,
+                11602
+              ],
+              [
+                4,
+                261,
+                58841
+              ],
+              [
+                5,
+                376,
+                9410
+              ],
+              [
+                6,
+                298,
+                51744
+              ],
+              [
+                7,
+                315,
+                5299
+              ],
+              [
+                8,
+                421,
+                43685
+              ],
+              [
+                9,
+                395,
+                49337
+              ],
+              [
+                10,
+                317,
+                17230
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 9395,
+            "first_token_frames": 8329,
+            "input_ids": [
+              1,
+              410,
+              448,
+              415,
+              414,
+              261,
+              276,
+              364,
+              450
+            ],
+            "last_token_frames": 15952,
+            "parity": "T2 pass",
+            "prompt": "Who are you?",
+            "submit_frame": 774,
+            "task": "question",
+            "text": "Whiskers,",
+            "tokens": [
+              [
+                8,
+                410,
+                64014
+              ],
+              [
+                9,
+                448,
+                7089
+              ],
+              [
+                10,
+                415,
+                28807
+              ],
+              [
+                11,
+                293,
+                4
+              ],
+              [
+                12,
+                433,
+                32153
+              ],
+              [
+                13,
+                285,
+                2459
+              ],
+              [
+                14,
+                419,
+                53318
+              ],
+              [
+                15,
+                432,
+                13065
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 3651,
+            "first_token_frames": 3650,
+            "input_ids": [
+              1,
+              403,
+              407,
+              261
+            ],
+            "last_token_frames": 11010,
+            "parity": "T2 pass",
+            "prompt": "Once upon a",
+            "submit_frame": 694,
+            "task": "story",
+            "text": "time, there was a little gir",
+            "tokens": [
+              [
+                3,
+                378,
+                60092
+              ],
+              [
+                4,
+                432,
+                38658
+              ],
+              [
+                5,
+                383,
+                43384
+              ],
+              [
+                6,
+                286,
+                26660
+              ],
+              [
+                7,
+                261,
+                2481
+              ],
+              [
+                8,
+                376,
+                40115
+              ],
+              [
+                9,
+                298,
+                13106
+              ],
+              [
+                10,
+                315,
+                36761
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 3634,
+            "first_token_frames": 3633,
+            "input_ids": [
+              1,
+              368,
+              315,
+              418
+            ],
+            "last_token_frames": 10957,
+            "parity": "T2 pass",
+            "prompt": "Bird",
+            "submit_frame": 470,
+            "task": "activity",
+            "text": "ie was a little boy",
+            "tokens": [
+              [
+                3,
+                417,
+                9057
+              ],
+              [
+                4,
+                411,
+                64258
+              ],
+              [
+                5,
+                286,
+                57124
+              ],
+              [
+                6,
+                261,
+                36395
+              ],
+              [
+                7,
+                376,
+                15439
+              ],
+              [
+                8,
+                268,
+                44191
+              ],
+              [
+                9,
+                414,
+                384
+              ],
+              [
+                10,
+                422,
+                1344
+              ]
+            ]
+          }
+        ],
+        "rom_sha256": "eebf5639fc31d10b1c7c13259449e3675345f24f2ce0377775da6f0956662fae",
+        "target": "stock-sxrom"
+      },
+      {
+        "cases": [
+          {
+            "eos": false,
+            "first_glyph_frames": 2572,
+            "first_token_frames": 2571,
+            "input_ids": [
+              1,
+              346,
+              306,
+              414
+            ],
+            "last_token_frames": 7714,
+            "parity": "T2 pass",
+            "prompt": "Hello",
+            "submit_frame": 425,
+            "task": "greeting",
+            "text": "was a little girl named Lily",
+            "tokens": [
+              [
+                3,
+                286,
+                11602
+              ],
+              [
+                4,
+                261,
+                58841
+              ],
+              [
+                5,
+                376,
+                9410
+              ],
+              [
+                6,
+                298,
+                51744
+              ],
+              [
+                7,
+                315,
+                5299
+              ],
+              [
+                8,
+                421,
+                43685
+              ],
+              [
+                9,
+                395,
+                49337
+              ],
+              [
+                10,
+                317,
+                17230
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 6596,
+            "first_token_frames": 5853,
+            "input_ids": [
+              1,
+              410,
+              448,
+              415,
+              414,
+              261,
+              276,
+              364,
+              450
+            ],
+            "last_token_frames": 11126,
+            "parity": "T2 pass",
+            "prompt": "Who are you?",
+            "submit_frame": 721,
+            "task": "question",
+            "text": "Whiskers,",
+            "tokens": [
+              [
+                8,
+                410,
+                64014
+              ],
+              [
+                9,
+                448,
+                7089
+              ],
+              [
+                10,
+                415,
+                28807
+              ],
+              [
+                11,
+                293,
+                4
+              ],
+              [
+                12,
+                433,
+                32153
+              ],
+              [
+                13,
+                285,
+                2459
+              ],
+              [
+                14,
+                419,
+                53318
+              ],
+              [
+                15,
+                432,
+                13065
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 2574,
+            "first_token_frames": 2573,
+            "input_ids": [
+              1,
+              403,
+              407,
+              261
+            ],
+            "last_token_frames": 7705,
+            "parity": "T2 pass",
+            "prompt": "Once upon a",
+            "submit_frame": 641,
+            "task": "story",
+            "text": "time, there was a little gir",
+            "tokens": [
+              [
+                3,
+                378,
+                60092
+              ],
+              [
+                4,
+                432,
+                38658
+              ],
+              [
+                5,
+                383,
+                43384
+              ],
+              [
+                6,
+                286,
+                26660
+              ],
+              [
+                7,
+                261,
+                2481
+              ],
+              [
+                8,
+                376,
+                40115
+              ],
+              [
+                9,
+                298,
+                13106
+              ],
+              [
+                10,
+                315,
+                36761
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 2562,
+            "first_token_frames": 2561,
+            "input_ids": [
+              1,
+              368,
+              315,
+              418
+            ],
+            "last_token_frames": 7675,
+            "parity": "T2 pass",
+            "prompt": "Bird",
+            "submit_frame": 417,
+            "task": "activity",
+            "text": "ie was a little boy",
+            "tokens": [
+              [
+                3,
+                417,
+                9057
+              ],
+              [
+                4,
+                411,
+                64258
+              ],
+              [
+                5,
+                286,
+                57124
+              ],
+              [
+                6,
+                261,
+                36395
+              ],
+              [
+                7,
+                376,
+                15439
+              ],
+              [
+                8,
+                268,
+                44191
+              ],
+              [
+                9,
+                414,
+                384
+              ],
+              [
+                10,
+                422,
+                1344
+              ]
+            ]
+          }
+        ],
+        "rom_sha256": "cb56c1a79af03658031a7bec019e191c964ae591990e5a0bb2b5bd2c73695bfc",
+        "target": "stock-mmc5"
+      }
+    ],
+    "schema": 1,
+    "tables_crc16": 29746,
+    "tokenizer_sha256": "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312",
+    "workload": "terminal"
+  },
+  "scratch": {
+    "context_limit": 84,
+    "controller_driver_sha256": "6a2aaf4c3a9d1d54d74b89756d6d99bf27899f243daaa2879868403b477e1cf4",
+    "decoding": "greedy",
+    "emulator": "ricohlm-cli",
+    "emulator_source_sha256": "7602d6de7fe7cbdb7cbeb797f4b0872cb86912e29392788d1c5e8d80b6390a4f",
+    "max_output_tokens_including_eos": 8,
+    "model_sha256": "ae80e954fff132c00a70c9042ac9838b91540f01f552c550a03439cfcf3be990",
+    "panel_sha256": "48cbd9668892d0b51ca36a432f4977e585719ca29b72bf82f050382e5a3d05e3",
+    "protocol": "cold-boot-pad-editor-v1",
+    "region": "NTSC",
+    "results": [
+      {
+        "cases": [
+          {
+            "eos": true,
+            "first_glyph_frames": 3681,
+            "first_token_frames": 3680,
+            "input_ids": [
+              1,
+              346,
+              306,
+              414
+            ],
+            "last_token_frames": 6830,
+            "parity": "T2 pass",
+            "prompt": "Hello",
+            "submit_frame": 484,
+            "task": "greeting",
+            "text": "lll",
+            "tokens": [
+              [
+                3,
+                421,
+                61349
+              ],
+              [
+                4,
+                421,
+                5993
+              ],
+              [
+                5,
+                421,
+                38337
+              ],
+              [
+                6,
+                2,
+                18449
+              ]
+            ]
+          },
+          {
+            "eos": true,
+            "first_glyph_frames": null,
+            "first_token_frames": 8459,
+            "input_ids": [
+              1,
+              410,
+              448,
+              415,
+              414,
+              261,
+              276,
+              364,
+              450
+            ],
+            "last_token_frames": 8459,
+            "parity": "T2 pass",
+            "prompt": "Who are you?",
+            "submit_frame": 780,
+            "task": "question",
+            "text": "",
+            "tokens": [
+              [
+                8,
+                2,
+                31597
+              ]
+            ]
+          },
+          {
+            "eos": true,
+            "first_glyph_frames": 3684,
+            "first_token_frames": 3683,
+            "input_ids": [
+              1,
+              403,
+              407,
+              261
+            ],
+            "last_token_frames": 6829,
+            "parity": "T2 pass",
+            "prompt": "Once upon a",
+            "submit_frame": 700,
+            "task": "story",
+            "text": "lling",
+            "tokens": [
+              [
+                3,
+                421,
+                61349
+              ],
+              [
+                4,
+                421,
+                5993
+              ],
+              [
+                5,
+                299,
+                44374
+              ],
+              [
+                6,
+                2,
+                14195
+              ]
+            ]
+          },
+          {
+            "eos": true,
+            "first_glyph_frames": 3681,
+            "first_token_frames": 3680,
+            "input_ids": [
+              1,
+              368,
+              315,
+              418
+            ],
+            "last_token_frames": 4719,
+            "parity": "T2 pass",
+            "prompt": "Bird",
+            "submit_frame": 476,
+            "task": "activity",
+            "text": "ing",
+            "tokens": [
+              [
+                3,
+                299,
+                55090
+              ],
+              [
+                4,
+                2,
+                64707
+              ]
+            ]
+          }
+        ],
+        "rom_sha256": "9664e568018040d6fab367c1f6699735409d5c26ec1acf64e4a839c653605f96",
+        "target": "stock-sxrom"
+      },
+      {
+        "cases": [
+          {
+            "eos": true,
+            "first_glyph_frames": 2600,
+            "first_token_frames": 2599,
+            "input_ids": [
+              1,
+              346,
+              306,
+              414
+            ],
+            "last_token_frames": 4806,
+            "parity": "T2 pass",
+            "prompt": "Hello",
+            "submit_frame": 429,
+            "task": "greeting",
+            "text": "lll",
+            "tokens": [
+              [
+                3,
+                421,
+                61349
+              ],
+              [
+                4,
+                421,
+                5993
+              ],
+              [
+                5,
+                421,
+                38337
+              ],
+              [
+                6,
+                2,
+                18449
+              ]
+            ]
+          },
+          {
+            "eos": true,
+            "first_glyph_frames": null,
+            "first_token_frames": 5946,
+            "input_ids": [
+              1,
+              410,
+              448,
+              415,
+              414,
+              261,
+              276,
+              364,
+              450
+            ],
+            "last_token_frames": 5946,
+            "parity": "T2 pass",
+            "prompt": "Who are you?",
+            "submit_frame": 725,
+            "task": "question",
+            "text": "",
+            "tokens": [
+              [
+                8,
+                2,
+                31597
+              ]
+            ]
+          },
+          {
+            "eos": true,
+            "first_glyph_frames": 2600,
+            "first_token_frames": 2599,
+            "input_ids": [
+              1,
+              403,
+              407,
+              261
+            ],
+            "last_token_frames": 4807,
+            "parity": "T2 pass",
+            "prompt": "Once upon a",
+            "submit_frame": 645,
+            "task": "story",
+            "text": "lling",
+            "tokens": [
+              [
+                3,
+                421,
+                61349
+              ],
+              [
+                4,
+                421,
+                5993
+              ],
+              [
+                5,
+                299,
+                44374
+              ],
+              [
+                6,
+                2,
+                14195
+              ]
+            ]
+          },
+          {
+            "eos": true,
+            "first_glyph_frames": 2601,
+            "first_token_frames": 2600,
+            "input_ids": [
+              1,
+              368,
+              315,
+              418
+            ],
+            "last_token_frames": 3332,
+            "parity": "T2 pass",
+            "prompt": "Bird",
+            "submit_frame": 421,
+            "task": "activity",
+            "text": "ing",
+            "tokens": [
+              [
+                3,
+                299,
+                55090
+              ],
+              [
+                4,
+                2,
+                64707
+              ]
+            ]
+          }
+        ],
+        "rom_sha256": "25c0fcbd292566ea268a226156d5718f5dcb1d014b297fef5d018d2531b016dc",
+        "target": "stock-mmc5"
+      }
+    ],
+    "schema": 1,
+    "tables_crc16": 50621,
+    "tokenizer_sha256": "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312",
+    "workload": "terminal"
+  },
+  "warm": {
+    "context_limit": 84,
+    "controller_driver_sha256": "6a2aaf4c3a9d1d54d74b89756d6d99bf27899f243daaa2879868403b477e1cf4",
+    "decoding": "greedy",
+    "emulator": "ricohlm-cli",
+    "emulator_source_sha256": "7602d6de7fe7cbdb7cbeb797f4b0872cb86912e29392788d1c5e8d80b6390a4f",
+    "max_output_tokens_including_eos": 8,
+    "model_sha256": "baed6c7fb4d23d7f59257a902ce7956ef2d69ce147b4d9e59bd2be1256037d0a",
+    "panel_sha256": "48cbd9668892d0b51ca36a432f4977e585719ca29b72bf82f050382e5a3d05e3",
+    "protocol": "cold-boot-pad-editor-v1",
+    "region": "NTSC",
+    "results": [
+      {
+        "cases": [
+          {
+            "eos": false,
+            "first_glyph_frames": 3652,
+            "first_token_frames": 3651,
+            "input_ids": [
+              1,
+              346,
+              306,
+              414
+            ],
+            "last_token_frames": 11024,
+            "parity": "T2 pass",
+            "prompt": "Hello",
+            "submit_frame": 477,
+            "task": "greeting",
+            "text": "s Timmy playing with his toy",
+            "tokens": [
+              [
+                3,
+                419,
+                17667
+              ],
+              [
+                4,
+                405,
+                13669
+              ],
+              [
+                5,
+                337,
+                60364
+              ],
+              [
+                6,
+                299,
+                7861
+              ],
+              [
+                7,
+                335,
+                56017
+              ],
+              [
+                8,
+                345,
+                34230
+              ],
+              [
+                9,
+                267,
+                61355
+              ],
+              [
+                10,
+                422,
+                41972
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 9413,
+            "first_token_frames": 8344,
+            "input_ids": [
+              1,
+              410,
+              448,
+              415,
+              414,
+              261,
+              276,
+              364,
+              450
+            ],
+            "last_token_frames": 15977,
+            "parity": "T2 pass",
+            "prompt": "Who are you?",
+            "submit_frame": 773,
+            "task": "question",
+            "text": "Whiskers:",
+            "tokens": [
+              [
+                8,
+                410,
+                64014
+              ],
+              [
+                9,
+                448,
+                7089
+              ],
+              [
+                10,
+                415,
+                28807
+              ],
+              [
+                11,
+                293,
+                4
+              ],
+              [
+                12,
+                433,
+                32153
+              ],
+              [
+                13,
+                285,
+                2459
+              ],
+              [
+                14,
+                419,
+                53318
+              ],
+              [
+                15,
+                467,
+                28016
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 3653,
+            "first_token_frames": 3652,
+            "input_ids": [
+              1,
+              403,
+              407,
+              261
+            ],
+            "last_token_frames": 11017,
+            "parity": "T2 pass",
+            "prompt": "Once upon a",
+            "submit_frame": 693,
+            "task": "story",
+            "text": "time, there was a little gir",
+            "tokens": [
+              [
+                3,
+                378,
+                60092
+              ],
+              [
+                4,
+                432,
+                38658
+              ],
+              [
+                5,
+                383,
+                43384
+              ],
+              [
+                6,
+                286,
+                26660
+              ],
+              [
+                7,
+                261,
+                2481
+              ],
+              [
+                8,
+                376,
+                40115
+              ],
+              [
+                9,
+                298,
+                13106
+              ],
+              [
+                10,
+                315,
+                36761
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 3643,
+            "first_token_frames": 3642,
+            "input_ids": [
+              1,
+              368,
+              315,
+              418
+            ],
+            "last_token_frames": 11006,
+            "parity": "T2 pass",
+            "prompt": "Bird",
+            "submit_frame": 469,
+            "task": "activity",
+            "text": "ie loved to play with his",
+            "tokens": [
+              [
+                3,
+                417,
+                9057
+              ],
+              [
+                4,
+                411,
+                64258
+              ],
+              [
+                5,
+                401,
+                54402
+              ],
+              [
+                6,
+                396,
+                9981
+              ],
+              [
+                7,
+                267,
+                24105
+              ],
+              [
+                8,
+                337,
+                46420
+              ],
+              [
+                9,
+                335,
+                63066
+              ],
+              [
+                10,
+                345,
+                59102
+              ]
+            ]
+          }
+        ],
+        "rom_sha256": "f630f26349932cada8dda9090858bf622af167cf1d61be7fe9e5912d0a8bcc39",
+        "target": "stock-sxrom"
+      },
+      {
+        "cases": [
+          {
+            "eos": false,
+            "first_glyph_frames": 2578,
+            "first_token_frames": 2577,
+            "input_ids": [
+              1,
+              346,
+              306,
+              414
+            ],
+            "last_token_frames": 7722,
+            "parity": "T2 pass",
+            "prompt": "Hello",
+            "submit_frame": 424,
+            "task": "greeting",
+            "text": "s Timmy playing with his toy",
+            "tokens": [
+              [
+                3,
+                419,
+                17667
+              ],
+              [
+                4,
+                405,
+                13669
+              ],
+              [
+                5,
+                337,
+                60364
+              ],
+              [
+                6,
+                299,
+                7861
+              ],
+              [
+                7,
+                335,
+                56017
+              ],
+              [
+                8,
+                345,
+                34230
+              ],
+              [
+                9,
+                267,
+                61355
+              ],
+              [
+                10,
+                422,
+                41972
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 6611,
+            "first_token_frames": 5865,
+            "input_ids": [
+              1,
+              410,
+              448,
+              415,
+              414,
+              261,
+              276,
+              364,
+              450
+            ],
+            "last_token_frames": 11147,
+            "parity": "T2 pass",
+            "prompt": "Who are you?",
+            "submit_frame": 720,
+            "task": "question",
+            "text": "Whiskers:",
+            "tokens": [
+              [
+                8,
+                410,
+                64014
+              ],
+              [
+                9,
+                448,
+                7089
+              ],
+              [
+                10,
+                415,
+                28807
+              ],
+              [
+                11,
+                293,
+                4
+              ],
+              [
+                12,
+                433,
+                32153
+              ],
+              [
+                13,
+                285,
+                2459
+              ],
+              [
+                14,
+                419,
+                53318
+              ],
+              [
+                15,
+                467,
+                28016
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 2579,
+            "first_token_frames": 2578,
+            "input_ids": [
+              1,
+              403,
+              407,
+              261
+            ],
+            "last_token_frames": 7720,
+            "parity": "T2 pass",
+            "prompt": "Once upon a",
+            "submit_frame": 640,
+            "task": "story",
+            "text": "time, there was a little gir",
+            "tokens": [
+              [
+                3,
+                378,
+                60092
+              ],
+              [
+                4,
+                432,
+                38658
+              ],
+              [
+                5,
+                383,
+                43384
+              ],
+              [
+                6,
+                286,
+                26660
+              ],
+              [
+                7,
+                261,
+                2481
+              ],
+              [
+                8,
+                376,
+                40115
+              ],
+              [
+                9,
+                298,
+                13106
+              ],
+              [
+                10,
+                315,
+                36761
+              ]
+            ]
+          },
+          {
+            "eos": false,
+            "first_glyph_frames": 2571,
+            "first_token_frames": 2570,
+            "input_ids": [
+              1,
+              368,
+              315,
+              418
+            ],
+            "last_token_frames": 7710,
+            "parity": "T2 pass",
+            "prompt": "Bird",
+            "submit_frame": 416,
+            "task": "activity",
+            "text": "ie loved to play with his",
+            "tokens": [
+              [
+                3,
+                417,
+                9057
+              ],
+              [
+                4,
+                411,
+                64258
+              ],
+              [
+                5,
+                401,
+                54402
+              ],
+              [
+                6,
+                396,
+                9981
+              ],
+              [
+                7,
+                267,
+                24105
+              ],
+              [
+                8,
+                337,
+                46420
+              ],
+              [
+                9,
+                335,
+                63066
+              ],
+              [
+                10,
+                345,
+                59102
+              ]
+            ]
+          }
+        ],
+        "rom_sha256": "710d1abebb188e666f013af4a7c6ac3813b29eaba8c3775d996fb1b19ca4dd97",
+        "target": "stock-mmc5"
+      }
+    ],
+    "schema": 1,
+    "tables_crc16": 45857,
+    "tokenizer_sha256": "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312",
+    "workload": "terminal"
+  }
+}

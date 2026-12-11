@@ -1,0 +1,1 @@
+{"version":1,"budget":8,"cases":[{"task":"greeting","prompt":"Hello"},{"task":"question","prompt":"Who are you?"},{"task":"story","prompt":"Once upon a"},{"task":"activity","prompt":"Bird"}]}

@@ -28,6 +28,8 @@ The stock checkpoint and tokenizer come from tinyllamas. This project implements
 
 Train your own cartridge-fit model from local text or a public dataset, then compare its held-out output to stock. [Public-text student and build instructions](docs/external-student.md).
 
+Compare stock and custom models on the same controller prompts, then run the game, music and rendering workloads. [NES console bench](docs/console-bench.md).
+
 ## What varies during play?
 
 The terminal runs the transformer one token at a time. What comes next depends on the prompt, previous tokens and decoding settings. Greedy decoding repeats a run exactly. Sampling can choose among plausible next tokens, and a fixed seed makes that choice reproducible. The parity checks replay the same conditions so a difference between the NES and the reference exposes a bug. [Decoder comparisons](docs/harness-and-evals.md) and [6502 numerical rules](docs/math.md).

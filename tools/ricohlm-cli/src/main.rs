@@ -4,6 +4,7 @@
 
 mod agent;
 mod audit;
+mod console_bench;
 mod convert;
 mod corpus_eval;
 mod evals;
@@ -106,6 +107,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
             Run independent MesenCE 2.2.1 Midnight Signal full-game suite (#19)
   playtest  [--json]
             Run zero-cost Rust 2x2 graph coverage & rough-edge pad fuzzer (#25)
+  console-bench terminal [model manifest-or-stock] | play | music | display | routes
   speedrun  [--seed N] [--budget N] [--json]
             Run zero-cost evolutionary speedrun bench (Midnight Signal + Comet Dispatch, #25)
   hygiene   Run repository hygiene & policy check
@@ -910,6 +912,7 @@ fn main() -> ExitCode {
     }
 
     let res = match args[0].as_str() {
+        "console-bench" => console_bench::run(Path::new("."), &args[1..]),
         "player-check" => player::verify(Path::new(".")),
         "player" => player::run(Path::new("."), &args[1..]),
         "music-check" => match &args[1..] {
@@ -1215,6 +1218,7 @@ fn main() -> ExitCode {
                 starter_checks::run(&root, &model, &tok)?;
                 scene_profile::run(&root)?;
                 player::verify(&root)?;
+                console_bench::run(&root, &["terminal".into()])?;
                 ternary::run(&root,None)?;
                 verify::verify_research_roms(&root, &tables, caps)?;
                 // Deep ROM preflight (#29) across all built ROMs + zero-cost playtest & speedrun (#25)
