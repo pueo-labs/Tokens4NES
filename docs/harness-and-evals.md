@@ -40,7 +40,49 @@ Intervals resample whole stories (percentile bootstrap, 10,000 resamples, fixed 
 
 **Which top-1 figure to cite.** Three sets report float-to-integer top-1 agreement, and they answer different questions. The 300-story figure (95.45%, 66,296 positions) is the headline estimate: it is the largest held-out set and its interval is narrow. The T3 figure (96.67%, 240 positions from five receipt prompts) is a regression gate, and its Wilson interval of 93.56% to 98.30% is too wide to compare models. The 8-passage figure (94.92%, 394 positions) is a smoke check whose 92.29% to 96.69% interval only just clears the 92% gate. Cite the set with the number, and compare models only on the 300-story set or larger.
 
-Ties prefer the lowest token ID. KL uses both vocabulary softmax distributions without smoothing. The full-excerpt float BPB rounds to the comparison value 0.8177. Integer BPB is 0.36% above 0.8210. The independently built SNES Rust reference reproduced all six full-excerpt metrics in the first row on the same corpus. The original NumPy notebook and its exact inputs remain unavailable. The historical comparison's 96.85% top-1 and 0.0044 KL remain unreproduced. [Cross-console comparison](https://github.com/pueo-labs/Tokens4NES/issues/54)
+Ties prefer the lowest token ID. KL uses both vocabulary softmax distributions without smoothing. The full-excerpt float BPB rounds to the comparison value 0.8177. Integer BPB is 0.36% above 0.8210. The independently built SNES Rust reference reproduced all six full-excerpt metrics in the first row on the same corpus. The original NumPy notebook and its exact inputs remain unavailable. The historical comparison's 96.85% top-1 and 0.0044 KL are reproduced by int8 weights and int8 activations alone, not by the cart rule; see the next subsection. [Cross-console comparison](https://github.com/pueo-labs/Tokens4NES/issues/54)
+
+### Where the 300-story gap comes from
+
+`eval-ablation` runs one host transformer in which each arithmetic stage follows either float64 or the cart integer rule. The stages are W (int8 per-row weights and Q11 gains), A (int8 activations at matvec inputs and in the KV cache), Q (Q-format accumulators, rescale rounding and the cart block quantizer), N (integer RMSNorm), S (integer softmax and attention), F (integer SiLU and SwiGLU), R (Q14 RoPE tables) and L (Q9 logits). With A on and Q off, activations use the usual float per-vector absmax rule. With all stages on, the run checks that the logits equal `CorpusOracle` at every one of the 66,296 positions, and fails otherwise. Every row is scored against the float32 reference with the metric code of the table above: the same token stream, ties to the lowest token ID, and unsmoothed KL(float to stage). Saturations count residual values outside the Q4.11 range. They are clamped only when Q is on.
+
+Measured, full story context, 300 stories, intervals resample whole stories (10,000 resamples, seed 0x7433):
+
+| Stages | Top 1 | 95% interval | Top 5 | Mean KL, nats | 95% interval | Stage BPB | Saturations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| float64, no integer stage | 100.0000% | 100.00 to 100.00 | 100.0000% | 0.000000 | 0 to 0 | 0.817696 | 4 |
+| W | 98.8717% | 98.79 to 98.95 | 100.0000% | 0.000547 | 0.000536 to 0.000559 | 0.818192 | 4 |
+| W A | **96.9289%** | 96.79 to 97.06 | 99.9985% | **0.004326** | 0.004225 to 0.004429 | **0.820746** | 4 |
+| W A Q | 96.0752% | 95.93 to 96.22 | 99.9879% | 0.006578 | 0.006410 to 0.006750 | 0.822149 | 4 |
+| W A Q N | 95.8459% | 95.69 to 96.00 | 99.9849% | 0.007580 | 0.007380 to 0.007782 | 0.822931 | 5 |
+| W A Q N S | 95.6272% | 95.46 to 95.79 | 99.9909% | 0.008300 | 0.008096 to 0.008510 | 0.823901 | 4 |
+| W A Q N S F | 95.5442% | 95.37 to 95.72 | 99.9909% | 0.008317 | 0.008121 to 0.008520 | 0.823335 | 4 |
+| W A Q N S F R | 95.5367% | 95.37 to 95.71 | 99.9909% | 0.008353 | 0.008166 to 0.008546 | 0.823860 | 4 |
+| all eight (cart rule) | 95.4537% | 95.28 to 95.62 | 99.9925% | 0.008589 | 0.008399 to 0.008784 | 0.823991 | 4 |
+| historical NumPy reference | 96.85% | not given | 100% | 0.0044 | not given | 0.8210 | 4 |
+
+The full table, with every cart-minus-one-stage and single-stage row and the variant metrics below, is in the JSON output. Removing one stage from the cart rule raises top 1 most for A (to 98.03%), then Q (96.42%), N (95.85%), S (95.79%) and W (95.74%). F, R and L each move it by less than 0.1 point.
+
+**Conclusion.** The W A row reproduces the historical reference: int8 per-row weights and int8 per-vector absmax activations, with float accumulation, float RMSNorm, float softmax, float SiLU, exact RoPE and float logits. Its top 1 interval contains 96.85%. Its KL point estimate of 0.004326 rounds to 0.0043, and its interval reaches 0.00443. The reverse KL(stage to float) is 0.004355, which rounds to 0.0044. Top 5 rounds to 100.00%. BPB is 0.820746, 0.03% below 0.8210, and the four saturations are float residuals beyond the Q4.11 range that exist even without quantization. No other row matches all five figures. The reference therefore measured a weight-and-activation int8 simulation, not the cart rule. The cart rule is expected to score lower, and the #54 acceptance should compare the cart against its own oracle (95.45%, 0.008589) rather than against 96.85% and 0.0044. This identification rests on matching aggregates. The original evaluator remains lost, so it is the best-fitting stage, not a recovered script.
+
+**Which stage costs the most.** Of the 1.48-point drop from W A (96.93%) to the cart rule (95.45%), Q accounts for 0.85 points, N 0.23, S 0.22, F 0.08, R 0.01 and L 0.08 in the cumulative order above. Inside Q, three more W A rows swap only the activation quantizer:
+
+| W A activation quantizer | Top 1 | 95% interval | Mean KL, nats | Stage BPB |
+| --- | ---: | ---: | ---: | ---: |
+| float absmax | 96.9289% | 96.79 to 97.06 | 0.004326 | 0.820746 |
+| float absmax on the Q11 or Q9 grid | 96.8867% | 96.75 to 97.02 | 0.004299 | 0.820783 |
+| one rounding at the cart block scale (docs/math.md 2.2) | 96.7630% | 96.63 to 96.90 | 0.004464 | 0.820825 |
+| cart block quantizer (`quantize_vec_i16`) | 96.2004% | 96.04 to 96.36 | 0.006473 | 0.821965 |
+
+Most of Q is the block quantizer. [docs/math.md](math.md) section 2.2 states `q = clamp(round(v / t))`. The implemented quantizer first rounds each value to the 8-bit normalized grid, then multiplies by an 8-bit reciprocal and rounds again, so by derivation an element can land up to about one step from its value instead of half a step. The measured cost of that double rounding is about 0.56 point of top 1 and 0.002 nats of KL in the W A setting. This report does not change cart arithmetic. Whether the 6502 kernel should round once is an open question for the maintainer.
+
+**Simpler explanations, measured on the cart rule.** Tie rule: ties to the highest ID give 95.4477%, and counting any tie as agreement gives 95.4688%, so ruled out. Top 1 against the reference token: the cart argmax equals the next token at 66.3585% and the float argmax at 66.6450%, nowhere near 96.85%, so ruled out. KL direction: KL(stage to float) is 0.008718, so ruled out. Smoothing: Q9 logits are bounded by plus or minus 64, so no probability reaches zero and smoothing cannot halve the KL (bound, not run). BOS: dropping each story's first prediction gives 95.4331% and KL 0.008626, so ruled out. EOS: adding one target per story adds at most 300 positions, which cannot lift top 1 above 95.47% (bound). Clipping: a literal 480-byte slice adds 1,003 bytes and so at most 1,003 positions, which cannot lift top 1 above 95.52% or lower KL below 0.0084 (bound). Float precision: the float64 host row agrees with the float32 reference at 100.0000% top 1 and 0.000000 KL, so the reference's float64 arithmetic does not matter.
+
+Reproduce (several minutes on 16 threads; `--stories N` runs a prefix):
+
+```bash
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- eval-ablation --out build/eval-ablation.json
+```
 
 ---
 
