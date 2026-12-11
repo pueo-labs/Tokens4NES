@@ -85,18 +85,8 @@ crc16_bank_8000:
     sta ZP_PLO
     lda #$80
     sta ZP_PLO+1
-@pg_loop:
-    ldy #0
-@bt_loop:
-    lda (ZP_PLO),y
-    jsr crc16_update_byte
-    iny
-    bne @bt_loop
-    inc ZP_PLO+1
-    lda ZP_PLO+1
-    cmp #$C0
-    bne @pg_loop
-    rts
+    ldx #64                         ; 64 pages = 16 KiB at $8000-$BFFF
+    jmp crc16_pages
 
 .ifndef USE_MMC5
 ; Upload 4 KiB phosphor font and postcard art from PRG-ROM Bank 21 ($8000-$87FF) to PPU CHR-RAM $0000
