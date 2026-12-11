@@ -33,7 +33,7 @@ pub fn features(text: &str, seed: u8) -> Vec<usize> {
     add(124 + usize::from(seed & 3));
     active
 }
-fn rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+pub(super) fn rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
     INDEX.lines().map(|l| {
         let mut p = l.split_whitespace();
         (p.next().unwrap(), p.next().unwrap(), p.next().unwrap())
@@ -91,7 +91,7 @@ pub fn fetch(dir: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-fn drawings(dir: &Path, word: &str, sha: &str) -> Result<Vec<Vec<u8>>, String> {
+pub(super) fn drawings(dir: &Path, word: &str, sha: &str) -> Result<Vec<Vec<u8>>, String> {
     let b = super::bounded_file(&dir.join(format!("{word}.npy")), 50256)?;
     if b.len() != 50256
         || sha256_hex(&b) != sha
@@ -113,6 +113,9 @@ fn ink(word: &str) -> usize {
     }
 }
 pub fn train(dir: &Path) -> Result<Vec<u8>, String> {
+    fit(dir, 1., 1.)
+}
+pub(super) fn fit(dir: &Path, noun_weight: f64, base_pen: f64) -> Result<Vec<u8>, String> {
     // Ridge regression accumulates sparse caption features against native pixel
     // intensities and four color scores. The last feature is the intercept.
     let mut gram = vec![0f64; N * N];
@@ -156,11 +159,12 @@ pub fn train(dir: &Path) -> Result<Vec<u8>, String> {
             ] {
                 let mut x = features(&format!("{prefix} {word}"), style as u8);
                 x.push(128);
+                let importance = if prefix.is_empty() { noun_weight } else { 1. };
                 let mut target = [0.; OUTPUT];
                 for y in 0..size {
                     for px in 0..size {
                         let k = (y * 28 / size) * 28 + px * 28 / size;
-                        let nib = [0.48, 0.58, 0.68, 0.78][style];
+                        let nib = [0.48, 0.58, 0.68, 0.78][style] * base_pen;
                         let shade = if style >= 2 && px > 0 && y > 0 {
                             f64::from(
                                 representative[((y - 1) * 28 / size) * 28 + (px - 1) * 28 / size],
@@ -176,10 +180,10 @@ pub fn train(dir: &Path) -> Result<Vec<u8>, String> {
                 target[1024 + color] = 96.;
                 for &i in &x {
                     for &j in &x {
-                        gram[i * N + j] += 1.;
+                        gram[i * N + j] += importance;
                     }
                     for (v, &t) in rhs[i * OUTPUT..(i + 1) * OUTPUT].iter_mut().zip(&target) {
-                        *v += t;
+                        *v += t * importance;
                     }
                 }
             }

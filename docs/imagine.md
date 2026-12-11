@@ -53,3 +53,5 @@ cli mesen-imagine "$work/decoder" --mesen /path/to/Mesen
 ```
 
 Open `build/imagine_sxrom.nes` to play. Only the fetch step needs the drawing server. The emulator bench types each prompt from cold boot, checks every visible tile, palette quadrant and CHR atlas bitplane, and exercises repeat, remix and cancel. MesenCE independently types CAT, reads the displayed tiles and rejects a wrong expected tile. CI rebuilds the decoder and compares the full panel, grade and screenshot directory to the checked-in versions. [Per-prompt timing and pixel, screen, model and ROM hashes](imagine-pixels.json) and [cartridge math](math.md#imagine-pixel-decoder).
+
+The [follow-up training comparison](imagine-refinement.md) reuses these weights, input drawings and gallery as its baseline.

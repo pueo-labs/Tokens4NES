@@ -1,5 +1,6 @@
 //! Read and write the versioned NES pixel decoder, and stage its mapper banks.
 pub mod learn;
+mod refine;
 use crate::nes2::sha256_hex;
 use std::{
     fs,
@@ -46,6 +47,22 @@ pub fn stage(model: &[u8], dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn save(dest: &Path, bytes: &[u8]) -> Result<String, String> {
+    let parent = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let temporary = crate::run_directory::RunDirectory::create(parent)?;
+    let hash = sha256_hex(bytes);
+    let tmp = temporary.0.join("decoder");
+    let mut file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    writeln!(file, "NES-IMAGINE-1\n{hash}")
+        .and_then(|_| file.write_all(bytes))
+        .map_err(|e| e.to_string())?;
+    drop(file);
+    fs::hard_link(tmp, dest).map_err(|e| e.to_string())?;
+    Ok(hash)
+}
 pub fn run(args: &[String]) -> Result<(), String> {
     match args {
         [op, dir] if op == "fetch" => learn::fetch(Path::new(dir)),
@@ -53,22 +70,16 @@ pub fn run(args: &[String]) -> Result<(), String> {
             println!("{}", learn::grade(Path::new(dir), &load(Path::new(model))?)?);
             Ok(())
         }
+        [op, dir, out] if op == "refine" => {
+            let (decoder, report) = refine::compare(Path::new(dir))?;
+            save(Path::new(out), &decoder)?;
+            println!("{report}");
+            Ok(())
+        }
         [op, dir, out] if op == "train" => {
             let dest = Path::new(out);
-            let parent = dest
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .unwrap_or(Path::new("."));
-            let temporary = crate::run_directory::RunDirectory::create(parent)?;
             let bytes = learn::train(Path::new(dir))?;
-            let hash = sha256_hex(&bytes);
-            let tmp = temporary.0.join("decoder");
-            let mut file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-            writeln!(file, "NES-IMAGINE-1\n{hash}")
-                .and_then(|_| file.write_all(&bytes))
-                .map_err(|e| e.to_string())?;
-            drop(file);
-            fs::hard_link(tmp, dest).map_err(|e| e.to_string())?;
+            let hash = save(dest, &bytes)?;
             println!(
                 "Imagine decoder {hash}, {} signed bytes, 32x32 pixels and four palette scores",
                 bytes.len()
@@ -76,7 +87,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         _ => {
-            Err("imagine fetch <drawing-directory> | train <drawing-directory> <new-model> | grade <drawing-directory> <model>".into())
+            Err("imagine fetch <drawing-directory> | train <drawing-directory> <new-model> | grade <drawing-directory> <model> | refine <drawing-directory> <new-model>".into())
         }
     }
 }

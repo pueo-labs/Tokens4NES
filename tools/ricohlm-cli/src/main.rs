@@ -111,7 +111,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
             Run independent MesenCE 2.2.1 Midnight Signal full-game suite (#19)
   playtest  [--json]
             Run zero-cost Rust 2x2 graph coverage & rough-edge pad fuzzer (#25)
-  imagine fetch <directory> | train <directory> <new-model> | grade <directory> <model>
+  imagine fetch <directory> | train <directory> <new-model> | grade <directory> <model> | refine <directory> <new-model>
   mesen-imagine <model> --mesen <path>
   console-bench terminal [model manifest-or-stock] | play | music | display | routes
   speedrun  [--seed N] [--budget N] [--json]

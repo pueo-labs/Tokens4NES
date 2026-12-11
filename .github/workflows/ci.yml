@@ -261,3 +261,12 @@ jobs:
           diff -u docs/imagine-grade.json "$work/grade.json"
           diff -qr docs/captures/imagine "$work/gallery"
           "$cli" mesen-imagine "$work/decoder" --mesen ~/.local/mesen/Mesen
+          "$cli" imagine refine "$work/drawings" "$work/refined" > "$work/refinement.json"
+          diff -u docs/imagine-refinement.json "$work/refinement.json"
+          "$cli" build --target imagine --image-model "$work/refined" --out-dir build --force
+          "$cli" console-bench imagine "$work/refined" "$work/refined-gallery" > "$work/refined-pixels.json"
+          diff -u docs/imagine-refined-pixels.json "$work/refined-pixels.json"
+          for subject in bicycle cat whale; do
+            cmp "docs/captures/imagine-refinement/$subject.png" "$work/refined-gallery/$subject.png"
+          done
+          "$cli" mesen-imagine "$work/refined" --mesen ~/.local/mesen/Mesen

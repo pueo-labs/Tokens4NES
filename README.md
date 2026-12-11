@@ -34,7 +34,7 @@ Compare stock and custom models on the same controller prompts, then run the gam
 
 ![Imagine cartridge output for the prompt CAT](docs/captures/imagine/cat.png)
 
-Imagine drew this cat from a typed prompt. Its small model also accepts unfamiliar words, with mixed recognition on unseen subjects. [All thirteen prompts, including misses](docs/imagine.md#how-pictures-hold-up).
+Imagine drew this cat from a typed prompt. Its small model also accepts unfamiliar words, with mixed recognition on unseen subjects. [All thirteen prompts, including misses](docs/imagine.md#how-pictures-hold-up) and [five training recipes compared on held-out drawings](docs/imagine-refinement.md).
 
 ## What varies during play?
 
