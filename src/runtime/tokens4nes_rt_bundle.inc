@@ -1,8 +1,8 @@
 ; =============================================================================
-; ricohlm One-Line Runtime Bundle Include (Issue #12)
+; Tokens4NES One-Line Runtime Bundle Include (Issue #12)
 ; =============================================================================
 ; Include this file inside your FIXED bank scope after your game code to link
-; the complete stock 6502 transformer runtime (RICOHLM_ABI_VER = $01).
+; the complete stock 6502 transformer runtime (TOKENS4NES_ABI_VER = $01).
 ; Set USE_MMC5 before including to target MMC5 (EWROM); omit for SXROM (MMC1).
 ; =============================================================================
 
@@ -28,7 +28,7 @@
 .include "src/kernels/tokenizer.inc"
 .include "src/apu_sram.inc"
 .include "src/model/forward.inc"
-.include "src/runtime/ricohlm_rt.inc"
+.include "src/runtime/tokens4nes_rt.inc"
 
 .ifndef USE_MMC5
 .align 256

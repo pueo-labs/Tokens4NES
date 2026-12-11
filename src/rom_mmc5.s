@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm EWROM (Mapper 5, MMC5) NES 2.0 ROM Image Assembly
+; Tokens4NES EWROM (Mapper 5, MMC5) NES 2.0 ROM Image Assembly
 ; =============================================================================
 ; 512 KiB PRG-ROM (32 x 16 KiB in PRG mode 1), 32 KiB battery-backed PRG-RAM,
 ; 8 KiB CHR-ROM (commercial EWROM hardware), $5205/$5206 hardware 8x8 multiplier.

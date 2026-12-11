@@ -266,7 +266,7 @@ pub fn prepare_records(
         }
     }
     let manifest_json = serde_json::to_string_pretty(&serde_json::json!({
-        "schema_version":"1.0","kind":"ricohlm_foundry_corpus","teacher_id":teacher_id,
+        "schema_version":"1.0","kind":"tokens4nes_foundry_corpus","teacher_id":teacher_id,
         "terms_review":terms_note,"seed":seed,"corpus_sha256":corpus_sha,"tokenizer_sha256":tok_sha,
         "cart_context_cap":MAX_POS,"max_record_tokens":max_total_tokens,
         "train_records":train_recs.len(),"held_out_records":held_recs.len(),
@@ -331,7 +331,7 @@ pub fn export_smoke_student(
     fs::write(out_model, &data)
         .map_err(|e| format!("failed to write {}: {}", out_model.display(), e))?;
     let manifest = format!(
-        "{{\n  \"schema_version\": \"1.0\",\n  \"kind\": \"ricohlm_custom_student\",\n  \"seed\": {},\n  \"geometry\": [64, 172, 5, 8, 4, 512],\n  \"model_sha256\": \"{}\"\n}}\n",
+        "{{\n  \"schema_version\": \"1.0\",\n  \"kind\": \"tokens4nes_custom_student\",\n  \"seed\": {},\n  \"geometry\": [64, 172, 5, 8, 4, 512],\n  \"model_sha256\": \"{}\"\n}}\n",
         seed, sha
     );
     fs::write(out_manifest, manifest)
@@ -350,7 +350,7 @@ pub fn student_identity(path: &Path) -> Result<String, String> {
     let raw = fs::read(path).map_err(|e| format!("read student manifest: {e}"))?;
     let m: Manifest =
         serde_json::from_slice(&raw).map_err(|e| format!("invalid student manifest: {e}"))?;
-    if m.kind != "ricohlm_custom_student"
+    if m.kind != "tokens4nes_custom_student"
         || m.schema_version != "1.0"
         || m.tokenizer_sha256
             .as_deref()

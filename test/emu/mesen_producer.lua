@@ -1,14 +1,14 @@
-local mode = os.getenv("RICOHLM_MODE")
+local mode = os.getenv("TOKENS4NES_MODE")
 local frame, accepted, finished = 0, 0, false
 local function ram(a) return emu.read(a, emu.memType.nesDebug) end
 local function finish(code, message)
     if finished then return end
     finished = true
-    local file = assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"), "w"))
+    local file = assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"), "w"))
     file:write(message,"\n"); file:close()
-    file = assert(io.open(os.getenv("RICOHLM_PROOF_FILE"), "w"))
-    file:write(table.concat({"mesen-case-v1",mode,os.getenv("RICOHLM_CAPTURE_PFX"),
-        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("RICOHLM_ROM_SHA256")},"\n"),"\n")
+    file = assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"), "w"))
+    file:write(table.concat({"mesen-case-v1",mode,os.getenv("TOKENS4NES_CAPTURE_PFX"),
+        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("TOKENS4NES_ROM_SHA256")},"\n"),"\n")
     file:close()
     emu.stop(code)
 end

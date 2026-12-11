@@ -1,5 +1,5 @@
 -- A normal pad walk through two boards. The world owns the lookup results.
-local mode = os.getenv("RICOHLM_MODE")
+local mode = os.getenv("TOKENS4NES_MODE")
 local routes = {
     {"right+b", "POSTS: LIVE TOWN CRIER", 1, 0, false},
     {"right", "M1: MILL OPENS AT DAWN.", 1, 1, true},
@@ -16,11 +16,11 @@ local frame, idx, start, tap, delay, emits, baseline = 0,0,0,nil,220,0,0
 local done=false
 local function finish(code, msg)
     done=true
-    local f=assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"),"w"))
+    local f=assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"),"w"))
     f:write(msg,"\n"); f:close()
-    local proof=assert(io.open(os.getenv("RICOHLM_PROOF_FILE"),"w"))
-    proof:write(table.concat({"mesen-case-v1",mode,os.getenv("RICOHLM_CAPTURE_PFX"),
-        code == 0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("RICOHLM_ROM_SHA256")},"\n"),"\n")
+    local proof=assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"),"w"))
+    proof:write(table.concat({"mesen-case-v1",mode,os.getenv("TOKENS4NES_CAPTURE_PFX"),
+        code == 0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("TOKENS4NES_ROM_SHA256")},"\n"),"\n")
     proof:close(); emu.stop(code)
 end
 local cb=(emu.memCallbackType and emu.memCallbackType.write) or emu.callbackType.write

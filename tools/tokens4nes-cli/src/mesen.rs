@@ -2,7 +2,7 @@
 //!
 //! Invokes a pinned local MesenCE 2.2.1 binary (--testrunner) with a disposable settings
 //! directory (AllowIoOsAccess=true, Port1=NesController) against test/emu/mesen_verify.lua.
-//! Verifies BOTH ricohlm_sxrom.nes AND ricohlm_mmc5.nes in separate token-only and
+//! Verifies BOTH tokens4nes_sxrom.nes AND tokens4nes_mmc5.nes in separate token-only and
 //! controller modes, plus all 6 mandatory fail-closed negative controls.
 
 use crate::nes2::sha256_hex;
@@ -167,23 +167,23 @@ fn run_mesen_case_with_battery(
         .arg(&abs_lua)
         .env("SDL_AUDIODRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
-        .env("RICOHLM_MODE", mode)
-        .env("RICOHLM_EXPECT_FILE", expect_file)
-        .env("RICOHLM_MAX_FRAMES", max_frames.to_string())
-        .env("RICOHLM_CAPTURE_PFX", cap_pfx)
-        .env("RICOHLM_RECEIPT_FILE", receipt_file)
-        .env("RICOHLM_PROOF_FILE", receipt_file.with_extension("proof"))
-        .env("RICOHLM_ROM_SHA256", &sha);
+        .env("TOKENS4NES_MODE", mode)
+        .env("TOKENS4NES_EXPECT_FILE", expect_file)
+        .env("TOKENS4NES_MAX_FRAMES", max_frames.to_string())
+        .env("TOKENS4NES_CAPTURE_PFX", cap_pfx)
+        .env("TOKENS4NES_RECEIPT_FILE", receipt_file)
+        .env("TOKENS4NES_PROOF_FILE", receipt_file.with_extension("proof"))
+        .env("TOKENS4NES_ROM_SHA256", &sha);
 
     if let Some(inp) = input_file {
-        cmd.env("RICOHLM_INPUT_FILE", inp);
+        cmd.env("TOKENS4NES_INPUT_FILE", inp);
     } else {
-        cmd.env("RICOHLM_INPUT_FILE", "");
+        cmd.env("TOKENS4NES_INPUT_FILE", "");
     }
     if let Some(cd) = cap_dir {
-        cmd.env("RICOHLM_CAPTURE_DIR", cd);
+        cmd.env("TOKENS4NES_CAPTURE_DIR", cd);
     } else {
-        cmd.env("RICOHLM_CAPTURE_DIR", "");
+        cmd.env("TOKENS4NES_CAPTURE_DIR", "");
     }
 
     let status = cmd
@@ -215,11 +215,11 @@ pub fn run_mesen_suite(
     if !mesen_bin.exists() {
         return Err(format!("MesenCE binary not found: {}", mesen_bin.display()));
     }
-    let sxrom = repo_root.join("build/ricohlm_sxrom.nes");
-    let mmc5 = repo_root.join("build/ricohlm_mmc5.nes");
+    let sxrom = repo_root.join("build/tokens4nes_sxrom.nes");
+    let mmc5 = repo_root.join("build/tokens4nes_mmc5.nes");
     let lua = repo_root.join("test/emu/mesen_verify.lua");
     if !sxrom.exists() || !mmc5.exists() {
-        return Err("Build ricohlm_sxrom.nes and ricohlm_mmc5.nes first (`ricohlm-cli build-all`)".to_string());
+        return Err("Build tokens4nes_sxrom.nes and tokens4nes_mmc5.nes first (`tokens4nes-cli build-all`)".to_string());
     }
 
     let scratch = RunDirectory::create(&repo_root.join("build"))?;
@@ -424,8 +424,8 @@ fn verify_stock_editor(root: &Path, mesen: &Path, work: &Path, sxrom: &Path, mmc
 
 pub fn run_story_cards(root: &Path, mesen: &Path) -> Result<(), String> {
     let scratch = RunDirectory::create(&root.join("build"))?;
-    let (sx, _) = stage_rom(&scratch.0, &root.join("build/ricohlm_sxrom.nes"))?;
-    let (m5, _) = stage_rom(&scratch.0, &root.join("build/ricohlm_mmc5.nes"))?;
+    let (sx, _) = stage_rom(&scratch.0, &root.join("build/tokens4nes_sxrom.nes"))?;
+    let (m5, _) = stage_rom(&scratch.0, &root.join("build/tokens4nes_mmc5.nes"))?;
     verify_story_cards(root, mesen, &scratch.0, &sx, &m5)
 }
 
@@ -547,27 +547,27 @@ fn run_midnight_mesen_case(
         .arg(&abs_lua)
         .env("SDL_AUDIODRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
-        .env("RICOHLM_INPUT_FILE", input_file)
-        .env("RICOHLM_EXPECT_ENDING", exp_ending.to_string())
-        .env("RICOHLM_EXPECT_TOKENS", exp_tokens.to_string())
-        .env("RICOHLM_EXPECT_CRC", format!("0x{:04X}", exp_crc))
-        .env("RICOHLM_EXPECT_TEXT", exp_text)
-        .env("RICOHLM_EXPECT_AMBER", if exp_amber { "1" } else { "0" })
-        .env("RICOHLM_EXPECT_CANCEL", if exp_cancel { "1" } else { "0" })
-        .env("RICOHLM_MAX_FRAMES", max_frames.to_string())
-        .env("RICOHLM_CAPTURE_PFX", cap_pfx)
-        .env("RICOHLM_RECEIPT_FILE", receipt_file)
-        .env("RICOHLM_PROOF_FILE", receipt_file.with_extension("proof"))
-        .env("RICOHLM_ROM_SHA256", &sha);
+        .env("TOKENS4NES_INPUT_FILE", input_file)
+        .env("TOKENS4NES_EXPECT_ENDING", exp_ending.to_string())
+        .env("TOKENS4NES_EXPECT_TOKENS", exp_tokens.to_string())
+        .env("TOKENS4NES_EXPECT_CRC", format!("0x{:04X}", exp_crc))
+        .env("TOKENS4NES_EXPECT_TEXT", exp_text)
+        .env("TOKENS4NES_EXPECT_AMBER", if exp_amber { "1" } else { "0" })
+        .env("TOKENS4NES_EXPECT_CANCEL", if exp_cancel { "1" } else { "0" })
+        .env("TOKENS4NES_MAX_FRAMES", max_frames.to_string())
+        .env("TOKENS4NES_CAPTURE_PFX", cap_pfx)
+        .env("TOKENS4NES_RECEIPT_FILE", receipt_file)
+        .env("TOKENS4NES_PROOF_FILE", receipt_file.with_extension("proof"))
+        .env("TOKENS4NES_ROM_SHA256", &sha);
     if exp_tokens > 0 {
-        cmd.env("RICOHLM_ANSWER_TRACE", receipt_file.with_file_name("answer-tokens.txt"));
+        cmd.env("TOKENS4NES_ANSWER_TRACE", receipt_file.with_file_name("answer-tokens.txt"));
     } else {
-        cmd.env_remove("RICOHLM_ANSWER_TRACE");
+        cmd.env_remove("TOKENS4NES_ANSWER_TRACE");
     }
     if let Some(cd) = cap_dir {
-        cmd.env("RICOHLM_CAPTURE_DIR", cd);
+        cmd.env("TOKENS4NES_CAPTURE_DIR", cd);
     } else {
-        cmd.env("RICOHLM_CAPTURE_DIR", "");
+        cmd.env("TOKENS4NES_CAPTURE_DIR", "");
     }
     let status = cmd
         .status()
@@ -590,7 +590,7 @@ pub fn run_mesen_midnight_suite(
     let sx_ja = repo_root.join("build/midnight_signal_ja_sxrom.nes");
     let lua = repo_root.join("test/emu/mesen_midnight.lua");
     if !sx_en.exists() || !m5_en.exists() || !sx_ja.exists() {
-        return Err("Build Midnight Signal ROMs first (`ricohlm-cli build-all`)".to_string());
+        return Err("Build Midnight Signal ROMs first (`tokens4nes-cli build-all`)".to_string());
     }
 
     let scratch = RunDirectory::create(&repo_root.join("build"))?;

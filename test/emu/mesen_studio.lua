@@ -16,11 +16,11 @@ end
 local function expect(tab, editing, live, user, sys, visible, saved)
     checks[#actions] = {tab, editing, live, user, sys, visible, saved}
 end
-local mode = assert(os.getenv("RICOHLM_MODE"))
+local mode = assert(os.getenv("TOKENS4NES_MODE"))
 local token_checks = {}
 if mode == "studio-tokens" or mode == "studio-wrong-token" then
     local expected = {}
-    for line in io.lines(assert(os.getenv("RICOHLM_EXPECT_FILE"))) do
+    for line in io.lines(assert(os.getenv("TOKENS4NES_EXPECT_FILE"))) do
         local prompt, ids = line:match("^([^|]+)|(.+)$")
         expected[prompt] = ids
     end
@@ -79,12 +79,12 @@ local frame, step, button, finished = 0, 0, nil, false
 local function finish(code, reason)
     finished = true
     local verdict = code == 0 and "pass" or "fail"
-    local receipt = assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"), "w"))
+    local receipt = assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"), "w"))
     receipt:write(reason, "\n")
     receipt:close()
-    local proof = assert(io.open(os.getenv("RICOHLM_PROOF_FILE"), "w"))
-    proof:write(table.concat({"mesen-case-v1", mode, os.getenv("RICOHLM_CAPTURE_PFX"),
-        verdict, emu.getRomInfo().path, os.getenv("RICOHLM_ROM_SHA256")}, "\n"), "\n")
+    local proof = assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"), "w"))
+    proof:write(table.concat({"mesen-case-v1", mode, os.getenv("TOKENS4NES_CAPTURE_PFX"),
+        verdict, emu.getRomInfo().path, os.getenv("TOKENS4NES_ROM_SHA256")}, "\n"), "\n")
     proof:close()
     emu.stop(code)
 end

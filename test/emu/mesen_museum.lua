@@ -1,5 +1,5 @@
 -- Observe authored clue text, the retained clue tray, and accusations through Port 1.
-local mode=os.getenv("RICOHLM_MODE")
+local mode=os.getenv("TOKENS4NES_MODE")
 local off=mode=="museum-off"
 local corrupt=mode=="museum-wrong-clue"
 local facts={
@@ -74,11 +74,11 @@ for c=1,6 do
 end
 local function finish(code,msg)
     done=true
-    local f=assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"),"w"))
+    local f=assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"),"w"))
     f:write(msg,"\n");f:close()
-    local p=assert(io.open(os.getenv("RICOHLM_PROOF_FILE"),"w"))
-    p:write(table.concat({"mesen-case-v1",mode,os.getenv("RICOHLM_CAPTURE_PFX"),
-        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("RICOHLM_ROM_SHA256")},"\n"),"\n")
+    local p=assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"),"w"))
+    p:write(table.concat({"mesen-case-v1",mode,os.getenv("TOKENS4NES_CAPTURE_PFX"),
+        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("TOKENS4NES_ROM_SHA256")},"\n"),"\n")
     p:close();emu.stop(code)
 end
 emu.addEventCallback(function()

@@ -1,11 +1,11 @@
 ---
-name: ricohlm-game-maker
-description: Build, verify, and iterate on original 6502 assembly NES 2.0 games powered by the ricohlm on-cart stories260K transformer runtime, stock 2A03 audio ($4011 DAC speech + 4-ch synth), and 2bpp pixel art. Use with local coding models (Ollama, LM Studio, llama.cpp), OpenRouter, or any coding agent.
+name: tokens4nes-game-maker
+description: Build, verify, and iterate on original 6502 assembly NES 2.0 games powered by the Tokens4NES on-cart stories260K transformer runtime, stock 2A03 audio ($4011 DAC speech + 4-ch synth), and 2bpp pixel art. Use with local coding models (Ollama, LM Studio, llama.cpp), OpenRouter, or any coding agent.
 ---
 
-# ricohlm 6502 NES Game Maker Skill
+# Tokens4NES 6502 NES Game Maker Skill
 
-Use this skill whenever designing, scaffolding, customizing, debugging, or verifying a new NES 2.0 cartridge built on the `ricohlm` 6502 Game-AI Kit (`src/runtime/ricohlm_rt_bundle.inc`).
+Use this skill whenever designing, scaffolding, customizing, debugging, or verifying a new NES 2.0 cartridge built on the Tokens4NES 6502 Game-AI Kit (`src/runtime/tokens4nes_rt_bundle.inc`).
 
 ## Hard Repository & Hardware Rules (Non-Negotiable)
 
@@ -21,9 +21,9 @@ Use this skill whenever designing, scaffolding, customizing, debugging, or verif
 6. **Design around 15 to 22 s/token:** Keep the 60 Hz 6502 game loop deterministic and responsive; invoke `stories260K` in bounded 4-to-12-token bursts for diegetic color, dialogue, music mutation, or agent actions, always with a working `MODEL: OFF` authored fallback.
 7. **No committed binaries or weights:** Never commit `.nes`, `.bin`, `.sav`, `.pt`, `.gguf`, or `.py`.
 
-## Memory Map & Runtime ABI (`RICOHLM_ABI_VER = $01`)
+## Memory Map & Runtime ABI (`TOKENS4NES_ABI_VER = $01`)
 
-Include `src/runtime/ricohlm_rt_bundle.inc` once at the end of your fixed-bank `.inc` file.
+Include `src/runtime/tokens4nes_rt_bundle.inc` once at the end of your fixed-bank `.inc` file.
 
 | Region | Owner | Notes |
 | --- | --- | --- |
@@ -50,13 +50,13 @@ Include `src/runtime/ricohlm_rt_bundle.inc` once at the end of your fixed-bank `
 - **Village & Maritime (`Midnight Signal` / `Low Water`):** `$80-$9F` Cape Orion lighthouse, beacon beam, cliffs, stars, moon, ocean; `$C4-$C8` sailboat & pier; `$C9-$CC` greenhouse; `$CD-$D2` tide gate; `$D3-$DA` inn & walkable hero; `$DD-$DF` streetlamp & chimney smoke.
 - **Radio & Audio (`Nowhere AM` / `PULSE DECK`):** `$E8-$F0` 3x3 speaker grille, `$F1-$F4` tuning dial & needle, `$F5-$F7` VU meter bars, `$F8-$F9` rotary knobs, `$FA-$FD` antenna & radio waves.
 
-## Closed-Loop Workflow (Use `ricohlm-cli game-maker`)
+## Closed-Loop Workflow (Use `tokens4nes-cli game-maker`)
 
 Always work in a tight, verified loop:
 
 ```bash
 # 1. Scaffold a compiling, kit-compliant starter cartridge for your genre
-ricohlm-cli game-maker scaffold \
+tokens4nes-cli game-maker scaffold \
   --name my_game \
   --title "MY NES GAME" \
   --genre mystery \
@@ -65,29 +65,29 @@ ricohlm-cli game-maker scaffold \
   --out examples/my_game
 
 # 2. Look up exact stories260K SentencePiece tok512 IDs for any prompt phrase
-ricohlm-cli game-maker tokenize --text "Once upon" --json
+tokens4nes-cli game-maker tokenize --text "Once upon" --json
 
 # 3. Customize examples/my_game/my_game.inc (art, scenes, prompts, gameplay)
 
 # 4. Run the closed-loop verifier (6502 rules + ca65/ld65 + rom-check + NES 2.0
 #    emulator + live stories260K burst + NMI < 2273 cyc + 768x720 screenshot!)
-ricohlm-cli game-maker verify \
+tokens4nes-cli game-maker verify \
   --source examples/my_game \
   --capture build/my_game.png \
   --json
 ```
 
-Keep the preview outside the source directory. Verify all six Up and Down edges from the three scenes with the model off, including both menu wraparounds. Each destination must show its cursor and its own authored text after A. Check both paths to the third authored scene: cancel the live request and continue, then cold-start with the model off. Only pad input may change the essential selection and visit count. The four token IDs and rolling checksums must match the selected prompt. Run `ricohlm-cli starter-check` after `build-all` to exercise the planted failures.
+Keep the preview outside the source directory. Verify all six Up and Down edges from the three scenes with the model off, including both menu wraparounds. Each destination must show its cursor and its own authored text after A. Check both paths to the third authored scene: cancel the live request and continue, then cold-start with the model off. Only pad input may change the essential selection and visit count. The four token IDs and rolling checksums must match the selected prompt. Run `tokens4nes-cli starter-check` after `build-all` to exercise the planted failures.
 
 If `game-maker verify --json` reports `"ok": false`, read `diagnostics`, fix the exact assembly line, NMI budget, or header issue, and re-run `game-maker verify` until `"ok": true`. Always inspect the `768x720` PNG capture to confirm clean typography, aligned bezels, and zero stray tiles.
 
 ## Automated Local / BYOK Model Loop (`game-maker create`)
 
-You can also drive the entire scaffold -> customize -> assemble -> emulate -> self-repair loop directly from `ricohlm-cli` using any local or remote OpenAI-compatible coding model:
+You can also drive the entire scaffold -> customize -> assemble -> emulate -> self-repair loop directly from `tokens4nes-cli` using any local or remote OpenAI-compatible coding model:
 
 ```bash
 # Local Ollama (zero cloud spend, private)
-ricohlm-cli game-maker create \
+tokens4nes-cli game-maker create \
   --idea "A cozy moonlit lighthouse botanical journal with spoken radio notes" \
   --name moon_garden \
   --genre cozy --voice --sram \
@@ -96,7 +96,7 @@ ricohlm-cli game-maker create \
   --out build/moon_garden
 
 # OpenRouter (BYOK via OPENROUTER_API_KEY env var)
-ricohlm-cli game-maker create \
+tokens4nes-cli game-maker create \
   --idea "A noir detective switchboard where callers trigger live LLM clues" \
   --name switchboard \
   --genre mystery --palette amber --sram \
@@ -105,7 +105,7 @@ ricohlm-cli game-maker create \
   --out build/switchboard
 
 # LM Studio / llama.cpp / vLLM (any OpenAI-compatible /v1 endpoint)
-ricohlm-cli game-maker create \
+tokens4nes-cli game-maker create \
   --idea "An ambient deep-sea sonar monitor with AI logbook entries" \
   --name deep_sonar \
   --genre radio --voice \

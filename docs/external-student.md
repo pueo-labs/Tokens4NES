@@ -7,7 +7,7 @@ This experiment trains a short activity-phrase completer with the cartridge's 26
 Start in the repository root with the stock checkpoint and tokenizer from the README. The first command that uses curl downloads a single 100-row viewer page. Training, conversion, scoring and cartridge inference run locally. Use a fresh output directory.
 
 ```bash
-cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
+cli() { cargo run --quiet --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- "$@"; }
 study=build/public-phrases
 mkdir -p "$study"
 rev=5b4cd35ab46490c1da1bd2b5a2324d6f871be180

@@ -1,10 +1,10 @@
 //! Zero-Cost Pure-Rust Playtest, Rough-Edge Fuzzer & Evolutionary Speedrun Bench (Issue #25).
 //!
 //! 100% offline, zero cloud/API/model spend, zero Python:
-//!   - `ricohlm-cli playtest`: deterministic graph coverage + rough-edge controller fuzzer
+//!   - `tokens4nes-cli playtest`: deterministic graph coverage + rough-edge controller fuzzer
 //!     on Midnight Signal (all 4 2x2 routes, 1-frame tap phase sweep across 8 frame offsets,
 //!     held START across boot, held B, Inspector+skip, cancel/restart, planted-bug self-test).
-//!   - `ricohlm-cli speedrun`: compares scripted baseline vs seeded random mutation vs
+//!   - `tokens4nes-cli speedrun`: compares scripted baseline vs seeded random mutation vs
 //!     archive-guided milestone search (MAP-Elites style) under equal emulated-frame budgets
 //!     on Midnight Signal (MODEL OFF fastest legal Ending 1) and Comet Dispatch (score >= 30/30
 //!     constrained completion), with strict legality checks & wrong-ending/low-score rejects.
@@ -157,7 +157,7 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
 pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
     let ms_rom = repo_root.join("build/midnight_signal_sxrom.nes");
     if !ms_rom.exists() {
-        return Err("Build midnight_signal_sxrom.nes first (`ricohlm-cli build-all`)".to_string());
+        return Err("Build midnight_signal_sxrom.nes first (`tokens4nes-cli build-all`)".to_string());
     }
     let rom_sha = sha256_hex(&fs::read(&ms_rom).map_err(|e| e.to_string())?);
     let t0 = Instant::now();
@@ -341,7 +341,7 @@ pub fn run_speedrun_bench(repo_root: &Path, seed: u64, budget: usize, json: bool
     let ms_rom = repo_root.join("build/midnight_signal_sxrom.nes");
     let cd_rom = repo_root.join("build/comet_dispatch_sxrom.nes");
     if !ms_rom.exists() || !cd_rom.exists() {
-        return Err("Build midnight_signal_sxrom.nes and comet_dispatch_sxrom.nes first (`ricohlm-cli build-all`)".to_string());
+        return Err("Build midnight_signal_sxrom.nes and comet_dispatch_sxrom.nes first (`tokens4nes-cli build-all`)".to_string());
     }
     let ms_sha = sha256_hex(&fs::read(&ms_rom).map_err(|e| e.to_string())?);
     let cd_sha = sha256_hex(&fs::read(&cd_rom).map_err(|e| e.to_string())?);

@@ -4,10 +4,10 @@ local function screen(a,n)
     for i=0,n-1 do s[#s+1]=string.char(emu.read(a+i,emu.memType.nesPpuDebug)) end
     return table.concat(s)
 end
-local mode=os.getenv("RICOHLM_MODE")
+local mode=os.getenv("TOKENS4NES_MODE")
 local ids,crcs,recall={},{},{}
 local prompt,phrase,next_id,next_crc
-for l in io.lines(os.getenv("RICOHLM_EXPECT_FILE")) do
+for l in io.lines(os.getenv("TOKENS4NES_EXPECT_FILE")) do
     if not prompt then prompt=l
     elseif l:sub(1,4)=="TEXT" then phrase=l:sub(5)
     elseif l:sub(1,6)=="RECALL" then for n in l:gmatch("%d+") do recall[#recall+1]=tonumber(n) end
@@ -20,14 +20,14 @@ local submitted,cancelled,first,wait,menu,kept,ack
 local function finish(code,why)
     if phase=="finished" then return end
     phase="finished"
-    local f=assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"),"w"))
+    local f=assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"),"w"))
     f:write(why,"\n")
     if code==0 then f:write("boot choice to visible feedback ",ack-220,", menu ",menu-220,", submit to first token ",first-submitted,
         ", submit to visible phrase ",wait,", cancel to menu ",kept-cancelled," frames\n") end
     f:close()
-    f=assert(io.open(os.getenv("RICOHLM_PROOF_FILE"),"w"))
-    f:write(table.concat({"mesen-case-v1",mode,os.getenv("RICOHLM_CAPTURE_PFX"),code==0 and "pass" or "fail",
-        emu.getRomInfo().path,os.getenv("RICOHLM_ROM_SHA256")},"\n"),"\n")
+    f=assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"),"w"))
+    f:write(table.concat({"mesen-case-v1",mode,os.getenv("TOKENS4NES_CAPTURE_PFX"),code==0 and "pass" or "fail",
+        emu.getRomInfo().path,os.getenv("TOKENS4NES_ROM_SHA256")},"\n"),"\n")
     f:close();emu.stop(code)
 end
 local function tap(k,step)

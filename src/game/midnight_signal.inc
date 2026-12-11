@@ -3,7 +3,7 @@
 ; =============================================================================
 ; Implements Issues #1, #4, #8, #9, and #12:
 ;   - Zero-wait controller-first title screen, Act 1 choice ("Lost Signal"),
-;     bounded 4-token live 6502 transformer burst via src/runtime/ricohlm_rt.inc,
+;     bounded 4-token live 6502 transformer burst via src/runtime/tokens4nes_rt.inc,
 ;     layer-boundary B-cancel with explicit no-result label, Act 2 decision,
 ;     and 2 materially distinct earned endings.
 ;   - Separate World Seed (0..3 -> authored frequency + beacon code) and
@@ -41,7 +41,7 @@
 .include "src/kernels/tokenizer.inc"
 .include "src/apu_sram.inc"
 .include "src/model/forward.inc"
-.include "src/runtime/ricohlm_rt.inc"
+.include "src/runtime/tokens4nes_rt.inc"
 
 .ifdef LANG_JA
     .include "src/i18n/ja.inc"
@@ -113,7 +113,7 @@ insp_row_lo: .byte $C2, $02, $42, $82
 ;   +9      : model_en (0/1)
 ;   +10     : audio_en (0/1)
 ;   +11..+12: lfsr_lo, lfsr_hi
-;   +13     : RICOHLM_ABI_VER
+;   +13     : TOKENS4NES_ABI_VER
 ;   +14..+15: CRC-16/CCITT over bytes +0..+13
 ;   +16     : write-last commit byte ($A5 = committed; cleared to $00 before write)
 ; Migrates legacy "MS01" at $6F80 into Slot B first without overwriting $6F80.
@@ -456,7 +456,7 @@ ms_sram_save:
     lda ZP_LFSR_HI
     sta (ZP_PLO),y
     iny
-    lda #RICOHLM_ABI_VER
+    lda #TOKENS4NES_ABI_VER
     sta (ZP_PLO),y
 
     ; 3. Compute CRC-16 over bytes +0..+13 and store at +14..+15

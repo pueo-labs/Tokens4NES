@@ -801,7 +801,7 @@ tr_sram_load:
     cmp PRG_SAVE_HDR+11
     bne @def
     lda PRG_SAVE_HDR+9
-    cmp #RICOHLM_ABI_VER
+    cmp #TOKENS4NES_ABI_VER
     bne @def
     lda PRG_SAVE_HDR+4
     beq @def
@@ -867,7 +867,7 @@ tr_sram_save:
     sta PRG_SAVE_HDR+7
     lda ZP_TR_MODEL_ON
     sta PRG_SAVE_HDR+8
-    lda #RICOHLM_ABI_VER
+    lda #TOKENS4NES_ABI_VER
     sta PRG_SAVE_HDR+9
     jsr crc16_init
     ldy #0
@@ -1596,4 +1596,4 @@ str_tr_thk2:    .byte "/5 [", 0
 str_tr_thk3:    .byte "] B ", 0
 str_tr_ctrl:    .byte "L/R:WALK U:EAT A:LOG ST:NAP ", 0
 
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"

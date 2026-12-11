@@ -7,9 +7,9 @@ In Harbor Signal, A or Start transmits a radio call from a fishing boat. The pie
 Follow the Voice Booth build guide to obtain the pinned CMUdict file. From the repository root, with ca65 and ld65 on the path, run the following commands. Replace the dictionary path with its local location. The build trains the spelling model on the host and writes the finished SXROM cartridge to `build/game_speech_sxrom.nes`. The bench uses the same dictionary, replays the controls, compares both calls with host pronunciation, checks audible dispatch and mute, and exports frames of the delivered calls. [Dictionary and trainer instructions](voice-booth.md#build-and-reproduce) · [Dictionary license](../test/voice/CMUdict-LICENSE)
 
 ```sh
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- build \
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- build \
   --target game-speech --voice-dictionary /path/to/cmudict.dict --out-dir build
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- console-bench \
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- console-bench \
   game-speech /path/to/cmudict.dict build/harbor-frames
 ```
 

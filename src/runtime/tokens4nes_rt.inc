@@ -1,10 +1,10 @@
 ; =============================================================================
-; ricohlm Reusable 6502 Transformer Runtime ABI (Version 1 - Issue #12)
+; Tokens4NES Reusable 6502 Transformer Runtime ABI (Version 1 - Issue #12)
 ; =============================================================================
 ; Clean separation between stock 6502 transformer inference and any consumer NES
 ; game (Midnight Signal, Village Notice Board, or third-party homebrew).
 ;
-; ABI Contract (RICOHLM_ABI_VER = $01, lifecycle hardened per #22):
+; ABI Contract (TOKENS4NES_ABI_VER = $01, lifecycle hardened per #22):
 ;   - Non-reentrant; strictly ONE in-flight request (RT_BUSY or RT_FRAG).
 ;   - Refusal NEVER corrupts active state, active prompt ownership, or unread fragments:
 ;     rt_begin_job returns Carry=1 and error code in A / ZP_RT_LAST_ERR without modifying
@@ -40,7 +40,7 @@
 ;                        returns byte len in A and consumes ZP_RT_FRAG_LEN -> 0; else 0
 ; =============================================================================
 
-RICOHLM_ABI_VER = $01
+TOKENS4NES_ABI_VER = $01
 
 RT_NOT_INIT = 0
 RT_READY    = 1

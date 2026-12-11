@@ -1,7 +1,7 @@
 ; =============================================================================
 ; Low Water - NES RPG Village That Remembers What You Did (Issue #28)
 ; =============================================================================
-; Independent SXROM reference cart on ricohlm_rt_bundle.inc.
+; Independent SXROM reference cart on tokens4nes_rt_bundle.inc.
 ;   - Walkable 4-spot village map (L/R moves player '@'):
 ;       0 = DOCK (Ferryman) | 1 = GARDENS (Seed Keeper)
 ;       2 = TIDE GATE (Dilemma!) | 3 = INN BOARD (Optional Live Rumor)
@@ -649,7 +649,7 @@ lw_sram_save:
     sta LW_NEXT+5
     lda ZP_LW_SPOKE
     sta LW_NEXT+6
-    lda #RICOHLM_ABI_VER
+    lda #TOKENS4NES_ABI_VER
     sta LW_NEXT+7
     jsr crc16_init
     ldy #0
@@ -720,7 +720,7 @@ lw_read_record:
     cmp PRG_SAVE_HDR+9,x
     bne @bad
     lda PRG_SAVE_HDR+7,x
-    cmp #RICOHLM_ABI_VER
+    cmp #TOKENS4NES_ABI_VER
     bne @bad
     lda PRG_SAVE_HDR+6,x
     and #$3C
@@ -1438,4 +1438,4 @@ str_lw_moff:     .byte "GOSSIP: QUIET (SEL:LIVE)    ", 0
 str_lw_ctrl:     .byte "L/R:WALK A:TALK B:LAMP/GATE ", 0
 str_lw_erase:    .byte "START AGAIN = ERASE VILLAGE ", 0
 
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"

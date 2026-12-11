@@ -13,7 +13,7 @@
 
 - Training, fine-tuning, distillation or "quantization-aware" retraining. Those would make it a different project.
 - A chat assistant. It writes tiny stories, slowly, and that is the point.
-- Speed records. elya-nes is faster with a model designed for the console; ricohlm optimizes only within the constraint of an unmodified open checkpoint.
+- Speed records. elya-nes is faster with a model designed for the console; Tokens4NES optimizes only within the constraint of an unmodified open checkpoint.
 - Any compute in the cartridge beyond the mapper ASIC.
 - Emulator-only shortcuts that would not run on hardware (relying on emulator RAM sizes, unbuilt mapper wirings or timing that real boards do not have).
 - Committing weights, ROM images or copyrighted firmware.

@@ -80,7 +80,7 @@ fn panel(
             .collect::<Vec<_>>(),
     )?;
     let stock =
-        fs::read(root.join(format!("build/ricohlm_{mapper}.nes"))).map_err(|e| e.to_string())?;
+        fs::read(root.join(format!("build/tokens4nes_{mapper}.nes"))).map_err(|e| e.to_string())?;
     let header = stock.get(..16).ok_or("missing stock NES 2.0 header")?;
     save("tables/header.bin", header)?;
     let mut entry =

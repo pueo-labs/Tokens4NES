@@ -28,14 +28,14 @@ From [nesdev MMC1](https://www.nesdev.org/wiki/MMC1) (the SxROM page redirects t
   - Bit 4 (CHR A16): PRG-ROM A18 (selects lower 256 KiB banks 0..15 vs upper 256 KiB banks 16..31). Because this drives PRG A18 on all PRG reads including `$C000-$FFFF`, banks 15 and 31 must hold identical copies of the fixed bank.
   - Bits 2..3 (CHR A14/A15): PRG-RAM A13/A14 (selects one of four 8 KiB PRG-RAM banks at `$6000-$7FFF`).
 - Registers are loaded through a 5-write serial shift register, so bank switches cost ~40-60 cycles and must not be interrupted by an NMI that writes MMC1 registers.
-- Without an NES 2.0 header, emulators must guess PRG-RAM size, so ricohlm images use [NES 2.0](https://www.nesdev.org/wiki/NES_2.0) headers declaring 512 KiB PRG-ROM, 32 KiB PRG-RAM (battery-backed), and 8 KiB CHR-RAM.
+- Without an NES 2.0 header, emulators must guess PRG-RAM size, so Tokens4NES images use [NES 2.0](https://www.nesdev.org/wiki/NES_2.0) headers declaring 512 KiB PRG-ROM, 32 KiB PRG-RAM (battery-backed), and 8 KiB CHR-RAM.
 
 ### MMC5, ExROM / EWROM boards
 
 From [nesdev MMC5](https://www.nesdev.org/wiki/MMC5):
 
 - PRG-ROM capacity 1024 KiB, PRG-RAM capacity 128 KiB, PRG-ROM windows of 8, 16 or 32 KiB. First game released February 1990.
-- Commercial PRG-RAM configurations: ELROM 0 KiB, EKROM 8 KiB, ETROM 16 KiB (2 x 8 KiB), EWROM 32 KiB (1 x 32 KiB). 64 KiB is an emulation superset, and 128 KiB is theoretical after a 2018 pinout investigation. ricohlm therefore targets 32 KiB (EWROM).
+- Commercial PRG-RAM configurations: ELROM 0 KiB, EKROM 8 KiB, ETROM 16 KiB (2 x 8 KiB), EWROM 32 KiB (1 x 32 KiB). 64 KiB is an emulation superset, and 128 KiB is theoretical after a 2018 pinout investigation. Tokens4NES therefore targets 32 KiB (EWROM).
 - Commercial EWROM boards use CHR-ROM rather than CHR-RAM, so the MMC5 build packages the phosphor bitmap font and UI tiles directly in an 8 KiB CHR-ROM bank (`$5101 = $00`).
 - PRG mode 1 (`$5100 = $01`) maps `$6000-$7FFF` to an 8 KiB PRG-RAM bank (`$5113`), `$8000-$BFFF` to a switchable 16 KiB PRG-ROM bank (`$5115`, bit 7 = 1 for ROM, bit 0 ignored), and `$C000-$FFFF` to a fixed 16 KiB PRG-ROM bank (`$5117 = $FF`).
 - PRG-RAM write enable requires the unlock sequence `$5102 = $02`, `$5103 = $01`.
@@ -44,7 +44,7 @@ From [nesdev MMC5](https://www.nesdev.org/wiki/MMC5):
 
 ### Smaller boards, for contrast
 
-MMC3 (iNES mapper 4) is what Seance uses: 512 KiB PRG-ROM with 8 KiB battery RAM ([Seance FAQ](http://www.bxfoundry.com/seance_nes/faq.html)). 8 KiB of PRG-RAM holds at most ~20 positions of ricohlm's KV cache, which is why MMC3 is not a target.
+MMC3 (iNES mapper 4) is what Seance uses: 512 KiB PRG-ROM with 8 KiB battery RAM ([Seance FAQ](http://www.bxfoundry.com/seance_nes/faq.html)). 8 KiB of PRG-RAM holds at most ~20 positions of Tokens4NES's KV cache, which is why MMC3 is not a target.
 
 ## Hardware honesty
 

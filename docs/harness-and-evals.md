@@ -1,11 +1,11 @@
 # Harness Engineering, 6502 Performance Optimization, and LLM Evaluations
 
-This report documents the empirical ML evaluations, 6502 cycle profiling, bit-exact kernel optimizations, modern 2025/2026 small-language-model (SLM) decoding bake-offs, constrained agent harness architecture, independent MesenCE 2.2.1 verification harness, and security audit performed on `ricohlm` (`stories260K`, int8, pure 6502 on cart, pure Rust on host).
+This report documents the empirical ML evaluations, 6502 cycle profiling, bit-exact kernel optimizations, modern 2025/2026 small-language-model (SLM) decoding bake-offs, constrained agent harness architecture, independent MesenCE 2.2.1 verification harness, and security audit performed on Tokens4NES (`stories260K`, int8, pure 6502 on cart, pure Rust on host).
 
 All raw machine-readable numbers are recorded in [docs/eval-receipts.json](eval-receipts.json) and reproduced via:
 
 ```bash
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- eval --out docs/eval-receipts.json
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- eval --out docs/eval-receipts.json
 ```
 
 ---
@@ -14,7 +14,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- eval --out d
 
 Evaluated teacher-forced across the 8 fixed project regression passages (394 token positions, 814 UTF-8 bytes) disjoint from the 5 receipt prompts:
 
-| Metric | Float32 Reference (`stories260K.bin`) | Int8 6502 Model (`ricohlm`) | Delta / Gate |
+| Metric | Float32 Reference (`stories260K.bin`) | Int8 6502 Model (Tokens4NES) | Delta / Gate |
 | --- | ---: | ---: | --- |
 | Cross-Entropy (nats) | `1.7441` | `1.7416` | `-0.0025` |
 | Perplexity (PPL) | `5.721` | `5.707` | `-0.014` (negligible quantization loss) |
@@ -89,20 +89,20 @@ Evaluated across 5 receipt prompts x 48 generated tokens, scoring diversity (`di
 **Why Min-P + DRY maps natively to 6502 fixed-point arithmetic:**
 - **Min-P in Q6.9 logit space:** `p_i >= min_p * p_max` is identically `logit_i >= max_logit - round(-ln(min_p) * 512 * T)` -- a single 16-bit integer subtraction with zero floating-point math.
 - **DRY n-gram suffix penalty:** Scans the compact 84-token history (`PRG_HIST_L/H`) backward and penalizes only tokens that would extend an existing `>= 2`-token repeat, leaving high-frequency function words (`the`, `a`, `was`) unpenalized.
-- On-cart `Top-4 + RepPen` (`A` + `DOWN` on controller) is verified bit-for-bit on the compiled `ricohlm_sxrom.nes` ROM (`4/4` exact, `CRC=0x516D`).
+- On-cart `Top-4 + RepPen` (`A` + `DOWN` on controller) is verified bit-for-bit on the compiled `tokens4nes_sxrom.nes` ROM (`4/4` exact, `CRC=0x516D`).
 
 ---
 
 ## 4. Context Engineering, KV-Prefix Caching, and Constrained Agent Harness (Eval 5)
 
-Running a 260K-parameter transformer seriously inside an 84-token (32 KiB PRG-RAM) hardware envelope requires three harness techniques implemented in `tools/ricohlm-cli/src/agent.rs`:
+Running a 260K-parameter transformer seriously inside an 84-token (32 KiB PRG-RAM) hardware envelope requires three harness techniques implemented in `tools/tokens4nes-cli/src/agent.rs`:
 
-1. **Battery-RAM KV-Prefix Caching (`RKV1` snapshots via `ricohlm-cli run --save-prefix / --load-prefix`):**
+1. **Battery-RAM KV-Prefix Caching (`RKV1` snapshots via `tokens4nes-cli run --save-prefix / --load-prefix`):**
    - Prefilling a 12-token system prompt once and restoring the 5-layer KV snapshot cuts cold 18-token prefill down to 5 turn tokens (**`3.60x` prefill TTFT speedup**) while remaining **100% bit-exact** (`CRC-16 = 0x8AFD`, verified after wiping live KV buffers between runs).
    - On period SXROM/MMC5 hardware, this maps directly to persisting a pre-warmed system-prompt KV prefix in battery-backed 32 KiB PRG-RAM.
-2. **Constrained Q9 Logit-Guided Tool Dispatch (`ricohlm-cli agent`):**
+2. **Constrained Q9 Logit-Guided Tool Dispatch (`tokens4nes-cli agent`):**
    - Unconstrained `stories260K` prompted for `{"tool":` achieves **`0/1` (0%)** valid structured JSON output because a 260K TinyStories model has no JSON grammar capacity.
-   - Instead, `ricohlm-cli agent` branches from the turn's KV snapshot to score each permitted tool's natural-language action phrase under exact Q6.9 integer log-likelihood, commits the winning tool's deterministic execution and compact observation (`<= 6` tokens), and enforces the hard 84-token PRG-RAM cap.
+   - Instead, `tokens4nes-cli agent` branches from the turn's KV snapshot to score each permitted tool's natural-language action phrase under exact Q6.9 integer log-likelihood, commits the winning tool's deterministic execution and compact observation (`<= 6` tokens), and enforces the hard 84-token PRG-RAM cap.
    - Measured result: **`4/4` (100%) valid structured tool dispatch** cleanly inside **`75/84` tokens** with **0 residual saturations**.
 3. **Prompt Budget Discipline:**
    - Because `tok512` averages ~2.1 bytes/token, every extra 4 prompt words consumes ~10 tokens (~160s SXROM / ~115s MMC5 if cold-prefilled). Keeping game prompts to 2 tokens (`[1, 338]` in Midnight Signal) and bounded bursts to 4 tokens keeps interactive latency practical while leaving 70+ tokens of headroom.
@@ -111,23 +111,23 @@ Running a 260K-parameter transformer seriously inside an 84-token (32 KiB PRG-RA
 
 ## 5. Independent MesenCE 2.2.1 Harness Engineering (#5)
 
-The external verification script ([test/emu/mesen_verify.lua](../test/emu/mesen_verify.lua)) and Rust driver (`ricohlm-cli mesen-verify`) run in their own CI job outside the normal Rust build:
+The external verification script ([test/emu/mesen_verify.lua](../test/emu/mesen_verify.lua)) and Rust driver (`tokens4nes-cli mesen-verify`) run in their own CI job outside the normal Rust build:
 
 - **Headless MesenCE 2.2.1 settings discovery:** Stock MesenCE 2.2.1 defaults `ScriptWindow.AllowIoOsAccess` to `false` (blocking Lua file I/O) and `Nes.Port1.Type` to `None` when initialized from `{}`. Bootstrapping a disposable `settings.json` with `AllowIoOsAccess: true` (network access remains `false`) and `Port1.Type: NesController` enables deterministic file-driven replay and real Port-1 pad input.
-- **Strict mode separation:** `RICOHLM_MODE=token-only` verifies `(pos, id, crc)` tuples, `selftest == 1`, and `sat == 0` without requiring a pad plan; `RICOHLM_MODE=controller` fail-closes on missing/malformed/empty pad plans, applies Port-1 inputs on exact frames via `emu.eventType.inputPolled`, and requires real 2C02 PPU `ppu.tmpVideoRamAddr` nametable switching, `ppu.paletteRam1` Amber change (`$17`), and pixel-level PNG framebuffer diffs across `Terminal -> Inspector -> Terminal`.
+- **Strict mode separation:** `TOKENS4NES_MODE=token-only` verifies `(pos, id, crc)` tuples, `selftest == 1`, and `sat == 0` without requiring a pad plan; `TOKENS4NES_MODE=controller` fail-closes on missing/malformed/empty pad plans, applies Port-1 inputs on exact frames via `emu.eventType.inputPolled`, and requires real 2C02 PPU `ppu.tmpVideoRamAddr` nametable switching, `ppu.paletteRam1` Amber change (`$17`), and pixel-level PNG framebuffer diffs across `Terminal -> Inspector -> Terminal`.
 - **10/10 verified on real MesenCE 2.2.1:** Stock SXROM & fixed MMC5 Mode 3 pass both `token-only` and `controller` modes, and 6/6 negative controls fail closed (wrong CRC, swapped rows, timeout, missing pad file, malformed pad file, and valid no-Select pad plan despite 4/4 matching tokens).
 
 ---
 
 ## 6. Security Review & Bug-Hunt Audit Log
 
-A multi-pass bug hunt and security review across all 44 6502 source files and `tools/ricohlm-cli/src/` confirmed:
-- **Zero `unsafe` blocks** in the entire Rust codebase (`tools/ricohlm-cli/src/`).
-- **Zero Python and zero C/C++** in maintained host tooling or ROM builds (`.py` added to forbidden extensions in `ricohlm-cli hygiene`).
+A multi-pass bug hunt and security review across all 44 6502 source files and `tools/tokens4nes-cli/src/` confirmed:
+- **Zero `unsafe` blocks** in the entire Rust codebase (`tools/tokens4nes-cli/src/`).
+- **Zero Python and zero C/C++** in maintained host tooling or ROM builds (`.py` added to forbidden extensions in `tokens4nes-cli hygiene`).
 - **Real bugs found and fixed:**
   1. **MMC5 Mode 3 cold-boot vector fix (`cfg/mmc5.cfg`, `src/rom_mmc5.s`, `src/rom_midnight_mmc5.s`):** Added `$FFE0` `BOOT_E000` power-on stub so hardware-accurate Mode 3 boot (`$E000-$FFFF` only) jumps cleanly into PRG Mode 1 -- proven by fixed MMC5 passing real MesenCE 2.2.1.
   2. **Model Inspector stale row-prefix bug (`src/ui/console.inc`):** Changed `str_insp_row_tpl` from `#1 ID:0000` to `#- ID:----` so unrefreshed rows never display duplicate `#1` prefixes during initial nametable switch.
-  3. **NES emulator input validation (`tools/ricohlm-cli/src/nes_emu.rs`):** Rejected 0-PRG-bank ROMs (preventing divide-by-zero), rejected unsupported mappers fail-closed, replaced unchecked `16 + prg + chr` arithmetic with `checked_mul`/`checked_add`, and replaced `assert_eq!` in `write_png_rgb24` with a clean `Result::Err`.
-  4. **Integer reference parser bounds (`tools/ricohlm-cli/src/ref_model.rs`):** Added `checked_add` on `tok512.bin` string lengths, rejected negative lengths, and replaced `v - 0x8000` with `checked_sub(0x8000)` on `table_defs.inc` offsets.
-  5. **KV snapshot format validation (`tools/ricohlm-cli/src/ref_model.rs`):** Enforced `RKV1` magic header, exact byte length, and `pos <= MAX_POS` bounds check.
+  3. **NES emulator input validation (`tools/tokens4nes-cli/src/nes_emu.rs`):** Rejected 0-PRG-bank ROMs (preventing divide-by-zero), rejected unsupported mappers fail-closed, replaced unchecked `16 + prg + chr` arithmetic with `checked_mul`/`checked_add`, and replaced `assert_eq!` in `write_png_rgb24` with a clean `Result::Err`.
+  4. **Integer reference parser bounds (`tools/tokens4nes-cli/src/ref_model.rs`):** Added `checked_add` on `tok512.bin` string lengths, rejected negative lengths, and replaced `v - 0x8000` with `checked_sub(0x8000)` on `table_defs.inc` offsets.
+  5. **KV snapshot format validation (`tools/tokens4nes-cli/src/ref_model.rs`):** Enforced `RKV1` magic header, exact byte length, and `pos <= MAX_POS` bounds check.
   6. **Unit test coverage:** Expanded Rust unit suite to **13/13 passing tests**, explicitly exercising malformed ROMs, bad mappers, negative tokenizer lengths, underflowing `table_defs.inc` addresses, tampered `RKV1` KV snapshots, NaN weights, wrong SHA-256s, and foundry leakage/truncation guards.

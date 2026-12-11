@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm Argmax, Top-4 Inspector & Deterministic LFSR-16 Sampler (6502)
+; Tokens4NES Argmax, Top-4 Inspector & Deterministic LFSR-16 Sampler (6502)
 ; =============================================================================
 ; Exact bit-for-bit equivalents of ref_model.rs::sample_next & lfsr16_next:
 ;   - lfsr16_next       : 16-bit Galois LFSR (poly $B400, 0 -> $ACE1)

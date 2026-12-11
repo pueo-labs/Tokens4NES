@@ -14,7 +14,7 @@ Tin Roof keeps its sky, court and lower border colors. The converging sidelines 
 
 ## Which games taught the vocabulary
 
-Each scene uses one original project's English SXROM image. The emulator starts from reset with a released controller. Each listed press begins at the named frame, lasts two frames, then releases. The test uses three other titles with no language or mapper variants of a training title. Different games can share glyphs and UI art, so the report also isolates target patterns absent from the unaugmented training set. It records each ROM's SHA-256, the raw 960-tile stream digest and the reference background RGB digest. [Replay and fitting implementation](../tools/ricohlm-cli/src/nes_emu/tile_study.rs).
+Each scene uses one original project's English SXROM image. The emulator starts from reset with a released controller. Each listed press begins at the named frame, lasts two frames, then releases. The test uses three other titles with no language or mapper variants of a training title. Different games can share glyphs and UI art, so the report also isolates target patterns absent from the unaugmented training set. It records each ROM's SHA-256, the raw 960-tile stream digest and the reference background RGB digest. [Replay and fitting implementation](../tools/tokens4nes-cli/src/nes_emu/tile_study.rs).
 
 | Split | ROM stem | Capture frame | Presses with start frame |
 | --- | --- | ---: | --- |
@@ -53,6 +53,6 @@ For a game that needs a readable playing court, the next experiment is to reserv
 Build the game ROMs with the repository verification pipeline, then run from the repository root. The optional directory receives the six native-resolution PNGs and an identical copy of the printed JSON.
 
 ```sh
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- console-bench tiles build/tile-study > build/tile-study.json
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- console-bench tiles build/tile-study > build/tile-study.json
 cmp build/tile-study.json docs/captures/tile-study/report.json
 ```

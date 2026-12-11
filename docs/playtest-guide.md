@@ -9,7 +9,7 @@ A flashcart run is a real-console smoke test with an emulated mapper. It does no
 Run these from the repository root after the [quickstart](../README.md#quickstart) `doctor` check passes.
 
 ```bash
-cli="cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml --"
+cli="cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml --"
 $cli build-all                      # 22 transformer cartridges into build/
 work=build/playtest-models
 $cli imagine fetch $work/drawings   # pinned public drawings, SHA-256 checked
@@ -88,7 +88,7 @@ A 16-bar techno take. Left or Right asks for a quiet draft for the next take. Ho
 ### Agent Studio (`pi_harness_sxrom`)
 Four tabs, cycled with Select. Chat: type with the D-pad and A, B erases, Start sends. Agent: pick settings. Bench: A or Start runs a timed benchmark; write down the TTFT and 4-TOK frame counts with the console label set by B. SYS: A changes colors; B twice resets settings.
 
-### Stock terminal (`ricohlm_sxrom`, `ricohlm_mmc5`)
+### Stock terminal (`tokens4nes_sxrom`, `tokens4nes_mmc5`)
 The model writes a full 84-position story (about 20 minutes). Left opens postcards, Right opens the prompt editor, Select switches terminal and inspector, Start begins the next story when one finishes. For the hardware baseline in #3, write down the first four token IDs and the CRC shown in the footer.
 
 ### Tin Roof Rally (`tin_roof_sxrom`)

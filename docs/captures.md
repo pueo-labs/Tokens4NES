@@ -13,7 +13,7 @@ Screenshots come from the assembled NES ROMs in independent MesenCE or the Rust 
 
 ## Cartridge color gallery
 
-These native 256x240 frames come from ordinary controller sessions in the Rust NES emulator. Run `ricohlm-cli scene-check` after building the ROMs to recreate the PNGs under `build/game-art/`. The local filename identifies the cartridge. Each SHA-256 identifies the complete ROM, including its weights. Earlier recordings below retain the palettes and timing of their named builds.
+These native 256x240 frames come from ordinary controller sessions in the Rust NES emulator. Run `tokens4nes-cli scene-check` after building the ROMs to recreate the PNGs under `build/game-art/`. The local filename identifies the cartridge. Each SHA-256 identifies the complete ROM, including its weights. Earlier recordings below retain the palettes and timing of their named builds.
 
 [Watch the moonlit pond, firefly call and Reed Hop at normal speed with NES audio](captures/moonlit-pond-41e76be55f425ef73f2c3d3a16b9f6f278884447002ba941706bc2509cf6c731.mp4).
 
@@ -38,7 +38,7 @@ These native 256x240 frames come from ordinary controller sessions in the Rust N
 
 ## 1. Independent MesenCE 2.2.1 Captures (Stock Terminals & Midnight Signal)
 
-Captured directly from official headless **MesenCE 2.2.1** via `ricohlm-cli mesen-verify` (`test/emu/mesen_verify.lua`, Issue `#5`) and `ricohlm-cli mesen-midnight` (`test/emu/mesen_midnight.lua`, Issue `#19`):
+Captured directly from official headless **MesenCE 2.2.1** via `tokens4nes-cli mesen-verify` (`test/emu/mesen_verify.lua`, Issue `#5`) and `tokens4nes-cli mesen-midnight` (`test/emu/mesen_midnight.lua`, Issue `#19`):
 
 | MesenCE 2.2.1 Midnight Signal Title (2bpp Lighthouse) | MesenCE 2.2.1 Ending 1 (Correction Filed) | MesenCE 2.2.1 Ending 2 (Raw Entry Kept) |
 | :---: | :---: | :---: |
@@ -68,11 +68,11 @@ Captured directly from official headless **MesenCE 2.2.1** via `ricohlm-cli mese
 | :---: | :---: | :---: | :---: |
 | ![Village Notice Board](captures/notice_board_sxrom.png) | ![Museum of Missing Things](captures/museum_sxrom.png) | ![Comet Dispatch](captures/comet_dispatch_sxrom.png) | ![PULSE DECK 2A03 EDM Synth](captures/pulse_deck_sxrom.png) |
 
-## 4. Ricoh Agent Studio: Keyboard, Live Thinking HUD, `$4011` Voice & Benchmark (`pi-harness`)
+## 4. 6502 Agent Studio: Keyboard, Live Thinking HUD, `$4011` Voice & Benchmark (`pi-harness`)
 
-| Ricoh Agent Studio `[CHAT]` (On-Cart Keyboard + `tok512` + Tool) | Ricoh Agent Studio `[BENCH]` (Live 60 Hz TTFT, 4-TOK, CRC & SAT) |
+| 6502 Agent Studio `[CHAT]` (On-Cart Keyboard + `tok512` + Tool) | 6502 Agent Studio `[BENCH]` (Live 60 Hz TTFT, 4-TOK, CRC & SAT) |
 | :---: | :---: |
-| ![Ricoh Agent Studio Chat & Keyboard](captures/pi_harness_chat.png) | ![Ricoh Agent Studio Live 6502 Benchmark](captures/pi_harness_bench.png) |
+| ![6502 Agent Studio Chat & Keyboard](captures/pi_harness_chat.png) | ![6502 Agent Studio Live 6502 Benchmark](captures/pi_harness_bench.png) |
 
 ## Controller recordings at original NTSC pace
 

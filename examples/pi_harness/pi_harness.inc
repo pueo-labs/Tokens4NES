@@ -1,7 +1,7 @@
 ; =============================================================================
 ; PI-6502 - Studio Agent Harness, System Prompt Maker, $4011 Voice & Benchmark
 ; =============================================================================
-; Standalone SXROM NES cartridge built on src/runtime/ricohlm_rt_bundle.inc.
+; Standalone SXROM NES cartridge built on src/runtime/tokens4nes_rt_bundle.inc.
 ; Features (100% hand-written 6502 assembly, stock 2A03 audio, zero expansion):
 ;   1. [CHAT] Studio prompt console + D-Pad On-Screen Keyboard:
 ;      Type custom prompts directly on the NES -> real on-cart 6502 tok512
@@ -2448,7 +2448,7 @@ pi_box_bot:
     .byte $E5,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E6,$E7, 0
 
 str_def_user:   .byte "Once", 0
-str_pi_hdr:     .byte $FE," RICOH AGENT STUDIO   ",$1B," ",$1F,"  ", 0
+str_pi_hdr:     .byte $FE," 6502 AGENT STUDIO    ",$1B," ",$1F,"  ", 0
 str_pi_thk:     .byte " THINKING L", 0
 str_pi_thk2:    .byte "/5 [", 0
 str_pi_thk3:    .byte "] B", 0
@@ -2506,4 +2506,4 @@ pi_ctrl_lo: .byte <str_pi_ctrl, <str_pi_ctrl1, <str_pi_ctrl2, <str_pi_ctrl3
 pi_ctrl_hi: .byte >str_pi_ctrl, >str_pi_ctrl1, >str_pi_ctrl2, >str_pi_ctrl3
 
 .include "src/kernels/dac_speech.inc"
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"

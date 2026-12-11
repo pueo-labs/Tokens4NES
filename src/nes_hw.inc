@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm NES Hardware Registers & 32 KiB PRG-RAM Layout Definitions
+; Tokens4NES NES Hardware Registers & 32 KiB PRG-RAM Layout Definitions
 ; =============================================================================
 
 ; --- PPU Registers ($2000-$2007) ---

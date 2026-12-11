@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm 8x8 Phosphor CRT Font + 2bpp Pixel-Art Tile Atlas ($00-$7F, 2 KiB)
+; Tokens4NES 8x8 Phosphor CRT Font + 2bpp Pixel-Art Tile Atlas ($00-$7F, 2 KiB)
 ; =============================================================================
 ; Tiles $01-$1F (except $16 solid cursor) provide original 2bpp phosphor-shaded
 ; pixel art (color 1 = dim shadow, color 2 = mid body, color 3 = bright glow)

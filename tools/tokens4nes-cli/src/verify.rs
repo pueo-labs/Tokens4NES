@@ -15,8 +15,8 @@ pub fn verify_t1t2(
 ) -> Result<(), String> {
     let tok = Tokenizer::load(tok_path)?;
     let mut iref = IntTransformer::load(tables_dir)?;
-    let sxrom = repo_root.join("build/ricohlm_sxrom.nes");
-    let mmc5 = repo_root.join("build/ricohlm_mmc5.nes");
+    let sxrom = repo_root.join("build/tokens4nes_sxrom.nes");
+    let mmc5 = repo_root.join("build/tokens4nes_mmc5.nes");
 
     println!(
         "Running T1 (per-layer) & T2 (per-token + CRC-16) parity on compiled NES 2.0 ROMs (pure Rust):"
@@ -180,7 +180,7 @@ fn verify_dry_settings(tok: &Tokenizer, oracle: &mut IntTransformer, roms: &[(&s
 }
 
 pub fn verify_card_controls(root: &Path) -> Result<(), String> {
-    for name in ["ricohlm_sxrom.nes", "ricohlm_mmc5.nes"] {
+    for name in ["tokens4nes_sxrom.nes", "tokens4nes_mmc5.nes"] {
         let rom = root.join("build").join(name);
         let mut taps = vec![(220, 2), (470, 16), (550, 32)];
         for (scene, phrase) in [
@@ -283,8 +283,8 @@ pub fn verify_replay_controls(repo_root: &Path, tables_dir: &Path) -> Result<(),
     let exp4 = iref.expected_tuples(&[1], 4);
 
     for (label, rom_rel) in [
-        ("SXROM", "build/ricohlm_sxrom.nes"),
-        ("MMC5", "build/ricohlm_mmc5.nes"),
+        ("SXROM", "build/tokens4nes_sxrom.nes"),
+        ("MMC5", "build/tokens4nes_mmc5.nes"),
     ] {
         let rom = repo_root.join(rom_rel);
         // Zero RAM injection! Real controller SELECT (0x20 -> NT2 Inspector) + B (0x40 -> Amber 0x17)
@@ -323,7 +323,7 @@ pub fn verify_replay_controls(repo_root: &Path, tables_dir: &Path) -> Result<(),
     }
 
     // 4 mandatory fail-closed negative controls on SXROM
-    let sxrom = repo_root.join("build/ricohlm_sxrom.nes");
+    let sxrom = repo_root.join("build/tokens4nes_sxrom.nes");
     // 1. Wrong CRC
     let mut bad_crc = exp4.clone();
     bad_crc[1].2 ^= 0xFFFF;
@@ -1805,10 +1805,10 @@ pub fn verify_research_roms(
         );
     }
 
-    // Wave 30: Ricoh Agent Studio, On-Cart Keyboard + tok512 Encoder, $4011 Voice & Live Bench
+    // Wave 30: 6502 Agent Studio, On-Cart Keyboard + tok512 Encoder, $4011 Voice & Live Bench
     let pi_rom = repo_root.join("build/pi_harness_sxrom.nes");
     if pi_rom.exists() {
-        println!("=== Wave 30: Ricoh Agent Studio, Keyboard, $4011 Voice & Benchmark ===");
+        println!("=== Wave 30: 6502 Agent Studio, Keyboard, $4011 Voice & Benchmark ===");
         verify_studio_guide(&pi_rom)?;
         let exp_pi = iref.expected_tuples(&[1, 403], 4);
         let mut caps_pi = Vec::new();

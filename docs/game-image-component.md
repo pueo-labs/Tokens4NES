@@ -7,7 +7,7 @@ In *Dusk Field Notes*, you take a field glass to an alley or a twilight sky and 
 From the repository root, use the same decoder directory as the [Imagine cartridge](imagine.md). To reproduce the baseline model and the two game prints, run
 
 ```sh
-cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
+cli() { cargo run --quiet --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- "$@"; }
 work=$(mktemp -d)
 cli imagine fetch "$work/drawings"
 cli imagine train "$work/drawings" "$work/decoder"

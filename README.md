@@ -1,6 +1,6 @@
 # Tokens4NES
 
-**A reference platform for running machine learning on the NES itself. It provides runtimes, custom models, a model maker, evals and tested approaches for putting language, text-to-image, text-to-speech and decision models on the console's own 6502. Example games explore what those patterns make possible.**
+**A reference platform for running machine learning on the NES itself. It provides runtimes, custom models, a model maker, evals and tested approaches for putting language, text-to-graphics, text-to-speech and decision models on the console's own 6502. Example games explore what those patterns make possible.**
 
 Tokens4NES shows how to build, fit, verify and integrate models for a stock NTSC NES cartridge. The console CPU runs the game and every model step. The cartridge carries the program, weights and mapper memory. Nothing is computed off the console during play. Everything on the cartridge is 6502 assembly, checked step by step against a host reference.
 
@@ -8,19 +8,19 @@ Tokens4NES shows how to build, fit, verify and integrate models for a stock NTSC
 - **Runtimes on the console.** A reusable 6502 inference runtime with banked weights, KV cache, cancel and progress. Drop-in components cover text generation, picture decoding and speech, on MMC1 and MMC5 boards.
 - **Models built for the console:**
   - **Language.** Existing open models can run as they are. Today that is the open-weight `stories260K` transformer, which also serves as the parity reference. Generalizing the kernels will admit other small open models. Alongside them, models designed for this hardware and its games are expected to fit the console and its jobs better, and evals have to show it. Students trained from local or public text already run on the same kernels. Custom shapes and tokenizers are next ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)).
-  - **Text to image.** A decoder draws what you type on the controller keyboard.
+  - **Text to console graphics.** What you type on the controller keyboard becomes NES graphics drawn by the 6502. The output is tile patterns, tile maps and palette regions under the hardware limits, not a general-purpose image. Today a decoder predicts a 32 by 32 picture and draws it with native tiles. The next step predicts those native structures directly, with a fast mode (best picture in about 10 seconds) and a quality mode (about 5 minutes) ([#77](https://github.com/pueo-labs/Tokens4NES/issues/77)).
   - **Text to speech.** A pronunciation model speaks typed lines through the 2A03 sound chip.
   - **Decisions.** Small learned policies choose moves, partners and musical edits.
 - **A model maker for the console.** Rust tools build models optimized for one specific cartridge board. They check a candidate against its PRG banks, RAM and context budget before training. Then they train and resume runs, quantize to the exact integer arithmetic of the 6502 kernels, including packed low-bit heads, and pack the result into banks. [Model maker plan](https://github.com/pueo-labs/Tokens4NES/issues/56) and [refinement study](docs/model-refinement.md).
 - **Evals and verification.** Kernel, layer and token parity against an integer reference, float-to-integer fidelity and held-out quality against stock or fixed controls. The suite also covers controller replays, fuzzed play routes, vblank budgets and an independent second emulator. Every candidate must pass before it ships. [Verification](docs/verification.md) and [evals](docs/harness-and-evals.md).
-- **Approaches, tools and a skill.** Design guides for giving a model a useful job inside a game, a Rust game maker that scaffolds and checks cartridge projects, and an [agent skill](skills/ricohlm-game-maker/SKILL.md) that drives it. [Designing games with a model on the console](docs/model-game-design.md) and [kit guide](docs/kit-guide.md).
+- **Approaches, tools and a skill.** Design guides for giving a model a useful job inside a game, a Rust game maker that scaffolds and checks cartridge projects, and an [agent skill](skills/tokens4nes-game-maker/SKILL.md) that drives it. [Designing games with a model on the console](docs/model-game-design.md) and [kit guide](docs/kit-guide.md).
 
 ### The example games
 Twenty titles in 26 cartridge builds test those patterns in play. They include a two-act radio mystery in English and Japanese, a groovebox where the model edits the harmony live, villages and ponds that remember you, an action game, a picture painter, a comedy club, an agent studio and the stock terminal. Each aims to be a good game on its own. The games keep an authored path that works when the model is off.
 
 Emulator play is verified on the supported mapper profiles. The physical NTSC board test remains open. [Hardware scope and test procedure](https://github.com/pueo-labs/Tokens4NES/issues/3) and [hardware playtest guide](docs/playtest-guide.md).
 
-> **Independent homebrew, made with love for the NES.** NES and Famicom describe compatibility only; Ricohlm is not affiliated with or endorsed by Nintendo. Build locally from source and verified inputs; no Nintendo ROMs, firmware, logos, or assets are needed. [Homebrew and release policy](docs/homebrew-release-policy.md).
+> **Independent homebrew, made with love for the NES.** NES and Famicom describe compatibility only; Tokens4NES is not affiliated with or endorsed by Nintendo. Build locally from source and verified inputs; no Nintendo ROMs, firmware, logos, or assets are needed. [Homebrew and release policy](docs/homebrew-release-policy.md).
 
 | Midnight Signal | TURTLE |
 | :---: | :---: |
@@ -67,19 +67,19 @@ Requires `ca65`/`ld65`/`sim65` (cc65), `cargo` (Rust), and local copies of `stor
 
 ```bash
 # Check local tools and verified input hashes
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
   doctor --model models/stories260K.bin --tokenizer models/tok512.bin
 
 # Build and preflight-verify a cartridge
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- \
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
   build --target midnight-sxrom \
   --model models/stories260K.bin --tokenizer models/tok512.bin \
   --out-dir build/out
 
 # Open build/out/midnight_signal_sxrom.nes in Mesen to play.
 # To verify the standard cartridge builds from source, run
-cargo test --manifest-path tools/ricohlm-cli/Cargo.toml
-cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
+cargo test --manifest-path tools/tokens4nes-cli/Cargo.toml
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- all
 ```
 
 ## Core Constraints
@@ -90,6 +90,7 @@ cargo run --release --manifest-path tools/ricohlm-cli/Cargo.toml -- all
 
 ## Documentation
 
+- [Research briefs](docs/research-briefs/README.md) - literature-grounded plans for console graphics, console-native language models, APU speech, and evaluation and decision models, each with budgets, controls and kill criteria
 - [Designing games with a model on the console](docs/model-game-design.md) - worked examples, hardware tradeoffs, and tests for whether the model improves play
 - [NES music replay](docs/music-replay.md) - token-conditioned harmony edits on Pulse Deck and Second Shift takes directed by rules or two native model decisions
 - [Hardware playtest guide](docs/playtest-guide.md) - build every cartridge, what to try on each and a notes template

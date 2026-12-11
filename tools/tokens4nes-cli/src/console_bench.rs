@@ -68,8 +68,8 @@ fn terminal(root: &Path, model: &Path, identity: &str) -> Result<(), String> {
     let panel: Panel = serde_json::from_str(PANEL).map_err(|e| e.to_string())?;
     let mut results = Vec::new();
     for (target, filename) in [
-        ("stock-sxrom", "ricohlm_sxrom.nes"),
-        ("stock-mmc5", "ricohlm_mmc5.nes"),
+        ("stock-sxrom", "tokens4nes_sxrom.nes"),
+        ("stock-mmc5", "tokens4nes_mmc5.nes"),
     ] {
         let mut build = vec![
             "--target".into(),
@@ -117,7 +117,7 @@ fn terminal(root: &Path, model: &Path, identity: &str) -> Result<(), String> {
     }
     println!(
         "{}",
-        json!({"workload":"terminal","schema":panel.version,"protocol":"cold-boot-pad-editor-v1","emulator":"ricohlm-cli","emulator_source_sha256":sha256_hex(include_bytes!("nes_emu.rs")),"controller_driver_sha256":sha256_hex(include_bytes!("nes_emu/terminal.rs")),"panel_sha256":sha256_hex(PANEL.as_bytes()),"region":"NTSC","model_sha256":hash,"tokenizer_sha256":sha256_hex(&fs::read(tokenizer).map_err(|e|e.to_string())?),"tables_crc16":conv.master_crc16,"decoding":"greedy","max_output_tokens_including_eos":panel.budget,"context_limit":84,"results":results})
+        json!({"workload":"terminal","schema":panel.version,"protocol":"cold-boot-pad-editor-v1","emulator":"tokens4nes-cli","emulator_source_sha256":sha256_hex(include_bytes!("nes_emu.rs")),"controller_driver_sha256":sha256_hex(include_bytes!("nes_emu/terminal.rs")),"panel_sha256":sha256_hex(PANEL.as_bytes()),"region":"NTSC","model_sha256":hash,"tokenizer_sha256":sha256_hex(&fs::read(tokenizer).map_err(|e|e.to_string())?),"tables_crc16":conv.master_crc16,"decoding":"greedy","max_output_tokens_including_eos":panel.budget,"context_limit":84,"results":results})
     );
     Ok(())
 }

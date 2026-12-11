@@ -42,7 +42,7 @@ The fixed silhouette wins on both cohorts. Shape overlap rewards shared ink near
 From the repository root, with Cargo, curl and the cc65 tools installed:
 
 ```sh
-cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
+cli() { cargo run --quiet --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- "$@"; }
 work=$(mktemp -d)
 cli imagine fetch "$work/drawings"
 cli imagine train "$work/drawings" "$work/decoder"

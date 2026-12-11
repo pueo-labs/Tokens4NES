@@ -1,10 +1,10 @@
--- ricohlm Strict Mode-Separated Independent MesenCE 2.2.1 Verification Script (#5)
+-- Tokens4NES Strict Mode-Separated Independent MesenCE 2.2.1 Verification Script (#5)
 --
--- Modes (RICOHLM_MODE):
+-- Modes (TOKENS4NES_MODE):
 --   "token-only"  Verifies exact (pos, id, crc) tuples, selftest==1, sat==0,
 --                 and fails closed on wrong CRC, swapped order, extra tokens,
 --                 premature $FF end, or frame timeout. No pad plan required.
---   "controller"  Requires a readable, well-formed, non-empty RICOHLM_INPUT_FILE
+--   "controller"  Requires a readable, well-formed, non-empty TOKENS4NES_INPUT_FILE
 --                 with at least one press+release transition. Applies input on
 --                 exact frames via inputPolled, verifies all expected token
 --                 tuples, AND requires observing BOTH the 2C02 PPU nametable +
@@ -12,13 +12,13 @@
 --                 Terminal after Select. A valid no-Select plan FAILS the
 --                 controller verdict even when every token tuple matches.
 
-local mode         = os.getenv("RICOHLM_MODE") or "token-only"
-local expect_path  = os.getenv("RICOHLM_EXPECT_FILE") or "build/mesen_expected.txt"
-local input_path   = os.getenv("RICOHLM_INPUT_FILE") or ""
-local max_frames   = tonumber(os.getenv("RICOHLM_MAX_FRAMES") or "9000")
-local capture_dir  = os.getenv("RICOHLM_CAPTURE_DIR") or ""
-local capture_pfx  = os.getenv("RICOHLM_CAPTURE_PFX") or "mesen"
-local receipt_path = os.getenv("RICOHLM_RECEIPT_FILE") or ""
+local mode         = os.getenv("TOKENS4NES_MODE") or "token-only"
+local expect_path  = os.getenv("TOKENS4NES_EXPECT_FILE") or "build/mesen_expected.txt"
+local input_path   = os.getenv("TOKENS4NES_INPUT_FILE") or ""
+local max_frames   = tonumber(os.getenv("TOKENS4NES_MAX_FRAMES") or "9000")
+local capture_dir  = os.getenv("TOKENS4NES_CAPTURE_DIR") or ""
+local capture_pfx  = os.getenv("TOKENS4NES_CAPTURE_PFX") or "mesen"
+local receipt_path = os.getenv("TOKENS4NES_RECEIPT_FILE") or ""
 
 local mt_cpu   = emu.memType.nesDebug or emu.memType.nesMemory
 local mt_pal   = emu.memType.nesPaletteRam
@@ -123,11 +123,11 @@ local function write_receipt(verdict, reason)
         ))
     end
     f:close()
-    local proof_path = os.getenv("RICOHLM_PROOF_FILE")
+    local proof_path = os.getenv("TOKENS4NES_PROOF_FILE")
     if proof_path then
         local proof = assert(io.open(proof_path, "w"))
         proof:write(table.concat({"mesen-case-v1", mode, capture_pfx, verdict,
-            emu.getRomInfo().path, os.getenv("RICOHLM_ROM_SHA256")}, "\n"), "\n")
+            emu.getRomInfo().path, os.getenv("TOKENS4NES_ROM_SHA256")}, "\n"), "\n")
         proof:close()
     end
 end
@@ -143,7 +143,7 @@ local kit = mode == "kit-live" or mode == "kit-cancel" or mode == "kit-authored"
 local expected_screen = nil
 local saw_busy, saw_cancel = false, false
 if mode ~= "token-only" and mode ~= "controller" and not kit then
-    fail(2, "invalid RICOHLM_MODE '" .. mode .. "' (expected token-only or controller)")
+    fail(2, "invalid TOKENS4NES_MODE '" .. mode .. "' (expected token-only or controller)")
     return
 end
 
@@ -151,7 +151,7 @@ local expected = {}
 do
     local f = io.open(expect_path, "r")
     if not f then
-        fail(2, "cannot open RICOHLM_EXPECT_FILE: " .. expect_path)
+        fail(2, "cannot open TOKENS4NES_EXPECT_FILE: " .. expect_path)
         return
     end
     local lno = 0
@@ -184,12 +184,12 @@ local pad_events = {}
 local current_mask = 0
 if mode == "controller" or kit then
     if input_path == "" then
-        fail(2, "controller mode requires RICOHLM_INPUT_FILE")
+        fail(2, "controller mode requires TOKENS4NES_INPUT_FILE")
         return
     end
     local f = io.open(input_path, "r")
     if not f then
-        fail(2, "controller mode cannot open RICOHLM_INPUT_FILE: " .. input_path)
+        fail(2, "controller mode cannot open TOKENS4NES_INPUT_FILE: " .. input_path)
         return
     end
     local lno = 0

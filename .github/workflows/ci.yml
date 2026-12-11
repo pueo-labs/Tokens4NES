@@ -31,8 +31,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            tools/ricohlm-cli/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('tools/ricohlm-cli/Cargo.lock') }}
+            tools/tokens4nes-cli/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('tools/tokens4nes-cli/Cargo.lock') }}
 
       - name: Cache pinned cc65 toolchain (ca65, ld65, sim65)
         id: cc65-cache
@@ -75,66 +75,66 @@ jobs:
 
       - name: Rust CLI Unit Tests & Release Build
         run: |
-          cargo test --manifest-path tools/ricohlm-cli/Cargo.toml
-          cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
+          cargo test --manifest-path tools/tokens4nes-cli/Cargo.toml
+          cargo build --release --manifest-path tools/tokens4nes-cli/Cargo.toml
 
       - name: Stage 1 - Doctor & Pure-6502 Language-Rule Auditor (sim65 + 5 self-tests)
         run: |
-          tools/ricohlm-cli/target/release/ricohlm-cli doctor --model models/stories260K.bin --tokenizer models/tok512.bin
-          tools/ricohlm-cli/target/release/ricohlm-cli audit
+          tools/tokens4nes-cli/target/release/tokens4nes-cli doctor --model models/stories260K.bin --tokenizer models/tok512.bin
+          tools/tokens4nes-cli/target/release/tokens4nes-cli audit
 
       - name: Stage 1 & 4/5 - Rust Converter Reproducibility & Build the Standard NES 2.0 Cartridge Set
-        run: tools/ricohlm-cli/target/release/ricohlm-cli build-all
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli build-all
 
       - name: Stage 2 - T0 6502 Kernel Parity & Cycle Benchmark (sim65 -c)
-        run: tools/ricohlm-cli/target/release/ricohlm-cli t0
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli t0
 
       - name: Stage 3 - T3 Integer vs Float Model Fidelity Gate
-        run: tools/ricohlm-cli/target/release/ricohlm-cli t3
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli t3
 
       - name: Stage 4/5 - T1 Layer & T2 Token Parity on Stock SXROM & MMC5 ROMs
-        run: tools/ricohlm-cli/target/release/ricohlm-cli t1t2
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli t1t2
 
       - name: Wave 6 - Fail-Closed Controller Replay & 4 Negative Controls
-        run: tools/ricohlm-cli/target/release/ricohlm-cli replay
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli replay
 
       - name: Waves 7-9 - Midnight Signal EN/JA, SRAM, Cancel & Fallback Suite
-        run: tools/ricohlm-cli/target/release/ricohlm-cli midnight
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli midnight
 
       - name: Waves 10-11 - Notice Board, Museum & Comet Dispatch Kit Games
-        run: tools/ricohlm-cli/target/release/ricohlm-cli kit
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli kit
 
       - name: Waves 13-15, 24 & 29-30 - Chat, Painter, Voice, Club, Low Water, Nowhere AM, Turtle, Pulse Deck & PI-6502
-        run: tools/ricohlm-cli/target/release/ricohlm-cli research
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli research
 
       - name: Wave 23 - Deep ROM Preflight (#29), Zero-Cost Playtest & Speedrun Bench (#25)
         run: |
           for rom in build/*.nes; do
-            tools/ricohlm-cli/target/release/ricohlm-cli rom-check "$rom"
+            tools/tokens4nes-cli/target/release/tokens4nes-cli rom-check "$rom"
           done
-          tools/ricohlm-cli/target/release/ricohlm-cli playtest
-          tools/ricohlm-cli/target/release/ricohlm-cli speedrun --budget 16
+          tools/tokens4nes-cli/target/release/tokens4nes-cli playtest
+          tools/tokens4nes-cli/target/release/tokens4nes-cli speedrun --budget 16
 
       - name: Wave 16 - Offline Custom Cart Foundry Smoke Export & Frozen Eval
         run: |
-          tools/ricohlm-cli/target/release/ricohlm-cli foundry smoke-export --out-model build/ci_smoke.bin --out-manifest build/ci_smoke.json
-          tools/ricohlm-cli/target/release/ricohlm-cli foundry eval --stock models/stories260K.bin --student build/ci_smoke.bin --manifest build/ci_smoke.json --tokenizer models/tok512.bin --work-dir build/ci_foundry
+          tools/tokens4nes-cli/target/release/tokens4nes-cli foundry smoke-export --out-model build/ci_smoke.bin --out-manifest build/ci_smoke.json
+          tools/tokens4nes-cli/target/release/tokens4nes-cli foundry eval --stock models/stories260K.bin --student build/ci_smoke.bin --manifest build/ci_smoke.json --tokenizer models/tok512.bin --work-dir build/ci_foundry
 
       - name: Wave 44 - Trainer derivatives, exact resume and dual-mapper student replay
-        run: tools/ricohlm-cli/target/release/ricohlm-cli foundry train-check
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli foundry train-check
 
       - name: Waves 18-20 & 31 - Full LLM Evals (Evals 1-6) & Offline Game Maker Self-Repair Smoke
         run: |
-          tools/ricohlm-cli/target/release/ricohlm-cli run --prompt "One sunny day," --max-tokens 16 --rep-pen --json
-          tools/ricohlm-cli/target/release/ricohlm-cli agent --max-turns 4 --json
-          tools/ricohlm-cli/target/release/ricohlm-cli eval
-          tools/ricohlm-cli/target/release/ricohlm-cli game-maker create --idea "Starlight Harbor" --name ci_gm_smoke --genre cozy --voice --sram --provider mock --out build/ci_gm_smoke --force
-          tools/ricohlm-cli/target/release/ricohlm-cli scene-check
-          tools/ricohlm-cli/target/release/ricohlm-cli starter-check
+          tools/tokens4nes-cli/target/release/tokens4nes-cli run --prompt "One sunny day," --max-tokens 16 --rep-pen --json
+          tools/tokens4nes-cli/target/release/tokens4nes-cli agent --max-turns 4 --json
+          tools/tokens4nes-cli/target/release/tokens4nes-cli eval
+          tools/tokens4nes-cli/target/release/tokens4nes-cli game-maker create --idea "Starlight Harbor" --name ci_gm_smoke --genre cozy --voice --sram --provider mock --out build/ci_gm_smoke --force
+          tools/tokens4nes-cli/target/release/tokens4nes-cli scene-check
+          tools/tokens4nes-cli/target/release/tokens4nes-cli starter-check
           rm -rf build/ci_gm_smoke
 
       - name: Repository Hygiene Check (pure Rust)
-        run: tools/ricohlm-cli/target/release/ricohlm-cli hygiene
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli hygiene
 
   mesen-verify:
     name: Independent MesenCE 2.2.1 Strict Verification (#5 & #19)
@@ -158,8 +158,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            tools/ricohlm-cli/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('tools/ricohlm-cli/Cargo.lock') }}
+            tools/tokens4nes-cli/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('tools/tokens4nes-cli/Cargo.lock') }}
 
       - name: Cache pinned cc65 toolchain
         id: cc65-cache
@@ -215,27 +215,27 @@ jobs:
       - name: Verify Mesen executable and build all cartridge images
         run: |
           echo "64bc63dc04ae9dfe78fc6089155d5321b68fd4e5198b3c973a80532a8e285334  $HOME/.local/mesen/Mesen" | sha256sum --check
-          cargo build --release --manifest-path tools/ricohlm-cli/Cargo.toml
-          tools/ricohlm-cli/target/release/ricohlm-cli build-all
+          cargo build --release --manifest-path tools/tokens4nes-cli/Cargo.toml
+          tools/tokens4nes-cli/target/release/tokens4nes-cli build-all
 
       - name: Verify packed heads in independent MesenCE
-        run: tools/ricohlm-cli/target/release/ricohlm-cli packed-head-check --mesen ~/.local/mesen/Mesen
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli packed-head-check --mesen ~/.local/mesen/Mesen
 
       - name: Run Strict Mode-Separated MesenCE 2.2.1 Stock Suite (#5, 10/10 Cases)
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
-        run: tools/ricohlm-cli/target/release/ricohlm-cli mesen-verify --mesen ~/.local/mesen/Mesen
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli mesen-verify --mesen ~/.local/mesen/Mesen
 
       - name: Run Independent MesenCE 2.2.1 Midnight Signal Suite (EN and JA)
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
-        run: tools/ricohlm-cli/target/release/ricohlm-cli mesen-midnight --mesen ~/.local/mesen/Mesen
+        run: tools/tokens4nes-cli/target/release/tokens4nes-cli mesen-midnight --mesen ~/.local/mesen/Mesen
 
       - name: Verify independent kit routes and publish accepted receipts
         run: |
-          tools/ricohlm-cli/target/release/ricohlm-cli mesen-kit --mesen ~/.local/mesen/Mesen
+          tools/tokens4nes-cli/target/release/tokens4nes-cli mesen-kit --mesen ~/.local/mesen/Mesen
           cat build/mesen-kit.md >> "$GITHUB_STEP_SUMMARY"
           awk '/^\| [a-z0-9_]+ \|/ {
             name=$2; if (!seen[name]++) order[++n]=name
@@ -249,7 +249,7 @@ jobs:
 
       - name: Train and verify specialty cartridges and independent game callers
         run: |
-          cli=tools/ricohlm-cli/target/release/ricohlm-cli
+          cli=tools/tokens4nes-cli/target/release/tokens4nes-cli
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
           "$cli" imagine fetch "$work/drawings"

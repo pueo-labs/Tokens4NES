@@ -1,14 +1,14 @@
 -- Type CAT with the first controller and inspect all 256 nametable cells.
-local expect = assert(io.open(os.getenv("RICOHLM_EXPECT_FILE"),"rb"))
+local expect = assert(io.open(os.getenv("TOKENS4NES_EXPECT_FILE"),"rb"))
 local pixels = expect:read("*a")
 expect:close()
 assert(#pixels == 256)
 local function finish(code, msg)
-    local r=assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"),"w"))
+    local r=assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"),"w"))
     r:write(msg,"\n"); r:close()
-    local p=assert(io.open(os.getenv("RICOHLM_PROOF_FILE"),"w"))
-    p:write(table.concat({"mesen-case-v1","imagine",os.getenv("RICOHLM_CAPTURE_PFX"),
-        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("RICOHLM_ROM_SHA256")},"\n"),"\n")
+    local p=assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"),"w"))
+    p:write(table.concat({"mesen-case-v1","imagine",os.getenv("TOKENS4NES_CAPTURE_PFX"),
+        code==0 and "pass" or "fail",emu.getRomInfo().path,os.getenv("TOKENS4NES_ROM_SHA256")},"\n"),"\n")
     p:close(); emu.stop(code)
 end
 local buttons={"right","right","a","left","left","a","down","down","right","right","right","a","start"}

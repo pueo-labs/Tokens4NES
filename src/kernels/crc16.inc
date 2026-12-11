@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm CRC-16/CCITT Kernel (100% 6502 Assembly, byte-wise, no tables)
+; Tokens4NES CRC-16/CCITT Kernel (100% 6502 Assembly, byte-wise, no tables)
 ; =============================================================================
 ; Polynomial $1021, initial value $FFFF, MSB-first.
 ; Byte-wise identity: with t = CRC_HI ^ byte and x = t ^ (t >> 4),
@@ -9,7 +9,7 @@
 ; crc16_update_byte costs 73 cycles including JSR/RTS. crc16_pages inlines the
 ; same steps at 71 cycles per byte, so the cold-boot check of two 16 KiB banks
 ; takes about 2.3 M cycles. T0 checks both entries against
-; tools/ricohlm-cli/src/convert.rs::crc16_ccitt.
+; tools/tokens4nes-cli/src/convert.rs::crc16_ccitt.
 ; =============================================================================
 
 crc16_init:

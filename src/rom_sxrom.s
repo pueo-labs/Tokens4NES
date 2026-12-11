@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm SXROM (Mapper 1, MMC1) NES 2.0 ROM Image Assembly
+; Tokens4NES SXROM (Mapper 1, MMC1) NES 2.0 ROM Image Assembly
 ; =============================================================================
 ; 512 KiB PRG-ROM (32 x 16 KiB), 32 KiB battery-backed PRG-RAM, 8 KiB CHR-RAM.
 ; Real SXROM hardware mirrors Bank 15 (A18=0) and Bank 31 (A18=1) byte for byte.

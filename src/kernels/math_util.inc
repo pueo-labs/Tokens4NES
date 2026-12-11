@@ -1,7 +1,7 @@
 ; =============================================================================
-; ricohlm Core Integer Math Utilities (100% 6502 Assembly)
+; Tokens4NES Core Integer Math Utilities (100% 6502 Assembly)
 ; =============================================================================
-; Exact bit-for-bit equivalents of tools/ricohlm-cli/src/ref_model.rs primitives:
+; Exact bit-for-bit equivalents of tools/tokens4nes-cli/src/ref_model.rs primitives:
 ;   - mul8x8_u      : A * Y -> ZP_R0:ZP_R1 (unsigned 16-bit)
 ;   - mul24x8_u     : ZP_A0..A2 (24-bit unsigned) * A (8-bit unsigned) -> ZP_R0..R3 (32-bit)
 ;   - mul16x16_s    : ZP_A0:A1 (int16) * ZP_B0:B1 (int16) -> ZP_R0..R3 (int32)

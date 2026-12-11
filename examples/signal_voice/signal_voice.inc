@@ -1,7 +1,7 @@
 ; =============================================================================
 ; Signal Voice - On-Cart 6502 Phoneme/Formant Synth Prototype (Issue #7)
 ; =============================================================================
-; Standalone SXROM ROM built on src/runtime/ricohlm_rt_bundle.inc.
+; Standalone SXROM ROM built on src/runtime/tokens4nes_rt_bundle.inc.
 ;   - Stage A (START): Original authored 3-note character radio chime cue.
 ;   - Stage B (A): Generates a live 4-token stories260K line, displays the
 ;     authoritative ASCII caption, then serializes our pure-6502 2A03 formant/
@@ -912,4 +912,4 @@ str_sv_cue:     .byte $1B," RADIO CHIME CUE PLAYING  ", 0
 str_sv_mut:     .byte "  VOICE: MUTED (CAPTIONS)   ", 0
 str_sv_ctrl:    .byte "U/D:LINE R:REPLAY SEL:MUTE ", 0
 
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"

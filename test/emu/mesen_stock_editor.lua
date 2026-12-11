@@ -9,7 +9,7 @@ local function screen(addr, count)
     return table.concat(out)
 end
 local cases = {}
-for line in io.lines(assert(os.getenv("RICOHLM_EXPECT_FILE"))) do
+for line in io.lines(assert(os.getenv("TOKENS4NES_EXPECT_FILE"))) do
     local prompt, ids, token, crc, visible = line:match("^([^|]+)|([^|]+)|(%d+)|(%d+)|(.+)$")
     cases[#cases+1] = {prompt=assert(prompt), ids=ids, token=tonumber(token), crc=tonumber(crc), visible=visible}
 end
@@ -19,15 +19,15 @@ local frame, step, next_frame, press_frame = 0, 1, 0, 0
 local button, phase, finished = nil, "boot", false
 local submitted, cancelled, typed, first_token = 0, 0, 0, false
 local receipts = {}
-local mode = os.getenv("RICOHLM_MODE")
+local mode = os.getenv("TOKENS4NES_MODE")
 local function finish(code, reason)
     finished = true
-    local f = assert(io.open(os.getenv("RICOHLM_RECEIPT_FILE"), "w"))
+    local f = assert(io.open(os.getenv("TOKENS4NES_RECEIPT_FILE"), "w"))
     f:write(reason, "\n", table.concat(receipts,"\n"), "\n")
     f:close()
-    local proof = assert(io.open(os.getenv("RICOHLM_PROOF_FILE"), "w"))
-    proof:write(table.concat({"mesen-case-v1", mode, os.getenv("RICOHLM_CAPTURE_PFX"),
-        code == 0 and "pass" or "fail", emu.getRomInfo().path, os.getenv("RICOHLM_ROM_SHA256")}, "\n"), "\n")
+    local proof = assert(io.open(os.getenv("TOKENS4NES_PROOF_FILE"), "w"))
+    proof:write(table.concat({"mesen-case-v1", mode, os.getenv("TOKENS4NES_CAPTURE_PFX"),
+        code == 0 and "pass" or "fail", emu.getRomInfo().path, os.getenv("TOKENS4NES_ROM_SHA256")}, "\n"), "\n")
     proof:close()
     emu.stop(code)
 end

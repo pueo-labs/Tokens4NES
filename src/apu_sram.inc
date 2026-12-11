@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm 2A03 APU Subtle Telemetry Audio & Battery-Backed SRAM Persistence
+; Tokens4NES 2A03 APU Subtle Telemetry Audio & Battery-Backed SRAM Persistence
 ; =============================================================================
 ; Audio cues (muted unless ZP_AUDIO_EN != 0):
 ;   1 = soft key-click on token emit (Pulse 1 high brief blip)

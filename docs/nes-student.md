@@ -7,7 +7,7 @@ The Rust foundry trains all 260,032 tied transformer parameters on a development
 From the repository root, with the README prerequisites installed and the two local model files available, use a fresh study directory.
 
 ```bash
-cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
+cli() { cargo run --quiet --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- "$@"; }
 mkdir -p build/student-study
 cli foundry scene-corpus build/student-study/scenes.jsonl
 cli foundry train --corpus build/student-study/scenes.jsonl \

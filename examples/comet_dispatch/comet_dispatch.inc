@@ -1,12 +1,12 @@
 ; =============================================================================
 ; Comet Dispatch - 60 Hz Real-Time Reference Game (Issue #14, 100% 6502)
 ; =============================================================================
-; Proves the ricohlm_rt.inc separation for real-time action games:
+; Proves the tokens4nes_rt.inc separation for real-time action games:
 ;   - During active orbital routing (3 waves), the transformer is NEVER invoked.
 ;     Every frame runs deterministic 60 Hz movement & controller capture with
 ;     0 dropped inputs and identical score whether MODEL is ON or OFF.
 ;   - Between shifts (INTERMISSION), an optional bounded 4-token radio sign-off
-;     runs serially via ricohlm_rt.inc (cancelable via B, disabled via SELECT).
+;     runs serially via tokens4nes_rt.inc (cancelable via B, disabled via SELECT).
 ; =============================================================================
 
 .include "tables/table_defs.inc"
@@ -937,4 +937,4 @@ str_cd_int_done: .byte "SHIFT LOGGED (START=NEXT)   ", 0
 str_cd_int_off:  .byte "SHIFT LOGGED (RADIO OFF)    ", 0
 str_cd_ctrl:     .byte "U/D:LANE A:CATCH SEL:RADIO  ", 0
 
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"

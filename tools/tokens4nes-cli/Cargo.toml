@@ -1,9 +1,9 @@
 [package]
-name = "ricohlm-cli"
+name = "tokens4nes-cli"
 version = "0.5.0"
 edition = "2024"
 license = "Apache-2.0"
-description = "Offline Rust developer CLI for ricohlm (NES 2.0 verifier, payload extractor, and stories260K converter)"
+description = "Offline Rust developer CLI for Tokens4NES (NES 2.0 verifier, payload extractor, and stories260K converter)"
 
 [dependencies]
 flate2 = "1.1"

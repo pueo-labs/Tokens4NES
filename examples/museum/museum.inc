@@ -1,7 +1,7 @@
 ; =============================================================================
 ; Museum of Missing Things - Kit Reference Game (Issue #13, 100% 6502 Assembly)
 ; =============================================================================
-; Demonstrates an authored logic-mystery puzzle built on src/runtime/ricohlm_rt_bundle.inc:
+; Demonstrates an authored logic-mystery puzzle built on src/runtime/tokens4nes_rt_bundle.inc:
 ;   - 3 exhibits (SUNDIAL, GLASS OWL, BRASS KEY); 1 missing object per case (0..5).
 ;   - Deterministic authored clue table guarantees the puzzle solves identically
 ;     with MODEL: ON or MODEL: OFF. The transformer has ZERO game-state authority.
@@ -9,7 +9,7 @@
 ;       UP/DOWN : Select exhibit (0..2)
 ;       A       : Inspect exhibit (shows authored forensic clue)
 ;       RIGHT   : Accuse / report selected exhibit as the missing item
-;       START   : Request optional 4-token live curator caption (ricohlm_rt)
+;       START   : Request optional 4-token live curator caption (tokens4nes_rt)
 ;       B       : Cancel live caption cleanly (<= 1/5th token) / cycle case on solve
 ;       SELECT  : Toggle MODEL: ON / OFF (instant authored curator caption when OFF)
 ; =============================================================================
@@ -298,7 +298,7 @@ mm_main:
     jmp mm_main
 
 @chk_start:
-    ; START ($10): Optional live curator caption via ricohlm_rt
+    ; START ($10): Optional live curator caption via tokens4nes_rt
     txa
     and #$10
     beq @chk_b
@@ -979,4 +979,4 @@ str_cf0:          .byte "NOTE: SUNDIAL DATED 1884.", 0
 str_cf1:          .byte "NOTE: OWL BLOWN IN VENICE.", 0
 str_cf2:          .byte "NOTE: KEY FORGED IN IRON.", 0
 
-.include "src/runtime/ricohlm_rt_bundle.inc"
+.include "src/runtime/tokens4nes_rt_bundle.inc"

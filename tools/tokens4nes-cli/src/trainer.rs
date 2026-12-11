@@ -93,7 +93,7 @@ fn checkpoint(
     let digest = sha256_hex(&payload);
     payload.extend(digest.as_bytes());
     let binary = model(&state.w);
-    let manifest = serde_json::json!({"kind":"ricohlm_custom_student","schema_version":"1.0","model_sha256":sha256_hex(&binary),"tokenizer_sha256":EXPECTED_TOK_SHA256,"training_identity":id,"training_config":config,"update":state.step,"seen_targets":state.targets,"seen_inputs":state.inputs,"checkpoint_payload_sha256":digest,"parameters":COUNT});
+    let manifest = serde_json::json!({"kind":"tokens4nes_custom_student","schema_version":"1.0","model_sha256":sha256_hex(&binary),"tokenizer_sha256":EXPECTED_TOK_SHA256,"training_identity":id,"training_config":config,"update":state.step,"seen_targets":state.targets,"seen_inputs":state.inputs,"checkpoint_payload_sha256":digest,"parameters":COUNT});
     fs::write(staged.join("resume.bin"), payload)
         .and_then(|_| fs::write(staged.join("student.bin"), binary))
         .and_then(|_| fs::write(staged.join("manifest.json"), manifest.to_string()))

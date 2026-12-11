@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm Dynamic Vector Quantizer & RMSNorm Kernels (100% 6502 Assembly)
+; Tokens4NES Dynamic Vector Quantizer & RMSNorm Kernels (100% 6502 Assembly)
 ; =============================================================================
 ; Exact bit-for-bit equivalents of:
 ;   - quantize_vec_i16: signed int16 vector -> int8 [-127, 127] + (ZP_MX, ZP_EX)

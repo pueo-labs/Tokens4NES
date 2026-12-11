@@ -1,5 +1,5 @@
 ; =============================================================================
-; ricohlm RoPE Kernel (100% 6502 Assembly)
+; Tokens4NES RoPE Kernel (100% 6502 Assembly)
 ; =============================================================================
 ; Applies rotary position embeddings in-place using Q1.14 cos/sin tables in Bank 19:
 ;   v0' = round((v0 * c - v1 * s) / 16384)

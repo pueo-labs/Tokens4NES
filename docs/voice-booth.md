@@ -29,7 +29,7 @@ From the repository root with Cargo, curl, ca65 and ld65:
 ```sh
 work=$(mktemp -d)
 curl -fsSL --max-filesize 3618488 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o "$work/dict"
-cli() { cargo run --quiet --release --manifest-path tools/ricohlm-cli/Cargo.toml -- "$@"; }
+cli() { cargo run --quiet --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- "$@"; }
 cli voice-study "$work/dict"
 cli build --target voice-booth --voice-dictionary "$work/dict" --out-dir build
 cli console-bench voice "$work/dict" "$work/gallery"
