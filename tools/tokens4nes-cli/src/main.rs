@@ -29,6 +29,7 @@ mod nes_emu;
 mod playtest;
 mod player;
 mod stats;
+mod synth_geometry;
 mod shots;
 mod preflight;
 mod profiler;
@@ -98,6 +99,10 @@ VERIFICATION VERBS (100% Rust, zero Python):
   profile   [--tokens N] [--out <report.json>] [--work-dir <dir>]
             Profile stock SXROM and MMC5 per routine (ld65 labels), check T2 parity, fit
             and leave-one-out validate the cost model (default 8 tokens, build/profile/)
+  profile-synth [--stock-tokens N] [--seeds N] [--quick] [--out <report.json>] [--work-dir <dir>]
+            Run the real kernels on synthetic matvec and vector shapes in the Rust emulator,
+            check each against the integer reference, refit and validate the cost model and
+            predict candidate geometries (default build/profile/synth-geometry.json)
   t1t2      Run T1 per-layer & T2 per-token parity on stock SXROM & MMC5 ROMs
   replay    Run Wave 6 fail-closed pad replay + 4 mandatory negative controls
   midnight  Run Waves 7-9 Midnight Signal EN/JA + SRAM + cancel + fallback suite
@@ -1148,6 +1153,7 @@ fn main() -> ExitCode {
             ref_model::run_t3_fidelity_suite(&model, &tok, &root.join("tables"), 48)
         }
         "profile" => cost_model::run_profile(&args[1..]),
+        "profile-synth" => synth_geometry::run_profile_synth(&args[1..]),
         "build-all" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             build_all_present(&root, &model, &tok)

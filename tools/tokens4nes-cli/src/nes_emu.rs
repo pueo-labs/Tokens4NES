@@ -1487,7 +1487,16 @@ impl PadSession {
 }
 
 pub fn run_nes_rom(rom_path: &Path, cfg: RunConfig) -> Result<RunResult, String> {
-    let mut s = NesState::load(rom_path, cfg)?;
+    run_state(NesState::load(rom_path, cfg)?)
+}
+
+/// Run an in-memory NES 2.0 image (used by the synthetic-geometry harness, which
+/// patches weight banks into one linked image per job instead of writing files).
+pub fn run_nes_image(raw: &[u8], cfg: RunConfig) -> Result<RunResult, String> {
+    run_state(NesState::from_bytes(raw, cfg)?)
+}
+
+fn run_state(mut s: NesState) -> Result<RunResult, String> {
     let max_total_cycles = 40_000_000_000u64;
     while !s.done && s.cycles < max_total_cycles {
         s.step_cpu();
