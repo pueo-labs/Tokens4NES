@@ -120,6 +120,12 @@ jobs:
       - name: Waves 18-20 & 31 - Full LLM Evals (Evals 1-6) & Offline Game Maker Self-Repair Smoke
         run: cargo t4n ci evals
 
+      - name: README screenshots match the build-all ROMs byte for byte
+        run: cargo t4n ci readme-captures
+
+      - name: Markdown links, anchors and images resolve (no network)
+        run: cargo t4n ci docs-links
+
       - name: Repository Hygiene Check (pure Rust)
         run: cargo t4n ci hygiene
 

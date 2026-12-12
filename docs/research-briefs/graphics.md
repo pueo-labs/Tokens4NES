@@ -1,5 +1,7 @@
 # Text to console graphics on an unmodified NES: research brief
 
+> **Status:** brief written before Waves 76 and 80, kept as the plan of record. Current cycle and fidelity figures are in the [cycle cost model](../cost-model.md), [harness and evals](../harness-and-evals.md) and [math.md](../math.md); results so far are listed in the [briefs index](README.md).
+
 > **Owner decisions after this brief.** Fast mode is the best picture the console can make in about 10 seconds (about 600 frames), not a 30-frame lookup, and quality mode is the best it can make in about 5 minutes. Generation runs as an on-console agent loop (understand, plan, retrieve, draft, check, revise, decide when to stop), and a wait companion acts out each real step. Where this brief proposes a 30-frame fast mode, read it as the first stage of the 10-second budget. The current plan is in [#77](https://github.com/pueo-labs/Tokens4NES/issues/77) and [#81](https://github.com/pueo-labs/Tokens4NES/issues/81).
 
 Status: research brief, not a result. Every number about this repository comes from `docs/imagine.md`, `docs/imagine-refinement.md`, `docs/native-tile-study.md` and `docs/math.md` in the working tree. Every number about a paper comes from a page or PDF that was opened while writing this brief. Anything computed here is labeled as an estimate and shows its arithmetic.

@@ -1,5 +1,7 @@
 # Next Frontier: 6502 Co-Design, Late-2026 Agentic NES Architecture, and 2A03 Speech
 
+> **Status:** historical research survey from Waves 17 to 25, kept for its reasoning. Current measurements are in [math.md](math.md) section 3 and the [cycle cost model](cost-model.md); console-native model design is tracked in [#78](https://github.com/pueo-labs/Tokens4NES/issues/78) and [#109](https://github.com/pueo-labs/Tokens4NES/issues/109), and speech in [Pip's Radio Booth](voice-booth.md) and [#85](https://github.com/pueo-labs/Tokens4NES/issues/85).
+
 Tokens4NES completely inverts modern LLM bottlenecks. On a datacenter GPU, inference is memory-bandwidth bound: ALUs sit idle waiting for weights to stream from HBM. On a 1.79 MHz Ricoh 2A03 with no hardware multiply instruction, inference is 100% compute-bound, and every cycle in the inner multiply-accumulate (MAC) loop dominates wall-clock latency.
 
 This document captures the verified unmodified `stories260K` limits alongside the research frontier for (1) pushing unmodified checkpoints further, (2) co-designing a V2 ternary model specifically for the 6502, (3) translating late-2026 agentic systems engineering onto 8-bit cartridge hardware, and (4) advancing stock-2A03 speech synthesis.
@@ -15,7 +17,7 @@ Without a `MUL` instruction, shift-and-add multiplication takes ~150-200 cycles.
 a * b = floor((a + b)^2 / 4) - floor((a - b)^2 / 4)
 ```
 
-In `src/kernels/matvec.inc`, `matvec_qsq` pairs quarter-squares with self-modifying `abs,Y` addressing in RAM: the outer loop holds one operand constant and patches the 16-bit base addresses of `LDA pos,Y` and `SBC neg,Y`, streaming the second operand in `Y`. Together with 24-bit accumulation and zero-skipping, `sim65 -c` measures **`64.45 cycles/MAC`** (with zero residual saturations across T3 and 70-token stress tests), already near the theoretical dense int8 floor on a stock 6502.
+In `src/kernels/matvec_qsq.inc`, `matvec_qsq` pairs quarter-squares with self-modifying `abs,Y` addressing in RAM: the outer loop holds one operand constant and patches the 16-bit base addresses of `LDA pos,Y` and `SBC neg,Y`, streaming the second operand in `Y`. Together with 24-bit accumulation and zero-skipping, `sim65 -c` measures **`64.45 cycles/MAC`** (with zero residual saturations across T3 and 70-token stress tests), already near the theoretical dense int8 floor on a stock 6502.
 
 ### Shipped Optimizations & Further Refinements for Unmodified Weights
 1. **Column-Major Outer-Product GEMV + Zero-Column Skipping (SHIPPED):**

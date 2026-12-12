@@ -1,5 +1,7 @@
 # Choosing a speech or image model for an NES game
 
+> **Status:** historical plan from Wave 67. The graphics representation steps ran in the [native tile study](native-tile-study.md) and the [graphics ceiling](graphics-ceiling.md), and the host APU renderer now exists ([APU synthesizer](apu-synth.md)). Open work is [#77](https://github.com/pueo-labs/Tokens4NES/issues/77) and [#85](https://github.com/pueo-labs/Tokens4NES/issues/85).
+
 A mystery can spend one bank on a witness who pronounces a player's invented name. A drawing game can spend nine banks on turning a typed description into pixels. A sports game can reserve that space for courts and animation and use the 12-byte landing policy. Each game can train for its own output, reserve its own memory and keep control of the player-facing result. [Speaking portrait](voice-booth.md), [Imagine gallery](imagine.md) and [Tin Roof Rally](tin-roof-rally.md).
 
 ## What transfers from recent work

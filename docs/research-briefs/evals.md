@@ -1,5 +1,7 @@
 # Evaluation methodology and decision models for Tokens4NES
 
+> **Status:** brief written before Waves 76 and 80, kept as the plan of record. Current cycle and fidelity figures are in the [cycle cost model](../cost-model.md), [harness and evals](../harness-and-evals.md) and [math.md](../math.md); results so far are listed in the [briefs index](README.md).
+
 Research brief, December 2026. Scope: how to evaluate language, graphics, speech and decision models that run on an unmodified NES, and how to design and judge small decision policies such as the Tin Roof Rally partner.
 
 ## 1. Thesis in plain language

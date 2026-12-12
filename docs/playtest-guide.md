@@ -1,6 +1,6 @@
 # Hardware playtest guide
 
-Use this guide to build every cartridge, play it on a console and write down what you notice. Each section says what to try, which buttons do what and what a good result looks like. The model is slow on a 1.79 MHz 6502: a first word takes 12 to 17 seconds and a four-word reply about a minute. Waiting is expected. A wait with no visible sign of progress is worth a note.
+Use this guide to build every cartridge, play it on a console and write down what you notice. Each section says what to try, which buttons do what and what a good result looks like. The model is slow on a 1.79 MHz 6502: a first word takes about 10 to 25 seconds depending on the cartridge, mapper and prompt, and a four-word reply about a minute (stock model, T2 exact in the Rust NES emulator: 9.5 s on MMC5 and 12.9 s on SXROM from an empty prompt, 17.4 s and 23.8 s after a Midnight Signal confirm). Waiting is expected. A wait with no visible sign of progress is worth a note.
 
 A flashcart run is a real-console smoke test with an emulated mapper. It does not stand in for the period-board proof in [#3](https://github.com/pueo-labs/Tokens4NES/issues/3). Record which one you used.
 
@@ -12,7 +12,7 @@ Run one command from the repository root after the [quickstart](../README.md#qui
 cargo t4n playtest-kit build/playtest-kit
 ```
 
-It fetches the pinned stories260K checkpoint and tokenizer, Quick, Draw! drawings and CMUdict, each checked against its size and SHA-256, and never downloads a ROM. It then builds all 26 cartridges from this repository, runs `rom-check` on each and copies the ROMs into `build/playtest-kit/` with `MANIFEST.md`, `manifest.json` and `SHA256SUMS`. The manifest lists each ROM's SHA-256, mapper and board, PRG-RAM and battery, and the controls and things to try from this guide. The directory must be new or empty; pass `--force` to replace a previous kit there.
+It fetches the pinned stories260K checkpoint and tokenizer, Quick, Draw! drawings and CMUdict, each checked against its size and SHA-256, and never downloads a ROM. It then builds all 28 cartridges from this repository, runs `rom-check` on each and copies the ROMs into `build/playtest-kit/` with `MANIFEST.md`, `manifest.json` and `SHA256SUMS`. The manifest lists each ROM's SHA-256, mapper and board, PRG-RAM and battery, and the controls and things to try from this guide. The directory must be new or empty; pass `--force` to replace a previous kit there.
 
 Copy the `.nes` files to the flash cart and keep `MANIFEST.md` with your notes so each comment points at an exact image. The ROM files stay local. See the [homebrew release policy](homebrew-release-policy.md) before giving one to anyone else.
 

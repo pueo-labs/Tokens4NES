@@ -40,6 +40,33 @@ fn frames(word: Option<&str>) -> Result<u32, String> {
     Ok(n)
 }
 
+/// Run one script line. Returns the shot name for `shot`, after which the caller
+/// saves `pad.screen()`; every other operation advances the session.
+pub fn step(pad: &mut PadSession, line: &str) -> Result<Option<String>, String> {
+    let line = line.split('#').next().unwrap_or("").trim();
+    let mut w = line.split_whitespace();
+    match w.next().unwrap_or("") {
+        "" => Ok(None),
+        "wait" => frames(w.next()).and_then(|f| pad.advance(0, f)).map(|_| None),
+        "hold" => {
+            let m = mask(w.next().unwrap_or(""))?;
+            frames(w.next()).and_then(|f| pad.advance(m, f)).map(|_| None)
+        }
+        "tap" => {
+            let m = mask(w.next().unwrap_or(""))?;
+            pad.advance(m, 2).and_then(|_| pad.advance(0, 8)).map(|_| None)
+        }
+        "shot" => {
+            let name = w.next().ok_or("shot needs a name")?;
+            if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                return Err("shot names use letters, digits, - and _".into());
+            }
+            Ok(Some(name.to_string()))
+        }
+        op => Err(format!("unknown op '{op}'")),
+    }
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     let [rom, script, out] = args else {
         return Err("usage: shots <rom.nes> <script.txt> <out-dir>".into());
@@ -54,36 +81,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut pad = PadSession::open(&raw)?;
     for (n, line) in text.lines().enumerate() {
-        let line = line.split('#').next().unwrap_or("").trim();
-        if line.is_empty() {
-            continue;
+        let shot = step(&mut pad, line).map_err(|e| format!("line {}: {e}", n + 1))?;
+        if let Some(name) = shot {
+            let png = pad.screen()?;
+            let p = out.join(format!("{name}.png"));
+            fs::write(&p, png).map_err(|e| format!("{}: {e}", p.display()))?;
+            println!("{} frame {}", p.display(), pad.frame());
         }
-        let mut w = line.split_whitespace();
-        let op = w.next().unwrap_or("");
-        let res = match op {
-            "wait" => frames(w.next()).and_then(|f| pad.advance(0, f)),
-            "hold" => {
-                let m = mask(w.next().unwrap_or(""))?;
-                frames(w.next()).and_then(|f| pad.advance(m, f))
-            }
-            "tap" => {
-                let m = mask(w.next().unwrap_or(""))?;
-                pad.advance(m, 2).and_then(|_| pad.advance(0, 8))
-            }
-            "shot" => {
-                let name = w.next().ok_or("shot needs a name")?;
-                if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-                    return Err(format!("line {}: shot names use letters, digits, - and _", n + 1));
-                }
-                let png = pad.screen()?;
-                let p = out.join(format!("{name}.png"));
-                fs::write(&p, png).map_err(|e| format!("{}: {e}", p.display()))?;
-                println!("{} frame {}", p.display(), pad.frame());
-                Ok(())
-            }
-            _ => Err(format!("unknown op '{op}'")),
-        };
-        res.map_err(|e| format!("line {}: {e}", n + 1))?;
     }
     let (nmi, at) = pad.max_nmi_cycles();
     println!("frames {}, peak NMI {nmi} cycles at frame {at}", pad.frame());

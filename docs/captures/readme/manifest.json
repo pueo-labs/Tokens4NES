@@ -1,0 +1,137 @@
+{
+  "check": "cargo t4n ci readme-captures",
+  "command": "cargo t4n captures readme",
+  "emulator": "tokens4nes-cli Rust NES emulator, NTSC, native 256x240 RGB, no scaling",
+  "images": [
+    {
+      "file": "docs/captures/readme/midnight-signal.png",
+      "frame": 210,
+      "height": 240,
+      "png_sha256": "531b300b81030d2096db36720b81a624b82f6de37c370c92b36c94ab055da86b",
+      "rom": "midnight_signal_sxrom.nes",
+      "rom_sha256": "c80ced1154982b2290188c5e506ec8973769ad9ba9a89a6d17e941c1b859265b",
+      "script": [
+        "wait 210"
+      ],
+      "title": "Midnight Signal",
+      "width": 256
+    },
+    {
+      "file": "docs/captures/readme/nib-midnight-desk.png",
+      "frame": 3089,
+      "height": 240,
+      "png_sha256": "2b42843120602a1e88462b87557983d7cbfc028348f64be560c083c11b4ba9a4",
+      "rom": "signal_chat_sxrom.nes",
+      "rom_sha256": "3ec2c51ccd093e1a1b8940a79e8fedb80de3ef6090f3e8f408c3b34ea4602735",
+      "script": [
+        "wait 220",
+        "hold A 2",
+        "wait 2867"
+      ],
+      "title": "Nib sketching while the model thinks on Midnight Desk",
+      "width": 256
+    },
+    {
+      "file": "docs/captures/readme/pulse-deck.png",
+      "frame": 790,
+      "height": 240,
+      "png_sha256": "6ee2f7b932706ea66040d7adaf2fff24b0acd0d3783a7ea7bb81d36b9c11f339",
+      "rom": "pulse_deck_sxrom.nes",
+      "rom_sha256": "f30d980c1c5da2d4023ba80db633e76cb52c03e2c49fd8d135466067a86d6ebb",
+      "script": [
+        "wait 120",
+        "hold R 2",
+        "wait 668"
+      ],
+      "title": "Pulse Deck",
+      "width": 256
+    },
+    {
+      "file": "docs/captures/readme/second-shift.png",
+      "frame": 790,
+      "height": 240,
+      "png_sha256": "810cffa1ab7b04aea014ac060d4d2e6ce7ea70d060d9fcacae7a6072aff3a888",
+      "rom": "second_shift_sxrom.nes",
+      "rom_sha256": "71a64fdd1b01aaaecf18337a7a6b9ea7a59f4b041e73fc9f2c3d8d863c28336e",
+      "script": [
+        "wait 790"
+      ],
+      "title": "Second Shift",
+      "width": 256
+    },
+    {
+      "file": "docs/captures/readme/tin-roof-rally.png",
+      "frame": 640,
+      "height": 240,
+      "png_sha256": "d19e8900f4ebf77230ef0a683228884c0f5da38dd59d8d7b222e701f6ae18462",
+      "rom": "tin_roof_sxrom.nes",
+      "rom_sha256": "cd6e2d2eed27864529fc1dafc4eea0b643392a810ee3c3bf729cba26895a0938",
+      "script": [
+        "wait 30",
+        "tap S",
+        "wait 600"
+      ],
+      "title": "Tin Roof Rally",
+      "width": 256
+    },
+    {
+      "file": "docs/captures/readme/turtle.png",
+      "frame": 650,
+      "height": 240,
+      "png_sha256": "1212247615f1caaf8a14b9886408518b8560d5d767898a9ab4aca9523930ba01",
+      "rom": "turtle_sxrom.nes",
+      "rom_sha256": "e3a7c4f156d008e13df1b94cd0c2e92c4fa3655bf19d245ca86c7b8310d9b259",
+      "script": [
+        "wait 120",
+        "hold A 2",
+        "wait 238",
+        "hold s 2",
+        "wait 288"
+      ],
+      "title": "TURTLE",
+      "width": 256
+    },
+    {
+      "file": "docs/captures/readme/low-water.png",
+      "frame": 260,
+      "height": 240,
+      "png_sha256": "040928953aa4a7594fc9624d64358657cab8bd206b7bb2ced63b36605743c710",
+      "rom": "low_water_sxrom.nes",
+      "rom_sha256": "f0f0efe1f6204df4fe2762701656cc4204de4371281ece60bc1266246b736e39",
+      "script": [
+        "wait 220",
+        "hold R 2",
+        "wait 38"
+      ],
+      "title": "Low Water Village",
+      "width": 256
+    },
+    {
+      "file": "docs/captures/readme/idea-forge.png",
+      "frame": 10630,
+      "height": 240,
+      "png_sha256": "d2bb3c966dc0014da464facb00c7244686671b95b9f7adf97cc7212c332915e3",
+      "rom": "idea_forge_sxrom.nes",
+      "rom_sha256": "c99cf12530f4ba527f9141ad6ef4caec2d84ac7843735fee17d572b46d7ee127",
+      "script": [
+        "wait 120",
+        "tap S",
+        "wait 10500"
+      ],
+      "title": "Idea Forge card 1 of 10 while Nib drafts the next title",
+      "width": 256
+    }
+  ],
+  "schema": 1,
+  "verified_elsewhere": [
+    {
+      "file": "docs/captures/imagine/cat.png",
+      "model_sha256": "3824b3ce7827e5799504553c3ca92eda04fe94a32b0de6aead3be01cfeaec209",
+      "png_sha256": "4e4bff8ef9bf57941f9ae3caf5619736ecf61bd4aa90f63070c0430e9db1a655",
+      "receipt": "docs/imagine-pixels.json",
+      "regenerated_by_ci_stage": "specialty",
+      "rom_sha256": "eb568fe156b1ecf51df05d7fed588ff9548329c8f94578d931a7e2c6df937f6e",
+      "title": "Imagine drawing the typed prompt CAT"
+    }
+  ]
+}

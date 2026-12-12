@@ -1,5 +1,7 @@
 # Text to console audio on the NES: a research brief
 
+> **Status:** brief written before Waves 76 and 80, kept as the plan of record. Current cycle and fidelity figures are in the [cycle cost model](../cost-model.md), [harness and evals](../harness-and-evals.md) and [math.md](../math.md); results so far are listed in the [briefs index](README.md).
+
 Scope: text in, 2A03 APU control out, on an unmodified NTSC NES running 6502 assembly. Host tools are Rust. Every cycle and byte figure here is labeled as a measurement from a cited source, my arithmetic from cited constants, or an estimate. No figure in this brief has been measured on a linked ROM. Under the repository's parity rule, each one stays a design budget until a cartridge build measures it.
 
 ## 1. Thesis in plain language
@@ -117,7 +119,7 @@ The APU constants, all from nesdev:
 
 Prior practice in commercial games:
 
-- $4011 PCM is "intensive use of the CPU," and games "usually halt all other gameplay" ([PSG](http://www.nesdev.org/wiki/PSG)).
+- $4011 PCM is "intensive use of the CPU," and games "usually halt all other gameplay" ([PSG](https://www.nesdev.org/wiki/PSG)).
 - A nesdev forum census of raw-PCM games found the following ([thread](https://nesdev.nes.science/f6/t16117.xhtml)):
   - Bayou Billy writes $4011 roughly every 86 cycles, about 20.8 kHz by my arithmetic.
   - Gauntlet II plays about 5.2 kHz PCM without stopping play.
@@ -174,7 +176,7 @@ Klatt gives two further data points ([1987](https://sail.usc.edu/~lgoldste/Ling5
 - NETtalk had about 25,000 weights and was about 90% phoneme-correct on its own training set, which is weaker than good rules.
 - A 2,000-word dictionary matches over 70% of the words in running text.
 
-**Pip in context.** Pip's 21.02% PER (from [docs/voice-booth.md](/home/pueo/Work/Tokens4NES/.agents/wt70/docs/voice-booth.md)) is not comparable with the 5.45% figure:
+**Pip in context.** Pip's 21.02% PER (from [docs/voice-booth.md](../voice-booth.md)) is not comparable with the 5.45% figure:
 
 - stress is stripped;
 - the deterministic split differs;
@@ -287,7 +289,7 @@ Constraints:
 - **CPU:** DMA steals at most 4 cycles per byte, about 141 cycles per frame at this rate (my arithmetic).
 - **Placement:** clips must live at $C000 to $FFFF, which on SXROM is the fixed bank, so they compete with code for space.
 
-**Path D: SAM-class software synthesis through $4011.** At 8 kHz there are 223.7 cycles per sample (my arithmetic). SAM's roughly 26-instruction mixer costs an estimated 80 to 100 cycles. That is about 40% of the CPU in total, but in cycle-timed form it leaves little usable time for the game. Historical games paused ([PSG](http://www.nesdev.org/wiki/PSG), [forum census](https://nesdev.nes.science/f6/t16117.xhtml)).
+**Path D: SAM-class software synthesis through $4011.** At 8 kHz there are 223.7 cycles per sample (my arithmetic). SAM's roughly 26-instruction mixer costs an estimated 80 to 100 cycles. That is about 40% of the CPU in total, but in cycle-timed form it leaves little usable time for the game. Historical games paused ([PSG](https://www.nesdev.org/wiki/PSG), [forum census](https://nesdev.nes.science/f6/t16117.xhtml)).
 
 **Path E: LPC decode on the 6502.** A 10-pole lattice at 8 kHz needs about 20 multiplies per sample, which is 160,000 multiplies per second. At an estimated 30 to 60 cycles per table multiply, that is 4.8 to 9.6 million cycles per second. This exceeds the 1.79 MHz CPU, so it is infeasible in real time.
 
