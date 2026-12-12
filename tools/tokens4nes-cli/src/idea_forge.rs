@@ -98,11 +98,14 @@ impl Rng {
 
 /// One word list compiled into a token trie. Words are numbered in trie order
 /// (children sorted by token id), so every subtree covers a contiguous id range.
+/// One trie edge: token, child node (None for a leaf), first and last word id below it.
+pub type Edge = (usize, Option<usize>, u8, u8);
+
 pub struct Trie {
     pub words: Vec<String>,
     pub seqs: Vec<Vec<usize>>,
     /// nodes[n] = children (token, child node or None for a leaf, lo, hi).
-    pub nodes: Vec<Vec<(usize, Option<usize>, u8, u8)>>,
+    pub nodes: Vec<Vec<Edge>>,
 }
 
 impl Trie {
@@ -429,8 +432,7 @@ pub fn plan(cr: &Critics, seed: u16, text: &str) -> Run {
     let mut steps = Vec::new();
     for i in 0..CARDS {
         steps.push(Step::Plan(i));
-        let mut c = Card::default();
-        c.setting = if pins.setting != NO_PIN { pins.setting } else { rng.pick(0xFFFF).unwrap() };
+        let mut c = Card { setting: if pins.setting != NO_PIN { pins.setting } else { rng.pick(0xFFFF).unwrap() }, ..Default::default() };
         if pins.verb != NO_PIN {
             c.verb = pins.verb;
             let vg = VERBS[c.verb as usize].genres;
@@ -493,7 +495,7 @@ pub fn plan(cr: &Critics, seed: u16, text: &str) -> Run {
                 }
                 Fix::Twist => {
                     tried_t |= 1 << c.twist;
-                    if let Some(t) = rng.pick(0xFFFF & !tried_t) {
+                    if let Some(t) = rng.pick(!tried_t) {
                         c.twist = t;
                     }
                 }
@@ -552,8 +554,8 @@ impl Logits for IntLogits {
             self.0.reset_cache();
             self.1.clear();
         }
-        for pos in self.1.len()..seq.len() {
-            self.2 = self.0.forward(seq[pos], pos, None);
+        for (pos, &tok) in seq.iter().enumerate().skip(self.1.len()) {
+            self.2 = self.0.forward(tok, pos, None);
         }
         self.1 = seq.to_vec();
         self.2.clone()
