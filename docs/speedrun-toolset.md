@@ -143,9 +143,11 @@ The CI stage `mesen-route` (`route mesen-gate`) runs Go-Explore (seed 1, stoppin
 
 | Completion movie (Go-Explore seed 1) | This emulator | MesenCE 2.2.1 |
 | --- | ---: | ---: |
-| Comet Dispatch, `comet-dispatch-complete` | 260 | @@C@@ |
-| Museum, `museum-complete` | 2,116 | @@M@@ |
-| Tin Roof Rally, `tin-roof-complete` | 1,605 | @@T@@ |
+| Comet Dispatch, `comet-dispatch-complete` | 260 | 260 |
+| Museum, `museum-complete` | 2,116 | 2,116 |
+| Tin Roof Rally, `tin-roof-complete` | 1,605 | 1,605 |
+
+Measured locally with `route mesen-gate` on the build of `aa93d0e` (172 s). A movie's SHA-256 includes its `commit` header line, so the gate's Museum and Tin Roof movies hash differently from the bench copies; their inputs and frames are the same.
 
 Before completion categories, the gate replayed menu-skip and speed routes (Midnight Signal 318, 248 and 95 frames, Comet Dispatch 233, 220 and 211, Museum 257 and 87). All of them reached their goals on the same frame in both emulators, and `--trace` agreed on every frame apart from bytes written by the instruction in flight. Those goals are superseded as results (see above), but the agreement still stands as evidence for the timing fix.
 
