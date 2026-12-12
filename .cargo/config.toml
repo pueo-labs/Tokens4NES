@@ -1,0 +1,4 @@
+# `cargo t4n <verb>` runs tokens4nes-cli from the repository root, for example
+# `cargo t4n ci local --no-mesen`. CI calls every step this way.
+[alias]
+t4n = ["run", "--release", "--quiet", "--manifest-path", "tools/tokens4nes-cli/Cargo.toml", "--"]

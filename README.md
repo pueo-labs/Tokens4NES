@@ -82,6 +82,26 @@ cargo test --manifest-path tools/tokens4nes-cli/Cargo.toml
 cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- all
 ```
 
+### Run CI locally
+
+`.github/workflows/ci.yml` only installs toolchains, restores caches and calls one Rust command per step. All step logic, pinned URLs, sizes, SHA-256 checks and receipt and gallery comparisons live in `tools/tokens4nes-cli/src/ci.rs`. The `cargo t4n` alias (in `.cargo/config.toml`) runs the CLI from the repository root.
+
+```bash
+cargo t4n ci list                      # every stage and the job it belongs to
+cargo t4n ci local --no-mesen          # the whole CI sequence without MesenCE
+cargo t4n ci local --mesen ~/.local/mesen/Mesen       # including the MesenCE job
+cargo t4n ci local --only t0,t1t2,specialty --no-mesen  # selected stages
+cargo t4n ci t3                        # one stage, exactly as CI runs it
+```
+
+`ci local` skips the two setup stages (`cc65`, `mesen-fetch`) unless `--with-setup` or `--only` names them. Both skip themselves when the pinned tool is already installed. `--no-mesen` drops the MesenCE stages and runs the specialty stage's Rust receipt and gallery comparisons without its MesenCE replays.
+
+### What is not Rust
+
+- `test/emu/mesen_driver.lua`, the one generic MesenCE driver (see below). The hygiene check rejects any other tracked script.
+- `.github/workflows/ci.yml` and `.cargo/config.toml`, which are configuration and hold no step logic.
+- External tools that the Rust commands run but that this repository does not write or store: cc65's `ca65`, `ld65` and `sim65` (built from a pinned commit with the system `git`, `make` and C compiler), MesenCE (downloaded from its official release), `cargo` and `rustc`, `curl` for pinned downloads and, on the CI runner only, `apt-get` for the SDL2 runtime.
+
 ## Core Constraints
 
 - **6502 assembly on cart:** All ROM code is ca65 assembly plus converted data tables, enforced by a pure-6502 auditor (`tools/audit/auditor.s`).

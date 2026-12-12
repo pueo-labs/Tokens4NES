@@ -82,7 +82,15 @@ All of the following are in `tools/tokens4nes-cli/src/apu.rs`:
 
 ### Against MesenCE 2.2.1 (measured)
 
-References were recorded from MesenCE 2.2.1 using its own WAV recorder (48 kHz stereo, 16-bit). MesenCE ran headless in `--testrunner` mode with the repository's generic driver, `test/emu/mesen_driver.lua`, for N frames with no input. The recorder is exported by MesenCE's core library but not exposed to Lua. A small local preload shim started it as soon as the core reported a running game. The shim is not part of this repository, and the reference files are not committed. MesenCE recorded 31.61 s for 1900 frames and 19.97 s for 1200 frames, which matches NTSC timing and this renderer (31.62 s and 19.97 s).
+References were recorded from MesenCE 2.2.1 using its own WAV recorder (48 kHz stereo, 16-bit). MesenCE ran headless in `--testrunner` mode with the repository's generic driver, `test/emu/mesen_driver.lua`, for N frames with no input. The recorder is exported by MesenCE's core library but not exposed to Lua. A small preload library, `tools/mesen-wav-shim`, starts it as soon as the core reports a running game. The reference files are not committed. To record one (Linux only, because the library is loaded with `LD_PRELOAD`):
+
+```sh
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- apu-reference build/second_shift_sxrom.nes --frames 1900 --out reference.wav --mesen /path/to/Mesen
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- apu-render build/second_shift_sxrom.nes --frames 1900 --filter flat --out second_shift.wav
+cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- apu-compare second_shift.wav reference.wav
+```
+
+`apu-reference` builds the library into `build/mesen-wav-shim` (or takes `--shim <path>`), runs MesenCE in a disposable profile on the generic driver, waits until the recorder has started before the first frame, runs N frames with no input, stops the recorder, then stops MesenCE and checks the WAV header. A rerun with the committed library (measured) gave Second Shift 95.0% pitch, 1.17 median cents, envelope r 0.908 and 1.88 dB with `flat`, matching the first row below within 0.001 in r. Pulse Deck gave 93.8%, 0.46 cents, r 0.921 and 2.19 dB, slightly off the second row; MesenCE powers on with random RAM (see below), which may account for the difference. This was not checked further. MesenCE recorded 31.61 s for 1900 frames and 19.97 s for 1200 frames, which matches NTSC timing and this renderer (31.62 s and 19.97 s).
 
 `apu-compare` aligns the two files by cross-correlating 1 ms RMS envelopes over plus or minus 3 s. It then reports these metrics on 93 ms windows at a 10 ms hop. Frames below 3% of the peak envelope in either file are skipped.
 

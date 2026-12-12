@@ -4,6 +4,8 @@
 
 mod agent;
 mod apu;
+mod apu_reference;
+mod ci;
 mod audit;
 mod roof;
 mod imagine;
@@ -108,6 +110,9 @@ VERIFICATION VERBS (100% Rust, zero Python):
             Run the real kernels on synthetic matvec and vector shapes in the Rust emulator,
             check each against the integer reference, refit and validate the cost model and
             predict candidate geometries (default build/profile/synth-geometry.json)
+  apu-reference <rom.nes> --frames N --out <ref.wav> --mesen <path> [--shim <lib.so>]
+            Record MesenCE's own WAV output for N frames from power-on (Linux, LD_PRELOAD of
+            tools/mesen-wav-shim; see docs/apu-synth.md)
   t1t2      Run T1 per-layer & T2 per-token parity on stock SXROM & MMC5 ROMs
   replay    Run Wave 6 fail-closed pad replay + 4 mandatory negative controls
   midnight  Run Waves 7-9 Midnight Signal EN/JA + SRAM + cancel + fallback suite
@@ -153,6 +158,8 @@ VERIFICATION VERBS (100% Rust, zero Python):
   speedrun  [--seed N] [--budget N] [--json]
             Run zero-cost evolutionary speedrun bench (Midnight Signal + Comet Dispatch, #25)
   hygiene   Run repository hygiene & policy check
+  ci        <stage> | verify | mesen | local [--no-mesen] [--only a,b] [--skip a,b] | list
+            Run the CI workflow steps in Rust (`cargo t4n ci list` shows every stage)
   all       Run the complete end-to-end verification pipeline (zero Python)"
     );
 }
@@ -1045,7 +1052,25 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let res = match args[0].as_str() {
+    match dispatch(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => {
+            eprintln!("error: {}", msg);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Run one verb in-process. `ci` calls this so its stages reuse every verb as a
+/// function instead of starting the CLI again.
+pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
+    let Some(verb) = args.first() else {
+        print_help();
+        return Ok(());
+    };
+    match verb.as_str() {
+        "ci" => ci::run(&args[1..]),
+        "apu-reference" => apu_reference::run(&args[1..]),
         "mesen-imagine" => match &args[1..] {
             [model,flag,binary] if flag=="--mesen" => mesen::run_imagine(Path::new("."),Path::new(binary),Path::new(model)),
             _ => Err("mesen-imagine <model> --mesen <path>".into())
@@ -1449,14 +1474,6 @@ fn main() -> ExitCode {
             "unknown command '{}'. Run `tokens4nes-cli --help` to see available verbs.",
             other
         )),
-    };
-
-    match res {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(msg) => {
-            eprintln!("error: {}", msg);
-            ExitCode::FAILURE
-        }
     }
 }
 

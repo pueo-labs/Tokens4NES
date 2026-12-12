@@ -1,0 +1,12 @@
+[package]
+name = "mesen-wav-shim"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Linux preload library that starts MesenCE's built-in WAV recorder for tokens4nes-cli apu-reference"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]

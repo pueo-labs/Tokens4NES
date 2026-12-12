@@ -1,6 +1,7 @@
 # Build output
 /build/
 /tools/tokens4nes-cli/target/
+/tools/mesen-wav-shim/target/
 *.o
 *.lst
 *.map

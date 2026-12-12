@@ -15,7 +15,7 @@ use crate::mesen_cases::{Case, MidnightExpect, Script};
 use crate::mesen_link::Link;
 use crate::run_directory::RunDirectory;
 
-fn prepare_disposable_cfg(cfg: &Path, source: &Path) -> Result<(), String> {
+pub(crate) fn prepare_disposable_cfg(cfg: &Path, source: &Path) -> Result<(), String> {
     fs::create_dir(cfg).map_err(|e| format!("create {}: {e}", cfg.display()))?;
     let binary = cfg.join("Mesen");
     fs::copy(source, &binary).map_err(|e| format!(
@@ -28,7 +28,7 @@ fn prepare_disposable_cfg(cfg: &Path, source: &Path) -> Result<(), String> {
     fs::write(cfg.join("settings.json"), settings).map_err(|e| e.to_string())
 }
 
-fn portable_command(cfg: &Path) -> Command {
+pub(crate) fn portable_command(cfg: &Path) -> Command {
     let mut command = Command::new(cfg.join("Mesen"));
     command.current_dir(cfg);
     for key in ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "APPDATA", "LOCALAPPDATA", "TMPDIR", "DOTNET_BUNDLE_EXTRACT_BASE_DIR"] {
@@ -112,7 +112,7 @@ fn read_case_result(
     Ok(MesenRun { exit_code: code, receipt: detail, observed, rom_sha: sha.to_string() })
 }
 
-fn stage_rom(cfg: &Path, rom: &Path) -> Result<(PathBuf, String), String> {
+pub(crate) fn stage_rom(cfg: &Path, rom: &Path) -> Result<(PathBuf, String), String> {
     let bytes = fs::read(rom).map_err(|e| format!("read {}: {e}", rom.display()))?;
     let hash = sha256_hex(&bytes);
     let path = cfg.join(format!("{hash}.nes"));
