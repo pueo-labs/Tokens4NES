@@ -941,7 +941,7 @@ fn verify_desk_rewind(root: &Path, reference: &mut IntTransformer) -> Result<(),
         }
         let first = play.tokens[0].frame - 220;
         let second = play.tokens[4].frame - 10_000;
-        if second >= first || play.cpu_ram[0x2c5] != 1 {
+        if second >= first || play.cpu_ram[0x65] != 1 {
             return Err(format!("{rom}: missing prefix reuse"));
         }
         for (cancel, ready) in [(400, 0), (first + 300, 1)] {
@@ -951,7 +951,7 @@ fn verify_desk_rewind(root: &Path, reference: &mut IntTransformer) -> Result<(),
                 pad_events: vec![(220, 128), (222, 0), (cancel, 64), (cancel+2, 0)],
                 ..Default::default()
             })?;
-            if interrupted.cpu_ram[0x2c5] != ready || interrupted.cpu_ram[0xb2] != 0 {
+            if interrupted.cpu_ram[0x65] != ready || interrupted.cpu_ram[0xb2] != 0 {
                 return Err(format!("{rom}: cancellation published the wrong prefix state"));
             }
             let recovered = run_nes_rom(&path, RunConfig {

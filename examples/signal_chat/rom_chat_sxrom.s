@@ -59,6 +59,8 @@ MIDNIGHT_DESK_ATLAS = 1
     .incbin "tables/bank_20.bin"
 .segment "BANK21"
     .include "src/font_chr.inc"
+    .include "src/ui/companion_chr.inc"   ; Nib, uploaded to CHR-RAM $1000
+.assert companion_chr = $9000, error, "Nib must follow the 4 KiB font"
 
 .segment "FIXED_B"
 .scope fixed_b

@@ -69,7 +69,7 @@ pub fn check_desk_places(rom: &Path, model: &mut IntTransformer) -> Result<(), S
             Some(saved.clone()),
         )?;
         let screen = &authored.nametable[0x220..0x260];
-        if live.cpu_ram[0x2c7] != place
+        if live.cpu_ram[0x67] != place
             || got != model.expected_tuples(&[1, 338, 336, suffix], 4)
             || !String::from_utf8_lossy(screen).contains(line)
             || !authored.tokens.is_empty()
@@ -86,19 +86,19 @@ pub fn check_desk_places(rom: &Path, model: &mut IntTransformer) -> Result<(), S
             (vec![(210, 16), (223, 8), (236, 128)], 0),              // Clear thread.
         ] {
             let r = play(rom, &route, 280, Some(saved.clone()))?;
-            if r.cpu_ram[0x2c7] != expected || r.prg_ram[0xf85] >> 1 != expected {
+            if r.cpu_ram[0x67] != expected || r.prg_ram[0xf85] >> 1 != expected {
                 return Err(format!("Desk kept the wrong place after {route:?}"));
             }
         }
     }
     let forgotten = play(rom, &[(210, 16), (223, 4), (236, 128)], 280, Some(inn))?;
     if forgotten.prg_ram[0xf80..0xf8a] != [0; 10]
-        || play(rom, &[], 240, Some(forgotten.prg_ram))?.cpu_ram[0x2c7] != 0
+        || play(rom, &[], 240, Some(forgotten.prg_ram))?.cpu_ram[0x67] != 0
     {
         return Err("Desk Forget retained a saved listener or place".into());
     }
     let invalid = invalid_field(&hill, 0xf80, 8, 5, 8);
-    if play(rom, &[], 230, Some(invalid))?.cpu_ram[0x2c7] != 0 {
+    if play(rom, &[], 230, Some(invalid))?.cpu_ram[0x67] != 0 {
         return Err("Desk accepted an unknown location encoding".into());
     }
     Ok(())

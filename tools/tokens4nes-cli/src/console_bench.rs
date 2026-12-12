@@ -36,6 +36,10 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         [kind,model,dir] if kind=="imagine"=>crate::nes_emu::pictures::verify(root,Path::new(model),Some(Path::new(dir))),
         [kind,dict] if kind=="voice" => crate::nes_emu::voice_booth::verify(root,Path::new(dict),None),
         [kind,dict,dir] if kind=="voice" => crate::nes_emu::voice_booth::verify(root,Path::new(dict),Some(Path::new(dir))),
+        [kind] if kind=="companion-chat" => crate::nes_emu::companion::chat(root,None),
+        [kind,dir] if kind=="companion-chat" => crate::nes_emu::companion::chat(root,Some(Path::new(dir))),
+        [kind,model] if kind=="companion-imagine" => crate::nes_emu::companion::imagine(root,Path::new(model),None),
+        [kind,model,dir] if kind=="companion-imagine" => crate::nes_emu::companion::imagine(root,Path::new(model),Some(Path::new(dir))),
         [kind] if kind=="decisions" => crate::nes_emu::roof::verify(root,None),
         [kind,dir] if kind=="decisions" => crate::nes_emu::roof::verify(root,Some(Path::new(dir))),
         [kind] if kind == "play" => crate::player::verify(root),
@@ -47,7 +51,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         }
         [kind, model, manifest] if kind == "terminal" => terminal(root, Path::new(model), manifest),
         _ => Err(
-            "console-bench terminal [model manifest-or-stock] | play | music | display | routes | decisions [gallery] | imagine <decoder> [gallery] | voice <dictionary> [gallery] | game-speech <dictionary> [gallery] | game-image <decoder> [gallery] | tiles [gallery]"
+            "console-bench terminal [model manifest-or-stock] | play | music | display | routes | decisions [gallery] | companion-chat [gallery] | companion-imagine <decoder> [gallery] | imagine <decoder> [gallery] | voice <dictionary> [gallery] | game-speech <dictionary> [gallery] | game-image <decoder> [gallery] | tiles [gallery]"
                 .into(),
         ),
     }

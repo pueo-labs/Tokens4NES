@@ -47,7 +47,7 @@ pub(super) fn type_text(n: &mut NesState, text: &str) -> Result<(), String> {
     }
     Ok(())
 }
-fn check_picture(n: &NesState, img: &imagine::learn::Picture) -> Result<(), String> {
+pub(super) fn check_picture(n: &NesState, img: &imagine::learn::Picture) -> Result<(), String> {
     let pixels = &img.pixels;
     if usize::from(n.ram[0x3f]) != img.first
         || img.second.is_some_and(|h| usize::from(n.ram[0x2c]) != h)

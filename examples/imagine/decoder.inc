@@ -25,17 +25,22 @@ game_boot:
     inc ptr+1
     dex
     bne @atlas
+    jsr im_cp_boot
     lda #$FF
     sta im_cur
     jsr editor
 main:
+    jsr im_companion
     jsr im_ram_idle
     jsr vblank
     jsr im_ram_on
     jsr read_pad
     jsr im_note_flush
+    jsr im_cp_vblank
     lda mode
-    beq @keys
+    bne :+
+    jmp @keys
+:
     cmp #3
     bne :+
     jsr gallery
@@ -49,6 +54,15 @@ main:
     jsr editor
     jmp @show
 @busy:
+    lda edge
+    and #$80
+    beq :+
+    jsr cp_poke                 ; A during the wait: Nib looks up and waves
+:
+    lda cp_on
+    beq :+
+    jmp @show
+:
     label_at $22E3,ink_label
     at $22EC
     lda index
@@ -305,6 +319,7 @@ focus_addr:
 
 .include "src/imagine/kernel.inc"
 .include "examples/imagine/gallery.inc"
+.include "examples/imagine/companion.inc"
 
 ; Rasterize any 32x32 two-bit output exactly. Every atlas tile represents
 ; four arbitrary palette indices at 4x magnification.
@@ -727,13 +742,14 @@ ink_hi:
     image_ink_addresses 8
 .delmacro image_ink_addresses
 editor_palette:.byte $0F,$0C,$2C,$30,$0F,$02,$12,$32,$0F,$06,$16,$26,$0F,$07,$17,$27
-.byte $0F,$10,$20,$30,$0F,$09,$19,$29,$0F,$01,$21,$31,$0F,$06,$16,$36
+.byte $0F,$10,$20,$30,$0F,$09,$19,$29,$0F,$01,$21,$31,$0F,$02,$22,$37
 inks:
 .byte $0F,$06,$16,$36,$0F,$07,$16,$26,$0F,$06,$26,$37,$0F,$16,$27,$30
 .byte $0F,$07,$17,$27,$0F,$08,$18,$28,$0F,$07,$27,$38,$0F,$17,$28,$30
 .byte $0F,$09,$19,$29,$0F,$0A,$1A,$2A,$0F,$09,$29,$39,$0F,$19,$2A,$30
 .byte $0F,$01,$11,$21,$0F,$02,$12,$22,$0F,$0C,$2C,$31,$0F,$11,$21,$30
 .include "src/imagine/layout.inc"
+.include "src/ui/companion_chr.inc"
 atlas:
 .repeat 256,T
   .repeat 2,P
