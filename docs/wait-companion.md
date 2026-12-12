@@ -31,7 +31,7 @@ Midnight Desk (`examples/signal_chat/companion.inc`), on both mappers:
 - Logits and sampling: `CHECKING`.
 - A word commits (`ZP_RT_GEN_DONE` changes): a sketching jot.
 - B cancels: Nib erases at once, then `STOPPED n/m`.
-- The job ends: `DONE! n/m` with a celebration.
+- The job ends: the last word gets its jot, then `DONE! n/m` with a celebration.
 
 Imagine (`examples/imagine/companion.inc`):
 - A job starts: Nib reads the caption. The seed comes from the style seed and the caption length.
@@ -54,8 +54,8 @@ The component only writes RAM and its eight OAM entries. It rewrites them only w
 
 | Cart | Measure | Off | On | Cost |
 | --- | --- | --- | --- | --- |
-| `signal_chat_sxrom` | CPU cycles from A to the fourth word | 156,345,670 | 157,471,388 | +0.720% |
-| `signal_chat_mmc5` | CPU cycles from A to the fourth word | 114,637,026 | 115,464,100 | +0.721% |
+| `signal_chat_sxrom` | CPU cycles from A to the fourth word | 156,347,711 | 157,472,543 | +0.719% |
+| `signal_chat_mmc5` | CPU cycles from A to the fourth word | 114,637,025 | 115,464,099 | +0.721% |
 | `imagine_sxrom`, CAT | frames to the picture | 33 | 33 | 0 |
 | `imagine_sxrom`, CAT | CPU cycles in the job, without vblank polling | 449,266 | 458,402 | +2.03% |
 | `imagine_sxrom`, SUN AND MOON | frames to the picture | 67 | 67 | 0 |
@@ -72,7 +72,7 @@ The worst NMI on Midnight Desk is 1,789 cycles on SXROM and 1,791 on MMC5, under
 - NMI peaks and the vblank write peak against the budget;
 - sprites per scanline (4 in Midnight Desk, 7 in Imagine with the caption sprites);
 - that the poke shows within 4 frames;
-- that each committed word draws a jot;
+- exactly four jots for the four committed words, and none in the cancel replay;
 - that the cancel replay emits nothing;
 - that the shortest scheduled repeat is at least 1,800 frames;
 - that the status line names a real step.
@@ -87,7 +87,7 @@ They write [companion-chat.json](companion-chat.json), [companion-imagine.json](
 4. Copy the OAM page in vblank, every frame or only when bit 7 of `cp_vis` is set (clear it when you copy).
 5. Call `cp_poke` on a button the game does not need during a job.
 
-Keep the new page and zero page clear of the runtime. Midnight Desk moved its ring buffer and desk state to zero page the runtime never touches (`$60-$7F`, `$9C-$9D` and `$C0-$FF`), so `$0200` could become its OAM page.
+Keep the new page and zero page clear of the runtime. Midnight Desk moved its ring buffer and desk state to zero page the runtime never touches (`$60-$7F`, `$9C-$9D` and `$C0-$FF`), so `$0200` could become its OAM page. `src/zp_defs.inc` declares the runtime ranges (`ZP_KERNEL_END`, `ZP_UI_BASE` to `ZP_UI_END`, `ZP_RT_ABI_BASE` to `ZP_RT_ABI_END`), and each of those bytes is guarded by `ZP_ASSERT_FREE`, so the build fails if the runtime ever claims them. A host unit test checks that every runtime symbol in `zp_defs.inc` stays inside the declared ranges.
 
 ## What was left out
 

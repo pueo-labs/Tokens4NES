@@ -11,6 +11,8 @@ CP_ATTR = 1                     ; sprite palette 1, desk-lamp orange
 SC_CP_LIVE = $9C                ; reply generating on the previous update
 SC_CP_GEN  = $9D                ; generated words seen on the previous update
 SC_CP_STATUS = $2348            ; row 26, right of the character
+ZP_ASSERT_FREE CP_RAM, CP_RAM_SIZE, "Nib (CP_RAM)"
+ZP_ASSERT_FREE SC_CP_LIVE, 2, "Nib job tracking"
 .include "src/ui/companion.inc"
 
 sc_cp_boot:
@@ -88,7 +90,22 @@ sc_cp_update:
     lda ZP_SC_LIVE
     bne @live
     lda SC_CP_LIVE
-    beq @frame
+    bne @ending
+    jmp cp_frame
+@ending:
+    lda ZP_RT_GEN_DONE              ; the last word often commits as the job
+    cmp SC_CP_GEN                   ; ends: jot it before the final step
+    beq @settled
+    sta SC_CP_GEN
+    lda #CP_R_SKETCH
+    ldx #48
+    jsr cp_react
+    jmp cp_frame
+@settled:
+    lda cp_rx_t                     ; let a jot, an erase or a poke finish
+    beq @final
+    jmp cp_frame
+@final:
     lda #0
     sta SC_CP_LIVE
     ldx ZP_RT_GEN_DONE

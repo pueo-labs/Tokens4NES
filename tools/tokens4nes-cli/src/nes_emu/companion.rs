@@ -264,6 +264,7 @@ pub fn chat(root: &Path, dest: Option<&Path>) -> Result<(), String> {
         let cancel_taps = [(CHAT_PRESS, 0x80), (1200, 0x40)];
         let mut cancel_watch = Watch::new(CHAT_RAM, CHAT_STATUS, prefix);
         let c_on = chat_run(&rom, true, &cancel_taps, 1600, Some(&mut cancel_watch))?;
+        let cancel_watch_jots = cancel_watch.word_reactions;
         let c_off = chat_run(&rom, false, &cancel_taps, 1600, None)?;
         same_outcome(cart, &c_on, &c_off)?;
         if !c_on.tokens.is_empty() {
@@ -287,10 +288,9 @@ pub fn chat(root: &Path, dest: Option<&Path>) -> Result<(), String> {
         if gap.is_some_and(|g| g < REPEAT_FLOOR) {
             return Err(format!("{cart}: a scheduled performance repeated after {gap:?} frames"));
         }
-        // Each committed word draws a jot; the last one usually lands with the end of
-        // the job, which Nib celebrates instead.
-        if !(3..=4).contains(&watch.word_reactions) {
-            return Err(format!("{cart}: {} word reactions for four committed words", watch.word_reactions));
+        // Each committed word draws exactly one jot, the last one included.
+        if watch.word_reactions != 4 || cancel_watch_jots != 0 {
+            return Err(format!("{cart}: {} jots for four committed words, {cancel_watch_jots} after cancel", watch.word_reactions));
         }
         let poke = on.poke_frames.ok_or(format!("{cart}: poke never acknowledged"))?;
         if poke > 4 {
@@ -474,6 +474,38 @@ pub fn imagine(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every runtime zero page symbol in src/zp_defs.inc (with its size from the
+    /// "nB:" comment) lies inside the declared ranges, so a consumer that passes
+    /// ZP_ASSERT_FREE cannot collide with the runtime.
+    #[test]
+    fn runtime_zero_page_stays_inside_declared_ranges() {
+        let src = include_str!("../../../../src/zp_defs.inc");
+        let runtime = &src[..src.find("; Game state machine").expect("consumer block")];
+        let ranges = [(0x00, 0x60), (0x80, 0x9C), (0xA0, 0xB0)];
+        let mut seen = 0;
+        for line in runtime.lines() {
+            let Some((name, rest)) = line.split_once('=') else { continue };
+            let name = name.trim();
+            let value = rest.split(';').next().unwrap().trim();
+            let Some(hex) = value.strip_prefix('$') else { continue };
+            let Ok(addr) = usize::from_str_radix(hex, 16) else { continue };
+            if addr > 0xFF || name.starts_with("ZP_KERNEL_END") || name.starts_with("ZP_UI_") || name.starts_with("ZP_RT_ABI_") || name.starts_with("ZP_GAME_END") {
+                continue;
+            }
+            let size = rest
+                .split_once(';')
+                .and_then(|(_, c)| c.trim().split_once("B:"))
+                .and_then(|(n, _)| n.trim().parse::<usize>().ok())
+                .unwrap_or(1);
+            assert!(
+                ranges.iter().any(|&(lo, hi)| addr >= lo && addr + size <= hi),
+                "{name} at ${addr:02X} ({size} bytes) is outside the declared runtime ranges"
+            );
+            seen += 1;
+        }
+        assert!(seen > 100, "parsed only {seen} zero page symbols");
+    }
 
     /// The host mirror of the schedule must equal the cartridge table, and every
     /// row must be a permutation, so a performance recurs only 8 slots later.

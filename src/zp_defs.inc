@@ -145,6 +145,17 @@ ZP_RT_ACT_PLEN   = $AD ; 1B: active immutable prompt length owned by runtime (#2
 ZP_RT_ACT_MGEN   = $AE ; 1B: active immutable max_gen owned by runtime (#22)
 ZP_RT_LAST_ERR   = $AF ; 1B: last refusal code RT_ERR_* (#22)
 
+; Zero page ranges claimed by the kernels, the stock UI and the runtime ABI.
+; Every symbol above lies inside one of them (asserted at the end of this file
+; and by a host unit test). A consumer may claim bytes outside them and should
+; assert that it does, as Midnight Desk does with ZP_ASSERT_FREE.
+ZP_KERNEL_END  = $60  ; kernels, model and tokenizer state: $00-$5F
+ZP_UI_BASE     = $80  ; stock NMI, PPU and UI state: $80-$9B
+ZP_UI_END      = $9C
+ZP_RT_ABI_BASE = $A0  ; runtime ABI: $A0-$AF
+ZP_RT_ABI_END  = $B0
+ZP_GAME_END    = $C0  ; consumer game state: $B0-$BF
+
 ; Game state machine ($B0-$BF, owned by consumer game, never touched by runtime)
 ZP_GAME_STATE    = $B0 ; 1B: 0=TITLE, 1=ACT1_CHOICE, 2=ACT1_LISTEN, 3=ACT2_CHOICE, 4=ENDING
 ZP_GAME_CURSOR   = $B1 ; 1B: active menu choice (0 or 1)
@@ -178,3 +189,17 @@ RAM_RES_X    = $0700 ; 128 B: residual hidden state x[0..63] (64 x int16 Q4.11)
 RAM_TOP4_ID  = $0780 ; 8 B:   top-4 candidate token IDs (4 x uint16) for Inspector
 RAM_TOP4_VAL = $0788 ; 8 B:   top-4 candidate logits (4 x int16 Q6.9) for Inspector
 RAM_MATVEC_STUB = $0790 ; 112 B: RAM-resident fast matvec inner loop (self-mod col addr)
+
+; --- Zero page range guards ---
+.assert ZP_AUDIO_EN < ZP_KERNEL_END, error, "kernel zero page grew past ZP_KERNEL_END"
+.assert ZP_FRAME_LO >= ZP_UI_BASE && ZP_BLINK < ZP_UI_END, error, "stock UI zero page left ZP_UI_BASE..ZP_UI_END"
+.assert ZP_RT_STATE >= ZP_RT_ABI_BASE && ZP_RT_LAST_ERR < ZP_RT_ABI_END, error, "runtime ABI left ZP_RT_ABI_BASE..ZP_RT_ABI_END"
+
+; Fail the build unless addr..addr+len-1 lies in zero page that no kernel,
+; stock UI or runtime ABI symbol claims, and outside the consumer block $B0-$BF:
+; $60-$7F, $9C-$9F or $C0-$FF.
+.if .not .definedmacro(ZP_ASSERT_FREE)
+.macro ZP_ASSERT_FREE addr, len, name
+    .assert ((addr) >= ZP_KERNEL_END && (addr) + (len) <= ZP_UI_BASE) || ((addr) >= ZP_UI_END && (addr) + (len) <= ZP_RT_ABI_BASE) || ((addr) >= ZP_GAME_END && (addr) + (len) <= $100), error, .concat(name, " overlaps zero page the runtime claims")
+.endmacro
+.endif

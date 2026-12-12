@@ -45,6 +45,8 @@ SC_MENU_OPEN    = $61   ; 0=Chat Desk, 1=START Desk Menu (never wipes on START!)
 SC_MENU_CUR     = $62   ; Desk Menu cursor 0..3
 SC_SAVE_ON      = $63   ; 0=volatile default, 1=remember motif+palette in MD01 SRAM
 SC_PAL_AMBER    = $64   ; 0=phosphor green, 1=warm amber
+ZP_ASSERT_FREE SC_MOTIF, 8, "Midnight Desk state $60-$67"
+ZP_ASSERT_FREE SC_RING, 64, "Midnight Desk ring"
 
 reset_handler:
     sei
