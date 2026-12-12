@@ -19,8 +19,8 @@
   },
   "stop_sxrom": {
     "drafted_cards": 2,
-    "seed": "002E",
-    "tokens": 12
+    "seed": "002D",
+    "tokens": 11
   },
   "typed_mmc5": {
     "cards_frames": 128,
@@ -28,7 +28,7 @@
     "final_crc": "3A6F",
     "first_model_title_frames": 8017,
     "first_model_title_s": 133.4,
-    "max_nmi_cycles": 1687,
+    "max_nmi_cycles": 1675,
     "model_titles": 8,
     "parity": "T2 pass: every title token, position and running CRC equals the integer reference",
     "passes": 88,
@@ -40,14 +40,14 @@
     "cards_frames": 128,
     "cards_s": 2.13,
     "final_crc": "3A6F",
-    "first_model_title_frames": 10883,
+    "first_model_title_frames": 10884,
     "first_model_title_s": 181.1,
     "max_nmi_cycles": 1666,
     "model_titles": 8,
     "parity": "T2 pass: every title token, position and running CRC equals the integer reference",
     "passes": 88,
-    "ten_titles_frames": 69735,
-    "ten_titles_s": 1160.3,
+    "ten_titles_frames": 69739,
+    "ten_titles_s": 1160.4,
     "title_tokens": 66
   },
   "typed_words": "MOON OTTER BAKES"
