@@ -159,6 +159,13 @@ Controls: A types, B erases, Select changes style, Start draws. While it draws, 
 
 Try: Watch Nib show the step while it draws. Save a few pictures, power off and on, then check the pictures are still there.
 
+### Idea Forge (`idea_forge_sxrom`, `_mmc5`)
+Ten game idea cards from a seed; a small model drafts each title (about 20 minutes on SXROM, 15 on MMC5).
+
+Controls: Title: Start forges from a random seed, Select opens the keyboard, B opens saved cards. Keyboard: D-pad and A type, B erases, Start forges, Select goes back. Cards: Left/Right flips, Up marks a favorite; while it works B stops and A pokes Nib; when done A opens the card full screen, where Select saves it and B goes back.
+
+Try: Type a few words such as `MOON OTTER BAKES`, watch the status line and Nib while the titles are drafted, then save a card, power off and on, and open it with B on the title.
+
 ### Dusk Field Notes (`game_image_sxrom`)
 Develop prints of two field sites.
 
