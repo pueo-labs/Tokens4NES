@@ -147,6 +147,35 @@ quantize_vec_i16:
     lda ZP_CNT
     beq @vn_done
     bmi @vn_lsh
+    cmp #5
+    bcc @vn_rsh
+    cmp #9
+    bcs @vn_rsh
+    ; sh = 5..8: (|v| << (8 - sh)) >> 8 plus bit 7 of the low byte
+    eor #$FF
+    clc
+    adc #9
+    tax                             ; X = 8 - sh in 0..3
+    lda #0
+    cpx #0
+    beq @vn_take
+@vn_up_lp:
+    asl ZP_R0
+    rol ZP_R1
+    rol a
+    dex
+    bne @vn_up_lp
+@vn_take:
+    tax
+    asl ZP_R0                       ; C = round bit
+    lda ZP_R1
+    adc #0
+    sta ZP_R0
+    txa
+    adc #0
+    sta ZP_R1
+    jmp @vn_done
+@vn_rsh:
     tax
     clc
 @vn_rsh_lp:
@@ -171,7 +200,14 @@ quantize_vec_i16:
     bne @vn_lsh_lp
 
 @vn_done:
-    ; Now ZP_R0:R1 is |vn| (<= 256). Multiply by recip (ZP_CNT2) -> 24-bit in ZP_R0..R2
+    ; Now ZP_R0:R1 is |vn| (<= 256). Multiply by recip (ZP_CNT2).
+    lda ZP_R1
+    bne @vn_wide
+    ldy ZP_R0
+    lda ZP_CNT2
+    jsr mul8x8_u                    ; ZP_R0:R1 = |vn| * recip (|vn| < 256)
+    jmp @vn_scaled
+@vn_wide:
     lda ZP_R0
     sta ZP_A0
     lda ZP_R1
@@ -180,6 +216,7 @@ quantize_vec_i16:
     sta ZP_A2
     lda ZP_CNT2
     jsr mul24x8_u                   ; ZP_R0..R3 = |vn| * recip
+@vn_scaled:
 
     ; Divide by 256 with half-up rounding: (R0 >= 128 ? R1+1 : R1)
     lda ZP_R0

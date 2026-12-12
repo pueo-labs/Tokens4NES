@@ -376,8 +376,14 @@ pub fn run_mesen_suite(
     // Neg 6: Valid no-Select pad plan (UP press+release only; all 4 tokens still match!) MUST FAIL controller verdict!
     let no_sel_pad = work.join("no_select_pad.txt");
     fs::write(&no_sel_pad, "250 0x08\n254 0x00\n").map_err(|e| e.to_string())?;
+    // The cart keeps generating, so the verdict must land after the fourth token and before
+    // a fifth. Derive the window from the measured token-only run instead of a fixed frame,
+    // so a faster kernel cannot turn this control into an extra-token failure.
+    let fourth = last_token_frame(&r1.receipt)
+        .ok_or_else(|| format!("token-only receipt has no token frames: {}", r1.receipt))?;
+    let n6_frames = fourth + 240;
     let n6 = run_mesen_case(
-        mesen_bin, &sxrom, lua, "controller", &expect4, Some(&no_sel_pad), 4600, 45, None, "n6",
+        mesen_bin, &sxrom, lua, "controller", &expect4, Some(&no_sel_pad), n6_frames, 45, None, "n6",
         &work.join("r_n6.json"),
     )?;
     if n6.exit_code != 5 {
@@ -1082,7 +1088,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             }
             fs::write(&expected,fixture).map_err(|e|e.to_string())?;
             let run = run_mesen_case(binary,&roms["pulse_deck"], Script::Music,
-                mode,&expected,None,6250,120,None,mode,&receipt)?;
+                mode,&expected,None,5000,120,None,mode,&receipt)?;
             if run.exit_code!=code || run.receipt.trim()!=reason {
                 return Err(format!("{mode}: unexpected ({}): {}",run.exit_code,run.receipt));
             }
@@ -1375,4 +1381,28 @@ pub fn run_game_components(
         }
     }
     Ok(())
+}
+
+/// Frame of the last token tuple in a MesenCE stock receipt (`"frame":N` entries in the token list).
+fn last_token_frame(receipt: &str) -> Option<u32> {
+    let tokens = &receipt[receipt.find("\"tokens\"")?..];
+    tokens
+        .match_indices("\"frame\":")
+        .filter_map(|(i, key)| {
+            let digits: String = tokens[i + key.len()..].chars().take_while(char::is_ascii_digit).collect();
+            digits.parse().ok()
+        })
+        .last()
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::last_token_frame;
+
+    #[test]
+    fn last_token_frame_reads_the_final_tuple() {
+        let r = r#"{"frames": 4175, "tokens": [{"pos":0,"frame":866}, {"pos":3,"id":378,"frame":3338}]}"#;
+        assert_eq!(last_token_frame(r), Some(3338));
+        assert_eq!(last_token_frame(r#"{"frames": 10, "tokens": []}"#), None);
+    }
 }

@@ -104,8 +104,52 @@ The largest residual magnitude observed over 48 greedy positions in the pre-repo
 Given a signed 24-bit dot product `acc = sum_j qx_j * qw_ij`, activation scale `s_x = m_x * 2^(-e_x)` and weight row scale `s_w = m_w * 2^(-e_w)`:
 
 1. Compute combined 16-bit mantissa `M = m_x * m_w` (`16,384 <= M <= 65,025`), taking its top 8 bits `m_comb = (M + 128) >> 8` (in `[64, 254]`) and combined shift `e_comb = e_x + e_w - 8`.
-2. Multiply `|acc|` (24-bit) by `m_comb` (8-bit) into a 32-bit unsigned product (using either 8 shift-adds or 3 MMC5 `$5205/$5206` reads, executed only once per output row, not per MAC!).
-3. Arithmetic right-shift by `e_comb - Q_bits` with round-to-nearest-even (or half-up), restore sign, and clamp to int16 (incrementing the saturation counter if clamping ever triggers).
+2. Multiply `|acc|` (24-bit) by `m_comb` (8-bit) into a 32-bit unsigned product (three 8x8 quarter-square products from the fixed-bank table on SXROM, or three MMC5 `$5205/$5206` products, once per output row, not per MAC). `m_comb` itself is one 8x8 product per row (section 2.6).
+3. Shift right by `e_comb - Q_bits` with round half up on the magnitude, restore the sign, and clamp to int16 (incrementing the saturation counter if clamping ever triggers). Section 2.6 gives the exact contract and how the cartridge evaluates it.
+
+### 2.6 Per-row requantization on the 6502 (rounding shift and helper multiplies)
+
+Every int16 requantization on the cartridge (`matvec_rescale_rows`, RMSNorm, SiLU gate, RoPE, attention scores and value sums, embedding) ends in `rshift32_round_u_to_i16` (`src/kernels/math_util.inc`). Its contract is unchanged by the Wave 76 rewrite and is checked by T0 against a host model of the previous routine **[measured]**. For magnitude `x` (32-bit), sign flag and signed 8-bit shift `s`:
+
+    s > 0:  v = floor(x / 2^s) + bit_{s-1}(x)    (round half up; bits past 31 read as 0, so s >= 33 gives 0)
+    s = 0:  v = x
+    s < 0:  v = (x * 2^-s) mod 2^32              (wraps; stock shifts never reach this)
+    result = +min(v, 32767) or -min(v, 32768), carry set when clamped
+
+`v` never overflows 32 bits for s > 0 because floor(x / 2) + 1 <= 2^31 **[derived]**. The routine now evaluates it in byte steps **[derived]**:
+
+- For s = 1..32 write s = 8k + s' with s' in 1..8. Dropping k whole bytes is exact: floor(x / 2^s) = floor(floor(x / 2^8k) / 2^s') and bit s-1 of x is bit s'-1 of y = floor(x / 2^8k). Only 24 bits of y are kept. For k >= 1 the dropped-in top byte is zero. For k = 0 a nonzero byte 3 means x >= 2^24, so v >= floor(2^24 / 2^8) = 2^16 > 32768 and the result clamps on either sign without shifting.
+- s' = 1..7: shift y right s' times and add the last bit shifted out (17 cycles per bit). s' = 8: v = floor(y / 2^8) + bit 7 of the low byte, a byte move with no shifting.
+- After rounding v < 2^24, so the clamp test reads one high byte plus the int16 bound.
+
+The SXROM build has no multiplier, so `mul8x8_u`, `mul24x8_u` and `mul16x16_u` now use the fixed-bank quarter-square table `QSQ_P[k] = floor((k - 256)^2 / 4)` (section 3.1) through one shared core. With f(n) = floor(n^2 / 4) and unsigned bytes m, b **[derived]**:
+
+    m * b = f(m + b) - f(|m - b|)          (m + b and m - b have equal parity)
+    f(n)       = QSQ_P[256 + n]            for n = 0..255
+    f(256 + j) = QSQ_P[j] + 256 j          for j = 0..254, since (256 + j)^2 - (256 - j)^2 = 1024 j
+    f(|m - b|) = QSQ_P[256 + (m - b)]      the borrow of m - b selects the table page
+
+Every lookup index stays in 0..511 and f(m + b) <= f(510) = 65,025, so the high-byte correction `+ j` cannot carry out of 16 bits **[derived]**. `mul24x8_u` sums three such products (skipping the top one when that operand byte is zero) and `mul16x16_u` four. The MMC5 build keeps its `$5205/$5206` multiplier for `mul8x8_u` and `mul24x8_u`, and `mul16x16_u` now also uses it (four hardware products instead of 16 shift-add steps). All three keep their register contracts: operands are preserved, and `mul8x8_u` and `mul16x16_u` preserve Y. SXROM uses `ZP_B3` (otherwise unused) as the product's low byte.
+
+Two callers were tightened without changing a value:
+
+- `matvec_rescale_rows` computes `m_comb = hi + (lo >= 128)` straight from the 8x8 product (`(M + 128) >> 8` with M <= 65,025, so m_comb <= 255), and adds e_w to a once-per-call `e_x - 8 - out_q`. The sum is the same modulo 256 as before.
+- `quantize_vec_i16` (activation requantization) shifts |v| by its block shift sh. Since max |v| <= 32,768, sh <= 8 and the shifted magnitude is at most 256. For sh = 5..8 it shifts left by 8 - sh and takes the upper bytes plus bit 7 (same identity as above), and when |vn| < 256 it multiplies by the reciprocal with one 8x8 product instead of the 24x8 routine. The wide path is kept for |vn| = 256 **[derived]**.
+
+Cycle costs, including JSR and RTS, for one positive magnitude without clamping per column, measured in `sim65 -c` on the SXROM code path (the rounding shift is the same code on both mappers) **[measured, T0 exact]**. Other operands move both rows by a few cycles, mostly through the rounding carry:
+
+| shift s | 0 | 1 | 2 | 4 | 8 | 10 | 12 | 14 | 16 | 20 | 24 | 32 | 40 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| before (25 cycles per bit) | 39 | 71 | 96 | 146 | 246 | 303 | 346 | 396 | 446 | 546 | 646 | 846 | 1,046 |
+| after | 45 | 74 | 89 | 123 | 81 | 111 | 138 | 172 | 96 | 142 | 100 | 102 | 48 |
+
+| SXROM helper (one operand sample, sim65) | before | after |
+|---|---:|---:|
+| `mul8x8_u` | 214 | 102 |
+| `mul24x8_u` (all three bytes nonzero) | 434 | 275 |
+| `mul16x16_u` | 837 | 390 |
+
+In the full stock ROMs over 80 greedy tokens (Rust NES 2.0 emulator profiler, T2 80/80 exact on both mappers) **[measured]**: the rounding shift falls from 292.9 to 128.2 cycles per call (9,761 calls per token on both mappers), `matvec_rescale_rows` from 1,101.9 to 521.1 cycles per row on SXROM and from 613.9 to 375.2 on MMC5 **[fit]**, SXROM `mul24x8_u` from 405.7 to 183.0, SXROM `mul8x8_u` from 202.2 to 92.9 and `mul16x16_u` from 782.5 to 350.6 (SXROM) and 767.5 to 124.0 (MMC5). The mean token over t = 1..80 falls from 38.14M to 29.89M cycles on SXROM (-21.6%) and from 25.46M to 21.85M on MMC5 (-14.2%), with identical tokens and CRC. Per-routine tables are in [cost-model.md](cost-model.md#before-and-after-the-wave-76-per-row-kernels).
 
 ## 3. Multiplication without a multiply instruction
 
@@ -162,8 +206,8 @@ During multi-token prompt prefill (`pos + 1 < prompt_len`), downstream callers d
 | Quarter squares, baseline Appendix A (no unrolling, `eor #$ff`, sign-extension branch) | **103.8** | [measured] pre-repo spike in sim65 |
 | Quarter squares, even-symmetry + biased unsigned, 2x unrolled `(zp),y` RAM stub | **68.45** | [measured] in `sim65 -c`, T0 exact on 172/172 outputs |
 | Quarter squares, even-symmetry + biased unsigned, 2x unrolled self-mod `abs,y` RAM stub (`src/kernels/matvec_qsq.inc`) | **64.45** | [measured] in `sim65 -c`, T0 exact on 172/172 outputs |
-| Full-ROM SXROM (Mapper 1) end-to-end incl. NMI + norms + attention + prefill skip | **16.19 s** TTFT / **17.17 s/tok** (8-tok) / **21.87 s/tok** (70-tok, 0.0457 tok/s) | [measured, Rust NES 2.0 emu + MesenCE 2.2.1], T1+T2 PASS |
-| Full-ROM EWROM (MMC5 sign-split `$5205/$5206`) end-to-end incl. NMI + norms + attention + prefill skip | **11.49 s** TTFT / **12.14 s/tok** (8-tok) / **15.08 s/tok** (70-tok, 0.0663 tok/s) | [measured, Rust NES 2.0 emu + MesenCE 2.2.1], T1+T2 PASS (**1.45x** over SXROM) |
+| Full-ROM SXROM (Mapper 1) end-to-end incl. NMI + norms + attention + prefill skip | **12.90 s** TTFT / **13.77 s/tok** (8-tok `bos_only`) / **16.32 s/tok** (70-tok, 0.0613 tok/s) | [measured, Rust NES 2.0 emu, after Wave 76 per-row kernels], T1+T2 PASS, 70/70 T2 exact (CRC `0x7CA3`) |
+| Full-ROM EWROM (MMC5 sign-split `$5205/$5206`) end-to-end incl. NMI + norms + attention + prefill skip | **9.37 s** TTFT / **10.00 s/tok** (8-tok `bos_only`) / **11.93 s/tok** (70-tok, 0.0839 tok/s) | [measured, Rust NES 2.0 emu, after Wave 76 per-row kernels], T1+T2 PASS, 70/70 T2 exact (CRC `0x7CA3`) (**1.37x** over SXROM) |
 
 ## 4. Nonlinearities and tables
 

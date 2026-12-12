@@ -1,6 +1,6 @@
 # How much game art survives a learned NES tile vocabulary?
 
-The 192-entry vocabulary preserves 95.74% of background pixel indices on three held-out game screens. Most of those screens are flat color. On the 753 cells containing an edge, letter or texture, retention falls to **83.72%**. On the 394 nonuniform cells whose exact pattern never appeared in the seven training games, it falls to **71.64%**, with zero exact tile matches. The matcher had the original drawing and could pick the lowest-error token for every position. A text predictor using these same entries inherits that ceiling under the same palette and metric. [Counts, hashes and inputs](captures/tile-study/report.json).
+The 192-entry vocabulary preserves 95.73% of background pixel indices on three held-out game screens. Most of those screens are flat color. On the 753 cells containing an edge, letter or texture, retention falls to **83.68%**. On the 395 nonuniform cells whose exact pattern never appeared in the seven training games, it falls to **71.68%**, with zero exact tile matches. The matcher had the original drawing and could pick the lowest-error token for every position. A text predictor using these same entries inherits that ceiling under the same palette and metric. [Counts, hashes and inputs](captures/tile-study/report.json).
 
 ## A court whose lines disappear
 
@@ -37,10 +37,10 @@ Start with the four possible solid tiles. Repeatedly add the candidate with the 
 
 | Entries | CHR bytes | All pixels retained | Nonuniform pixels retained | Exact nonuniform tiles / 753 | Unseen nonuniform pixels retained |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4 solid fills | 64 | 91.27% | 66.60% | 0 | 68.09% |
-| 64 | 1,024 | 94.83% | 80.23% | 96 | 70.88% |
-| 128 | 2,048 | 95.50% | 82.79% | 191 | 71.28% |
-| 192 | 3,072 | 95.74% | 83.72% | 230 | 71.64% |
+| 4 solid fills | 64 | 91.26% | 66.56% | 0 | 68.07% |
+| 64 | 1,024 | 94.82% | 80.20% | 96 | 70.89% |
+| 128 | 2,048 | 95.50% | 82.77% | 191 | 71.31% |
+| 192 | 3,072 | 95.73% | 83.68% | 229 | 71.68% |
 
 The figures pool 2,880 placed tiles from three frames. Each occurrence carries equal weight, including a repeated glyph. The solid-fill baseline reproduces all 2,127 uniform tiles exactly. The nonuniform columns remove them, and the unseen column additionally removes recurring patterns encountered during training. These are native index scores before palette mapping or left-edge clipping. Different palette indices can produce the same displayed color.
 

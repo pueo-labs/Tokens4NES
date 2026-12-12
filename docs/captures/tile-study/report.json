@@ -8,20 +8,20 @@
             "all": {
               "cells": 960,
               "exact_tiles": 744,
-              "matching_pixels": 56062,
+              "matching_pixels": 56044,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 216,
               "exact_tiles": 0,
-              "matching_pixels": 8446,
+              "matching_pixels": 8428,
               "total_pixels": 13824
             },
             "unseen_nonuniform": {
-              "cells": 65,
+              "cells": 66,
               "exact_tiles": 0,
-              "matching_pixels": 2038,
-              "total_pixels": 4160
+              "matching_pixels": 2077,
+              "total_pixels": 4224
             }
           },
           "worst_cell": {
@@ -37,20 +37,20 @@
             "all": {
               "cells": 960,
               "exact_tiles": 794,
-              "matching_pixels": 58959,
+              "matching_pixels": 58948,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 216,
               "exact_tiles": 50,
-              "matching_pixels": 11343,
+              "matching_pixels": 11332,
               "total_pixels": 13824
             },
             "unseen_nonuniform": {
-              "cells": 65,
+              "cells": 66,
               "exact_tiles": 0,
-              "matching_pixels": 2617,
-              "total_pixels": 4160
+              "matching_pixels": 2665,
+              "total_pixels": 4224
             }
           },
           "worst_cell": {
@@ -66,20 +66,20 @@
             "all": {
               "cells": 960,
               "exact_tiles": 834,
-              "matching_pixels": 59425,
+              "matching_pixels": 59419,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 216,
               "exact_tiles": 90,
-              "matching_pixels": 11809,
+              "matching_pixels": 11803,
               "total_pixels": 13824
             },
             "unseen_nonuniform": {
-              "cells": 65,
+              "cells": 66,
               "exact_tiles": 0,
-              "matching_pixels": 2631,
-              "total_pixels": 4160
+              "matching_pixels": 2684,
+              "total_pixels": 4224
             }
           },
           "worst_cell": {
@@ -94,21 +94,21 @@
           "scores": {
             "all": {
               "cells": 960,
-              "exact_tiles": 846,
-              "matching_pixels": 59613,
+              "exact_tiles": 845,
+              "matching_pixels": 59595,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 216,
-              "exact_tiles": 102,
-              "matching_pixels": 11997,
+              "exact_tiles": 101,
+              "matching_pixels": 11979,
               "total_pixels": 13824
             },
             "unseen_nonuniform": {
-              "cells": 65,
+              "cells": 66,
               "exact_tiles": 0,
-              "matching_pixels": 2672,
-              "total_pixels": 4160
+              "matching_pixels": 2727,
+              "total_pixels": 4224
             }
           },
           "worst_cell": {
@@ -120,11 +120,11 @@
         }
       ],
       "source": {
-        "background_sha256": "7c78b9537891526c41b1d0c69425cc619301c429d59f841aba2756993ae41d84",
+        "background_sha256": "99f3f6802f88a7b68ac86966800b3240647fc2300f3bd9c1322eaf9a30884dc1",
         "frame": 650,
         "rom": "turtle_sxrom.nes",
-        "rom_sha256": "00168bf8f5fd8d4c18ce65775ba3e0a81f55546331e7357fa5f4f6955715ab9f",
-        "tile_stream_sha256": "c4fa86c6713b2eb4d6d179525e25f20b433487158dde12b9dade1aa714692e46",
+        "rom_sha256": "c039aa095d53d0f7e53a90c138998c3f349bbe782e61e3e631b2a37be62e56cf",
+        "tile_stream_sha256": "5fe35ffb499a3b32e588d58538638b30ad96804483048091a743f38a5aeed36e",
         "two_frame_taps": [
           [
             120,
@@ -393,7 +393,7 @@
         "background_sha256": "0d9ad1344ef41117f5a42ccf6100c9c32db087f07cbc73cdb6762b5ad0bfe8d9",
         "frame": 190,
         "rom": "second_shift_sxrom.nes",
-        "rom_sha256": "b074e135b0c9b2ec56c902fc3c216babebdbb3eddb880f79fc622a0227f444d9",
+        "rom_sha256": "58161474e7a5145975856ff4f9076d797636a59947ef3a2825d3c037b398872b",
         "tile_stream_sha256": "2eee87ae08c97d711f65f2a4a487f2db4c53963e104dcc1a4033772c58482c98",
         "two_frame_taps": []
       }
@@ -407,20 +407,20 @@
         "all": {
           "cells": 2880,
           "exact_tiles": 2127,
-          "matching_pixels": 168224,
+          "matching_pixels": 168206,
           "total_pixels": 184320
         },
         "nonuniform": {
           "cells": 753,
           "exact_tiles": 0,
-          "matching_pixels": 32096,
+          "matching_pixels": 32078,
           "total_pixels": 48192
         },
         "unseen_nonuniform": {
-          "cells": 394,
+          "cells": 395,
           "exact_tiles": 0,
-          "matching_pixels": 17169,
-          "total_pixels": 25216
+          "matching_pixels": 17208,
+          "total_pixels": 25280
         }
       },
       "vocabulary_sha256": "8b18957fd482d518e567a3963c2c51acca4c82e1c3638ab2fa31e42f40800701"
@@ -432,20 +432,20 @@
         "all": {
           "cells": 2880,
           "exact_tiles": 2223,
-          "matching_pixels": 174791,
+          "matching_pixels": 174780,
           "total_pixels": 184320
         },
         "nonuniform": {
           "cells": 753,
           "exact_tiles": 96,
-          "matching_pixels": 38663,
+          "matching_pixels": 38652,
           "total_pixels": 48192
         },
         "unseen_nonuniform": {
-          "cells": 394,
+          "cells": 395,
           "exact_tiles": 0,
-          "matching_pixels": 17872,
-          "total_pixels": 25216
+          "matching_pixels": 17920,
+          "total_pixels": 25280
         }
       },
       "vocabulary_sha256": "10ef7067617a4ab3399961c3ee09a915aab8320657fc18342f213af2d331ee34"
@@ -457,20 +457,20 @@
         "all": {
           "cells": 2880,
           "exact_tiles": 2318,
-          "matching_pixels": 176024,
+          "matching_pixels": 176018,
           "total_pixels": 184320
         },
         "nonuniform": {
           "cells": 753,
           "exact_tiles": 191,
-          "matching_pixels": 39896,
+          "matching_pixels": 39890,
           "total_pixels": 48192
         },
         "unseen_nonuniform": {
-          "cells": 394,
+          "cells": 395,
           "exact_tiles": 0,
-          "matching_pixels": 17975,
-          "total_pixels": 25216
+          "matching_pixels": 18028,
+          "total_pixels": 25280
         }
       },
       "vocabulary_sha256": "bb134b26e3a8ac0857fc542ee359a5c9155e0252fb18028aa664779b094526e4"
@@ -481,21 +481,21 @@
       "scores": {
         "all": {
           "cells": 2880,
-          "exact_tiles": 2357,
-          "matching_pixels": 176473,
+          "exact_tiles": 2356,
+          "matching_pixels": 176455,
           "total_pixels": 184320
         },
         "nonuniform": {
           "cells": 753,
-          "exact_tiles": 230,
-          "matching_pixels": 40345,
+          "exact_tiles": 229,
+          "matching_pixels": 40327,
           "total_pixels": 48192
         },
         "unseen_nonuniform": {
-          "cells": 394,
+          "cells": 395,
           "exact_tiles": 0,
-          "matching_pixels": 18065,
-          "total_pixels": 25216
+          "matching_pixels": 18120,
+          "total_pixels": 25280
         }
       },
       "vocabulary_sha256": "d41fdb6d97d7e35c3ac21b613d340927e1090d7f25128f52b8e2f6f25289307c"
@@ -507,7 +507,7 @@
       "background_sha256": "905a72b3b972b13e8a9dc4aac83210b59fe092910f2e9d231dbd51ea3a59239b",
       "frame": 210,
       "rom": "midnight_signal_sxrom.nes",
-      "rom_sha256": "fb3baca4471028c3331ea2da6ac77ad2e1c904a0d9ef50e0772ed016a59c32c4",
+      "rom_sha256": "faf011577be59eb89357d52208df5c85d5754f3293e68d4b533c084856948c80",
       "tile_stream_sha256": "f8c2f2d2072fcdd2b42e518cd6b15715bf89c6a0e2889b08527b8a1077f38cdc",
       "two_frame_taps": []
     },
@@ -515,7 +515,7 @@
       "background_sha256": "bcd6e59be82211bd934cd715f7512b3e0c6b17b0f92c6ffa8ab221d2d4aacd54",
       "frame": 260,
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "15d08d299b9bc6d7b43ee125fbd13b69f59e432f8147e4ee0120ed865cbf38ba",
+      "rom_sha256": "9da5aa4fffc87a56c49a6b8ad946f79509c3e7cd494bc4abda4517cce7d71cb4",
       "tile_stream_sha256": "c29b9fb8d1580fe5f5840a1687e8fb18949087cccb2663317456449fba4b9f43",
       "two_frame_taps": [
         [
@@ -528,7 +528,7 @@
       "background_sha256": "995545f67eaacee402b9f5b4bc19088ae607a4f3b7f51ba1c2662aaa49c5f87f",
       "frame": 293,
       "rom": "comet_dispatch_sxrom.nes",
-      "rom_sha256": "28711b7060c47bc99a8d1ab9d624d3a0375601ebd36f7085bce797c5c5f32994",
+      "rom_sha256": "40f0418f6a88197eba68dfa580494519866f3cbf7a1490cc118f097ea68196b9",
       "tile_stream_sha256": "19ee7ade59c8ad0716fd029678920a8634365b23522401c7b56c2ab54ce0c5e3",
       "two_frame_taps": [
         [
@@ -557,7 +557,7 @@
       "background_sha256": "feeb51745c4b3329eb693d642ea6ba6bcf3fa8a09f87ba5af7215b7993262631",
       "frame": 248,
       "rom": "museum_sxrom.nes",
-      "rom_sha256": "9b94f86d55fcfce7ec4c75398f5e28632fa65f45d102c04aa160d298a3b4dbbd",
+      "rom_sha256": "d1a31e325c260efb36f5e117406bfdace5002e0b487282c8df53d5de9776be57",
       "tile_stream_sha256": "62d0f11b6b8c8b7e1756c26bc4e58d01c7b1fc047a98cd9e9b0e3566b364b7a4",
       "two_frame_taps": [
         [
@@ -570,7 +570,7 @@
       "background_sha256": "7fcc542f9e315a9ca2deed5a07728db96da611cfbfd7b37ab406b2daec0cb65e",
       "frame": 290,
       "rom": "signal_chat_sxrom.nes",
-      "rom_sha256": "e90abb836807ee4060bbe85bf4cfa4ff3558e0ba8ff7ae23275187946ca666be",
+      "rom_sha256": "bfa943277c2b6f9b808f45836afe1bda9ac00a54f981a1c311c853369d304830",
       "tile_stream_sha256": "7ab786d290588045d68a7dd1f6f65951efffbc904320a538fcebc692ce699bbe",
       "two_frame_taps": [
         [
@@ -583,7 +583,7 @@
       "background_sha256": "04e4cf18aa511b5d870b507099a6fa7ef86f4f9a17ca637e7d37e7abd9d12e61",
       "frame": 480,
       "rom": "prompt_painter_sxrom.nes",
-      "rom_sha256": "959d8fd316beec7a723ed9c22e0b2223ad261928531812af91f42549dd5c19cf",
+      "rom_sha256": "df3840fb2d3c386c36c9afe6cd8b8c2dfd3bdd6cee1f29177b3f62ed377b6161",
       "tile_stream_sha256": "58c97df82efd5d7c5523e9ea3c138a05ff23520672dba91da3d33e7af85d5352",
       "two_frame_taps": [
         [
@@ -600,7 +600,7 @@
       "background_sha256": "10e7dfd9bdaec95042fc46cde04b364361bf1307dbb368f4ca850038e130cf06",
       "frame": 360,
       "rom": "intermission_club_sxrom.nes",
-      "rom_sha256": "114298d29edb82199038816c9a3b708908cb28ff539ad06a11e125954c965303",
+      "rom_sha256": "b2e43c7105d0e590b57e213a77c382d6c7a837a13e9d5e29381fdbc2cb2d44fa",
       "tile_stream_sha256": "b3b6cdd4a19b3074d8ce96abce4ce5d775233cb65250ac597bb9f707eec1b137",
       "two_frame_taps": [
         [

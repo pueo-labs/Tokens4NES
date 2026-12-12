@@ -12,7 +12,6 @@
     .include "src/mapper_sxrom.inc"
 .endif
 
-.include "src/kernels/math_util.inc"
 .include "src/kernels/crc16.inc"
 .ifdef USE_MMC5
     .include "src/kernels/matvec_mmc5.inc"
@@ -37,3 +36,7 @@ QSQ_B_HI: .incbin "tables/lut_qsq_biased_hi.bin"
 QSQ_P_LO: .incbin "tables/lut_qsq_plain_lo.bin"
 QSQ_P_HI: .incbin "tables/lut_qsq_plain_hi.bin"
 .endif
+
+; Shared integer math follows the page-aligned tables so that it fills the
+; alignment gap's far side instead of pushing the tables to the next page.
+.include "src/kernels/math_util.inc"

@@ -562,9 +562,11 @@ fn check_live_floor(rom: &Path, doc: &mut String) -> Result<(), String> {
 pub fn verify(root: &Path, write: bool) -> Result<(), String> {
     let rom = root.join("build/pulse_deck_sxrom.nes");
     let mut reference = IntTransformer::load(&root.join("tables"))?;
-    let stock = play(&rom, 6250, &[])?;
-    let repeat = play(&rom, 6250, &[])?;
-    let pinned = play(&rom, 6250, &[(220, 0x28)])?;
+    // The window covers exactly the first auto-jam phrase: its four tokens and their bar
+    // commits, ending before the next phrase emits (frame 5358 on the current cart).
+    let stock = play(&rom, 5000, &[])?;
+    let repeat = play(&rom, 5000, &[])?;
+    let pinned = play(&rom, 5000, &[(220, 0x28)])?;
     if stock
         .tokens
         .iter()

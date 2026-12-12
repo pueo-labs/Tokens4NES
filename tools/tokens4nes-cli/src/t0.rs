@@ -258,18 +258,32 @@ fn test_matvec_qsq(repo_root: &Path, iref: &IntTransformer) -> Result<f64, Strin
     let mut x_single = vec![0i8; n_in];
     x_single[3] = -93;
 
-    let cases: [(&str, Vec<u8>, Vec<i8>); 5] = [
-        ("all_127", vec![255u8; n_in * n_out], vec![127i8; n_in]),
-        ("all_m127", vec![1u8; n_in * n_out], vec![-127i8; n_in]),
-        ("zeros", w_z, vec![0i8; n_in]),
-        ("single_nz", w_s, x_single),
-        ("random_sparse", w_r, x_r),
+    // Extra rescale cases draw from their own stream so the original fixtures
+    // and the cycle benchmark below keep their exact inputs.
+    let mut rng2 = SplitMix64::new(4276);
+    let x_dense: Vec<i8> = (0..n_in).map(|_| rng2.range_i32(-127, 128) as i8).collect();
+    let w_d = rand_w(&mut rng2);
+    let w_m = rand_w(&mut rng2);
+    let w_n = rand_w(&mut rng2);
+    // (name, weights, activations, m_x, e_x, out_q, scale mantissa range, scale exponent range)
+    type RescaleCase = (&'static str, Vec<u8>, Vec<i8>, u8, u8, i32, (i32, i32), (i32, i32));
+    let cases: Vec<RescaleCase> = vec![
+        ("all_127", vec![255u8; n_in * n_out], vec![127i8; n_in], 197, 15, 11, (128, 256), (14, 21)),
+        ("all_m127", vec![1u8; n_in * n_out], vec![-127i8; n_in], 197, 15, 11, (128, 256), (14, 21)),
+        ("zeros", w_z, vec![0i8; n_in], 197, 15, 11, (128, 256), (14, 21)),
+        ("single_nz", w_s, x_single, 197, 15, 11, (128, 256), (14, 21)),
+        ("random_sparse", w_r, x_r, 197, 15, 11, (128, 256), (14, 21)),
+        // every rounding-shift path: left shifts, s' = 1..8 at each byte offset,
+        // shifts past 32, clamps on both signs, zero row mantissas, Q6.9 output
+        ("shift_sweep", w_d, x_dense.clone(), 255, 9, 11, (0, 256), (4, 49)),
+        ("shift_sweep_q9", w_m, x_dense, 128, 12, 9, (0, 256), (0, 45)),
+        ("mx_zero", w_n, vec![77i8; n_in], 0, 15, 11, (128, 256), (14, 21)),
     ];
 
-    for (cname, w_col, x_q) in cases {
-        let sm: Vec<u8> = (0..n_out).map(|_| rng.range_i32(128, 256) as u8).collect();
-        let se: Vec<u8> = (0..n_out).map(|_| rng.range_i32(14, 21) as u8).collect();
-        let (m_x, e_x, out_q) = (197u8, 15u8, 11i32);
+    for (ci, (cname, w_col, x_q, m_x, e_x, out_q, sm_rng, se_rng)) in cases.into_iter().enumerate() {
+        let r = if ci < 5 { &mut rng } else { &mut rng2 };
+        let sm: Vec<u8> = (0..n_out).map(|_| r.range_i32(sm_rng.0, sm_rng.1) as u8).collect();
+        let se: Vec<u8> = (0..n_out).map(|_| r.range_i32(se_rng.0, se_rng.1) as u8).collect();
 
         let mut blob = Vec::new();
         for &v in &x_q {
@@ -381,7 +395,7 @@ out_path: .asciiz "build/t0/qsq_{cname}_out.bin"
         if got_out != exp_out {
             return Err(format!("matvec_rescale mismatch on {}", cname));
         }
-        println!("  [PASS] matvec_qsq + rescale ({}): 172/172 exact", cname);
+        println!("  [PASS] matvec_qsq + rescale ({}): 172/172 exact, {} clamped", cname, sat);
     }
 
     let mut run_bench = |cols: usize| -> Result<u64, String> {
@@ -1433,10 +1447,534 @@ out_path: .asciiz "build/t0/abi_out.bin"
     Ok(())
 }
 
+/// Model of the cartridge contract for `rshift32_round_u_to_i16`: magnitude `x`
+/// (32-bit, wrapping on left shifts), sign flag and signed 8-bit shift count.
+/// Returns (int16 bits, clamped).
+fn rshift_u_contract(x: u32, neg: bool, shift: i8) -> (u16, bool) {
+    let v: u32 = if shift == 0 {
+        x
+    } else if shift > 0 {
+        let s = shift as u32;
+        let floor = if s >= 32 { 0 } else { x >> s };
+        let round = if s - 1 >= 32 { 0 } else { (x >> (s - 1)) & 1 };
+        floor + round
+    } else {
+        let t = (-(shift as i32)) as u32;
+        if t >= 32 { 0 } else { x << t }
+    };
+    if !neg {
+        if v > 32767 { (0x7FFF, true) } else { (v as u16, false) }
+    } else if v > 32768 {
+        (0x8000, true)
+    } else {
+        ((v as u16).wrapping_neg(), false)
+    }
+}
+
+/// Run `n` fixed-stride records through one primitive under `sim65 -c`.
+/// `body` reads one record at (ZP_XPTR),y and writes one at (ZP_YPTR),y.
+fn run_primitive_batch(
+    root: &Path,
+    name: &str,
+    body: &str,
+    input: &[u8],
+    in_stride: usize,
+    out_stride: usize,
+) -> Result<(Vec<u8>, u64), String> {
+    let n = input.len() / in_stride;
+    if n == 0 || n * in_stride != input.len() || input.len() > 0x1000 || n * out_stride > 0x1000 {
+        return Err(format!("bad primitive batch shape for {name}"));
+    }
+    let out_len = n * out_stride;
+    let asm = format!(
+        r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/{name}_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+{SIM65_PV_IO}
+test_start:
+    lda #0
+    sta PV_SP
+    sta ZP_XPTR
+    sta ZP_YPTR
+    lda #$ee
+    sta PV_SP+1
+    lda #$60
+    sta ZP_XPTR+1
+    lda #$70
+    sta ZP_YPTR+1
+    lda #<{n}
+    sta ZP_CNT
+    lda #>{n}
+    sta ZP_CNT2
+@rec:
+{body}
+    clc
+    lda ZP_XPTR
+    adc #{in_stride}
+    sta ZP_XPTR
+    bcc :+
+    inc ZP_XPTR+1
+:
+    clc
+    lda ZP_YPTR
+    adc #{out_stride}
+    sta ZP_YPTR
+    bcc :+
+    inc ZP_YPTR+1
+:
+    lda ZP_CNT
+    bne :+
+    dec ZP_CNT2
+:
+    dec ZP_CNT
+    lda ZP_CNT
+    ora ZP_CNT2
+    beq :+
+    jmp @rec
+:
+    lda #$00
+    sta ZP_A0
+    lda #$70
+    sta ZP_A1
+    lda #<{out_len}
+    sta ZP_B0
+    lda #>{out_len}
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/{name}_out.bin"
+"#
+    );
+    let (out, cyc) = assemble_and_run(root, name, &asm, input, true)?;
+    if out.len() != out_len {
+        return Err(format!("{name}: expected {out_len} output bytes, got {}", out.len()));
+    }
+    Ok((out, cyc))
+}
+
+/// Records for the rounding shift: every signed shift count, rounding ties,
+/// saturation boundaries on both signs, wrapping left shifts and random words.
+fn rshift_records() -> Vec<(u32, u8, i8)> {
+    let mut rng = SplitMix64::new(76);
+    let mut recs: Vec<(u32, u8, i8)> = Vec::new();
+    let push = |x: u32, shift: i8, recs: &mut Vec<(u32, u8, i8)>| {
+        for mode in [0x00u8, 0x80, 0x01] {
+            recs.push((x, mode, shift));
+        }
+    };
+    for sh in i8::MIN..=i8::MAX {
+        for x in [0u32, 1, 2, 3, 0xFFFF_FFFF, 0x8000_0000, 0x7FFF_FFFF, 0x00FF_FFFF, 0x0100_0000] {
+            push(x, sh, &mut recs);
+        }
+        for _ in 0..3 {
+            let r = rng.next_u64();
+            push(r as u32, sh, &mut recs);
+            push((r >> 32) as u32 & 0x00FF_FFFF, sh, &mut recs);
+            push((r >> 40) as u32 & 0xFFFF, sh, &mut recs);
+        }
+    }
+    for s in 1i32..=33 {
+        let half: u64 = 1u64 << (s - 1);
+        for base in [0u64, 1, 2, 0x7FFE, 0x7FFF, 0x8000, 0x8001, 0xFFFF, 0x1_0000, 0x1_0001, 0xFF_FFFF] {
+            let c = base << s;
+            for v in [c, c + half, c + half - 1, c + half + 1, c.wrapping_sub(1), c + 1, c.wrapping_sub(half), c.wrapping_sub(half + 1)] {
+                if v <= 0xFFFF_FFFF {
+                    push(v as u32, s as i8, &mut recs);
+                }
+            }
+        }
+    }
+    for t in 1i32..=33 {
+        for x in [0x7FFFu32 >> t.min(31), (0x8000u32 >> t.min(31)) + 1, 0x8000_0000u32 >> t.min(31), 0xFFFF_FFFF, 0x0001_0001] {
+            push(x, (-t) as i8, &mut recs);
+        }
+    }
+    recs
+}
+
+fn test_math_primitives(root: &Path) -> Result<(), String> {
+    println!("[T0] Testing shared math primitives (rounding shift, multiplies)...");
+    // 1. Rounding shift: both entry points, every shift count, Y and ZP_SHIFT preserved.
+    let recs = rshift_records();
+    let rshift_body = r#"    ldy #0
+    lda (ZP_XPTR),y
+    sta ZP_R0
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_R1
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_R2
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_R3
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_SIGN
+    sta ZP_T3
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_SHIFT
+    lda ZP_T3
+    and #1
+    bne @s_entry
+    ldy #$A5
+    jsr rshift32_round_u_to_i16
+    jmp @shifted
+@s_entry:
+    ldy #$A5
+    jsr rshift32_round_s_to_i16
+@shifted:
+    php
+    sty ZP_T2
+    ldy #0
+    lda ZP_R0
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_R1
+    sta (ZP_YPTR),y
+    pla
+    and #1
+    sta ZP_T3
+    ldy #5
+    lda (ZP_XPTR),y
+    cmp ZP_SHIFT
+    beq @shift_kept
+    lda ZP_T3
+    ora #2
+    sta ZP_T3
+@shift_kept:
+    ldy #2
+    lda ZP_T3
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_T2
+    sta (ZP_YPTR),y"#;
+    let mut checked = 0usize;
+    let mut cycles = 0u64;
+    for (bi, chunk) in recs.chunks(512).enumerate() {
+        let mut input = Vec::with_capacity(chunk.len() * 6);
+        let mut expected = Vec::with_capacity(chunk.len() * 4);
+        for &(x, mode, sh) in chunk {
+            input.extend_from_slice(&x.to_le_bytes());
+            input.push(mode);
+            input.push(sh as u8);
+            let (r, c) = if mode & 1 == 1 {
+                let xs = x as i32;
+                rshift_u_contract(xs.unsigned_abs(), xs < 0, sh)
+            } else {
+                rshift_u_contract(x, mode & 0x80 != 0, sh)
+            };
+            expected.extend_from_slice(&r.to_le_bytes());
+            expected.push(c as u8);
+            expected.push(0xA5);
+        }
+        let (out, cyc) = run_primitive_batch(root, &format!("prim_rshift_{bi}"), rshift_body, &input, 6, 4)?;
+        cycles += cyc;
+        for (i, (got, want)) in out.chunks(4).zip(expected.chunks(4)).enumerate() {
+            if got != want {
+                let (x, mode, sh) = chunk[i];
+                return Err(format!(
+                    "rshift32 mismatch x={x:#010x} mode={mode:#04x} shift={sh}: got {got:02x?} want {want:02x?} (bytes r0 r1 flags y)"
+                ));
+            }
+        }
+        checked += chunk.len();
+    }
+    println!("[T0] {checked}/{checked} rounding shifts exact (all 256 shift counts, ties, clamps), {cycles} fixture cycles");
+
+    // 2. mul8x8_u: exhaustive 65,536 products against a running sum, Y preserved.
+    let mul8_body = r#"    lda #0
+    sta ZP_IDX
+    sta ZP_BEST_ID_L
+    sta ZP_BEST_ID_H
+@a_lp:
+    lda #0
+    sta ZP_BEST_LO
+    sta ZP_BEST_HI
+    sta ZP_LEN
+@b_lp:
+    ldy ZP_LEN
+    lda ZP_IDX
+    jsr mul8x8_u
+    cpy ZP_LEN
+    bne @bad
+    lda ZP_R0
+    cmp ZP_BEST_LO
+    bne @bad
+    lda ZP_R1
+    cmp ZP_BEST_HI
+    beq @ok
+@bad:
+    inc ZP_BEST_ID_L
+    bne @ok
+    inc ZP_BEST_ID_H
+@ok:
+    clc
+    lda ZP_BEST_LO
+    adc ZP_IDX
+    sta ZP_BEST_LO
+    bcc :+
+    inc ZP_BEST_HI
+:
+    inc ZP_LEN
+    bne @b_lp
+    inc ZP_IDX
+    bne @a_lp
+    ldy #0
+    lda ZP_BEST_ID_L
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_BEST_ID_H
+    sta (ZP_YPTR),y"#;
+    let (out, cyc) = run_primitive_batch(root, "prim_mul8", mul8_body, &[0u8], 1, 2)?;
+    if out != [0, 0] {
+        return Err(format!("mul8x8_u: {} of 65536 products wrong or Y not preserved", u16::from_le_bytes([out[0], out[1]])));
+    }
+    println!("[T0] 65536/65536 mul8x8_u products exact, {cyc} fixture cycles");
+
+    // 3. mul24x8_u: every multiplier against edge and random 24-bit operands.
+    let mut rng = SplitMix64::new(7624);
+    let mut m24: Vec<(u32, u8)> = Vec::new();
+    for m in 0..=255u8 {
+        for a in [0u32, 1, 0xFF, 0x100, 0xFFFF, 0x1_0000, 0x7F_FFFF, 0x80_0000, 0xFF_FFFF, 0xFF_00FF, 0x00_FF00] {
+            m24.push((a, m));
+        }
+        for _ in 0..5 {
+            m24.push(((rng.next_u64() >> 8) as u32 & 0xFF_FFFF, m));
+        }
+    }
+    let mul24_body = r#"    ldy #0
+    lda (ZP_XPTR),y
+    sta ZP_A0
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_A1
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_A2
+    iny
+    lda (ZP_XPTR),y
+    jsr mul24x8_u
+    ldy #0
+    lda ZP_R0
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_R1
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_R2
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_R3
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_A0
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_A1
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_A2
+    sta (ZP_YPTR),y"#;
+    let mut n24 = 0usize;
+    for (bi, chunk) in m24.chunks(512).enumerate() {
+        let mut input = Vec::new();
+        let mut expected = Vec::new();
+        for &(a, m) in chunk {
+            input.extend_from_slice(&a.to_le_bytes()[..3]);
+            input.push(m);
+            expected.extend_from_slice(&(a * m as u32).to_le_bytes());
+            expected.extend_from_slice(&a.to_le_bytes()[..3]);
+        }
+        let (out, _) = run_primitive_batch(root, &format!("prim_mul24_{bi}"), mul24_body, &input, 4, 7)?;
+        if out != expected {
+            let i = out.chunks(7).zip(expected.chunks(7)).position(|(g, w)| g != w).unwrap_or(0);
+            return Err(format!("mul24x8_u mismatch for a={:#08x} m={}", chunk[i].0, chunk[i].1));
+        }
+        n24 += chunk.len();
+    }
+    println!("[T0] {n24}/{n24} mul24x8_u products exact (all 256 multipliers)");
+
+    // 4. mul16x16_u and mul16x16_s: edge and random operands, Y preserved.
+    let mut p16: Vec<(u16, u16)> = Vec::new();
+    let edges = [0u16, 1, 2, 0x7F, 0x80, 0xFF, 0x100, 0x7FFF, 0x8000, 0x8001, 0xFF00, 0xFFFE, 0xFFFF];
+    for &a in &edges {
+        for &b in &edges {
+            p16.push((a, b));
+        }
+    }
+    while p16.len() < 2048 {
+        let r = rng.next_u64();
+        p16.push((r as u16, (r >> 16) as u16));
+    }
+    for signed in [false, true] {
+        let entry = if signed { "mul16x16_s" } else { "mul16x16_u" };
+        let body = format!(
+            r#"    ldy #0
+    lda (ZP_XPTR),y
+    sta ZP_A0
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_A1
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_B0
+    iny
+    lda (ZP_XPTR),y
+    sta ZP_B1
+    ldy #$A5
+    jsr {entry}
+    sty ZP_T2
+    ldy #0
+    lda ZP_R0
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_R1
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_R2
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_R3
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_A0
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_A1
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_B0
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_B1
+    sta (ZP_YPTR),y
+    iny
+    lda ZP_T2
+    sta (ZP_YPTR),y"#
+        );
+        for (bi, chunk) in p16.chunks(448).enumerate() {
+            let mut input = Vec::new();
+            let mut expected = Vec::new();
+            for &(a, b) in chunk {
+                input.extend_from_slice(&a.to_le_bytes());
+                input.extend_from_slice(&b.to_le_bytes());
+                let (p, a_after, b_after) = if signed {
+                    let p = (a as i16 as i32).wrapping_mul(b as i16 as i32) as u32;
+                    (p, (a as i16).unsigned_abs(), (b as i16).unsigned_abs())
+                } else {
+                    (a as u32 * b as u32, a, b)
+                };
+                expected.extend_from_slice(&p.to_le_bytes());
+                expected.extend_from_slice(&a_after.to_le_bytes());
+                expected.extend_from_slice(&b_after.to_le_bytes());
+                expected.push(0xA5);
+            }
+            let (out, _) = run_primitive_batch(root, &format!("prim_{entry}_{bi}"), &body, &input, 4, 9)?;
+            if out != expected {
+                let i = out.chunks(9).zip(expected.chunks(9)).position(|(g, w)| g != w).unwrap_or(0);
+                return Err(format!("{entry} mismatch for a={:#06x} b={:#06x}", chunk[i].0, chunk[i].1));
+            }
+        }
+        println!("[T0] {}/{} {entry} products exact", p16.len(), p16.len());
+    }
+    Ok(())
+}
+
+/// quantize_vec_i16 across every normalization shift (-7..8), rounding ties at
+/// each shift, the int16 extremes and both Q formats.
+fn test_quantize_vec(root: &Path, iref: &IntTransformer) -> Result<(), String> {
+    println!("[T0] Testing quantize_vec_i16 across all block shifts...");
+    let mut rng = SplitMix64::new(7677);
+    let maxima: [i32; 20] = [1, 2, 3, 100, 127, 128, 129, 255, 256, 257, 511, 1000, 4095, 8191, 16383, 16384, 20000, 32767, 32768, 24577];
+    let mut cases = 0usize;
+    for (ci, &m) in maxima.iter().enumerate() {
+        let len = if ci % 3 == 0 { 172 } else { 64 + ci };
+        let q_bits = if ci % 2 == 0 { 11 } else { 9 };
+        let mut v: Vec<i16> = Vec::with_capacity(len);
+        let peak = if m == 32768 { i16::MIN } else if ci % 4 == 1 { -(m as i16) } else { m as i16 };
+        v.push(peak);
+        let mut sh = 0i32;
+        let mut nm = m;
+        while nm >= 256 { nm >>= 1; sh += 1; }
+        while nm < 128 { nm <<= 1; sh -= 1; }
+        while v.len() < len {
+            let k = v.len();
+            let x = if sh > 0 && k % 3 == 0 {
+                // a rounding tie of the block shift, either sign
+                let base = rng.range_i32(0, (m >> sh).max(1));
+                let t = (base << sh) + (1 << (sh - 1));
+                if k % 2 == 0 { t.min(m) } else { -t.min(m) }
+            } else {
+                rng.range_i32(-m, m + 1).clamp(-32768, 32767)
+            };
+            v.push(x as i16);
+        }
+        let (exp_q, exp_m, exp_e) = iref.quantize_vec_i16(&v, q_bits);
+        let name = format!("qv_{ci}");
+        let asm = format!(
+            r#"{SIM65_PV_PREAMBLE}
+.segment "TESTDATA"
+    .incbin "build/t0/{name}_in.bin"
+.segment "CODE"
+.include "src/kernels/math_util.inc"
+.include "src/kernels/rmsnorm.inc"
+{SIM65_PV_IO}
+test_start:
+    ldx #$FF
+    txs
+    lda #$00
+    sta PV_SP
+    sta ZP_XPTR
+    sta ZP_YPTR
+    lda #$EE
+    sta PV_SP+1
+    lda #$60
+    sta ZP_XPTR+1
+    lda #$70
+    sta ZP_YPTR+1
+    lda #{len}
+    sta ZP_LEN
+    lda #{q_bits}
+    sta ZP_OUTQ
+    jsr quantize_vec_i16
+    lda ZP_MX
+    sta $70B0
+    lda ZP_EX
+    sta $70B1
+    lda #$00
+    sta ZP_A0
+    lda #$70
+    sta ZP_A1
+    lda #$B2
+    sta ZP_B0
+    lda #0
+    sta ZP_B1
+    jmp write_out_and_exit
+.segment "RODATA"
+out_path: .asciiz "build/t0/{name}_out.bin"
+"#
+        );
+        let (raw, _) = assemble_and_run(root, &name, &asm, &pack_i16_le(&v), true)?;
+        let got: Vec<i8> = raw[..len].iter().map(|&b| b as i8).collect();
+        if got != exp_q || raw[0xB0] != exp_m || raw[0xB1] != exp_e {
+            return Err(format!("quantize_vec_i16 mismatch for max {m} (shift {sh}, Q{q_bits})"));
+        }
+        cases += 1;
+    }
+    println!("  [PASS] quantize_vec_i16: {cases}/{cases} vectors exact (shifts -7..8, ties, int16 extremes)");
+    Ok(())
+}
+
 pub fn run_t0_suite(repo_root: &Path, tables_dir: &Path) -> Result<(), String> {
     let mut iref = IntTransformer::load(tables_dir)?;
+    test_math_primitives(repo_root)?;
     let cyc = test_matvec_qsq(repo_root, &iref)?;
     test_rmsnorm(repo_root, &mut iref)?;
+    test_quantize_vec(repo_root, &iref)?;
     test_rope(repo_root, &mut iref)?;
     test_softmax(repo_root, &iref)?;
     test_guide_selection(repo_root)?;

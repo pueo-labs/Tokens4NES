@@ -252,8 +252,16 @@ pub fn run(root: &Path) -> Result<(), String> {
             {
                 return Err(format!("{name} missed the pre-token inference interval"));
             }
-            if mark == 6000 && r.tokens.len() != 4 {
-                return Err(format!("{name} failed to complete the four-token route"));
+            // The first phrase must finish as positions 1..4 in order. Auto jam may begin the
+            // next phrase before the snapshot on a faster cart; any later tokens must restart
+            // at position 1 and count up, so they can only be the next phrase.
+            let route: Vec<_> = r.tokens.iter().take(4).map(|t| t.pos).collect();
+            let next_ok = r.tokens.iter().skip(4).enumerate().all(|(i, t)| t.pos == i + 1);
+            if mark == 6000 && (route != [1, 2, 3, 4] || !next_ok) {
+                return Err(format!(
+                    "{name} failed to complete the four-token route (positions {route:?}, {} tokens by frame {end})",
+                    r.tokens.len()
+                ));
             }
             let (patterns, bytes) = pack(map)?;
             let tiles: BTreeSet<_> = map[..960].iter().copied().collect();
