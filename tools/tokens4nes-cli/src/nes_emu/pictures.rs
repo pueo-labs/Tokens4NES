@@ -3,7 +3,7 @@ use crate::{imagine, nes2::sha256_hex};
 use serde_json::json;
 use std::{fs, path::Path};
 
-fn step(n: &mut NesState, mask: u8, frames: u32) -> Result<(), String> {
+pub(super) fn step(n: &mut NesState, mask: u8, frames: u32) -> Result<(), String> {
     n.pad_state = mask;
     let end = n.frame_count + frames;
     while n.frame_count < end && !n.done {
@@ -17,11 +17,11 @@ fn step(n: &mut NesState, mask: u8, frames: u32) -> Result<(), String> {
     }
     Ok(())
 }
-fn tap(n: &mut NesState, button: u8) -> Result<(), String> {
+pub(super) fn tap(n: &mut NesState, button: u8) -> Result<(), String> {
     step(n, button, 2)?;
     step(n, 0, 3)
 }
-fn type_text(n: &mut NesState, text: &str) -> Result<(), String> {
+pub(super) fn type_text(n: &mut NesState, text: &str) -> Result<(), String> {
     let keys = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 !?.";
     let (mut x, mut y) = (0usize, 0usize);
     for c in text.bytes() {
@@ -110,7 +110,7 @@ fn check_picture(n: &NesState, img: &imagine::learn::Picture) -> Result<(), Stri
     }
     Ok(())
 }
-fn wait(n: &mut NesState) -> Result<(), String> {
+pub(super) fn wait(n: &mut NesState) -> Result<(), String> {
     let start = n.frame_count;
     while n.ram[0x10] != 2 || n.ppuctrl & 0x10 == 0 {
         step(n, 0, 1)?;

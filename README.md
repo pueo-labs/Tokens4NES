@@ -37,7 +37,7 @@ Native 256x240 frames from the assembled cartridges in the Rust NES emulator. Ea
 | `game-speech` | Transmit radio calls from a fishing boat and light the harbor beacon. | [Harbor Signal and its reusable speech reader](docs/game-speech-component.md) |
 | `game-image` | Take a field glass to two sites and develop both prints for your field book. | [Dusk Field Notes and its reusable picture decoder](docs/game-image-component.md) |
 | `voice-booth` | Type a line for Pip, an animated radio with a locally trained pronunciation model. | [Portrait, sample audio and controls](docs/voice-booth.md) |
-| `imagine` | Type a short description, draw on the NES and remix the picture. Includes a custom drawing-model trainer. | [Keyboard, full gallery and quality measurements](docs/imagine.md) |
+| `imagine` | Type a short description, draw on the NES, remix the picture and keep up to 24 in a battery-backed gallery. Includes a custom drawing-model trainer. | [Keyboard, full gallery and quality measurements](docs/imagine.md) |
 | `tin-roof` | Play doubles to five points with a learned partner or a rules-based partner. | [Court, match and controller guide](docs/tin-roof-rally.md) |
 | `midnight-sxrom` | Play a two-act radio mystery. Tune a station, collect both clues and choose an ending. Mira remembers a completed call. The model can add a live transmission. | [English and Japanese playthroughs](docs/captures.md#station-witness-and-continuous-dance-floor) |
 | `second-shift` | Choose a motif and a Space or Lift brief. Hear the written take immediately or let the model edit the harmony while the floor keeps playing. | [Uncut session and blind listening panel](docs/captures.md#station-witness-and-continuous-dance-floor) |
@@ -115,6 +115,7 @@ cargo t4n ci t3                        # one stage, exactly as CI runs it
 - [Designing games with a model on the console](docs/model-game-design.md) - worked examples, hardware tradeoffs, and tests for whether the model improves play
 - [NES music replay](docs/music-replay.md) - token-conditioned harmony edits on Pulse Deck and Second Shift takes directed by rules or two native model decisions
 - [2A03 APU synthesizer](docs/apu-synth.md) - renders any cartridge passage from the Rust emulator to a 44.1 kHz WAV with a cycle-driven APU, with unit-test receipts and a measured comparison against MesenCE 2.2.1
+- [Battery save gallery](docs/save-format.md) - keep Imagine pictures and Pulse Deck songs on the cartridge, export them to PNG, WAV and JSON, or import edited files, with `tokens4nes-cli save`
 - [Hardware playtest guide](docs/playtest-guide.md) - build every cartridge, what to try on each and a notes template
 - [Capture Gallery](docs/captures.md) - native screenshots, MesenCE controller replays and uncut playthroughs and level-matched audio comparisons
 - [6502 Game-AI Kit Guide](docs/kit-guide.md) - runtime ABI, memory map, VBlank rules, and Notice Board starter

@@ -1,6 +1,6 @@
 # 2A03 APU synthesizer
 
-`tokens4nes-cli apu-render` runs a ROM in the Rust NES emulator, records every sound register write with its CPU cycle, and renders the passage to a 44.1 kHz, 16-bit mono WAV file. It is the first host-side piece of the save gallery export in [issue 93](https://github.com/pueo-labs/Tokens4NES/issues/93). Earlier audio captures in the [gallery](captures.md) came from Nestopia. This renderer needs no outside emulator.
+`tokens4nes-cli apu-render` runs a ROM in the Rust NES emulator, records every sound register write with its CPU cycle, and renders the passage to a 44.1 kHz, 16-bit mono WAV file. `tokens4nes-cli save export` uses it to turn saved Pulse Deck songs into WAV files ([save gallery](save-format.md)). Earlier audio captures in the [gallery](captures.md) came from Nestopia. This renderer needs no outside emulator.
 
 The model is in `tools/tokens4nes-cli/src/apu.rs`. It was written from the public nesdev wiki hardware pages. No code was taken from any emulator.
 

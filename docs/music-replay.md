@@ -5,11 +5,11 @@ T2 covers all four emitted token IDs and CRCs against the integer reference. The
 | Token ID | Emitted frame | Applied bar | Applied frame | Arp step (0-15) | Previous | Accepted |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 407 | 1516 | 14 | 1539 | 15 | 255 | 7 |
-| 261 | 2298 | 21 | 2323 | 11 | 6 | 7 |
-| 378 | 3091 | 28 | 3107 | 13 | 255 | 9 |
-| 432 | 3888 | 35 | 3891 | 9 | 255 | 3 |
+| 261 | 2299 | 21 | 2323 | 11 | 6 | 7 |
+| 378 | 3092 | 28 | 3107 | 13 | 255 | 9 |
+| 432 | 3889 | 35 | 3891 | 9 | 255 | 3 |
 
-The default run used 14624 register writes, SHA-256 `199071be3ad11be9f64b1618c2c0cf02ce64f4da8934177baa0d8114af0d07ea`, and peaked at 1601 NMI cycles. Pinning the harmony preserved all lead, triangle and noise events with identical frame numbers. Cancel and seed restart preserved the bar clock. Undo restored the original harmony.
+The default run used 14624 register writes, SHA-256 `199071be3ad11be9f64b1618c2c0cf02ce64f4da8934177baa0d8114af0d07ea`, and peaked at 1592 NMI cycles. Pinning the harmony preserved all lead, triangle and noise events with identical frame numbers. Cancel and seed restart preserved the bar clock. Undo restored the original harmony.
 
 The rules-only Second Shift take completed sixteen bars with 112 frames per bar. Its final downbeat muted the APU at frame 1876. Pressing A after the ending completed a second take. The first take used 6516 register writes, SHA-256 `8618e76e7abbec7690811f4477ef4c22e1d287d34422615dbe92089a0891df04`, and peaked at 1803 NMI cycles.
 The space draft scored [353, 353] against the stock full head at T2. A new take started at frame 3015, applied both operations at frame 3911 and finished at 4807. Peak NMI was 1870 cycles. Relative APU hash: `6059e997153bfb85f89ce90581d24fa26feeb761cd003c9a11ef746b14b26095`.

@@ -1111,6 +1111,8 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             }
             writeln!(special,"- {mode} on `{}`: {}",run.rom_sha,run.receipt.trim()).unwrap();
         }
+        let line = gallery_song(binary, &roms["pulse_deck"], &scratch.0)?;
+        writeln!(special, "{line}").unwrap();
     }
     if cart.is_none_or(|name|name=="second_shift"){
         for (mode,code,reason) in [
@@ -1311,6 +1313,7 @@ pub fn run_imagine(root: &Path, binary: &Path, model: &Path) -> Result<(), Strin
         }
         println!("  [PASS] Imagine {name} {} {reason}",run.rom_sha);
     }
+    gallery_imagine(binary, &rom, &scratch.0)?;
     Ok(())
 }
 
@@ -1422,4 +1425,117 @@ mod receipt_tests {
         assert_eq!(last_token_frame(r), Some(3338));
         assert_eq!(last_token_frame(r#"{"frames": 10, "tokens": []}"#), None);
     }
+}
+
+/// Battery path MesenCE wrote for a case run with `run_mesen_case_with_battery`.
+fn battery_after(receipt: &Path, sha: &str) -> Result<Vec<u8>, String> {
+    let path = receipt.with_extension("profile").join("Saves").join(format!("{sha}.sav"));
+    let saved = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if saved.len() != crate::save::SAV_BYTES {
+        return Err("incomplete SXROM battery".into());
+    }
+    Ok(saved)
+}
+
+/// Pulse Deck battery case: save and reload in one MesenCE session, power-cycle
+/// with the battery MesenCE wrote, load again, and refuse a damaged copy. The
+/// restored song and the APU stream from the load onward must match across the
+/// power cycle and the Rust console's replay of the same battery.
+fn gallery_song(binary: &Path, rom: &Path, scratch: &Path) -> Result<String, String> {
+    use crate::save::{read_slot, Slot, PULSE_DECK};
+    let unused = scratch.join("gallery-unused.txt");
+    fs::write(&unused, "").map_err(|e| e.to_string())?;
+    let case = |mode: &str, name: &str, battery: Option<&[u8]>| -> Result<(MesenRun, PathBuf), String> {
+        let receipt = scratch.join(format!("{name}.txt"));
+        let run = run_mesen_case_with_battery(binary, rom, Script::Gallery, mode, &unused, None, 2400, 120, None, name, &receipt, battery)?;
+        Ok((run, receipt))
+    };
+    let (first, receipt) = case("song-save", "gallery-song-save", None)?;
+    let lines: Vec<_> = first.receipt.lines().collect();
+    if first.exit_code != 0 || lines.len() != 3 || lines[0] != "song slot 01 loaded" {
+        return Err(format!("song-save: unexpected ({}): {}", first.exit_code, first.receipt));
+    }
+    let sav = battery_after(&receipt, &first.rom_sha)?;
+    let payload = match read_slot(&sav, &PULSE_DECK, 0) {
+        Slot::Valid { payload, .. } => payload,
+        other => return Err(format!("MesenCE battery slot 01: {other:?}")),
+    };
+    let hex: String = payload.iter().map(|b| format!("{b:02X}")).collect();
+    if hex != lines[1] {
+        return Err("MesenCE battery holds a different song than the one playing".into());
+    }
+    let (cold, _) = case("song-load", "gallery-song-load", Some(&sav))?;
+    if cold.exit_code != 0 || cold.receipt != first.receipt {
+        return Err(format!("song-load after a power cycle differs: {} vs {}", cold.receipt, first.receipt));
+    }
+    let rom_bytes = fs::read(rom).map_err(|e| e.to_string())?;
+    let rust = crate::nes_emu::gallery::song_playback(&rom_bytes, &sav, 0, 2)?;
+    let stream: Vec<_> = lines[2].split(' ').collect();
+    let rust_note = if stream.get(2) == Some(&rust.stream_digest().as_str()) {
+        "equal to the Rust console stream".to_string()
+    } else {
+        return Err(format!(
+            "MesenCE APU stream {} differs from the Rust console stream {} ({} writes)",
+            lines[2], rust.stream_digest(), rust.frames.len()
+        ));
+    };
+    let mut bad = sav.clone();
+    bad[PULSE_DECK.offset(0) + crate::save::HEADER + 5] ^= 1;
+    let (damaged, _) = case("song-load", "gallery-song-damaged", Some(&bad))?;
+    if damaged.exit_code != 5 || damaged.receipt.trim() != "refused damaged song 01" {
+        return Err(format!("damaged song: unexpected ({}): {}", damaged.exit_code, damaged.receipt));
+    }
+    println!("  [PASS] gallery-song {} power cycle kept {} APU writes, {rust_note}; damaged slot refused", first.rom_sha, stream[0]);
+    Ok(format!(
+        "- gallery-song on `{}`: saved, power-cycled and reloaded; {} APU writes over {} frames ({rust_note}); a damaged slot was refused",
+        first.rom_sha, stream[0], stream.get(1).unwrap_or(&"?")
+    ))
+}
+
+/// Imagine battery case: draw CAT and save it in MesenCE, power-cycle with the
+/// battery MesenCE wrote, open the gallery and compare tiles, palette and
+/// attributes with the slot; a damaged copy must be refused.
+fn gallery_imagine(binary: &Path, rom: &Path, scratch: &Path) -> Result<(), String> {
+    use crate::save::{read_slot, Picture, Slot, IMAGINE};
+    let receipt = scratch.join("gallery-save.receipt");
+    let unused = scratch.join("gallery-unused.txt");
+    fs::write(&unused, "").map_err(|e| e.to_string())?;
+    let run = run_mesen_case_with_battery(binary, rom, Script::Gallery, "imagine-save", &unused, None, 600, 60, None, "gallery-save", &receipt, None)?;
+    if run.exit_code != 0 || run.receipt.trim() != "saved picture slot 01" {
+        return Err(format!("Imagine gallery-save: {} {}", run.exit_code, run.receipt));
+    }
+    let sav = battery_after(&receipt, &run.rom_sha)?;
+    let pic = match read_slot(&sav, &IMAGINE, 0) {
+        Slot::Valid { payload, .. } => Picture::decode(&payload)?,
+        other => return Err(format!("MesenCE battery slot 01: {other:?}")),
+    };
+    if pic.caption != "CAT" {
+        return Err(format!("saved caption {:?}", pic.caption));
+    }
+    let mut fixture = Vec::with_capacity(288);
+    for y in 0..16 {
+        for x in 0..16 {
+            let i = y * 64 + x * 2;
+            let p = &pic.pixels;
+            fixture.push(p[i] | p[i + 1] << 2 | p[i + 32] << 4 | p[i + 33] << 6);
+        }
+    }
+    fixture.extend_from_slice(&pic.palette);
+    fixture.extend_from_slice(&pic.attributes);
+    let expect = scratch.join("gallery.fixture");
+    fs::write(&expect, &fixture).map_err(|e| e.to_string())?;
+    let mut bad = sav.clone();
+    bad[IMAGINE.offset(0) + crate::save::HEADER + 100] ^= 0x40;
+    for (name, battery, code, reason) in [
+        ("gallery-open", &sav, 0, "restored picture slot 01 exactly"),
+        ("gallery-damaged", &bad, 5, "refused damaged picture (DAMAGED 01)"),
+    ] {
+        let receipt = scratch.join(format!("{name}.receipt"));
+        let run = run_mesen_case_with_battery(binary, rom, Script::Gallery, "imagine-open", &expect, None, 600, 60, None, name, &receipt, Some(battery))?;
+        if run.exit_code != code || run.receipt.trim() != reason {
+            return Err(format!("Imagine {name}: {} {}", run.exit_code, run.receipt));
+        }
+        println!("  [PASS] Imagine {name} {} {reason}", run.rom_sha);
+    }
+    Ok(())
 }

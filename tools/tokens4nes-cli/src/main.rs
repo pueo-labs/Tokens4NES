@@ -29,6 +29,7 @@ mod mesen;
 mod mesen_cases;
 mod mesen_link;
 mod run_directory;
+mod save;
 mod nes2;
 mod nes_emu;
 mod playtest;
@@ -137,6 +138,12 @@ VERIFICATION VERBS (100% Rust, zero Python):
   studio-guide  Check lookup, correction and draft preservation on Agent Studio
   music-check [--write]    Verify score edits and their APU trace.
   voice-check [--write]    Check or regenerate the shipped speech coverage and trace hashes.
+  save export <file.sav> <out-dir> [--rom <rom.nes>] [--cart imagine|pulse-deck] [--tokenizer <tok512.bin>] [--loops N]
+            Write saved pictures, songs and stories as PNG, WAV, text and manifest.json
+  save import <export-dir> <out.sav> [--base <file.sav>]
+            Rebuild a .sav from an export directory with fresh CRCs
+  save check imagine|pulse-deck [--shots <dir>]
+            Save, power-cycle, load and damage-check a cartridge gallery
   mesen-kit --mesen <path> [--cart <name>]
             Replay kit cartridges and write a coverage report under build/.
   mesen-midnight --mesen <path> [--save-captures]
@@ -1193,6 +1200,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "profile" => cost_model::run_profile(&args[1..]),
         "profile-synth" => synth_geometry::run_profile_synth(&args[1..]),
         "apu-render" => apu::cmd_apu_render(&args[1..]),
+        "save" => save::cmd(&args[1..]),
         "apu-compare" => apu::cmd_apu_compare(&args[1..]),
         "build-all" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);

@@ -1,0 +1,395 @@
+//! Save gallery replays (docs/save-format.md): make a picture or a song on the cartridge,
+//! save it, power-cycle with the battery image, load it, and compare the screen with
+//! the exported PNG and the APU register stream with the one the WAV is rendered from.
+
+use super::pictures::{step, tap, type_text, wait};
+use super::{NesState, RunConfig, CYCLES_PER_FRAME};
+use crate::save::{self, Slot, IMAGINE, PULSE_DECK};
+use std::path::Path;
+
+fn boot(rom: &[u8], sav: Option<&[u8]>, record_apu: bool) -> Result<NesState, String> {
+    NesState::from_bytes(rom, RunConfig { record_apu, sram_in: sav.map(<[u8]>::to_vec), ..Default::default() })
+}
+
+fn wait_for(n: &mut NesState, limit: u32, what: &str, done: impl Fn(&NesState) -> bool) -> Result<(), String> {
+    let start = n.frame_count;
+    while !done(n) {
+        step(n, 0, 1)?;
+        if n.frame_count - start > limit {
+            return Err(format!("timed out waiting for {what}"));
+        }
+    }
+    Ok(())
+}
+
+fn nt_text(n: &NesState, index: usize, len: usize) -> String {
+    String::from_utf8_lossy(&n.nametable[index..index + len]).into_owned()
+}
+
+/// MMC1B PRG-RAM enable bit as the cartridge last wrote it.
+fn ram_disabled(n: &NesState) -> bool {
+    n.mmc1_prg & 0x10 != 0
+}
+
+// ---------------------------------------------------------------------------
+// Pulse Deck
+// ---------------------------------------------------------------------------
+
+const PD_GENRE: usize = 0xB0;
+const PD_TEMPO: usize = 0xB3;
+const PD_LANES: usize = 0x200;
+const PD_SV_REQ: usize = 0x2E8;
+const PD_SV_NOTE: usize = 0x2EA;
+const PD_SV_CUR: usize = 0x2EC;
+const SAVE_CHORD: u8 = 0x22; // SELECT + LEFT
+const LOAD_CHORD: u8 = 0x60; // SELECT + B
+const NOTE_ROW: usize = 0x2A2; // row 21, column 2
+
+/// Playback of one saved song, from the frame its load finished.
+pub struct SongRun {
+    /// Frame-level register stream, frames relative to the load.
+    pub frames: Vec<(u32, u16, u8)>,
+    timed: Vec<(u64, u16, u8)>,
+    cpu_hi: Vec<u8>,
+    start: u64,
+    end: u64,
+    pub frame_count: u32,
+}
+
+impl SongRun {
+    pub fn stream_digest(&self) -> String {
+        let mut bytes = Vec::with_capacity(self.frames.len() * 7);
+        for &(f, a, v) in &self.frames {
+            bytes.extend_from_slice(&f.to_le_bytes());
+            bytes.extend_from_slice(&a.to_le_bytes());
+            bytes.push(v);
+        }
+        crate::nes2::sha256_hex(&bytes)
+    }
+
+    /// 44.1 kHz 16-bit mono with the NES-001 filter profile, from the load onward.
+    pub fn wav(&self) -> Result<Vec<u8>, String> {
+        let hi = &self.cpu_hi;
+        let mem = |a: u16| if a >= 0x8000 { hi[usize::from(a - 0x8000)] } else { 0 };
+        let samples = crate::apu::render_with(&self.timed, self.start, self.end, &mem, crate::apu::Filter::Nes);
+        let (pcm, _) = crate::apu::to_pcm16(&samples, 1.0);
+        Ok(crate::apu::wav_bytes(&pcm, crate::apu::SAMPLE_RATE))
+    }
+}
+
+fn chord(n: &mut NesState, mask: u8) -> Result<(), String> {
+    step(n, mask, 1)?;
+    step(n, 0, 2)
+}
+
+/// Press SELECT+B until slot `slot` is the loaded song, then record `loops` passes.
+fn record_load(n: &mut NesState, slot: usize, loops: u32) -> Result<SongRun, String> {
+    for _ in 0..=PULSE_DECK.slots {
+        let apu_from = n.apu_writes.len();
+        let timed_from = n.apu_timed.len();
+        chord(n, LOAD_CHORD)?;
+        wait_for(n, 4000, "a Pulse Deck load", |n| n.ram[PD_SV_REQ] == 0 && matches!(n.ram[PD_SV_NOTE], 4..=6))?;
+        match n.ram[PD_SV_NOTE] {
+            6 => return Err("Pulse Deck found no saved songs".into()),
+            4 if usize::from(n.ram[PD_SV_CUR]) == slot + 1 => {
+                // The load ends with $4015 = $0F; the stream is every write after it, timed
+                // from the next write (the music NMI), as the MesenCE case does.
+                let song = save::Song::decode(&song_ram(n))?;
+                let window = loops * song.loop_frames();
+                let status = n.apu_writes[apu_from..].iter().position(|w| w.1 == 0x4015).ok_or("load wrote no $4015")?;
+                let apu_from = apu_from + status + 1;
+                while n.apu_writes.len() <= apu_from {
+                    step(n, 0, 1)?;
+                }
+                let first = n.apu_writes[apu_from].0;
+                let start = n.apu_timed[timed_from..].iter().find(|w| w.1 == 0x4015).ok_or("load wrote no $4015")?.0;
+                step(n, 0, window + 1 - (n.frame_count - first))?;
+                let frames = n.apu_writes[apu_from..]
+                    .iter()
+                    .filter(|w| w.0 >= first && w.0 < first + window)
+                    .map(|&(f, a, v)| (f - first, a, v))
+                    .collect();
+                return Ok(SongRun {
+                    frames,
+                    timed: n.apu_timed.clone(),
+                    cpu_hi: (0x8000..=0xFFFFu16).map(|a| n.cpu_read(a)).collect(),
+                    start,
+                    end: n.cycles,
+                    frame_count: window,
+                });
+            }
+            _ => {}
+        }
+    }
+    Err(format!("slot {} never loaded", slot + 1))
+}
+
+fn song_ram(n: &NesState) -> Vec<u8> {
+    let mut p = vec![n.ram[PD_GENRE], n.ram[PD_TEMPO]];
+    p.extend_from_slice(&n.ram[PD_LANES..PD_LANES + save::SONG_LANES]);
+    p
+}
+
+/// Boot the Pulse Deck ROM with `sav`, load `slot` and record its playback.
+pub fn song_playback(rom: &[u8], sav: &[u8], slot: usize, loops: u32) -> Result<SongRun, String> {
+    crate::nes2::verify_sxrom_bytes("pulse_deck", rom)?;
+    let mut n = boot(rom, Some(sav), true)?;
+    step(&mut n, 0, 200)?;
+    record_load(&mut n, slot, loops)
+}
+
+pub fn check_pulse_deck(root: &Path, shots: Option<&Path>) -> Result<(), String> {
+    let shot = |n: &NesState, name: &str| -> Result<(), String> {
+        match shots {
+            Some(d) => super::write_png_rgb24(&d.join(name), &n.render_rgb24()),
+            None => Ok(()),
+        }
+    };
+    let rom = std::fs::read(root.join("build/pulse_deck_sxrom.nes")).map_err(|e| format!("pulse_deck_sxrom.nes: {e}"))?;
+    // 1. Make a song: TRANCE, one step faster, a drop, and live model edits.
+    let mut a = boot(&rom, None, true)?;
+    step(&mut a, 0, 200)?;
+    if nt_text(&a, NOTE_ROW, 22) != "SEL+L:SAVE  SEL+B:LOAD" {
+        return Err("gallery controls hint missing on row 21".into());
+    }
+    for key in [0x01, 0x08, 0x80] {
+        tap(&mut a, key)?;
+        step(&mut a, 0, 20)?;
+    }
+    step(&mut a, 0, 2400)?;
+    if a.ram[0x252] == 0 {
+        return Err("no live model edit before the save".into());
+    }
+    chord(&mut a, SAVE_CHORD)?;
+    wait_for(&mut a, 4000, "the song save", |n| n.ram[PD_SV_REQ] == 0 && n.ram[PD_SV_NOTE] == 3)?;
+    step(&mut a, 0, 4)?;
+    let saved_note = nt_text(&a, NOTE_ROW, 13);
+    shot(&a, "pulse-saved.png")?;
+    let playing = song_ram(&a);
+    let sav = a.prg_ram.clone();
+    let payload = match save::read_slot(&sav, &PULSE_DECK, 0) {
+        Slot::Valid { payload, seq: 1, .. } => payload,
+        other => return Err(format!("slot 01 after save: {other:?}")),
+    };
+    if saved_note != "SAVED SONG 01" || payload != playing || a.ram[0x250] != 0 {
+        return Err(format!("save did not freeze and store the playing song ({saved_note})"));
+    }
+    step(&mut a, 0, 30)?;
+    if !ram_disabled(&a) {
+        return Err("PRG-RAM stayed enabled while Pulse Deck was idle".into());
+    }
+    // 2. Reload in the same session: the reference stream.
+    let here = record_load(&mut a, 0, 2)?;
+    // 3. Power cycle: a fresh console with only the battery image.
+    let mut b = boot(&rom, Some(&sav), true)?;
+    step(&mut b, 0, 200)?;
+    let cold = record_load(&mut b, 0, 2)?;
+    shot(&b, "pulse-loaded.png")?;
+    if song_ram(&b) != payload || nt_text(&b, NOTE_ROW, 14) != "LOADED SONG 01" {
+        return Err("cold load restored a different pattern or note".into());
+    }
+    if cold.frames != here.frames || cold.frames.is_empty() {
+        return Err(format!(
+            "APU stream after a power cycle differs ({} vs {} writes)",
+            cold.frames.len(),
+            here.frames.len()
+        ));
+    }
+    // 4. The exported WAV comes from that same stream.
+    let dir = crate::run_directory::RunDirectory::create(&std::env::temp_dir())?;
+    let rom_path = dir.0.join("pulse_deck_sxrom.nes");
+    std::fs::write(&rom_path, &rom).map_err(|e| e.to_string())?;
+    let opts = save::ExportOptions { cart: None, rom: Some(rom_path), tokenizer: None, loops: 2 };
+    let m = save::export(&sav, &dir.0.join("out"), &opts)?;
+    let s = &m["slots"][0];
+    let wav = std::fs::read(dir.0.join("out").join(s["wav"].as_str().ok_or("no WAV exported")?)).map_err(|e| e.to_string())?;
+    let (rate, samples) = crate::apu::read_wav(&wav)?;
+    if s["apu_stream_sha256"] != here.stream_digest() || rate != 44_100 || wav[34] != 16 || samples.len() < 44_100 {
+        return Err("exported WAV was not rendered from the reloaded APU stream".into());
+    }
+    if save::import(&dir.0.join("out"), Some(&sav))? != sav {
+        return Err("import of the exported song changed the .sav".into());
+    }
+    // 5. Negative controls: a flipped payload bit and an uncommitted write are refused.
+    for (what, offset, mask) in [("CRC", save::HEADER + 5, 0x01u8), ("commit", 0, 0xFF)] {
+        let mut bad = sav.clone();
+        bad[PULSE_DECK.offset(0) + offset] ^= mask;
+        let mut c = boot(&rom, Some(&bad), false)?;
+        step(&mut c, 0, 200)?;
+        let before = song_ram(&c);
+        chord(&mut c, LOAD_CHORD)?;
+        wait_for(&mut c, 4000, "the damaged load", |n| n.ram[PD_SV_REQ] == 0 && matches!(n.ram[PD_SV_NOTE], 4..=6))?;
+        let bar = c.ram[0xB4];
+        step(&mut c, 0, 240)?;
+        if offset == 0 {
+            shot(&c, "pulse-damaged.png")?;
+        }
+        if c.ram[PD_SV_NOTE] != 5 || nt_text(&c, NOTE_ROW, 15) != "DAMAGED SONG 01" || song_ram(&c) != before || c.ram[0xB4] == bar {
+            return Err(format!("{what}-damaged slot was not refused with the groove still running (note {}, text {:?}, same {}, bar {} -> {})", c.ram[PD_SV_NOTE], nt_text(&c, NOTE_ROW, 15), song_ram(&c) == before, bar, c.ram[0xB4]));
+        }
+    }
+    let mut empty = boot(&rom, None, false)?;
+    step(&mut empty, 0, 200)?;
+    chord(&mut empty, LOAD_CHORD)?;
+    wait_for(&mut empty, 4000, "the empty load", |n| n.ram[PD_SV_REQ] == 0 && n.ram[PD_SV_NOTE] == 6)?;
+    step(&mut empty, 0, 4)?;
+    if nt_text(&empty, NOTE_ROW, 14) != "NO SAVED SONGS" {
+        return Err("empty gallery not reported".into());
+    }
+    println!(
+        "save check pulse-deck: SAVED SONG 01 ({} bytes, CRC {}), power-cycled load matched {} APU writes over {} frames (stream {}), WAV {}, CRC and commit damage refused, empty gallery reported",
+        payload.len(),
+        s["crc16"].as_str().unwrap_or(""),
+        cold.frames.len(),
+        cold.frame_count,
+        here.stream_digest(),
+        s["wav_sha256"].as_str().unwrap_or("")
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Imagine
+// ---------------------------------------------------------------------------
+
+const IM_NOTE: usize = 0x343; // row 26, column 3
+
+/// The 128x128 picture area at nametable column 8, row 8.
+fn picture_crop(n: &NesState) -> Vec<u8> {
+    let full = n.render_rgb24();
+    let mut out = Vec::with_capacity(save::PICTURE_PX * save::PICTURE_PX * 3);
+    for y in 64..64 + save::PICTURE_PX {
+        out.extend_from_slice(&full[(y * 256 + 64) * 3..(y * 256 + 64 + save::PICTURE_PX) * 3]);
+    }
+    out
+}
+
+/// The visible note: row 26 in the editor, eight sprites under the picture otherwise.
+fn note(n: &NesState) -> String {
+    let text = if n.ram[0x10] == 0 {
+        nt_text(n, IM_NOTE, 11)
+    } else {
+        (0..8).map(|i| char::from(n.ram[0x2D1 + 4 * i])).collect()
+    };
+    text.trim_end().to_string()
+}
+
+fn wait_note(n: &mut NesState, text: &str) -> Result<(), String> {
+    let t = text.to_string();
+    wait_for(n, 600, text, move |n| note(n) == t)
+}
+
+fn exported_png(dir: &Path, slot: usize) -> Result<Vec<u8>, String> {
+    let png = std::fs::read(dir.join(format!("slot-{:02}.png", slot + 1))).map_err(|e| e.to_string())?;
+    Ok(save::png_decode(&png)?.2)
+}
+
+fn export_to(sav: &[u8], dir: &Path) -> Result<serde_json::Value, String> {
+    save::export(sav, dir, &save::ExportOptions { cart: Some(IMAGINE), rom: None, tokenizer: None, loops: 1 })
+}
+
+pub fn check_imagine(root: &Path, shots: Option<&Path>) -> Result<(), String> {
+    let shot = |n: &NesState, name: &str| -> Result<(), String> {
+        match shots {
+            Some(d) => super::write_png_rgb24(&d.join(name), &n.render_rgb24()),
+            None => Ok(()),
+        }
+    };
+    let rom = std::fs::read(root.join("build/imagine_sxrom.nes")).map_err(|e| format!("imagine_sxrom.nes: {e}"))?;
+    let work = crate::run_directory::RunDirectory::create(&std::env::temp_dir())?;
+    // 1. Draw CAT, save it, remix it and save the remix.
+    let mut a = boot(&rom, None, false)?;
+    step(&mut a, 0, 40)?;
+    type_text(&mut a, "CAT")?;
+    tap(&mut a, 0x10)?;
+    wait(&mut a)?;
+    let cat = picture_crop(&a);
+    tap(&mut a, 0x20)?;
+    wait_note(&mut a, "SAVED 01")?;
+    shot(&a, "imagine-saved.png")?;
+    tap(&mut a, 0x80)?;
+    wait(&mut a)?;
+    let remix = picture_crop(&a);
+    if remix == cat {
+        return Err("remix did not change the picture".into());
+    }
+    tap(&mut a, 0x20)?;
+    wait_note(&mut a, "SAVED 02")?;
+    step(&mut a, 0, 3)?;
+    if !ram_disabled(&a) {
+        return Err("PRG-RAM stayed enabled while a picture was on screen".into());
+    }
+    let sav = a.prg_ram.clone();
+    if save::newest(&sav, &IMAGINE) != Some((1, 2)) {
+        return Err("host and cartridge disagree on the newest picture".into());
+    }
+    // 2. The exported PNGs are the pictures the cartridge displayed.
+    let out = work.0.join("export");
+    export_to(&sav, &out)?;
+    if exported_png(&out, 0)? != cat || exported_png(&out, 1)? != remix {
+        return Err("exported PNG differs from the picture the cartridge drew".into());
+    }
+    if save::import(&out, Some(&sav))? != sav {
+        return Err("import of the exported pictures changed the .sav".into());
+    }
+    // 3. Power cycle: START on an empty description opens the newest picture,
+    //    LEFT steps back, and START repeats the restored caption and style.
+    let mut b = boot(&rom, Some(&sav), false)?;
+    step(&mut b, 0, 40)?;
+    tap(&mut b, 0x10)?;
+    wait(&mut b)?;
+    wait_note(&mut b, "SLOT 02")?;
+    shot(&b, "imagine-gallery.png")?;
+    if picture_crop(&b) != remix {
+        return Err("cold gallery picture 02 differs from its PNG".into());
+    }
+    tap(&mut b, 0x02)?;
+    wait_note(&mut b, "SLOT 01")?;
+    if picture_crop(&b) != cat || b.ram[0x10] != 2 {
+        return Err("cold gallery picture 01 differs from its PNG".into());
+    }
+    tap(&mut b, 0x10)?;
+    wait(&mut b)?;
+    if picture_crop(&b) != cat {
+        return Err("restored caption and style did not redraw the same CAT".into());
+    }
+    // A freshly drawn picture has no slot: RIGHT starts from the newest one.
+    tap(&mut b, 0x01)?;
+    wait_note(&mut b, "SLOT 02")?;
+    if picture_crop(&b) != remix {
+        return Err("browsing from a fresh picture did not open the newest slot".into());
+    }
+    // 4. Negative control: one flipped pixel byte in slot 02.
+    let mut bad = sav.clone();
+    bad[IMAGINE.offset(1) + save::HEADER + 100] ^= 0x40;
+    let m = export_to(&bad, &work.0.join("damaged"))?;
+    if m["slots"][1]["status"] != "damaged" || m["slots"][0]["status"] != "valid" {
+        return Err("export did not report the damaged slot".into());
+    }
+    let mut c = boot(&rom, Some(&bad), false)?;
+    step(&mut c, 0, 40)?;
+    tap(&mut c, 0x10)?;
+    wait(&mut c)?;
+    wait_note(&mut c, "SLOT 01")?;
+    tap(&mut c, 0x01)?;
+    wait_note(&mut c, "BAD 02")?;
+    shot(&c, "imagine-damaged.png")?;
+    step(&mut c, 0, 10)?;
+    if picture_crop(&c) != cat || c.ram[0x10] != 2 {
+        return Err("damaged slot changed the picture on screen".into());
+    }
+    let mut empty = boot(&rom, None, false)?;
+    step(&mut empty, 0, 40)?;
+    tap(&mut empty, 0x10)?;
+    wait_note(&mut empty, "NO PICTURES")?;
+    shot(&empty, "imagine-empty.png")?;
+    if empty.ram[0x10] != 0 {
+        return Err("empty gallery left the editor".into());
+    }
+    let cycles = a.cycles / CYCLES_PER_FRAME;
+    println!(
+        "save check imagine: CAT and its remix saved to slots 01 and 02, exported PNGs equal both displayed pictures pixel for pixel, a power-cycled console redrew both, repeated CAT and browsed back to the newest, a damaged slot 02 was refused (BAD 02) with CAT kept on screen, empty gallery reported ({cycles} frames in the first session)"
+    );
+    Ok(())
+}
+
