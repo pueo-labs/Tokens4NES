@@ -39,10 +39,10 @@
     {"strategy":"minp0.10_t0.9+DRY","distinct_2":0.9252,"distinct_3":0.9809,"repeat_3gram_pct":1.91,"float_oracle_nll":0.7281,"float_oracle_ppl":2.071}
   ],
   "interactive_midnight_signal": {
-    "sxrom_confirm_to_ttft_sec": 23.761,
-    "sxrom_4tok_burst_sec": 62.996,
-    "mmc5_confirm_to_ttft_sec": 17.421,
-    "mmc5_4tok_burst_sec": 46.174
+    "sxrom_confirm_to_ttft_sec": 35.209,
+    "sxrom_4tok_burst_sec": 74.827,
+    "mmc5_confirm_to_ttft_sec": 25.841,
+    "mmc5_4tok_burst_sec": 54.910
   },
   "cycle_profile_70tok_pct": {
     "sxrom": {"att": 40.34, "ffn": 48.69, "lm_head": 8.88, "emb": 0.07, "sample": 0.14, "nmi": 4.28, "boot_idle": 0.13},

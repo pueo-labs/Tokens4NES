@@ -7,6 +7,32 @@ use crate::convert::crc16_ccitt;
 use crate::ref_model::{crc16_update_token, IntTransformer, Tokenizer, RECEIPT_PROMPTS};
 use std::path::Path;
 
+/// Midnight Signal live prompts (`ms_prompt_twist0` and `ms_prompt_twist1` in
+/// src/game/midnight_signal.inc): BOS + " She was" and BOS + " He".
+pub const MIDNIGHT_PROMPT_T0: [usize; 3] = [1, 338, 286];
+pub const MIDNIGHT_PROMPT_T1: [usize; 2] = [1, 346];
+
+/// The showcase lines must be what the float model says too: greedy float tokens equal the
+/// integer oracle's for every live Midnight prompt.
+fn check_midnight_float_agreement(repo_root: &Path, iref: &mut IntTransformer) -> Result<(), String> {
+    let mut float = crate::ref_model::FloatTransformer::load(&repo_root.join("models/stories260K.bin"))?;
+    for prompt in [&MIDNIGHT_PROMPT_T0[..], &MIDNIGHT_PROMPT_T1[..]] {
+        let int: Vec<usize> = iref.expected_tuples(prompt, 4).iter().map(|t| t.1 as usize).collect();
+        float.reset_cache();
+        let mut seq = prompt.to_vec();
+        for pos in 0..prompt.len() + 3 {
+            let logits = float.forward(seq[pos], pos);
+            if pos + 1 >= seq.len() {
+                seq.push(logits.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(i, _)| i).unwrap());
+            }
+        }
+        if seq[prompt.len()..] != int[..] {
+            return Err(format!("Midnight prompt {prompt:?}: float {:?} differs from integer {int:?}", &seq[prompt.len()..]));
+        }
+    }
+    Ok(())
+}
+
 pub fn verify_t1t2(
     repo_root: &Path,
     tok_path: &Path,
@@ -466,8 +492,9 @@ pub fn verify_midnight_signal(
 ) -> Result<(), String> {
     println!("=== Waves 7-9 & 21-22: Midnight Signal EN/JA + MS02 Save + Pad Race + 2x2 Matrix ===");
     let mut iref = IntTransformer::load(tables_dir)?;
-    let exp_t0 = iref.expected_tuples(&[1, 338], 4);
-    let exp_t1 = iref.expected_tuples(&[1, 346], 4);
+    check_midnight_float_agreement(repo_root, &mut iref)?;
+    let exp_t0 = iref.expected_tuples(&MIDNIGHT_PROMPT_T0, 4);
+    let exp_t1 = iref.expected_tuples(&MIDNIGHT_PROMPT_T1, 4);
     let sx_en = repo_root.join("build/midnight_signal_sxrom.nes");
     let m5_en = repo_root.join("build/midnight_signal_mmc5.nes");
     let sx_ja = repo_root.join("build/midnight_signal_ja_sxrom.nes");

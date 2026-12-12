@@ -45,8 +45,8 @@ The projection produced 413 phrases and 346 unique strings. The cartridge envelo
 
 | Initialization | Dev bits at 25 / 50 / 75 / 80 updates | Selected | Test bits per target token | Exact including EOS | EOS within nine outputs |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Published stock | Untrained baseline | 0 | 10.792 | 0/10 | 0/10 |
-| From scratch | 8.030 / 7.599 / 7.471 / 7.463 | 80 | 7.315 | 0/10 | 10/10 |
-| From stock | 8.346 / 7.218 / 7.089 / 6.972 | 80 | 5.459 | 0/10 | 0/10 |
+| Published stock | Untrained baseline | 0 | 11.031 | 0/10 | 0/10 |
+| From scratch | 8.032 / 7.599 / 7.471 / 7.461 | 80 | 7.315 | 0/10 | 10/10 |
+| From stock | 8.318 / 7.350 / 6.992 / 6.971 | 80 | 5.568 | 0/10 | 0/10 |
 
-All three rows used the same 67 held-out target positions and NES integer evaluator. The commonest training suffix also matched 0/10. The warm student assigned more probability to the held-out text but failed to stop in budget. These results support keeping stock as the default. The scratch and warm model SHA-256 values are `ae80e954fff132c00a70c9042ac9838b91540f01f552c550a03439cfcf3be990` and `baed6c7fb4d23d7f59257a902ce7956ef2d69ce147b4d9e59bd2be1256037d0a`. A different task with a structured state and an exact visible answer has a separate [Low Water student experiment](nes-student.md).
+All three rows used the same 67 held-out target positions and NES integer evaluator, with the Wave 80 single-rounding activation quantizer (before it: stock 10.792, scratch 8.030 / 7.599 / 7.471 / 7.463 and test 7.315, warm 8.346 / 7.218 / 7.089 / 6.972 and test 5.459; same selections, exact lines and EOS counts). The commonest training suffix also matched 0/10. The warm student assigned more probability to the held-out text but failed to stop in budget. These results support keeping stock as the default. The scratch and warm model SHA-256 values are `ae80e954fff132c00a70c9042ac9838b91540f01f552c550a03439cfcf3be990` and `baed6c7fb4d23d7f59257a902ce7956ef2d69ce147b4d9e59bd2be1256037d0a`. A different task with a structured state and an exact visible answer has a separate [Low Water student experiment](nes-student.md).

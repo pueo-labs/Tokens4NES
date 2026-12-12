@@ -488,6 +488,8 @@ pub struct IntTransformer {
     v_cache_e: Vec<u8>,
     pub residual_sat: usize,
     pub other_sat: usize,
+    /// The share of `other_sat` from the RMSNorm int16 output clamp after the gain.
+    pub norm_clip: usize,
     pub max_abs_res_q11: i32,
     pub max_abs_qk_q9: i32,
     pub zero_act_cols: u64,
@@ -789,6 +791,7 @@ impl IntTransformer {
             v_cache_e: vec![0; 5 * MAX_POS],
             residual_sat: 0,
             other_sat: 0,
+            norm_clip: 0,
             max_abs_res_q11: 0,
             max_abs_qk_q9: 0,
             zero_act_cols: 0,
@@ -826,6 +829,7 @@ impl IntTransformer {
         self.v_cache_e.fill(0);
         self.residual_sat = 0;
         self.other_sat = 0;
+        self.norm_clip = 0;
         self.max_abs_res_q11 = 0;
         self.max_abs_qk_q9 = 0;
         self.zero_act_cols = 0;
@@ -992,7 +996,9 @@ impl IntTransformer {
         for i in 0..n {
             let norm_q11 = rshift_round_signed((u[i] as i64) * r, k + 1);
             let yv = rshift_round_signed(norm_q11 * (gain_q11[i] as i64), 11);
+            let before = self.other_sat;
             y_q11.push(clamp_i16(yv, &mut self.other_sat));
+            self.norm_clip += self.other_sat - before;
         }
         let output = self.quantize_vec_i16(&y_q11, Q_RES);
         if let Some(profile) = &mut self.norm_profile {
@@ -1487,10 +1493,20 @@ pub fn run_t3_fidelity_suite(
     let mut receipts = Vec::new();
     let mut per_prompt = Vec::new();
     let mut kl_per_prompt = Vec::new();
+    // reset_cache clears the per-run counters, so fold them in before every reset.
+    let (mut res_sat, mut oth_sat, mut norm_clip, mut peak_res, mut peak_qk) = (0usize, 0usize, 0usize, 0i32, 0i32);
+    let mut fold = |m: &IntTransformer| {
+        res_sat += m.residual_sat;
+        oth_sat += m.other_sat;
+        norm_clip += m.norm_clip;
+        peak_res = peak_res.max(m.max_abs_res_q11);
+        peak_qk = peak_qk.max(m.max_abs_qk_q9);
+    };
 
     for &(name, text) in &RECEIPT_PROMPTS {
         let (start_matches, start_pos, start_kl) = (top1_matches, total_pos, kl_vals.len());
         f_model.reset_cache();
+        fold(&i_model);
         i_model.reset_cache();
         let prompt_ids = tok.encode(text, true, false);
         let mut tf_ids = prompt_ids.clone();
@@ -1543,6 +1559,7 @@ pub fn run_t3_fidelity_suite(
         per_prompt.push((top1_matches - start_matches, total_pos - start_pos));
         kl_per_prompt.push(kl_vals[start_kl..].to_vec());
 
+        fold(&i_model);
         i_model.reset_cache();
         f_model.reset_cache();
         let mut free_i = prompt_ids.clone();
@@ -1579,6 +1596,7 @@ pub fn run_t3_fidelity_suite(
         receipts.push((name, crc, pm, gen_i.len(), tok.decode_ids(&free_i)));
     }
 
+    fold(&i_model);
     let top1_pct = (top1_matches as f64) * 100.0 / (total_pos as f64);
     let kl_mean = kl_vals.iter().sum::<f64>() / (kl_vals.len() as f64);
     let kl_max = kl_vals.iter().copied().fold(0.0f64, f64::max);
@@ -1602,11 +1620,16 @@ pub fn run_t3_fidelity_suite(
     println!("  KL mean 95% interval: {:.6} to {:.6} nats (bootstrap over prompts)", k_lo, k_hi);
     println!("  KL max:            {:.6} nats  [gate <= 0.500]", kl_max);
     println!("  Max logit diff:    {:.4}", max_logit_diff);
+    println!("  Residual sat cnt:  {res_sat}  [gate == 0, all prompts, teacher-forced and free-running]");
     println!(
-        "  Residual sat cnt:  {}  [gate == 0]",
-        i_model.residual_sat
+        "  Other sat cnt:     {oth_sat} ({norm_clip} RMSNorm output clamps after the gain, {} elsewhere)  [gate elsewhere == 0]",
+        oth_sat - norm_clip
     );
-    println!("  Other sat cnt:     {}", i_model.other_sat);
+    println!(
+        "  Peak residual:     {:.4} (Q4.11 max 16.0) | peak Q/K after RoPE: {:.4} (Q6.9 max 64.0)",
+        f64::from(peak_res) / 2048.0,
+        f64::from(peak_qk) / 512.0
+    );
     for (name, crc, pm, total, txt) in receipts {
         println!(
             "  [{}] CRC=0x{:04X} free-match={}/{} | '{}'",
@@ -1627,11 +1650,11 @@ pub fn run_t3_fidelity_suite(
     if kl_max > 0.50 {
         return Err(format!("T3 max KL gate failed: {:.6} > 0.50", kl_max));
     }
-    if i_model.residual_sat != 0 {
-        return Err(format!(
-            "T3 residual saturation gate failed: {}",
-            i_model.residual_sat
-        ));
+    if res_sat != 0 {
+        return Err(format!("T3 residual saturation gate failed: {res_sat}"));
+    }
+    if oth_sat != norm_clip {
+        return Err(format!("T3 saturation gate failed: {} outside the RMSNorm output clamp", oth_sat - norm_clip));
     }
     println!("T3 FIDELITY GATE PASSED (pure Rust)!");
     Ok(())

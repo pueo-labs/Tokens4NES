@@ -76,7 +76,7 @@ The full table, with every cart-minus-one-stage and single-stage row and the var
 | cart block quantizer (`quantize_vec_i16`), Wave 80 | 96.7630% | 96.63 to 96.90 | 0.004464 | 0.820825 |
 | cart block quantizer before Wave 80 (two roundings) | 96.2004% | 96.04 to 96.36 | 0.006473 | 0.821965 |
 
-Most of the old Q cost was the block quantizer. [docs/math.md](math.md) section 2.2 states `q = clamp(round(v / t))`. Until Wave 80 the cart first rounded each value to the 8-bit normalized grid, then multiplied by an 8-bit reciprocal and rounded again, so an element could land up to about one step from its value instead of half a step. That cost about 0.56 point of top 1 and 0.002 nats of KL in the W A setting ([#96](https://github.com/pueo-labs/Tokens4NES/issues/96)). The cart now divides exactly and rounds once. Its row equals the float single-rounding row on every metric, as the derivation requires, and the full cart rule gains 0.55 point of top 1 (95.45% to 96.01%, intervals disjoint), KL falls from 0.008589 to 0.006405 nats, and integer BPB from 0.823991 to 0.822662. The remaining gap to float absmax is the coarser block scale: `m_x` is an 8-bit mantissa from a 128-entry table, and the block maximum maps to between 126.3 and 128.5 steps, so the top elements of some vectors clamp.
+Most of the old Q cost was the block quantizer. [docs/math.md](math.md) section 2.2 states `q = clamp(round(v / t))`. Until Wave 80 the cart first rounded each value to the 8-bit normalized grid, then multiplied by an 8-bit reciprocal and rounded again, so an element could land up to about one step from its value instead of half a step. That cost about 0.56 point of top 1 and 0.002 nats of KL in the W A setting ([#96](https://github.com/pueo-labs/Tokens4NES/issues/96)). The cart now divides exactly and rounds once. Its row equals the float single-rounding row on every metric, as the derivation requires, and the full cart rule gains 0.55 point of top 1 (95.45% to 96.01%, intervals disjoint), KL falls from 0.008589 to 0.006405 nats, and integer BPB from 0.823991 to 0.822662. The remaining gap to float absmax is the coarser block scale: `m_x` is an 8-bit mantissa from a 128-entry table, and the block maximum maps to between 126.3 and 128.5 steps, so the top elements of some vectors clamp. A table that avoids the clamp for all but two entries measured within these intervals on every metric and was not adopted ([math.md 2.2](math.md#22-activations-int8-with-one-scale-per-vector)).
 
 **Simpler explanations, measured on the cart rule (Wave 80).** Tie rule: ties to the highest ID give 96.0103%, and counting any tie as agreement gives 96.0314%, so ruled out. Top 1 against the reference token: the cart argmax equals the next token at 66.4429% and the float argmax at 66.6450%, nowhere near 96.85%, so ruled out. KL direction: KL(stage to float) is 0.006450, so ruled out. Smoothing: Q9 logits are bounded by plus or minus 64, so no probability reaches zero and smoothing cannot halve the KL (bound, not run). BOS: dropping each story's first prediction gives 95.9876% and KL 0.006427, so ruled out. EOS: adding one target per story adds at most 300 positions, which cannot lift top 1 above 96.03% (bound). Clipping: a literal 480-byte slice adds 1,003 bytes and so at most 1,003 positions, which cannot lift top 1 above 96.07% or lower KL below 0.0063 (bound). Float precision: the float64 host row agrees with the float32 reference at 100.0000% top 1 and 0.000000 KL, so the reference's float64 arithmetic does not matter.
 
@@ -92,17 +92,17 @@ cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- eval-abla
 
 ### 2.1 Measured 6502 Per-Phase Cycle Breakdown (70-Token All-4-RAM-Bank Run)
 
-Instrumented directly from `ZP_PHASE` (`$44`) on the compiled NES 2.0 ROMs across all 4 PRG-RAM banks (positions `0..69`, `CRC-16 = 0x7CA3` with the two-rounding quantizer used until Wave 80, 0 saturations; the current 70-token CRC is `0xAF30`, see [eval-receipts.json](eval-receipts.json)):
+Instrumented directly from `ZP_PHASE` (`$44`) on the compiled NES 2.0 ROMs across all 4 PRG-RAM banks (positions `0..69`, `CRC-16 = 0xAF30`, T2 70/70 exact on both mappers, 0 residual saturations; Wave 76 per-row kernels and Wave 80 single-rounding quantizer, from `tokens4nes-cli eval`, see [eval-receipts.json](eval-receipts.json)):
 
 | Mapper | ATT (QKV+RoPE+GQA+Wo) | FFN (W1+W3+SwiGLU+W2) | LM Head (512x64) | 60 Hz NMI | Sample | Embed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **SXROM (Mapper 1)** | **46.7%** | **43.6%** | **7.6%** | `4.18%` | `0.10%` | `0.08%` |
-| **MMC5 (Mapper 5)** | **45.6%** | **44.6%** | **7.5%** | `4.26%` | `0.15%` | `0.07%` |
+| **SXROM (Mapper 1)** | **40.3%** | **48.7%** | **8.9%** | `4.28%` | `0.14%` | `0.07%` |
+| **MMC5 (Mapper 5)** | **41.1%** | **48.1%** | **8.6%** | `4.28%` | `0.18%` | `0.08%` |
 
 Key architectural findings:
-1. **Attention grows linearly with KV length and crosses 4 PRG-RAM banks:** On SXROM, latency rises from `17.68 s/tok` (Bank 0, pos `1..11`) to `26.02 s/tok` (Bank 3, pos `60..69`). On MMC5, Bank 0 is `12.48 s/tok` and Bank 3 is `17.65 s/tok`.
-2. **Int8 activation sparsity is low (`3.3%` exact zeros):** Skipping zero columns helps modestly, so inner-loop MAC cost and avoiding wasted LM-head passes dominate real speedup.
-3. **60 Hz NMI stays strictly inside the NTSC VBlank budget (`2,273` cycles):** Worst-case NMI across the 70-token stress test is `2,182` cycles (SXROM) and `2,202` cycles (MMC5), using only ~4.2% of total CPU cycles.
+1. **Attention grows linearly with KV length and crosses 4 PRG-RAM banks:** On SXROM, latency rises from `14.04 s/tok` (Bank 0) to `18.50 s/tok` (Bank 3). On MMC5, Bank 0 is `10.30 s/tok` and Bank 3 is `13.66 s/tok` (T2 70/70 exact).
+2. **Int8 activation sparsity is low (`3.9%` exact zeros):** Skipping zero columns helps modestly, so inner-loop MAC cost and avoiding wasted LM-head passes dominate real speedup.
+3. **60 Hz NMI stays strictly inside the NTSC VBlank budget (`2,273` cycles):** Worst-case NMI across the 70-token stress test is `2,210` cycles (SXROM) and `2,209` cycles (MMC5), using about 4.3% of total CPU cycles.
 
 ### 2.2 Wave 19 Bit-Exact 6502 Optimizations (Before vs After)
 
@@ -158,7 +158,7 @@ Running a 260K-parameter transformer seriously inside an 84-token (32 KiB PRG-RA
    - Instead, `tokens4nes-cli agent` branches from the turn's KV snapshot to score each permitted tool's natural-language action phrase under exact Q6.9 integer log-likelihood, commits the winning tool's deterministic execution and compact observation (`<= 6` tokens), and enforces the hard 84-token PRG-RAM cap.
    - Measured result: **`4/4` (100%) valid structured tool dispatch** cleanly inside **`75/84` tokens** with **0 residual saturations**.
 3. **Prompt Budget Discipline:**
-   - Because `tok512` averages ~2.1 bytes/token, every extra 4 prompt words consumes ~10 tokens (~160s SXROM / ~115s MMC5 if cold-prefilled). Keeping game prompts to 2 tokens (`[1, 338]` in Midnight Signal) and bounded bursts to 4 tokens keeps interactive latency practical while leaving 70+ tokens of headroom.
+   - Because `tok512` averages ~2.1 bytes/token, every extra 4 prompt words consumes ~10 tokens (~160s SXROM / ~115s MMC5 if cold-prefilled). Keeping game prompts to 2 or 3 tokens (`[1, 338, 286]` and `[1, 346]` in Midnight Signal) and bounded bursts to 4 tokens keeps interactive latency practical while leaving 70+ tokens of headroom.
 
 ---
 

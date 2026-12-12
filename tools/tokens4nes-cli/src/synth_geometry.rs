@@ -739,7 +739,9 @@ fn analyze(m: &MapperData) -> (Value, Units) {
         cols += s.cols as f64;
     }
     let idx = |name: &str| p.map.names.iter().position(|x| x == name);
-    let mul8 = idx("mul8x8_u").map_or(0.0, |i| p.excl[i] as f64 / p.calls[i].max(1) as f64);
+    // Inclusive cycles less the caller's 6-cycle JSR, which ATT_DOT_GLUE already counts. Since
+    // Wave 76 mul8x8_u on SXROM calls the quarter-square core, which exclusive cycles omit.
+    let mul8 = idx("mul8x8_u").map_or(0.0, |i| p.incl[i] as f64 / p.calls[i].max(1) as f64 - 6.0);
     let norm_calls = idx("rmsnorm_quant").map_or(1.0, |i| p.calls[i].max(1) as f64);
     let other = p.tokens.iter().map(|t| t.cats[CAT_NONE as usize] as f64 - t.att_glue as f64).sum::<f64>() / n;
     let units = Units {

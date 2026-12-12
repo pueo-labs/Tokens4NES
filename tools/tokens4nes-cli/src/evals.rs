@@ -383,7 +383,7 @@ pub fn run_full_evals(
     println!("\n=== EVAL 4: Interactive TTFT & Cancel-to-Idle Latency (Midnight Signal) ===");
     let ms_sx = repo_root.join("build/midnight_signal_sxrom.nes");
     let ms_m5 = repo_root.join("build/midnight_signal_mmc5.nes");
-    let exp_t0 = i_model.expected_tuples(&[1, 338], 4);
+    let exp_t0 = i_model.expected_tuples(&crate::verify::MIDNIGHT_PROMPT_T0, 4);
 
     let r_ms_sx = run_nes_rom(
         &ms_sx,

@@ -252,12 +252,15 @@ pub fn run(root: &Path) -> Result<(), String> {
             {
                 return Err(format!("{name} missed the pre-token inference interval"));
             }
-            // The first phrase must finish as positions 1..4 in order. Auto jam may begin the
-            // next phrase before the snapshot on a faster cart; any later tokens must restart
-            // at position 1 and count up, so they can only be the next phrase.
+            // The first phrase must finish as the four positions after its prompt, in order
+            // (Midnight Signal's first route prompts BOS + " She was", the others BOS + one
+            // word). Auto jam may begin the next phrase before the snapshot on a faster cart;
+            // any later tokens must restart at the same position and count up, so they can
+            // only be the next phrase.
+            let first = if name.starts_with("midnight_signal_") { crate::verify::MIDNIGHT_PROMPT_T0.len() - 1 } else { 1 };
             let route: Vec<_> = r.tokens.iter().take(4).map(|t| t.pos).collect();
-            let next_ok = r.tokens.iter().skip(4).enumerate().all(|(i, t)| t.pos == i + 1);
-            if mark == 6000 && (route != [1, 2, 3, 4] || !next_ok) {
+            let next_ok = r.tokens.iter().skip(4).enumerate().all(|(i, t)| t.pos == first + i);
+            if mark == 6000 && (route != (first..first + 4).collect::<Vec<_>>() || !next_ok) {
                 return Err(format!(
                     "{name} failed to complete the four-token route (positions {route:?}, {} tokens by frame {end})",
                     r.tokens.len()

@@ -388,8 +388,8 @@ pub fn eval_custom_student(
     let mut m_custom = IntTransformer::load(&custom_dir)?;
 
     let eval_prompts: [(&str, &[usize]); 3] = [
-        ("midnight_t0", &[1, 338]),
-        ("midnight_t1", &[1, 346]),
+        ("midnight_t0", &crate::verify::MIDNIGHT_PROMPT_T0),
+        ("midnight_t1", &crate::verify::MIDNIGHT_PROMPT_T1),
         ("notice_one", &[1, 385]),
     ];
 
