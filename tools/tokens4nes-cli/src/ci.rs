@@ -81,7 +81,7 @@ const STAGES: &[Stage] = &[
     Stage { name: "kit", job: Job::Verify, setup: false, needs_mesen: false, about: "kit reference games, the Pulse Deck save gallery and the wait companion on Midnight Desk" },
     Stage { name: "idea-forge", job: Job::Verify, setup: false, needs_mesen: false, about: "Idea Forge evidence receipt and cartridge parity on both mappers with a corrupted-model control" },
     Stage { name: "research", job: Job::Verify, setup: false, needs_mesen: false, about: "research ROMs" },
-    Stage { name: "preflight", job: Job::Verify, setup: false, needs_mesen: false, about: "rom-check on every built ROM, playtest and speedrun" },
+    Stage { name: "preflight", job: Job::Verify, setup: false, needs_mesen: false, about: "rom-check on every built ROM, playtest, speedrun and the route smoke" },
     Stage { name: "playtest-kit", job: Job::Verify, setup: false, needs_mesen: false, about: "build the flash-cart playtest kit in a temporary directory and match its manifest to build-all" },
     Stage { name: "foundry", job: Job::Verify, setup: false, needs_mesen: false, about: "custom foundry smoke export and frozen eval" },
     Stage { name: "train-check", job: Job::Verify, setup: false, needs_mesen: false, about: "trainer derivatives, exact resume and student replay" },
@@ -93,6 +93,7 @@ const STAGES: &[Stage] = &[
     Stage { name: "mesen-stock", job: Job::Mesen, setup: false, needs_mesen: true, about: "strict stock suite in MesenCE" },
     Stage { name: "mesen-midnight", job: Job::Mesen, setup: false, needs_mesen: true, about: "Midnight Signal EN and JA in MesenCE" },
     Stage { name: "mesen-kit", job: Job::Mesen, setup: false, needs_mesen: true, about: "kit routes in MesenCE and the docs/verification.md coverage table" },
+    Stage { name: "mesen-route", job: Job::Mesen, setup: false, needs_mesen: true, about: "cold-start completion movies for Comet Dispatch, Museum and Tin Roof complete on the same frame in MesenCE" },
     Stage { name: "specialty", job: Job::Mesen, setup: false, needs_mesen: false, about: "train and verify specialty cartridges against committed receipts and galleries (MesenCE replays unless --no-mesen)" },
 ];
 
@@ -333,7 +334,8 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             }
             println!("rom-check passed on {} ROMs", roms.len());
             verb(&["playtest"])?;
-            verb(&["speedrun", "--budget", "16"])
+            verb(&["speedrun", "--budget", "16"])?;
+            verb(&["route", "smoke"])
         }
         "foundry" => {
             verb(&["foundry", "smoke-export", "--out-model", "build/ci_smoke.bin", "--out-manifest", "build/ci_smoke.json"])?;
@@ -366,6 +368,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             let doc = fs::read_to_string("docs/verification.md").map_err(|e| e.to_string())?;
             same_text("docs/verification.md kit-coverage block", &documented_coverage(&doc)?, "build/kit-coverage.md", &coverage)
         }
+        "mesen-route" => verb(&["route", "mesen-gate", "--mesen", m]),
         "specialty" => specialty(if no_mesen { None } else { Some(m) }),
         other => Err(format!("unknown ci stage {other}")),
     }

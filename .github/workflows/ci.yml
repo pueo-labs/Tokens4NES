@@ -196,5 +196,8 @@ jobs:
       - name: Verify independent kit routes and publish accepted receipts
         run: cargo t4n ci mesen-kit
 
+      - name: Cross-check tool-assisted speedrun movies frame-exact in MesenCE
+        run: cargo t4n ci mesen-route
+
       - name: Train and verify specialty cartridges and independent game callers
         run: cargo t4n ci specialty

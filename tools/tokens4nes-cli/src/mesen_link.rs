@@ -25,6 +25,8 @@ pub enum Mem {
     Ppu,
     /// The 32-byte palette RAM.
     Palette,
+    /// Battery-backed PRG-RAM at a flat offset, whatever bank is mapped.
+    SaveRam,
 }
 
 impl Mem {
@@ -33,6 +35,7 @@ impl Mem {
             Mem::Cpu => "nesDebug",
             Mem::Ppu => "nesPpuDebug",
             Mem::Palette => "nesPaletteRam",
+            Mem::SaveRam => "nesSaveRam",
         }
     }
 }

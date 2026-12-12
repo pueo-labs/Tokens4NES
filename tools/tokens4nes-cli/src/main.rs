@@ -46,6 +46,7 @@ mod starter_checks;
 mod scene_profile;
 mod ternary;
 mod t0;
+mod tas;
 mod verify;
 mod voice_checks;
 mod game_checks;
@@ -169,10 +170,12 @@ VERIFICATION VERBS (100% Rust, zero Python):
   console-bench terminal [model manifest-or-stock] | play | music | display | routes
   speedrun  [--seed N] [--budget N] [--json]
             Run zero-cost evolutionary speedrun bench (Midnight Signal + Comet Dispatch, #25)
-  hygiene   Run repository hygiene & policy check
+{}  hygiene   Run repository hygiene & policy check
   ci        <stage> | verify | mesen | local [--no-mesen] [--only a,b] [--skip a,b] | list
             Run the CI workflow steps in Rust (`cargo t4n ci list` shows every stage)
   all       Run the complete end-to-end verification pipeline (zero Python)"
+,
+        tas::USAGE
     );
 }
 
@@ -1181,6 +1184,9 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 Err("ROM preflight failed one or more checks".to_string())
             }
         })(),
+        "movie" => tas::cmd_movie(&args[1..]),
+        "observe" => tas::cmd_observe(&args[1..]),
+        "route" => tas::cmd_route(&args[1..]),
         "playtest" => {
             let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
             let json = args.iter().any(|a| a == "--json");

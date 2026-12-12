@@ -102,7 +102,7 @@ Instrumented directly from `ZP_PHASE` (`$44`) on the compiled NES 2.0 ROMs acros
 Key architectural findings:
 1. **Attention grows linearly with KV length and crosses 4 PRG-RAM banks:** On SXROM, latency rises from `14.04 s/tok` (Bank 0) to `18.50 s/tok` (Bank 3). On MMC5, Bank 0 is `10.30 s/tok` and Bank 3 is `13.66 s/tok` (T2 70/70 exact).
 2. **Int8 activation sparsity is low (`3.9%` exact zeros):** Skipping zero columns helps modestly, so inner-loop MAC cost and avoiding wasted LM-head passes dominate real speedup.
-3. **60 Hz NMI stays strictly inside the NTSC VBlank budget (`2,273` cycles):** Worst-case NMI across the 70-token stress test is `2,210` cycles (SXROM) and `2,209` cycles (MMC5), using about 4.3% of total CPU cycles.
+3. **60 Hz NMI stays strictly inside the NTSC VBlank budget (`2,273` cycles):** Worst-case NMI across the 70-token stress test is `2,211` cycles (SXROM) and `2,210` cycles (MMC5), using about 4.3% of total CPU cycles.
 
 ### 2.2 Wave 19 Bit-Exact 6502 Optimizations (Before vs After)
 

@@ -390,7 +390,9 @@ pub fn run_speedrun_bench(repo_root: &Path, seed: u64, budget: usize, json: bool
     let mut arch_best_spans = baseline_ms.clone();
 
     for _ in 0..eval_budget {
-        let keys: Vec<u32> = archive.keys().copied().collect();
+        // Sorted: HashMap order is random per process, which made the bench irreproducible.
+        let mut keys: Vec<u32> = archive.keys().copied().collect();
+        keys.sort_unstable();
         let pick = keys[(rng_a.next() as usize) % keys.len()];
         let mut cand = archive[&pick].1.clone();
         let idx = (rng_a.next() as usize) % cand.len();

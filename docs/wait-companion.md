@@ -54,12 +54,12 @@ The component only writes RAM and its eight OAM entries. It rewrites them only w
 
 | Cart | Measure | Off | On | Cost |
 | --- | --- | --- | --- | --- |
-| `signal_chat_sxrom` | CPU cycles from A to the fourth word | 156,347,711 | 157,472,543 | +0.719% |
-| `signal_chat_mmc5` | CPU cycles from A to the fourth word | 114,637,025 | 115,464,099 | +0.721% |
-| `imagine_sxrom`, CAT | frames to the picture | 33 | 33 | 0 |
-| `imagine_sxrom`, CAT | CPU cycles in the job, without vblank polling | 449,266 | 458,402 | +2.03% |
-| `imagine_sxrom`, SUN AND MOON | frames to the picture | 67 | 67 | 0 |
-| `imagine_sxrom`, SUN AND MOON | CPU cycles in the job, without vblank polling | 888,817 | 908,224 | +2.18% |
+| `signal_chat_sxrom` | CPU cycles from A to the fourth word | 156,320,852 | 157,445,319 | +0.719% |
+| `signal_chat_mmc5` | CPU cycles from A to the fourth word | 114,609,450 | 115,437,800 | +0.723% |
+| `imagine_sxrom`, CAT | frames to the picture | 32 | 32 | 0 |
+| `imagine_sxrom`, CAT | CPU cycles in the job, without vblank polling | 448,160 | 457,101 | +2.00% |
+| `imagine_sxrom`, SUN AND MOON | frames to the picture | 66 | 66 | 0 |
+| `imagine_sxrom`, SUN AND MOON | CPU cycles in the job, without vblank polling | 887,724 | 906,940 | +2.16% |
 
 All rows are T2 exact: tokens, cartridge RAM, APU writes, screens and pictures match with Nib on and off. Imagine draws one step per frame and waits for vblank, so Nib's cycles come out of idle polling and the picture arrives on the same frame.
 
