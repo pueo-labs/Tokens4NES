@@ -1,12 +1,12 @@
 {
   "schema_version": "1.3",
-  "validation_300": [{"context":"full_story_host","stories":300,"bytes":141668,"positions":66296,"fixture_sha256":"8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab","float_bpb":0.817696,"int_bpb":0.823991,"top1_pct":95.4537,"top5_pct":99.9925,"kl_float_to_int_nats":0.008589,"residual_saturations":4,"top1_pct_ci95":[95.2845,95.6170],"int_bpb_ci95":[0.805992,0.842113],"bpb_gap_ci95":[0.005606,0.007009],"interval":"percentile bootstrap over 300 stories, 10000 resamples, seed 0x7433"},
-{"context":"cart_context_blocks","stories":300,"bytes":141668,"positions":66296,"fixture_sha256":"8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab","float_bpb":0.913047,"int_bpb":0.918953,"top1_pct":95.0766,"top5_pct":99.9909,"kl_float_to_int_nats":0.008247,"residual_saturations":12,"top1_pct_ci95":[94.8956,95.2549],"int_bpb_ci95":[0.900048,0.938172],"bpb_gap_ci95":[0.005220,0.006625],"interval":"percentile bootstrap over 300 stories, 10000 resamples, seed 0x7433"}],
+  "validation_300": [{"context":"full_story_host","stories":300,"bytes":141668,"positions":66296,"fixture_sha256":"8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab","float_bpb":0.817696,"int_bpb":0.822662,"top1_pct":96.0058,"top5_pct":99.9940,"kl_float_to_int_nats":0.006405,"residual_saturations":4,"top1_pct_ci95":[95.8542,96.1578],"int_bpb_ci95":[0.804712,0.840762],"bpb_gap_ci95":[0.004343,0.005582],"interval":"percentile bootstrap over 300 stories, 10000 resamples, seed 0x7433"},
+{"context":"cart_context_blocks","stories":300,"bytes":141668,"positions":66296,"fixture_sha256":"8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab","float_bpb":0.913047,"int_bpb":0.916969,"top1_pct":95.7660,"top5_pct":99.9925,"kl_float_to_int_nats":0.006136,"residual_saturations":12,"top1_pct_ci95":[95.5934,95.9423],"int_bpb_ci95":[0.898243,0.936251],"bpb_gap_ci95":[0.003360,0.004484],"interval":"percentile bootstrap over 300 stories, 10000 resamples, seed 0x7433"}],
   "model_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
   "tokenizer_sha256": "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312",
-  "packed_tables_sha256": "b6d9e8507c64b76b0f7c364b6be087dfa8dbfbfb27d00a691464868ff211e670",
-  "sxrom_rom_sha256": "d0e47fa22e3a71f272eeb079599c5ba2ee5a352992f35198746a0c737ba2b8ae",
-  "mmc5_rom_sha256": "291bc69030b6f2df7db8efc371bf69fce2d7b6379617b6fdaf2cc609969602ce",
+  "packed_tables_sha256": "2cf2517bfeccf9b90bf4d0bc3ed53771a3ae9486d140a9107c62576737482f6f",
+  "sxrom_rom_sha256": "99a1d1e7d0e67e05462cb5e61f9a536bee877b56408b378257eaade349ec147c",
+  "mmc5_rom_sha256": "00627d21babba589e373a4d9d5c3838b8a8031a51f260ba0cff9ba85b95b0199",
   "held_out_eval": {
     "passages": 8,
     "positions": 394,
@@ -14,39 +14,39 @@
     "float32_ce_nats": 1.744115,
     "float32_ppl": 5.7208,
     "float32_bpb": 1.2179,
-    "int8_6502_ce_nats": 1.741624,
-    "int8_6502_ppl": 5.7066,
-    "int8_6502_bpb": 1.2162,
-    "delta_ppl": -0.0142,
-    "top1_agreement_pct": 94.92,
+    "int8_6502_ce_nats": 1.746870,
+    "int8_6502_ppl": 5.7366,
+    "int8_6502_bpb": 1.2199,
+    "delta_ppl": 0.0158,
+    "top1_agreement_pct": 94.42,
     "top5_agreement_pct": 100.00,
-    "kl_mean_nats": 0.008199,
-    "kl_max_nats": 0.067396,
+    "kl_mean_nats": 0.005709,
+    "kl_max_nats": 0.050288,
     "residual_saturations": 0
   },
   "kv_70tok_stress": [
-    {"mapper":"SXROM","tokens":70,"final_crc":"0x7CA3","ttft_sec":12.898,"bank0_s_tok":14.092,"bank1_s_tok":15.587,"bank2_s_tok":17.297,"bank3_s_tok":18.543,"mean_s_tok":16.322,"tps":0.06127,"max_nmi_cyc":2214},
-    {"mapper":"MMC5","tokens":70,"final_crc":"0x7CA3","ttft_sec":9.367,"bank0_s_tok":10.245,"bank1_s_tok":11.369,"bank2_s_tok":12.662,"bank3_s_tok":13.601,"mean_s_tok":11.926,"tps":0.08385,"max_nmi_cyc":2210}
+    {"mapper":"SXROM","tokens":70,"final_crc":"0xAF30","ttft_sec":12.943,"bank0_s_tok":14.040,"bank1_s_tok":15.537,"bank2_s_tok":17.240,"bank3_s_tok":18.497,"mean_s_tok":16.271,"tps":0.06146,"max_nmi_cyc":2210},
+    {"mapper":"MMC5","tokens":70,"final_crc":"0xAF30","ttft_sec":9.482,"bank0_s_tok":10.295,"bank1_s_tok":11.420,"bank2_s_tok":12.706,"bank3_s_tok":13.655,"mean_s_tok":11.976,"tps":0.08350,"max_nmi_cyc":2209}
   ],
   "decoding_bakeoff": [
-    {"strategy":"greedy","distinct_2":0.8929,"distinct_3":0.9238,"repeat_3gram_pct":7.62,"float_oracle_nll":0.5214,"float_oracle_ppl":1.684},
-    {"strategy":"greedy+rep","distinct_2":0.9952,"distinct_3":1.0000,"repeat_3gram_pct":0.00,"float_oracle_nll":0.6430,"float_oracle_ppl":1.902},
-    {"strategy":"top4_t1.0","distinct_2":0.8959,"distinct_3":0.9540,"repeat_3gram_pct":4.60,"float_oracle_nll":0.7324,"float_oracle_ppl":2.080},
-    {"strategy":"top4_t1.0+rep","distinct_2":1.0000,"distinct_3":1.0000,"repeat_3gram_pct":0.00,"float_oracle_nll":0.9643,"float_oracle_ppl":2.623},
-    {"strategy":"top4_t0.7+rep","distinct_2":0.9955,"distinct_3":1.0000,"repeat_3gram_pct":0.00,"float_oracle_nll":0.7107,"float_oracle_ppl":2.035},
-    {"strategy":"greedy+DRY","distinct_2":0.9247,"distinct_3":0.9661,"repeat_3gram_pct":3.39,"float_oracle_nll":0.5368,"float_oracle_ppl":1.711},
-    {"strategy":"minp0.08+DRY","distinct_2":0.9549,"distinct_3":0.9953,"repeat_3gram_pct":0.47,"float_oracle_nll":0.8130,"float_oracle_ppl":2.255},
-    {"strategy":"minp0.10_t0.9+DRY","distinct_2":0.9301,"distinct_3":0.9663,"repeat_3gram_pct":3.37,"float_oracle_nll":0.7640,"float_oracle_ppl":2.147}
+    {"strategy":"greedy","distinct_2":0.9307,"distinct_3":0.9668,"repeat_3gram_pct":3.32,"float_oracle_nll":0.4794,"float_oracle_ppl":1.615},
+    {"strategy":"greedy+rep","distinct_2":0.9905,"distinct_3":1.0000,"repeat_3gram_pct":0.00,"float_oracle_nll":0.6133,"float_oracle_ppl":1.846},
+    {"strategy":"top4_t1.0","distinct_2":0.9093,"distinct_3":0.9679,"repeat_3gram_pct":3.21,"float_oracle_nll":0.7020,"float_oracle_ppl":2.018},
+    {"strategy":"top4_t1.0+rep","distinct_2":0.9588,"distinct_3":0.9813,"repeat_3gram_pct":1.87,"float_oracle_nll":0.7919,"float_oracle_ppl":2.207},
+    {"strategy":"top4_t0.7+rep","distinct_2":1.0000,"distinct_3":1.0000,"repeat_3gram_pct":0.00,"float_oracle_nll":0.7972,"float_oracle_ppl":2.219},
+    {"strategy":"greedy+DRY","distinct_2":0.9355,"distinct_3":0.9716,"repeat_3gram_pct":2.84,"float_oracle_nll":0.4769,"float_oracle_ppl":1.611},
+    {"strategy":"minp0.08+DRY","distinct_2":0.9448,"distinct_3":0.9854,"repeat_3gram_pct":1.46,"float_oracle_nll":0.6794,"float_oracle_ppl":1.973},
+    {"strategy":"minp0.10_t0.9+DRY","distinct_2":0.9252,"distinct_3":0.9809,"repeat_3gram_pct":1.91,"float_oracle_nll":0.7281,"float_oracle_ppl":2.071}
   ],
   "interactive_midnight_signal": {
-    "sxrom_confirm_to_ttft_sec": 23.811,
-    "sxrom_4tok_burst_sec": 63.113,
-    "mmc5_confirm_to_ttft_sec": 17.305,
-    "mmc5_4tok_burst_sec": 45.858
+    "sxrom_confirm_to_ttft_sec": 23.761,
+    "sxrom_4tok_burst_sec": 62.996,
+    "mmc5_confirm_to_ttft_sec": 17.421,
+    "mmc5_4tok_burst_sec": 46.174
   },
   "cycle_profile_70tok_pct": {
-    "sxrom": {"att": 40.28, "ffn": 48.78, "lm_head": 8.86, "emb": 0.07, "sample": 0.14, "nmi": 4.28, "boot_idle": 0.13},
-    "mmc5": {"att": 40.99, "ffn": 48.18, "lm_head": 8.64, "emb": 0.08, "sample": 0.19, "nmi": 4.28, "boot_idle": 0.18}
+    "sxrom": {"att": 40.34, "ffn": 48.69, "lm_head": 8.88, "emb": 0.07, "sample": 0.14, "nmi": 4.28, "boot_idle": 0.13},
+    "mmc5": {"att": 41.12, "ffn": 48.08, "lm_head": 8.61, "emb": 0.08, "sample": 0.18, "nmi": 4.28, "boot_idle": 0.18}
   },
   "agent_and_prefix_eval": {
     "prefix_len": 13,
@@ -56,7 +56,7 @@
     "prefill_ttft_speedup": 3.60,
     "prefix_bit_exact": true,
     "prefix_crc16": "0x8AFD",
-    "act_zero_skip_pct": 3.31,
+    "act_zero_skip_pct": 3.91,
     "constrained_valid_turns": 4,
     "constrained_total_turns": 4,
     "unconstrained_json_valid": 0,
@@ -64,8 +64,8 @@
   },
   "creative_bench_eval": [
     {"mode":"std","prompt":"Once","top_k":1,"unique_of_4":1,"residual_sat":0,"sample":"Once upon a time, there was a little"},
-    {"mode":"joke","prompt":"The funny","top_k":4,"unique_of_4":4,"residual_sat":0,"sample":"The funny dog was a little boy"},
+    {"mode":"joke","prompt":"The funny","top_k":4,"unique_of_4":4,"residual_sat":0,"sample":"The funny bird was very happy. I"},
     {"mode":"poem","prompt":"The moon","top_k":4,"unique_of_4":4,"residual_sat":0,"sample":"The moon was a little girl named Lily"},
-    {"mode":"tale","prompt":"One day a","top_k":4,"unique_of_4":3,"residual_sat":0,"sample":"One day a little girl named Lily went"}
+    {"mode":"tale","prompt":"One day a","top_k":4,"unique_of_4":4,"residual_sat":0,"sample":"One day a little girl named Lily went"}
   ]
 }

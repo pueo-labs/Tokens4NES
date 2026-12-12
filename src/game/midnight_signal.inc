@@ -57,7 +57,7 @@ GS_ACT2_CHOICE = 3
 GS_ENDING      = 4
 
 ; Compact 2-token stock stories260K prompts (preflight-verified in Issue #4!)
-; Twist 0 (Answer the Signal): BOS + " She" -> 'was a little girl'
+; Twist 0 (Answer the Signal): BOS + " She" -> "'s J" ("was a little g" before Wave 80)
 ms_prompt_twist0:
     .word 1, 338
 ; Twist 1 (Trace the Bearing): BOS + " He"  -> 'lived in a big f'

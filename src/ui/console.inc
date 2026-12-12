@@ -782,7 +782,13 @@ nmi_handler:
     and #BTN_B
     beq @palette_input
 @edit:
+    lda ZP_RT_CANCEL_REQ
+    bmi @defer_cancel               ; main is committing a token (fixed_body.inc)
     lda #1
+    sta ZP_RT_CANCEL_REQ
+    jmp @pad_done
+@defer_cancel:
+    lda #$81                        ; applied by main right after the commit
     sta ZP_RT_CANCEL_REQ
     jmp @pad_done
 @palette_input:

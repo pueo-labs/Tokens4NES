@@ -273,3 +273,24 @@ Same prompt, same 80 tokens, same profiler. Tokens and CRC are identical and T2 
 
 `mul24x8_u` is called 535,684 times instead of 737,596 because `quantize_vec_i16` now multiplies |vn| < 256 with one 8x8 product.
 
+## Before and after the Wave 80 single-rounding quantizer
+
+The measurements above were taken on the Wave 76 ROMs. Wave 80 replaces the two-rounding activation quantizer with exact division and one rounding (docs/math.md 2.2), which changes the generated tokens, so the stock 80-token run now produces a different text. Same prompt, same profiler, 80 tokens, T2 80/80 exact on both mappers in both runs **[measured]**. Before: ROM SHA-256 `d0e47fa22e3a71f2` (SXROM) and `291bc69030b6f2df` (MMC5). After: `99a1d1e7d0e67e05` and `00627d21babba589`. The after ROMs also carry the Wave 80 commit-claim fix for sampler-frame cancellation (docs/verification.md), which adds 5 to 30 cycles per generated token on SXROM and at most 2,700 on MMC5 over this run; without it the quantizer change alone measured the same rows to the precision shown.
+
+| quantizer, 80 tokens | SXROM before | SXROM after | MMC5 before | MMC5 after |
+|---|---:|---:|---:|---:|
+| `quantize_vec_i16`, inclusive cycles per call (2,880 calls) | 28,086 | 28,018 | 23,971 | 28,018 |
+| `quantize_vec_i16`, cycles per element (327,040 elements) | 247.3 | 246.7 | 211.1 | 246.7 |
+| `quantize_vec_i16`, cycles per token | 1.011M | 1.009M | 0.863M | 1.009M |
+| `rmsnorm_quant`, inclusive cycles per call | 112,720 | 112,023 | 88,950 | 92,012 |
+
+The division uses no multiplier, so both mappers now run the same quantizer code at the same cost. SXROM is unchanged within 0.3%; MMC5 pays 146K cycles per token, about 0.7% of its mean token, for the exact rounding. `mul8x8_u` is called 1,675,198 times instead of 1,889,505 because the quantizer no longer uses it.
+
+| per token | SXROM before | SXROM after | MMC5 before | MMC5 after |
+|---|---:|---:|---:|---:|
+| t = 1 | 23.08M (12.90 s) | 23.16M (12.94 s) | 16.77M (9.37 s) | 16.97M (9.48 s) |
+| t = 24 | 27.73M (15.49 s) | 27.81M (15.54 s) | 20.19M (11.28 s) | 20.44M (11.42 s) |
+| t = 80 | 35.22M (19.68 s) | 35.01M (19.56 s) | 25.85M (14.44 s) | 25.90M (14.47 s) |
+| mean over t = 1..80 | 29.89M | 29.76M | 21.85M | 21.92M |
+
+Whole-token totals mix the quantizer cost with different activations (zero columns skipped by the matvec) and a different token stream, so only the routine rows above isolate the quantizer change.

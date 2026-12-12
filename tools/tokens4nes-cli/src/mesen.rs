@@ -576,6 +576,11 @@ fn run_midnight_mesen_case(
             amber: exp_amber,
             cancel: exp_cancel,
             trace: (exp_tokens > 0).then(|| receipt_file.with_file_name("answer-tokens.txt")),
+            fragment: if exp_tokens > 0 {
+                fs::read_to_string(receipt_file.with_file_name("answer-fragment.txt")).map_err(|e| e.to_string())?
+            } else {
+                String::new()
+            },
         }),
     };
     execute(cfg_dir, &abs_rom, &sha, timeout_sec, Script::Midnight, &case, receipt_file)
@@ -603,9 +608,21 @@ pub fn run_mesen_midnight_suite(
     let (m5_en, _) = stage_rom(work, &m5_en)?;
     let (sx_ja, ja_sha) = stage_rom(work, &sx_ja)?;
     let mut oracle = crate::ref_model::IntTransformer::load(&repo_root.join("tables"))?;
-    let trace: String = oracle.expected_tuples(&[1, 338], 4).iter()
+    let answer = oracle.expected_tuples(&[1, 338], 4);
+    let trace: String = answer.iter()
         .map(|(pos, id, crc)| format!("{pos} {id} {crc}\n")).collect();
     fs::write(work.join("answer-tokens.txt"), trace).map_err(|e| e.to_string())?;
+    // The listen screen must show the oracle's answer: the shortest prefix of the four tokens
+    // whose decoded text has at least three visible characters.
+    let tok = crate::ref_model::Tokenizer::load(&repo_root.join("models/tok512.bin"))?;
+    let ids: Vec<usize> = answer.iter().map(|t| t.1 as usize).collect();
+    let fragment = (1..=ids.len())
+        .map(|n| tok.decode_ids(&ids[..n]).trim().to_string())
+        .find(|text| text.chars().count() >= 3)
+        .ok_or("Midnight oracle answer has fewer than three visible characters")?;
+    fs::write(work.join("answer-fragment.txt"), &fragment).map_err(|e| e.to_string())?;
+    let answer_crc = answer.last().map(|t| t.2 as u16).ok_or("empty Midnight oracle answer")?;
+    let wrong_crc = answer_crc ^ 1;
     let cap_dir = work.join("caps");
     fs::create_dir(&cap_dir).map_err(|e| e.to_string())?;
 
@@ -665,7 +682,7 @@ pub fn run_mesen_midnight_suite(
     )
     .map_err(|e| e.to_string())?;
     let r3 = run_midnight_mesen_case(
-        &cfg3, &sx_en, &pad_on_live, 0, 4, 0xCA20, "CORRECTION FILED", false, false,
+        &cfg3, &sx_en, &pad_on_live, 0, 4, answer_crc, "CORRECTION FILED", false, false,
         6120, 60, Some(&cap_dir), "mesen_ms_live", &work.join("r3.json"),
     )?;
     if r3.exit_code != 0 {
@@ -763,15 +780,15 @@ pub fn run_mesen_midnight_suite(
     println!("  [PASS] MesenCE 2.2.1 JA SXROM [Kana-First Smoke]: cold boot + Title -> Act 1 verified");
 
     for (case, pads, ending, count, crc, tiles, cancel, frames, code) in [
-        ("ja_live", &pad_on_live, 0, 4, 0xCA20, "tiles:9F9493", false, 6120, 0),
+        ("ja_live", &pad_on_live, 0, 4, answer_crc, "tiles:9F9493", false, 6120, 0),
         ("ja_cancel", &pad_cancel, 1, 0, 0, "tiles:8B8CAF85", true, 800, 0),
-        ("ja_wrong_crc", &pad_on_live, 0, 4, 0xCA21, "tiles:9F9493", false, 6120, 3),
+        ("ja_wrong_crc", &pad_on_live, 0, 4, wrong_crc, "tiles:9F9493", false, 6120, 3),
     ] {
         let cfg = work.join(case);
         prepare_disposable_cfg(&cfg, mesen_bin)?;
         let result = run_midnight_mesen_case(&cfg, &sx_ja, pads, ending, count, crc,
             tiles, false, cancel, frames, 90, Some(&cap_dir), case, &work.join(format!("{case}.json")))?;
-        if result.exit_code != code || (code == 3 && !result.receipt.contains("final CRC mismatch: got 0xCA20 expected 0xCA21")) {
+        if result.exit_code != code || (code == 3 && !result.receipt.contains(&format!("final CRC mismatch: got 0x{answer_crc:04X} expected 0x{wrong_crc:04X}"))) {
             return Err(format!("{case}: unexpected result ({}): {}", result.exit_code, result.receipt));
         }
         println!("  [PASS] {case} MesenCE 2.2.1 ROM {} {}", result.rom_sha, result.receipt.trim());

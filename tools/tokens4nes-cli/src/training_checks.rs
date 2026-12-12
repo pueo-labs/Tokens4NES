@@ -182,7 +182,8 @@ pub fn check(root: &Path, stock: &Path, tok: &Path) -> Result<(), String> {
         tok,
         "test",
     )?;
-    if metrics != (160, 138, 61) {
+    // Wave 80 single-rounding quantizer: (160, 138, 61) before, (160, 137, 59) after.
+    if metrics != (160, 137, 59) {
         return Err(format!(
             "qualified student held-out regression: {metrics:?}"
         ));

@@ -3,7 +3,7 @@
 ; =============================================================================
 ; Exact bit-for-bit equivalents of:
 ;   - quantize_vec_i16: signed int16 vector -> int8 [-127, 127] + (ZP_MX, ZP_EX)
-;                       using LUT_RECIP128 and LUT_SCALE_M128 (zero division!)
+;                       using LUT_SCALE_M128 and one rounding (exact division)
 ;   - rmsnorm_quant   : signed Q4.11 residual x[0..63] + Q4.11 gain[0..63]
 ;                       -> quantized int8 RAM_XQ[0..63] + (ZP_MX, ZP_EX)
 ;                       using LUT_SQ256 and LUT_RSQRT.
@@ -98,12 +98,10 @@ quantize_vec_i16:
     jmp @chk_shl
 
 @nm_ready:
-    ; idx = nm - 128 in [0..127]
+    ; idx = nm - 128 in [0..127]; m_x = LUT_SCALE_M128[idx]
     lda ZP_BEST_LO
     and #$7F
     tax
-    lda LUT_RECIP128,x
-    sta ZP_CNT2                     ; save recip in ZP_CNT2
     lda LUT_SCALE_M128,x
     sta ZP_MX
 
@@ -115,9 +113,12 @@ quantize_vec_i16:
     sbc ZP_CNT
     sta ZP_EX
 
-    ; Pass 2: For each element i:
-    ;   vn = rshift_round_signed(v, sh)
-    ;   qv = clamp(rshift_round_signed(vn * recip, 8), -127, 127)
+    ; Pass 2: one rounding at the emitted scale t = m_x * 2^-e_x (docs/math.md 2.2).
+    ; For a = |v| and sh <= 8 (max_abs <= 32768):
+    ;   v / t = a * 2^(7 - sh) / m_x
+    ;   q     = min(127, floor((a * 2^(8 - sh) + m_x) / (2 m_x)))   (ties away from zero)
+    ;         = min(127, floor(Z / m_x)),  Z = floor((w + m_x) / 2),  w = a * 2^(8 - sh)
+    ; w < 2^16 because max_abs < 256 * 2^sh, so Z < 2^16.
     lda #0
     sta ZP_IDX
 @q_loop:
@@ -139,93 +140,80 @@ quantize_vec_i16:
     lda ZP_A1
     sta ZP_R1
 @v_mag_ok:
+    ; w = a * 2^(8 - sh): leave w_lo in A and w_hi in ZP_R1
+    ldx ZP_CNT                      ; X = sh in -7..8
+    bmi @w_byte
+    beq @w_byte
+    cpx #4
+    bcs @w_left
+    ; sh = 1..3: w = (a * 256) >> sh, shifting the 24-bit R1:R0:A
     lda #0
-    sta ZP_R2
-    sta ZP_R3
-
-    ; Shift |v| by sh (ZP_CNT) with round-to-nearest half-up
-    lda ZP_CNT
-    beq @vn_done
-    bmi @vn_lsh
-    cmp #5
-    bcc @vn_rsh
-    cmp #9
-    bcs @vn_rsh
-    ; sh = 5..8: (|v| << (8 - sh)) >> 8 plus bit 7 of the low byte
-    eor #$FF
-    clc
-    adc #9
-    tax                             ; X = 8 - sh in 0..3
-    lda #0
-    cpx #0
-    beq @vn_take
-@vn_up_lp:
-    asl ZP_R0
-    rol ZP_R1
-    rol a
-    dex
-    bne @vn_up_lp
-@vn_take:
-    tax
-    asl ZP_R0                       ; C = round bit
-    lda ZP_R1
-    adc #0
-    sta ZP_R0
-    txa
-    adc #0
-    sta ZP_R1
-    jmp @vn_done
-@vn_rsh:
-    tax
-    clc
-@vn_rsh_lp:
+@w_right_lp:
     lsr ZP_R1
     ror ZP_R0
+    ror a
     dex
-    bne @vn_rsh_lp
-    bcc @vn_done
-    inc ZP_R0
-    bne @vn_done
-    inc ZP_R1
-    jmp @vn_done
-@vn_lsh:
-    eor #$FF
-    clc
-    adc #1
-    tax
-@vn_lsh_lp:
-    asl ZP_R0
-    rol ZP_R1
-    dex
-    bne @vn_lsh_lp
-
-@vn_done:
-    ; Now ZP_R0:R1 is |vn| (<= 256). Multiply by recip (ZP_CNT2).
-    lda ZP_R1
-    bne @vn_wide
+    bne @w_right_lp
     ldy ZP_R0
-    lda ZP_CNT2
-    jsr mul8x8_u                    ; ZP_R0:R1 = |vn| * recip (|vn| < 256)
-    jmp @vn_scaled
-@vn_wide:
+    sty ZP_R1                       ; R1 was shifted to 0; w_hi = R0
+    jmp @w_ready
+@w_left:
+    ; sh = 4..8: w = a << (8 - sh)
     lda ZP_R0
-    sta ZP_A0
-    lda ZP_R1
-    sta ZP_A1
+    cpx #8
+    beq @w_ready
+@w_left_lp:
+    asl a
+    rol ZP_R1
+    inx
+    cpx #8
+    bne @w_left_lp
+    jmp @w_ready
+@w_byte:
+    ; sh = -7..0: a < 256 and a << -sh < 256, so w_hi = a << -sh, w_lo = 0
+    lda ZP_R0
+    cpx #0
+    beq @w_byte_done
+@w_byte_lp:
+    asl a
+    inx
+    bne @w_byte_lp
+@w_byte_done:
+    sta ZP_R1
     lda #0
-    sta ZP_A2
-    lda ZP_CNT2
-    jsr mul24x8_u                   ; ZP_R0..R3 = |vn| * recip
-@vn_scaled:
-
-    ; Divide by 256 with half-up rounding: (R0 >= 128 ? R1+1 : R1)
-    lda ZP_R0
-    asl a                           ; C = bit 7 of R0 (i.e. >= 128)
+@w_ready:
+    ; Z = (w + m_x) >> 1 over 17 bits: A = Z_hi, ZP_R0 = Z_lo
+    clc
+    adc ZP_MX
+    sta ZP_R0
     lda ZP_R1
     adc #0
-    bcs @clamp_127                  ; overflowed 255
-    cmp #127
-    bcc @mag_ok
+    ror a
+    ror ZP_R0
+
+    ; Restoring division Z / m_x. Quotient bit 7 set (or Z_hi >= m_x, a quotient
+    ; of 256 or more) means q >= 128, which clamps to 127.
+    asl ZP_R0
+    rol a
+    bcs @clamp_127
+    cmp ZP_MX
+    bcs @clamp_127
+    ; Seven more quotient bits. Each carry out is the quotient bit and is shifted
+    ; into ZP_R0 by the next rol; a carry out of the remainder rol means the
+    ; 9-bit remainder exceeds m_x, so subtract and force the bit to 1.
+.repeat 7
+    rol ZP_R0
+    rol a
+    bcs :+
+    cmp ZP_MX
+    bcc :++
+:   sbc ZP_MX
+    sec
+:
+.endrepeat
+    rol ZP_R0
+    lda ZP_R0                       ; q in 0..127
+    jmp @mag_ok
 @clamp_127:
     lda #127
 @mag_ok:

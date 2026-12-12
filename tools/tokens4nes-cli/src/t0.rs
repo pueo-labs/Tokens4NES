@@ -1884,39 +1884,25 @@ fn test_math_primitives(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// quantize_vec_i16 across every normalization shift (-7..8), rounding ties at
-/// each shift, the int16 extremes and both Q formats.
-fn test_quantize_vec(root: &Path, iref: &IntTransformer) -> Result<(), String> {
-    println!("[T0] Testing quantize_vec_i16 across all block shifts...");
-    let mut rng = SplitMix64::new(7677);
-    let maxima: [i32; 20] = [1, 2, 3, 100, 127, 128, 129, 255, 256, 257, 511, 1000, 4095, 8191, 16383, 16384, 20000, 32767, 32768, 24577];
-    let mut cases = 0usize;
-    for (ci, &m) in maxima.iter().enumerate() {
-        let len = if ci % 3 == 0 { 172 } else { 64 + ci };
-        let q_bits = if ci % 2 == 0 { 11 } else { 9 };
-        let mut v: Vec<i16> = Vec::with_capacity(len);
-        let peak = if m == 32768 { i16::MIN } else if ci % 4 == 1 { -(m as i16) } else { m as i16 };
-        v.push(peak);
-        let mut sh = 0i32;
-        let mut nm = m;
-        while nm >= 256 { nm >>= 1; sh += 1; }
-        while nm < 128 { nm <<= 1; sh -= 1; }
-        while v.len() < len {
-            let k = v.len();
-            let x = if sh > 0 && k % 3 == 0 {
-                // a rounding tie of the block shift, either sign
-                let base = rng.range_i32(0, (m >> sh).max(1));
-                let t = (base << sh) + (1 << (sh - 1));
-                if k % 2 == 0 { t.min(m) } else { -t.min(m) }
-            } else {
-                rng.range_i32(-m, m + 1).clamp(-32768, 32767)
-            };
-            v.push(x as i16);
-        }
-        let (exp_q, exp_m, exp_e) = iref.quantize_vec_i16(&v, q_bits);
-        let name = format!("qv_{ci}");
-        let asm = format!(
-            r#"{SIM65_PV_PREAMBLE}
+/// docs/math.md 2.2 from the emitted scale alone: q = clamp(round(v / t), -127, 127) with
+/// t = m * 2^-e real units and v in Q(q_bits), ties away from zero, in exact integers.
+/// Independent of the reference quantizer, so T0 checks the rule and not only the old code.
+fn exact_quant_rule(v: i16, m: u8, e: u8, q_bits: i32) -> i8 {
+    if m == 0 {
+        return 0;
+    }
+    let d = i32::from(e) - q_bits;
+    let a = i128::from(v).abs();
+    let (num, den) = if d >= 0 { (a << d, i128::from(m)) } else { (a, i128::from(m) << -d) };
+    let q = ((2 * num + den) / (2 * den)).min(127) as i8;
+    if v < 0 { -q } else { q }
+}
+
+/// Assemble and run the cart quantizer on one vector; returns (q, m_x, e_x).
+fn run_cart_quantize(root: &Path, name: &str, v: &[i16], q_bits: i32) -> Result<(Vec<i8>, u8, u8), String> {
+    let len = v.len();
+    let asm = format!(
+        r#"{SIM65_PV_PREAMBLE}
 .segment "TESTDATA"
     .incbin "build/t0/{name}_in.bin"
 .segment "CODE"
@@ -1957,15 +1943,112 @@ test_start:
 .segment "RODATA"
 out_path: .asciiz "build/t0/{name}_out.bin"
 "#
-        );
-        let (raw, _) = assemble_and_run(root, &name, &asm, &pack_i16_le(&v), true)?;
-        let got: Vec<i8> = raw[..len].iter().map(|&b| b as i8).collect();
-        if got != exp_q || raw[0xB0] != exp_m || raw[0xB1] != exp_e {
-            return Err(format!("quantize_vec_i16 mismatch for max {m} (shift {sh}, Q{q_bits})"));
+    );
+    let (raw, _) = assemble_and_run(root, name, &asm, &pack_i16_le(v), true)?;
+    Ok((raw[..len].iter().map(|&b| b as i8).collect(), raw[0xB0], raw[0xB1]))
+}
+
+fn block_shift(max_abs: i32) -> (i32, i32) {
+    let (mut nm, mut sh) = (max_abs, 0);
+    while nm >= 256 { nm >>= 1; sh += 1; }
+    while nm < 128 { nm <<= 1; sh -= 1; }
+    (nm, sh)
+}
+
+/// quantize_vec_i16 against the reference and against an exact rounding of v / t: random
+/// vectors over every block shift (-7..8), then, for every shift and several mantissas, every
+/// rounding boundary of every output level (the magnitude just below and at it, so each
+/// exact tie), the clamp boundary, both signs, and the int16 extremes, in both Q formats.
+fn test_quantize_vec(root: &Path, iref: &IntTransformer) -> Result<(), String> {
+    println!("[T0] Testing quantize_vec_i16 (one rounding) across all block shifts...");
+    let mut vectors: Vec<(Vec<i16>, i32)> = Vec::new();
+    let mut rng = SplitMix64::new(7677);
+    let maxima: [i32; 20] = [1, 2, 3, 100, 127, 128, 129, 255, 256, 257, 511, 1000, 4095, 8191, 16383, 16384, 20000, 32767, 32768, 24577];
+    for (ci, &m) in maxima.iter().enumerate() {
+        let len = if ci % 3 == 0 { 172 } else { 64 + ci };
+        let q_bits = if ci % 2 == 0 { 11 } else { 9 };
+        let mut v: Vec<i16> = Vec::with_capacity(len);
+        let peak = if m == 32768 { i16::MIN } else if ci % 4 == 1 { -(m as i16) } else { m as i16 };
+        v.push(peak);
+        while v.len() < len {
+            v.push(rng.range_i32(-m, m + 1).clamp(-32768, 32767) as i16);
         }
-        cases += 1;
+        vectors.push((v, q_bits));
     }
-    println!("  [PASS] quantize_vec_i16: {cases}/{cases} vectors exact (shifts -7..8, ties, int16 extremes)");
+    // Boundary sweeps: for each shift sh, maxima at the bottom, middle and top of its range.
+    let table_scale = |max_abs: i32| iref.quantize_vec_i16(&[max_abs.min(32767) as i16], 11).1;
+    for sh in -7..=8i32 {
+        let (lo, hi) = if sh >= 0 { (128 << sh, ((256 << sh) - 1).min(32768)) } else { (128 >> -sh, (256 >> -sh) - 1) };
+        let lo = lo.min(32768);
+        let mut picks = vec![lo, hi, (lo + hi) / 2];
+        // a maximum whose mantissa is even, so exact ties exist below it
+        if let Some(even) = (lo..=hi).rev().find(|&x| x <= 32767 && table_scale(x) % 2 == 0) {
+            picks.push(even);
+        }
+        picks.sort_unstable();
+        picks.dedup();
+        for (pi, &max_abs) in picks.iter().enumerate() {
+            let q_bits = if (sh + pi as i32) % 2 == 0 { 11 } else { 9 };
+            let probe: Vec<i16> = vec![if max_abs == 32768 { i16::MIN } else { max_abs as i16 }];
+            let (_, m, _) = iref.quantize_vec_i16(&probe, q_bits);
+            let k = 8 - sh;
+            let m = i32::from(m);
+            // magnitudes a with (a << k) crossing m * (2q - 1), i.e. round(v / t) stepping to q
+            let mut mags: Vec<i32> = vec![0, 1, max_abs, max_abs - 1];
+            for q in 1..=128i32 {
+                let b = (m * (2 * q - 1) + (1 << k) - 1) >> k;
+                mags.extend([b - 1, b, b + 1]);
+            }
+            mags.retain(|&a| (0..=max_abs).contains(&a));
+            mags.sort_unstable();
+            mags.dedup();
+            let mut all: Vec<i16> = Vec::new();
+            for (i, &a) in mags.iter().enumerate() {
+                let pos = a.min(32767) as i16;
+                let neg = (-a) as i16;
+                if i % 2 == 0 { all.extend([pos, neg]); } else { all.extend([neg, pos]); }
+            }
+            for chunk in all.chunks(171) {
+                let mut v = vec![if max_abs == 32768 { i16::MIN } else if pi % 2 == 0 { max_abs as i16 } else { -(max_abs as i16) }];
+                v.extend_from_slice(chunk);
+                vectors.push((v, q_bits));
+            }
+        }
+    }
+    let (mut elems, mut ties, mut clamps, mut negs) = (0usize, 0usize, 0usize, 0usize);
+    let mut shifts = std::collections::BTreeSet::new();
+    for (ci, (v, q_bits)) in vectors.iter().enumerate() {
+        let max_abs = v.iter().map(|&x| i32::from(x).abs()).max().unwrap_or(0);
+        let (_, sh) = block_shift(max_abs.max(1));
+        shifts.insert(sh);
+        let (exp_q, exp_m, exp_e) = iref.quantize_vec_i16(v, *q_bits);
+        let (got, m, e) = run_cart_quantize(root, &format!("qv_{ci}"), v, *q_bits)?;
+        if got != exp_q || m != exp_m || e != exp_e {
+            return Err(format!("quantize_vec_i16 differs from the reference for max {max_abs} (shift {sh}, Q{q_bits})"));
+        }
+        for (&x, &q) in v.iter().zip(&got) {
+            let rule = exact_quant_rule(x, m, e, *q_bits);
+            if q != rule {
+                return Err(format!("quantize_vec_i16 gave {q} for {x}, exact rounding of v / t is {rule} (m {m}, e {e}, Q{q_bits})"));
+            }
+            let d = i32::from(e) - q_bits;
+            let a = i128::from(x).abs();
+            let (num, den) = if d >= 0 { (a << d, i128::from(m)) } else { (a, i128::from(m) << -d) };
+            ties += usize::from(den > 0 && (2 * num) % (2 * den) == den);
+            clamps += usize::from(den > 0 && 2 * num >= 255 * den);
+            negs += usize::from(x < 0);
+            elems += 1;
+        }
+    }
+    if shifts.len() != 16 || ties == 0 || clamps == 0 {
+        return Err(format!("quantize_vec_i16 sweep too narrow: {} shifts, {ties} ties, {clamps} clamps", shifts.len()));
+    }
+    println!(
+        "  [PASS] quantize_vec_i16: {}/{} vectors, {elems} elements exact vs reference and exact round(v / t) \
+         (shifts -7..8, {ties} ties, {clamps} clamps, {negs} negative)",
+        vectors.len(),
+        vectors.len()
+    );
     Ok(())
 }
 

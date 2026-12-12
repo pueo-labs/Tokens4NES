@@ -545,10 +545,10 @@ nb_guide_discard:
     rts
 
 nb_when: .word 1,263,415,294,378 ; what time
-nb_who:  .word 1,263,415,414     ; who
+nb_who:  .word 1,263,415,414,410,293 ; who is (stock model ranks friend over time)
 nb_ask_lo: .byte <nb_when,<nb_who
 nb_ask_hi: .byte >nb_when,>nb_who
-nb_ask_len: .byte 5,4
+nb_ask_len: .byte 5,6
 nb_fact_lo: .byte <nb_mill_when,<nb_mill_who,<nb_pier_when,<nb_pier_who,<nb_unknown
 nb_fact_hi: .byte >nb_mill_when,>nb_mill_who,>nb_pier_when,>nb_pier_who,>nb_unknown
 nb_mill_who:  .byte "M2: ADA TENDS THE MILL.",0
