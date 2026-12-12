@@ -255,7 +255,7 @@ struct Cell {
     chosen: u32,
     seen: u32,
     since_new: u32,
-    /// Goal progress in 0..=1 when the cell was archived.
+    /// Goal level (`Goal::level`, 0..=1) when the cell was archived.
     progress: f64,
 }
 
@@ -268,10 +268,10 @@ impl Cell {
     fn weight(&self) -> f64 {
         let w = |n: u32| 1.0 / (1.0 + f64::from(n)).sqrt();
         // Cells nearer the goal are worth far more, like the level preference in
-        // Go-Explore with domain knowledge: each solved case or point (a progress
-        // step of about 0.04 to 0.05) multiplies the weight by 10 to 20, so search
-        // spends its frames at the furthest level while counts still spread it
-        // across that level.
+        // Go-Explore with domain knowledge: one more Tin Roof point (a level
+        // step of 0.05) multiplies the weight by 20, one more solved Museum case
+        // or caught comet (0.083) by about 150, so search spends its frames at
+        // the furthest level while the counts still spread it across that level.
         (w(self.chosen) + w(self.seen) + w(self.since_new)) * (LEVEL_WEIGHT * self.progress).exp()
     }
 }
@@ -324,7 +324,7 @@ fn go_explore(p: &Problem, budget: u64, seed: u64) -> Result<Outcome, String> {
                 }
                 Some(c) => c.seen += 1,
                 None => {
-                    archive.insert(cell, Cell::new(run.m.save(), log.clone(), frame, p.goal.progress(&run.m)));
+                    archive.insert(cell, Cell::new(run.m.save(), log.clone(), frame, p.goal.level(&run.m)));
                     order.push(cell);
                     productive = true;
                 }

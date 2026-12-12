@@ -289,6 +289,15 @@ impl Goal {
         out
     }
 
+    /// Go-Explore's level: progress over the goal's RAM and PRG-RAM byte clauses
+    /// only, 0 when it has none. Text clauses are left out: a screen can show
+    /// part of an ending without the game being nearer to it, and a save header
+    /// can be written by a failed run as well as a finished one.
+    pub fn level(&self, m: &Machine) -> f64 {
+        let bytes = Goal { clauses: self.clauses.iter().filter(|c| matches!(c, Clause::Ram(..) | Clause::Prg(..))).cloned().collect() };
+        bytes.progress(m)
+    }
+
     pub fn progress(&self, m: &Machine) -> f64 {
         let mut text = None;
         let (mut got, mut n) = (0.0, 0.0);

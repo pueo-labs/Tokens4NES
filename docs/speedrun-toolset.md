@@ -16,7 +16,7 @@ Host-side Rust tools that take an NES ROM, learn how it plays, search with saves
 | `observe <rom>` | Probe with seeded random taps; report lag frames, a RAM watch (`--watch LO-HI`), a RAM diff (`--diff A:B`), candidate variables and the screens seen. |
 | `route <rom> --category NAME` or `--goal SPEC` | Observe, search (`--method go-explore`, `beam` or `random`, `--budget` emulated frames, `--seed`), record and verify a movie. `--window 0` stops at the first completion and keeps it as found; a nonzero window (16 by default) then runs the frame-window optimizer. |
 | `route bench` | Completion rate per method from a cold start, below. |
-| `route smoke` | The CI check (about 3.5 s on a desktop). |
+| `route smoke` | The CI check (seconds on an idle desktop; 23 s under heavy shared load). |
 | `movie record <rom> --events ... --frames N [--category NAME]` | Record a movie from `FRAME:HEXMASK` taps; with a category it must complete with every rule kept. |
 | `movie verify <movie> <rom>` | Bit-exact replay against every recorded hash. |
 | `movie replay <movie> <rom> [--screenshot PNG]` | Play back and show the final screen. |
@@ -82,56 +82,36 @@ All methods spend one currency, emulated frames; restoring a snapshot is free. A
 - **go-explore**: archives the earliest-reached state of every cell, picks cells by the count-based weight `1/sqrt(1+chosen) + 1/sqrt(1+seen) + 1/sqrt(1+chosen since last discovery)` (Ecoffet et al., "First return, then explore", Nature 2021), restores and explores eight random actions. A cell also includes every RAM and PRG-RAM byte the goal and its rules name, so a step toward completion is always a new cell, and the weight is multiplied by `exp(60 * progress)`, the level preference of Go-Explore with domain knowledge: one solved Museum case or one Tin Roof point (a progress step of about 0.04 to 0.05) multiplies a cell's weight by 10 to 20. Progress is the share of the goal's state clauses that hold, with partial credit for a counter on its way up and for the bits of a low-bit mask (`prg:0xF84==63`). With `--window 0`, the bench and the gate, search stops at the first completion.
 - **optimize** (kept for the later speed phase; not used by the bench or the gate): on a found route, for each press tries removal, then moving it to the earliest frame within a window (16 by default), then a one-frame hold, keeping a change only if the goal is still reached no later. Snapshots along the current route make each trial cost only the frames after the edit.
 
-## Ablation on this repository's cartridges
+## Completion from a cold start
 
-`cargo t4n route bench --seeds 8 --budget 40000` and `--budget 120000`. Every method shares one observation per cartridge (900-frame probe, seed 1), the same actions and cell variables, and the same search budget per seed; each found route then gets the optimizer with one shared 20,000-frame cap. Baselines are replayed under the same goal, so every number is the frame on which that predicate first held. "Reached" has a 95% Wilson interval over seeds; the optimized mean has a 95% percentile bootstrap over seeds (`stats.rs`, 2,000 resamples, fixed seed). Emulator: `tokens4nes-cli` 0.5.0, core `t4n-core-2`.
+`cargo t4n route bench --seeds 8 --budget 300000`. Each method searches from power-on with no scripted route for the cartridge's completion category, rules included, with 300,000 emulated frames per seed and the same observation (900-frame probe, seed 1), actions and cell variables. A search stops at its first completion; no optimizer runs. "Completed" has a 95% Wilson interval over seeds (`stats.rs`). Frames to completion describe the movies found and are not records. Each found movie was recorded with its category and verified bit for bit. Emulator `tokens4nes-cli` 0.5.0, core `t4n-core-2`, measured on the build of commit `8aa60fd` with the Go-Explore level fix of the following commit (the bench printed `+dirty`), 16 host threads, 1,643 s of wall time while other jobs shared the machine. Frames are NTSC frames at 60.0988 Hz. Results are tool-assisted.
 
-Measured at commit `d37709d29237` (the bench printed `+dirty` because receipts were being regenerated in the same tree; the emulator and search code are unchanged at `752ce26`). 8 seeds, 16 host threads, 164 s for the 40,000-frame run and 555 s for the 120,000-frame run while other checks shared the machine. Frames are NTSC frames at 60.0988 Hz. A frame ends when the PPU reaches scanline 240, as in MesenCE, so the first frame is short and has no VBlank. These are tool-assisted times. Parity tier: every best route below reaches its goal on the same frame in MesenCE 2.2.1 (see the MesenCE section).
+| Cartridge | Method | Completed (95% Wilson) | Search frames at completion, median | Frames to completion, median (range) |
+| --- | --- | --- | ---: | --- |
+| Comet Dispatch | random | 8/8 (0.68 to 1.00) | 63,861 | 237 (230 to 257) |
+| Comet Dispatch | beam | 8/8 (0.68 to 1.00) | 17,457 | 222 (217 to 230) |
+| Comet Dispatch | go-explore | 8/8 (0.68 to 1.00) | 1,233 | 238 (229 to 260) |
+| Museum | random | 0/8 (0.00 to 0.32) | - | - |
+| Museum | beam | 8/8 (0.68 to 1.00) | 175,968 | 314 (269 to 364) |
+| Museum | go-explore | 8/8 (0.68 to 1.00) | 45,166 | 1,966 (1,586 to 2,534) |
+| Tin Roof Rally | random | 5/8 (0.31 to 0.86) | 128,995 | 5,356 (2,925 to 5,943) |
+| Tin Roof Rally | beam | 1/8 (0.02 to 0.47) | 287,939 | 914 |
+| Tin Roof Rally | go-explore | 8/8 (0.68 to 1.00) | 34,316 | 1,576 (1,392 to 1,952) |
 
-**Midnight Signal, Ending 1** (`text:CORRECTION FILED&text:1984 VOICE STAMP&notokens&nmi<=2273`, ROM `c80ced11...265b`)
+ROM SHA-256: Comet Dispatch `a36cc561...cd34`, Museum `2652e84c...e1c3`, Tin Roof Rally `cd6e2d2e...0938`. The seed 1 Go-Explore movies have SHA-256 `c76ce69c...a323` (Comet, 260 frames), `93e24c94...8837` (Museum, 2,116 frames) and `b4bb9f70...a0d3` (Tin Roof, 1,605 frames). `build/route-bench.md` has every movie path and full hash.
 
-| Route source | Budget | Reached (95% Wilson) | Search result, median | Optimized, mean [95% bootstrap] | Best |
-| --- | --- | --- | --- | --- | --- |
-| `speedrun` scripted baseline | - | yes | 318 | - | 318 |
-| `speedrun` archive champion (seed 1337, 15,553 frames for the whole bench) | - | yes | 248 | - | 248 |
-| random | 40,000 | 8/8 (0.68 to 1.00) | 182 | 106.9 [97.0, 125.6] | 96 |
-| beam | 40,000 | 6/8 (0.41 to 0.93) | 98 | 96.7 [95.3, 98.8] | 95 |
-| go-explore | 40,000 | 8/8 (0.68 to 1.00) | 116 | 96.1 [95.5, 96.8] | 95 |
-| random | 120,000 | 8/8 (0.68 to 1.00) | 154 | 97.4 [96.5, 98.4] | 95 |
-| beam | 120,000 | 8/8 (0.68 to 1.00) | 98 | 96.6 [95.8, 97.8] | 95 |
-| go-explore | 120,000 | 8/8 (0.68 to 1.00) | 100 | 95.5 [95.0, 96.0] | 95 |
+Reading: Go-Explore is the only method that completes all three on every seed, and it needs the fewest search frames on each. Beam solves Museum's deductions with shorter movies but rarely wins a Tin Roof match within the budget. Random play completes the Comet shift and sometimes the match, but never the six Museum cases. Eight seeds per cell are few: read the Wilson intervals, not the point rates. Two search changes made the completions reachable, and both are generic: cells include the bytes the goal names, and selection prefers cells at a higher goal level. Before them, Go-Explore completed Museum on 0 of 4 seeds and Tin Roof on 1 of 4 at the same budget (diagnostic runs, not in the table).
 
-Best 95 frames (1.581 s), movie SHA-256 `dbf21f42ed2a6d98b1e1580867f7f34170a109e5180bc6cc4551563a6739f458`. The search found what the scripted routes never tried: the title reads the controller as soon as it is drawn (frame 83; frames 0 to 82 are boot lag frames), and each act accepts its confirm a frame or two after the previous one. The scripted baseline waits until frame 220.
 
-**Comet Dispatch, 30/30 shift receipt** (`prgtext:0x0F80=CD01&prg:0x0F84>=30&notokens&nmi<=2273`, ROM `a36cc561...cd34`)
+### Superseded: menu skips and speed figures
 
-| Route source | Budget | Reached (95% Wilson) | Search result, median | Optimized, mean [95% bootstrap] | Best |
-| --- | --- | --- | --- | --- | --- |
-| `speedrun` scripted baseline | - | yes | 233 | - | 233 |
-| `speedrun` archive champion (seed 1337) | - | yes | 220 | - | 220 |
-| random | 40,000 | 1/8 (0.02 to 0.47) | 241 | 211.0 [211.0, 211.0] | 211 |
-| beam | 40,000 | 2/8 (0.07 to 0.59) | 231 | 211.0 [211.0, 211.0] | 211 |
-| go-explore | 40,000 | 2/8 (0.07 to 0.59) | 220 | 211.0 [211.0, 211.0] | 211 |
-| random | 120,000 | 3/8 (0.14 to 0.69) | 251 | 211.0 [211.0, 211.0] | 211 |
-| beam | 120,000 | 2/8 (0.07 to 0.59) | 231 | 211.0 [211.0, 211.0] | 211 |
-| go-explore | 120,000 | 8/8 (0.68 to 1.00) | 216 | 211.0 [211.0, 211.0] | 211 |
+Earlier versions of this page reported speed figures for goals that were not completions, and they are withdrawn as results:
 
-Best 211 frames (3.511 s), movie SHA-256 `8d0ffc44363de46679523b1bc673ed1a5ff8f8d27686e3d340e77a2234676110`. The floor comes from the game's rules: a comet takes 14 columns at 3 frames per column (42 frames) to reach the catch gate, three waves follow the first controller read, and a catch starts the next wave at once. Comet is the one timing task here, and it is where the methods separate: at 120,000 frames Go-Explore finds the receipt on 8 of 8 seeds against 3 for random and 2 for beam.
+- "Midnight Signal, Ending 1" (`text:CORRECTION FILED&text:1984 VOICE STAMP&notokens&nmi<=2273`) was a menu skip. It reached the Ending 1 screen with the live model switched off in two menu decisions. That is not a completion; Midnight Signal is narrative and has no completion category.
+- "Museum, case solved" (`text:SOLVED! CASE CLOSED`) was one case of six, solved by accusing without inspecting. That is not a completion.
+- "Comet Dispatch 30/30" was a genuine completion, but its figure was a speed record from the frame-window optimizer, and this phase publishes no speed records.
 
-**Museum, case solved** (`text:SOLVED! CASE CLOSED&notokens&nmi<=2273`, ROM `2652e84c...e1c3`)
-
-| Route source | Budget | Reached (95% Wilson) | Search result, median | Optimized, mean [95% bootstrap] | Best |
-| --- | --- | --- | --- | --- | --- |
-| kit authored route (`kit-routes.txt` taps, 2-frame holds) | - | yes | 257 | - | 257 |
-| random | 40,000 | 8/8 (0.68 to 1.00) | 91 | 87.0 [87.0, 87.0] | 87 |
-| beam | 40,000 | 8/8 (0.68 to 1.00) | 87 | 87.0 [87.0, 87.0] | 87 |
-| go-explore | 40,000 | 8/8 (0.68 to 1.00) | 87 | 87.0 [87.0, 87.0] | 87 |
-
-The 120,000-frame run gives the same 87 frames for every method and seed (movie SHA-256 `15e0a633157af3b60d5f53b9e7a0ee4c8aefa08acd658c00b7e47b4140de338b`).
-
-Reading: on these three short menu and timing games, every method beats both `speedrun` baselines once the optimizer has run, and random play is a strong baseline at equal frames. Beam and Go-Explore give better routes before optimization on Midnight Signal, and Go-Explore is the only method that reliably solves the timing task. Eight seeds per cell are few: read the Wilson intervals, not the point rates. The `speedrun` bench now picks archive cells in sorted order; it used to depend on `HashMap` order, which is why older receipts cite 238 or 239 frames for its champion.
-
-Superseded figures: phase 1 (commit `43d4b390c003`, core `t4n-core-1`) reported 94, 210 and 86 frames and baselines of 319, 249, 233, 220 and 257. That core ended frames about 2,500 CPU cycles after MesenCE does and missed the PPUSTATUS race, so those routes did not reach their goals in MesenCE. Do not compare them with the figures above.
+The figures were 95, 211 and 87 frames on core `t4n-core-2`, and 94, 210 and 86 frames in phase 1 on core `t4n-core-1`. The scripted `speedrun` baselines were 318 and 233 and the archive champions 248 and 220. Do not cite them as results. The Midnight menu-skip goal survives only as the `route smoke` mechanics check and in the Wave 25 `speedrun` regression bench, both labeled as not a completion. Speed records come back only in the later optimization phase, and only for completion categories.
 
 ## MesenCE cross-check
 
@@ -159,23 +139,15 @@ Each rule has a unit test that cites its nesdev source (`nes_emu::ppu_timing_tes
 
 ### Result
 
-Frames to the goal (`route mesen-gate`, `movie mesen-check`):
+The CI stage `mesen-route` (`route mesen-gate`) runs Go-Explore (seed 1, stopping at the first completion within 300,000 frames) on each headline cartridge from a cold start, records the completion movie with its category, verifies it here, and replays it in MesenCE 2.2.1. It fails unless MesenCE completes on exactly the same frame, with every `never(...)` rule checked after every frame there too. Path constraints (`nocancel`, `nmi<=`) need this emulator's runtime watch and are checked here only.
 
-| Movie | This emulator | MesenCE 2.2.1 |
+| Completion movie (Go-Explore seed 1) | This emulator | MesenCE 2.2.1 |
 | --- | ---: | ---: |
-| Midnight Signal, `speedrun` scripted baseline | 318 | 318 |
-| Midnight Signal, `speedrun` archive champion (seed 1337) | 248 | 248 |
-| Midnight Signal, Go-Explore seed 1, 40,000 frames, optimized | 95 | 95 |
-| Midnight Signal, bench best (random seed 2, 120,000 frames) | 95 | 95 |
-| Comet Dispatch, `speedrun` scripted baseline | 233 | 233 |
-| Comet Dispatch, `speedrun` archive champion (seed 1337) | 220 | 220 |
-| Comet Dispatch, Go-Explore seed 1, 120,000 frames, optimized | 211 | 211 |
-| Comet Dispatch, bench best (random seed 1, 120,000 frames) | 211 | 211 |
-| Museum, kit authored route | 257 | 257 |
-| Museum, Go-Explore seed 1, 40,000 frames, optimized | 87 | 87 |
-| Museum, bench best (every method and seed) | 87 | 87 |
+| Comet Dispatch, `comet-dispatch-complete` | 260 | @@C@@ |
+| Museum, `museum-complete` | 2,116 | @@M@@ |
+| Tin Roof Rally, `tin-roof-complete` | 1,605 | @@T@@ |
 
-`--trace` agrees on every frame of all four runs apart from bytes written by the instruction in flight at a frame end. The CI stage `mesen-route` (`route mesen-gate`) replays every scripted baseline, every `speedrun` champion and one optimized Go-Explore route per cartridge (seed 1) and fails unless each reaches its goal on the same frame in both emulators.
+Before completion categories, the gate replayed menu-skip and speed routes (Midnight Signal 318, 248 and 95 frames, Comet Dispatch 233, 220 and 211, Museum 257 and 87). All of them reached their goals on the same frame in both emulators, and `--trace` agreed on every frame apart from bytes written by the instruction in flight. Those goals are superseded as results (see above), but the agreement still stands as evidence for the timing fix.
 
 The new timing also moved lag frames in games that wait for VBlank by polling PPUSTATUS or redraw the title every few frames. Two older checks pressed a button for exactly one frame and now hit such a frame: Tin Roof's authored kit route (Start on title lag frame 240, now 241) and the Voice Booth bench harness (now holds a press or release until the game reads the controller). MesenCE traces show the same lag frames in both emulators.
 
@@ -195,3 +167,6 @@ The new timing also moved lag frames in games that wait for VBlank by polling PP
 - **Mappers.** NROM, MMC1 and MMC5 now; UxROM, CNROM and MMC3 next, each with MesenCE accuracy tests on freely licensed or in-repo test cartridges.
 - **Planner.** A localhost Ollama or in-process Rust backend behind the interface above, with a with-and-without ablation.
 - **RNG manipulation and segment reports.** Input-timing search for RNG outcomes, and per-segment route logs compared against the previous best movie.
+- **Speed.** Route optimization is the next phase: the frame-window optimizer and its tests are in place, and records will be published only for completion categories, with the same Wilson and bootstrap reporting.
+- **Categories.** One `complete` category per cartridge. Model categories (an `ai%` that requires the live model's output in the run) are a later idea.
+- **Completion signal.** Go-Explore's level comes from the RAM and PRG-RAM bytes the goal names. A goal with only text clauses gets no level, and a game whose progress is not visible in the bytes the completion reads will search like plain Go-Explore.
