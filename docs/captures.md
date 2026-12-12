@@ -1,5 +1,9 @@
 # NES cartridge capture gallery
 
+## README frames
+
+The screenshots on the [project README](../README.md) live in [captures/readme](captures/readme). `cargo t4n captures readme` renders them from the `build-all` ROMs with fixed controller scripts, and [their manifest](captures/readme/manifest.json) records each script, frame, PNG digest and ROM SHA-256. The Imagine picture there is this gallery's [CAT](captures/imagine/cat.png), which the `specialty` CI stage regenerates. `cargo t4n ci readme-captures` fails if any committed frame or ROM digest no longer matches.
+
 ## New cartridge galleries
 
 [Pip’s Radio Booth](voice-booth.md) includes six mouth states, a captioned native session, an audio-only track and the exact model and cartridge identity.

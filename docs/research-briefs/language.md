@@ -1,5 +1,7 @@
 # Console-native language models for Tokens4NES
 
+> **Status:** brief written before Waves 76 and 80, kept as the plan of record. Current cycle and fidelity figures are in the [cycle cost model](../cost-model.md), [harness and evals](../harness-and-evals.md) and [math.md](../math.md); results so far are listed in the [briefs index](README.md).
+
 Research brief, 2026-12-11. Scope: language models that run in 6502 assembly on stock NES cartridge hardware (SXROM/MMC1 and EWROM/MMC5), trained, quantized and packed by Rust host tools. Evidence tags: **[source]** a claim from a document opened for this brief and linked inline, **[repo]** a number taken from this repository's docs, **[derived]** arithmetic shown here, **[estimate]** a model prediction not yet measured on a cartridge.
 
 ## 1. Thesis in plain language

@@ -57,11 +57,11 @@ The rule is "period mapper chips only". MMC1 and MMC5 are Nintendo ASICs that sh
 
 | tool | verified status | source |
 |---|---|---|
-| cc65 (`ca65`, `ld65`, `sim65`) | Latest tagged release V2.19 (Nov 20, 2020); active master repo, pinned to exact commit in README. Local dev verified on V2.19 Git `99b113d`; CI builds the pinned commit. | [GitHub releases](https://github.com/cc65/cc65/releases), [repo](https://github.com/cc65/cc65) |
+| cc65 (`ca65`, `ld65`, `sim65`) | Latest tagged release V2.19 (Nov 20, 2020); active master repo; this project pins an exact commit (`CC65_COMMIT` in `tools/tokens4nes-cli/src/ci.rs`, mirrored in the workflow and checked by `ci`). Local dev verified on V2.19 Git `99b113d`; CI builds the pinned commit. | [GitHub releases](https://github.com/cc65/cc65/releases), [repo](https://github.com/cc65/cc65) |
 | ca65 manual | Assembler syntax, segments, `.import`/`.export` | [ca65 docs](https://cc65.github.io/doc/ca65.html) |
 | sim65 | Runs raw 6502 binaries with a 12-byte header (`'sim65'`, ver `2`, cpu `0`, `SPAddr`, `LoadAddr`, `ResetAddr`) and reports exact CPU cycles with `-c`. | Inspected directly in `cc65/src/sim65/main.c` |
 | sim65 paravirtualized host file I/O | **Verified:** `$FFF4` PVOpen, `$FFF5` PVClose, `$FFF6` PVRead, `$FFF7` PVWrite, `$FFF8` PVArgs, `$FFF9` PVExit (exit code in A). Uses a zero-page software stack pointer (`SPAddr`) and simulates `RTS`, callable from pure 6502 assembly with zero cc65 C runtime. | Inspected directly in `cc65/src/sim65/paravirt.c` |
-| Mesen 2 | Supports headless CLI test-runner mode: `Mesen --testrunner <rom.nes> <script.lua>` (or `/testrunner` on Windows), exiting with `emu.stop(code)`. Requires `xvfb-run` on headless Linux. | [Mesen2 releases](https://github.com/SourMesen/Mesen2/releases), NESdev / Mesen2 CLI docs |
+| Mesen 2 | Supports headless CLI test-runner mode: `Mesen --testrunner <rom.nes> <script.lua>` (or `/testrunner` on Windows), exiting with `emu.stop(code)`. This project runs MesenCE 2.2.1 that way with `SDL_VIDEODRIVER=dummy` (no X server needed) and one generic Lua driver, `test/emu/mesen_driver.lua`. | [Mesen2 releases](https://github.com/SourMesen/Mesen2/releases), NESdev / Mesen2 CLI docs |
 
 ## The checkpoint and tokenizer
 

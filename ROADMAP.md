@@ -2,7 +2,7 @@ Delivered as Nib in Wave 84: [routines, costs and T2 receipts](docs/wait-compani
 
 ## Project status
 
-Tokens4NES is a reference platform for machine learning on the NES, with example games that put each pattern to work ([README](README.md), [overview](docs/overview.md)). This section is the current summary; everything after it is the delivery plan and wave log, kept in the order it was written.
+Tokens4NES is a reference platform for machine learning on the NES, with example games that put each pattern to work ([README](README.md), [overview](docs/overview.md)). This section is the current summary; everything after it is the delivery plan and wave log, kept in the order it was written. Rows 71 to 75 of the production table are numbered plans rather than wave numbers; later waves (76 to 87: faster rescale, CI steps in Rust, the APU synthesizer, the single-rounding quantizer, Nib, the save gallery, CI hardening and the playtest kit) are recorded in git history and the linked docs.
 
 **Works today, in emulation.** All results come from the Rust NES 2.0 emulator, `sim65` and the independent MesenCE 2.2.1 replays. No physical console run is claimed yet.
 
@@ -61,7 +61,7 @@ Wave 41 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/
 
 Wave 43 gives Pulse Deck one editable offbeat harmony lane, a four-seed replay control, rules, pin and bar-boundary undo. Second Shift uses the same sequencer to finish a 16-bar rules arrangement. The [music receipts](docs/music-replay.md) record the timing limit for Wave 45: the stock model delivers its first edit near the end of a complete take. A producer that needs a whole phrase must draft in advance.
 
-Wave 42 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48624525521). Wave 44 adds a reproducible Rust trainer and an opt-in Low Water student on SXROM and MMC5. The selected student reproduced 138/160 held-out lines. The authored control achieved 160/160 and has the lower interaction latency. The [student experiment](docs/nes-student.md) records the missed ferry decision, the native abstention and both mapper receipts.
+Wave 42 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48624525521). Wave 44 adds a reproducible Rust trainer and an opt-in Low Water student on SXROM and MMC5. The selected student reproduced 137/160 held-out lines (138 before Wave 80). The authored control achieved 160/160 and has the lower interaction latency. The [student experiment](docs/nes-student.md) records the missed ferry decision, the native abstention and both mapper receipts.
 
 Wave 44 passed [both main CI jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48634163951). Wave 45 delivered the [stock producer, locked-channel comparison and four recordings](docs/verification.md#wave-45-second-shift). The constrained head scores just four legal operations in the fixed bank. Wave 45 passed [both main jobs](https://github.com/pueo-labs/Tokens4NES/actions/runs/48637545880).
 
@@ -126,7 +126,7 @@ The [native game design guide](docs/model-game-design.md) and [music and benchma
 - Lead with SXROM for player acceptance while both targets keep existing parity. The [MMC1 driver](src/mapper_sxrom.inc) combines outer PRG selection and SRAM-bank bits; fixed banks 15 and 31 must remain mirrored, and NMI must never write mapper registers. EWROM has different RAM, CHR-ROM and mapper behavior; it is a distinct target, not a faster build assumed equivalent. Baseline ROM: 512 KiB PRG on both, 8 KiB CHR-RAM on SXROM, 8 KiB CHR-ROM on EWROM. A [NES 2.0 image](https://www.nesdev.org/wiki/NES_2.0) is not the board-specific raw payload. [MMC1](https://www.nesdev.org/wiki/INES_Mapper_001) · [MMC5/EWROM](https://www.nesdev.org/wiki/MMC5).
 - [KV addressing](src/model/forward.inc) uses 340 bytes per position: 12 slots in PRG-RAM bank 0 after its 4 KiB working area and 24 slots in each of banks 1-3. At 84 positions there are only 16 + 32 + 32 + 32 = **112 raw tail bytes**, not a contiguous save region. Audit each bank, internal RAM/stack and CHR tiles before adding assets, text queues or saves. If the new feature needs space, size a named reservation and explicitly prove the resulting context cap; never assume free switchable PRG-ROM helps working RAM.
 - NTSC gives about [2,273 CPU cycles from NMI to rendering](https://www.nesdev.org/wiki/Cycle_reference_chart), not an entire frame to update the PPU. Keep NMI fixed-bank and use bounded updates for dirty tiles, input and audio; measure worst-case interrupt/VBlank and stack paths under concurrent use. Define ring-full/backpressure behavior rather than silently overwriting text. Use [overscan guidance](https://www.nesdev.org/wiki/Overscan) and check real crop/contrast. Do not extrapolate to PAL.
-- Timing anchor: the stock BOS-only first token took 12.16 s MMC5 / 16.77 s SXROM in NTSC-equivalent headless cycles from preset entry. Six-position `one_day` took 75.13 s / 105.24 s. Title and authored setup should be immediate; avoid making controls, essential clues, or progression wait for inference. Measure **confirm to useful visible fragment**, not just steady-state tokens/s. Record title/input feedback and cancel-to-idle separately; if a kernel cannot stop mid-step, state its tested safe boundary.
+- Timing anchor: the stock BOS-only first token took 12.16 s MMC5 / 16.77 s SXROM in NTSC-equivalent headless cycles from preset entry (T2 exact at the baseline; the current 70-token run reaches its first token in 9.48 s MMC5 / 12.94 s SXROM, T2 70/70, [eval receipts](docs/eval-receipts.json)). Six-position `one_day` took 75.13 s / 105.24 s. Title and authored setup should be immediate; avoid making controls, essential clues, or progression wait for inference. Measure **confirm to useful visible fragment**, not just steady-state tokens/s. Record title/input feedback and cancel-to-idle separately; if a kernel cannot stop mid-step, state its tested safe boundary.
 
 ## Wave 6: reproduce and lock the platform [DONE in independent MesenCE 2.2.1; #3 physical board open]
 
@@ -206,8 +206,8 @@ The float reference (`FloatTransformer`) and integer reference (`IntTransformer`
 
 - **Float and integer host references** (`tools/tokens4nes-cli/src/ref_model.rs`, `tokens4nes-cli t3`): run the full 5-layer model across the fixed receipt prompt corpus. Verify zero residual saturation and publish exact T3 fidelity metrics against the declared gate.
 - **Optimized 6502 kernels** (`src/kernels/`):
-  - Even-symmetry biased quarter-squares matvec (`matvec_qsq.s`) with zero-column skipping and unrolling.
-  - MMC5 hardware multiplier matvec (`matvec_mmc5.s`) with offset-binary row-sum correction.
+  - Even-symmetry biased quarter-squares matvec (`src/kernels/matvec_qsq.inc`) with zero-column skipping and unrolling.
+  - MMC5 hardware multiplier matvec (`src/kernels/matvec_mmc5.inc`) with offset-binary row-sum correction.
   - RMSNorm, RoPE, Softmax, SiLU/SwiGLU, Argmax, deterministic LFSR Top-K/Temp sampler + repetition penalty, CRC-16/CCITT, and BPE tokenizer encode/decode.
 - **T0 kernel parity & cycle benchmark suite** (`tokens4nes-cli t0`): pure 6502 harnesses under `sim65 -c` proving bit-for-bit parity on randomized + edge-case vectors and recording exact measured cycles/MAC in `docs/math.md`.
 

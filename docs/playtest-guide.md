@@ -1,6 +1,6 @@
 # Hardware playtest guide
 
-Use this guide to build every cartridge, play it on a console and write down what you notice. Each section says what to try, which buttons do what and what a good result looks like. The model is slow on a 1.79 MHz 6502: a first word takes 12 to 17 seconds and a four-word reply about a minute. Waiting is expected. A wait with no visible sign of progress is worth a note.
+Use this guide to build every cartridge, play it on a console and write down what you notice. Each section says what to try, which buttons do what and what a good result looks like. The model is slow on a 1.79 MHz 6502: a first word takes about 10 to 25 seconds depending on the cartridge, mapper and prompt, and a four-word reply about a minute (stock model, T2 exact in the Rust NES emulator: 9.5 s on MMC5 and 12.9 s on SXROM from an empty prompt, 17.4 s and 23.8 s after a Midnight Signal confirm). Waiting is expected. A wait with no visible sign of progress is worth a note.
 
 A flashcart run is a real-console smoke test with an emulated mapper. It does not stand in for the period-board proof in [#3](https://github.com/pueo-labs/Tokens4NES/issues/3). Record which one you used.
 

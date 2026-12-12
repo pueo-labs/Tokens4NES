@@ -32,7 +32,7 @@ The runtime shares its forward pass, tokenizer, terminal and controller code. Th
 - **PRG banking:** `$5100 = $01` (PRG mode 1: `$8000-$BFFF` switchable 16 KiB via `$5115 = $80 | (bank16 << 1)`; `$C000-$FFFF` fixed to bank 31 via `$5117 = $FF`).
 - **PRG-RAM write unlock:** `$5102 = $02`, `$5103 = $01`.
 - **Extended RAM (`$5C00-$5FFF`):** `$5104 = $02` (ordinary CPU read/write scratchpad RAM, 1 KiB).
-- **Hardware multiplier (`$5205/$5206`):** Unsigned 8x8 -> 16-bit combinational multiplier used by `matvec_mmc5.s` with the offset-binary row-sum correction from `docs/math.md`.
+- **Hardware multiplier (`$5205/$5206`):** Unsigned 8x8 -> 16-bit combinational multiplier used by `src/kernels/matvec_mmc5.inc` with the offset-binary row-sum correction from `docs/math.md`.
 
 ## 2. PRG-ROM Bank Allocation (512 KiB, 32 x 16 KiB Banks)
 
@@ -49,10 +49,10 @@ Both SXROM and MMC5 use the same 32-bank map so converter output is identical ac
 | `16..18` | `$8000-$BFFF` | Layer 4 matrices + final RMSNorm gains | ~48 KiB |
 | `19` | `$8000-$BFFF` | Lookup tables bank: biased + plain quarter-square tables (2 KiB), square table (512 B), rsqrt table (1.5 KiB), exp(-k/64) table (1.5 KiB), SiLU exponent-banked LUT (2 KiB), RoPE cos/sin table (2 KiB), table manifest CRC | ~10 KiB |
 | `20` | `$8000-$BFFF` | Packed `tok512` vocabulary table, BPE merge scores, curated receipt prompts, phosphor font source (for SXROM CHR-RAM upload) | ~8 KiB |
-| `21..30` | `$8000-$BFFF` | Spare switchable banks (reserved for future diagnostics or extended presets) | 160 KiB free |
+| `21..30` | `$8000-$BFFF` | Not used by the stock runtime. Games own them: bank 21 holds consumer CHR art (the Japanese katakana tiles in Midnight Signal JA), and the specialty cartridges place their extra models here (for example the nine-bank picture decoder in Imagine and Dusk Field Notes; see [game components](game-components.md)) | 160 KiB for games |
 | `31` | `$C000-$FFFF` | **Fixed Bank (Copy B for SXROM outer half 1 / MMC5 `$5117=$FF`):** Identical mirror of Bank 15 | 16 KiB |
 
-Note: Because quarter-square lookups execute inside the tightest inner loop of SXROM, the 2 KiB quarter-square tables (or active slices) can also be mapped into the fixed bank (`$C000-$FFFF`, page-aligned) so `matvec_qsq.s` reads weights from `$8000-$BFFF` and quarter-squares from `$C000-$FFFF` simultaneously with zero bank switching per MAC. Bank 19 holds the non-matvec tables (rsqrt, exp, SiLU, RoPE) which are accessed once per layer/head, not per MAC.
+Note: Because quarter-square lookups execute inside the tightest inner loop of SXROM, the 2 KiB quarter-square tables (or active slices) can also be mapped into the fixed bank (`$C000-$FFFF`, page-aligned) so `matvec_qsq.inc` reads weights from `$8000-$BFFF` and quarter-squares from `$C000-$FFFF` simultaneously with zero bank switching per MAC. Bank 19 holds the non-matvec tables (rsqrt, exp, SiLU, RoPE) which are accessed once per layer/head, not per MAC.
 
 ## 3. Memory Map (Internal RAM + 32 KiB PRG-RAM)
 

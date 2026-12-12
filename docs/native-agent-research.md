@@ -1,5 +1,7 @@
 # Native agent research: music, memory and performance
 
+> **Status:** historical research directions from Waves 36 to 45. Second Shift and the Notice Board action head shipped ([Wave 40](verification.md#wave-40-decoding-and-action-scoring), [Wave 45](verification.md#wave-45-second-shift), [Wave 53](verification.md#wave-53-station-witness-and-continuous-music)); listener preference stays open in [#62](https://github.com/pueo-labs/Tokens4NES/issues/62).
+
 Research directions and test designs, not claims of shipped behavior. Start with the known-checkpoint parity lane; prioritize a playable model-free experience and keep the stock target honest.
 
 ## NES: sequence the beat, not the model

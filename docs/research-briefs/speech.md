@@ -1,5 +1,7 @@
 # Text to console audio on the NES: a research brief
 
+> **Status:** brief written before Waves 76 and 80, kept as the plan of record. Current cycle and fidelity figures are in the [cycle cost model](../cost-model.md), [harness and evals](../harness-and-evals.md) and [math.md](../math.md); results so far are listed in the [briefs index](README.md).
+
 Scope: text in, 2A03 APU control out, on an unmodified NTSC NES running 6502 assembly. Host tools are Rust. Every cycle and byte figure here is labeled as a measurement from a cited source, my arithmetic from cited constants, or an estimate. No figure in this brief has been measured on a linked ROM. Under the repository's parity rule, each one stays a design budget until a cartridge build measures it.
 
 ## 1. Thesis in plain language

@@ -267,7 +267,7 @@ See [architecture.md](architecture.md) sections 2 and 3 for the complete bank-by
 Assumptions, all **[estimate]** until replaced by Stage 2 / Stage 4 / Stage 5 measurements:
 
 - CPU clock: `1,789,773 Hz` NTSC **[source]** ([nesdev CPU](https://www.nesdev.org/wiki/CPU)).
-- Frame: `29,780.5` CPU cycles; NMI UI update planned at `<= 2,200` cycles/frame, leaving `92.6%` CPU for inference. The enforced limit is the `2,273`-cycle NTSC vblank; the measured stock peak is `2,214` on SXROM and `2,206` on MMC5 ([eval receipt](eval-receipts.json)), above the planning figure and 59 cycles inside the hard limit.
+- Frame: `29,780.5` CPU cycles; NMI UI update planned at `<= 2,200` cycles/frame, leaving `92.6%` CPU for inference. The enforced limit is the `2,273`-cycle NTSC vblank; the measured stock peak in the 70-token run is `2,210` on SXROM and `2,209` on MMC5 ([eval receipt](eval-receipts.json)), above the planning figure and 63 cycles inside the hard limit.
 - Non-MAC overhead (norms, softmax, RoPE, rescales, bank switches): ~15% on top of MAC cycles. Measured since (T2 80/80 on both mappers, [cost-model.md](cost-model.md)): non-MAC work is 76% on top of inner MAC cycles at t = 1 on SXROM and 74% on MMC5, rising to 116% and 109% at t = 24, so the table below understates seconds per token.
 
     seconds per token = MACs(t) * cycles_per_MAC * 1.15 / (1,789,773 * 0.926)

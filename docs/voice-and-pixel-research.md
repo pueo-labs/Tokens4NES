@@ -1,5 +1,7 @@
 # Speech, animated portraits and prompt-drawn pictures on the NES
 
+> **Status:** historical design study from Wave 66. Since delivered: [Pip's Radio Booth](voice-booth.md), the [native tile study](native-tile-study.md), the [graphics representation ceiling](graphics-ceiling.md) (E1) and the [stroke rasterizer timing](stroke-raster.md) (E2). Open work is [#77](https://github.com/pueo-labs/Tokens4NES/issues/77) and [#85](https://github.com/pueo-labs/Tokens4NES/issues/85).
+
 A speaking radio host and a drawing studio give the cartridge different prediction tasks. Both benefit from training for the final NES output and giving the game explicit control of time, palette, interruption and replay.
 
 ## A voice model with an expressive face
