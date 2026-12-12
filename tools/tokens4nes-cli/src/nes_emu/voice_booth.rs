@@ -22,9 +22,23 @@ fn step(n: &mut NesState, pad: u8) -> Result<(), String> {
     }
     Ok(())
 }
+/// Hold a pad state until the game has read the controller. The booth waits for
+/// VBlank by polling PPUSTATUS, so a read that races the flag skips a VBlank and
+/// leaves a frame without a $4016 read (a lag frame), on hardware and in MesenCE;
+/// a press or release only on that frame would be lost.
+fn hold(n: &mut NesState, pad: u8) -> Result<(), String> {
+    for _ in 0..4 {
+        let polls = n.pad_polls;
+        step(n, pad)?;
+        if n.pad_polls > polls {
+            return Ok(());
+        }
+    }
+    Err("Voice Booth stopped reading the controller".into())
+}
 fn tap(n: &mut NesState, button: u8) -> Result<(), String> {
-    step(n, button)?;
-    step(n, 0)
+    hold(n, button)?;
+    hold(n, 0)
 }
 pub(crate) fn pose(name: &str) -> u8 {
     match name {

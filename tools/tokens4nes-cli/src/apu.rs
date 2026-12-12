@@ -864,7 +864,7 @@ pub fn cmd_apu_render(args: &[String]) -> Result<(), String> {
     }
     let cfg = crate::nes_emu::RunConfig { max_frames: frames, record_apu: true, pad_events: pad, ..Default::default() };
     let r = crate::nes_emu::run_nes_rom(Path::new(&rom), cfg)?;
-    let start = from as u64 * crate::nes_emu::CYCLES_PER_FRAME;
+    let start = if from == 0 { 0 } else { r.frame_starts[from as usize - 1] };
     let hi = r.cpu_hi;
     let mem = move |a: u16| if a >= 0x8000 { hi[(a - 0x8000) as usize] } else { 0 };
     let samples = render_with(&r.apu_timed, start, r.total_cycles, &mem, filter);
@@ -1455,7 +1455,7 @@ mod tests {
 
 #[cfg(test)]
 mod emulator_stream_tests {
-    use crate::nes_emu::{CYCLES_PER_FRAME, RunConfig, run_nes_image};
+    use crate::nes_emu::{RunConfig, run_nes_image};
 
     /// A 32 KiB SXROM image whose reset code writes $4017, $4015 and a pulse note, then
     /// rewrites $4000 in a loop forever.
@@ -1492,7 +1492,8 @@ mod emulator_stream_tests {
         assert!(r.apu_timed.windows(2).all(|w| w[0].0 < w[1].0), "cycles strictly increase");
         let timed: Vec<_> = r.apu_timed.iter().filter(|e| e.1 != 0x4017).collect();
         for (t, f) in timed.iter().zip(&r.apu_writes) {
-            assert_eq!(f.0 as u64, t.0 / CYCLES_PER_FRAME, "frame stamp agrees with cycle stamp");
+            let frame = r.frame_starts.iter().filter(|&&s| s <= t.0).count();
+            assert_eq!(f.0 as usize, frame, "frame stamp agrees with cycle stamp");
         }
         assert_eq!(r.cpu_hi.len(), 32768);
         assert_eq!(r.cpu_hi[0], 0xA9);

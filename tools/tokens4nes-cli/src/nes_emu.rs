@@ -17,9 +17,45 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 pub const NTSC_CLOCK_HZ: f64 = 1_789_773.0;
+/// Nominal CPU cycles per NTSC frame (89,342 PPU dots / 3, rounded). Exact frame
+/// starts follow the PPU dot clock below; use `RunResult::frame_starts` for them.
 pub const CYCLES_PER_FRAME: u64 = 29_781;
-pub const VBLANK_START: u64 = 27_508;
 pub const NTSC_VBLANK_BUDGET: u64 = 2_273;
+
+// 2C02 dot clock (nesdev "PPU frame timing", "PPU rendering", "NMI"): 341 dots x
+// 262 scanlines, three dots per CPU cycle. A frame here ends when the PPU reaches
+// scanline 240 dot 0, the post-render line, which is where MesenCE raises its
+// end-of-frame event, so frame N and its controller input mean the same span of
+// CPU time in both emulators. Dots below count from that point.
+/// PPU dots per frame with rendering off, or on frames without the dot skip.
+pub const DOTS_PER_FRAME: u64 = 89_342;
+/// Where PPU events and CPU bus accesses fall inside a CPU cycle relative to the
+/// frame-end dot: 2 dots later. Measured, together with the constants below,
+/// by comparing per-frame RAM against MesenCE 2.2.1 over whole runs of four
+/// cartridges (`movie mesen-check --trace`); no other alignment matched all four.
+const PPU_ALIGN: u64 = 2;
+/// Scanline 241 dot 1: the VBlank flag sets and NMI fires if enabled.
+const VBLANK_SET_DOT: u64 = 341 + 1 + PPU_ALIGN;
+/// Pre-render scanline 261 dot 1: the VBlank flag clears.
+const VBLANK_CLEAR_DOT: u64 = 21 * 341 + 1 + PPU_ALIGN;
+/// Pre-render scanline dot 339: on every other frame with rendering enabled the
+/// PPU skips one dot here, so that frame is 89,341 dots.
+const ODD_SKIP_DOT: u64 = 21 * 341 + 339 + PPU_ALIGN;
+/// The dot skip applies in frames whose index has this parity (MesenCE's phase).
+const SKIP_FRAME_PARITY: u32 = 0;
+/// Dot inside a CPU cycle at which a bus access sees the PPU.
+const ACCESS_DOT: u64 = PPU_ALIGN;
+/// PPU position at power-on, in dots after the previous frame's end: scanline 0
+/// dot 6, so the first frame ends after 81,834 dots (27,278 CPU cycles), as
+/// MesenCE reports in `cpu.cycleCount` at its first end-of-frame event.
+const POWER_ON_DOT: u64 = DOTS_PER_FRAME - 81_834;
+/// CPU cycles of the reset sequence before the first opcode fetch (nesdev "CPU
+/// power up state", "CPU interrupts": 7 cycles).
+const RESET_CYCLES: u64 = 7;
+/// OAM DMA takes 513 cycles plus one alignment cycle when it would start on a
+/// CPU cycle of this parity, reset cycles included (nesdev "PPU registers",
+/// OAMDMA; the phase is MesenCE's).
+const DMA_ALIGN_PARITY: u64 = 0;
 
 const F_C: u8 = 0x01;
 const F_Z: u8 = 0x02;
@@ -31,6 +67,8 @@ const F_V: u8 = 0x40;
 const F_N: u8 = 0x80;
 
 pub(crate) mod beam;
+pub(crate) mod machine;
+pub(crate) mod snapshot;
 
 pub(crate) const NES_PAL_RGB: [[u8; 3]; 64] = [
     [84, 84, 84], [0, 30, 116], [8, 16, 144], [48, 0, 136],
@@ -52,7 +90,7 @@ pub(crate) const NES_PAL_RGB: [[u8; 3]; 64] = [
 ];
 
 #[allow(dead_code)]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EmittedToken {
     pub head_scratch: [i16; 4],
     pub pos: usize,
@@ -85,7 +123,7 @@ pub struct RunConfig {
 }
 
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RenderWork {
     pub frame: u32,
     pub cycles: u64,
@@ -131,6 +169,8 @@ pub struct RunResult {
     pub captured_fb: Option<Vec<u8>>,
     pub phase_cycles: [u64; 32],
     pub nmi_cycles: u64,
+    /// CPU cycle at which each frame after the first began (recorded with `record_apu`).
+    pub frame_starts: Vec<u64>,
     pub profile: Option<crate::profiler::Profiler>,
 }
 
@@ -317,6 +357,9 @@ struct NesState {
     prg_ram: Vec<u8>,
     exram: [u8; 1024],
     mapper: u8,
+    /// NROM only: header bit 0 of byte 6 selects vertical nametable mirroring. MMC1 and
+    /// MMC5 keep the fixed horizontal layout this emulator has always modelled.
+    nt_vertical: bool,
     // MMC1
     mmc1_sr: u8,
     mmc1_ctrl: u8,
@@ -342,10 +385,27 @@ struct NesState {
     ppu_buf: u8,
     nametable: [u8; 2048],
     palette: [u8; 32],
-    frame_cycle: u64,
+    /// PPU dots since the last frame end (scanline 240 dot 0).
+    frame_dot: u64,
+    /// Length of the current frame in dots: 89,342, or 89,341 after an odd-frame skip.
+    frame_len: u64,
+    /// PPU dots since power-on.
+    dot_clock: u64,
+    /// Bus accesses so far in the current instruction, and PPU dots already
+    /// advanced inside it (both reset when an instruction starts).
+    instr_bus: u64,
+    instr_dots: u64,
+    /// A $2002 read landed one dot before VBlank: this frame sets no flag and no NMI.
+    vbl_suppressed: bool,
+    /// Absolute dot of an NMI edge raised during the current instruction.
+    nmi_edge_dot: Option<u64>,
+    /// The NMI edge came in an instruction's last cycle: the 6502 polls NMI one
+    /// cycle earlier, so it is taken after the following instruction.
+    nmi_delayed: bool,
+    /// CPU RAM addresses written by the instruction (or NMI entry) last run.
+    instr_writes: Vec<u16>,
     frame_count: u32,
     nmi_pending: bool,
-    vblank_fired: bool,
     in_nmi: bool,
     nmi_start_cyc: u64,
     max_nmi_cyc: u64,
@@ -354,6 +414,8 @@ struct NesState {
     pad_state: u8,
     pad_shift: u8,
     pad_strobe: u8,
+    /// Controller 1 reads of $4016 since power-on. A frame with no new read is a lag frame.
+    pad_polls: u64,
     // Harness state
     cfg: RunConfig,
     tokens: Vec<EmittedToken>,
@@ -372,6 +434,7 @@ struct NesState {
     captured_fb: Option<Vec<u8>>,
     phase_cycles: [u64; 32],
     nmi_cycles: u64,
+    frame_starts: Vec<u64>,
     prof: Option<crate::profiler::Profiler>,
     // Vblank polling and late PPU writes (games without an NMI, wait companion checks)
     polled: bool,
@@ -393,9 +456,9 @@ impl NesState {
             return Err("invalid NES header".to_string());
         }
         let mapper = (raw[6] >> 4) | (raw[7] & 0xF0);
-        if mapper != 1 && mapper != 5 {
+        if mapper != 0 && mapper != 1 && mapper != 5 {
             return Err(format!(
-                "unsupported NES mapper {} (expected 1 SXROM or 5 MMC5)",
+                "unsupported NES mapper {} (expected 0 NROM, 1 SXROM or 5 MMC5)",
                 mapper
             ));
         }
@@ -447,6 +510,7 @@ impl NesState {
             prg_ram,
             exram: [0; 1024],
             mapper,
+            nt_vertical: mapper == 0 && raw[6] & 1 != 0,
             mmc1_sr: 0x10,
             mmc1_ctrl: 0x0C,
             mmc1_chr0: 0,
@@ -470,10 +534,17 @@ impl NesState {
             ppu_buf: 0,
             nametable: [0; 2048],
             palette: [0; 32],
-            frame_cycle: 0,
+            frame_dot: POWER_ON_DOT,
+            frame_len: DOTS_PER_FRAME,
+            dot_clock: 0,
+            instr_bus: 0,
+            instr_dots: 0,
+            vbl_suppressed: false,
+            nmi_edge_dot: None,
+            nmi_delayed: false,
+            instr_writes: Vec::new(),
             frame_count: 0,
             nmi_pending: false,
-            vblank_fired: false,
             in_nmi: false,
             nmi_start_cyc: 0,
             max_nmi_cyc: 0,
@@ -481,6 +552,7 @@ impl NesState {
             pad_state: 0,
             pad_shift: 0,
             pad_strobe: 0,
+            pad_polls: 0,
             cfg,
             tokens: Vec::new(),
             expect_idx: 0,
@@ -498,6 +570,7 @@ impl NesState {
             captured_fb: None,
             phase_cycles: [0u64; 32],
             nmi_cycles: 0,
+            frame_starts: Vec::new(),
             prof,
             polled: false,
             poll_prev: false,
@@ -506,6 +579,10 @@ impl NesState {
             late_ppu_writes: 0,
         };
         s.pc = s.read16(0xFFFC);
+        // The reset sequence takes RESET_CYCLES CPU cycles before the first opcode fetch.
+        s.cycles = RESET_CYCLES;
+        s.ppu_tick(RESET_CYCLES);
+        s.instr_bus = 0;
         Ok(s)
     }
 
@@ -515,9 +592,10 @@ impl NesState {
     }
 
     #[inline]
-    fn nt_mirror_offset(addr: u16) -> usize {
+    fn nt_mirror_offset(&self, addr: u16) -> usize {
         let a = (addr & 0x0FFF) as usize;
-        if a < 0x0800 { a & 0x03FF } else { 0x0400 | (a & 0x03FF) }
+        let upper = if self.nt_vertical { a & 0x0400 != 0 } else { a >= 0x0800 };
+        if upper { 0x0400 | (a & 0x03FF) } else { a & 0x03FF }
     }
 
     fn ppu_vram_read(&self, addr: u16) -> u8 {
@@ -525,7 +603,7 @@ impl NesState {
         if a < 0x2000 {
             self.chr_mem[a as usize]
         } else if a < 0x3F00 {
-            self.nametable[Self::nt_mirror_offset(a)]
+            self.nametable[self.nt_mirror_offset(a)]
         } else {
             let mut pidx = (a & 0x1F) as usize;
             if (pidx & 0x13) == 0x10 {
@@ -545,7 +623,7 @@ impl NesState {
             if self.cfg.watch_nametable.contains(&a) {
                 self.tile_writes.push((self.frame_count, a, val));
             }
-            self.nametable[Self::nt_mirror_offset(a)] = val;
+            self.nametable[self.nt_mirror_offset(a)] = val;
         } else {
             let mut pidx = (a & 0x1F) as usize;
             if (pidx & 0x13) == 0x10 {
@@ -556,13 +634,13 @@ impl NesState {
     }
 
     /// Record a PPU register or OAM DMA write made while rendering is enabled:
-    /// its offset into vblank, or a late write outside vblank.
+    /// its offset in CPU cycles into vblank, or a late write outside vblank.
     fn note_ppu_write(&mut self) {
         if self.ppumask & 0x18 == 0 {
             return;
         }
-        if self.frame_cycle >= VBLANK_START {
-            self.vblank_write_peak = self.vblank_write_peak.max(self.frame_cycle - VBLANK_START);
+        if (VBLANK_SET_DOT..VBLANK_CLEAR_DOT).contains(&self.frame_dot) {
+            self.vblank_write_peak = self.vblank_write_peak.max((self.frame_dot - VBLANK_SET_DOT) / 3);
         } else {
             self.late_ppu_writes += 1;
         }
@@ -589,11 +667,7 @@ impl NesState {
     fn render_rgb24(&self) -> Vec<u8> {
         let mut fb = vec![0u8; 256 * 240 * 3];
         let mut opaque = vec![false; 256 * 240];
-        let nt_base = if (self.ppuctrl & 0x02) != 0 {
-            0x0400
-        } else {
-            0x0000
-        };
+        let nt_base = self.nt_mirror_offset(0x2000 | (u16::from(self.ppuctrl & 0x03) << 10));
         let bg_chr_base = if (self.ppuctrl & 0x10) != 0 {
             0x1000usize
         } else {
@@ -745,6 +819,7 @@ impl NesState {
     }
 
     fn cpu_read(&mut self, addr: u16) -> u8 {
+        self.instr_bus += 1;
         if addr < 0x2000 {
             return self.ram[(addr & 0x07FF) as usize];
         }
@@ -752,6 +827,16 @@ impl NesState {
             match addr & 0x07 {
                 2 => {
                     self.polled = true;
+                    self.ppu_catch_up();
+                    // nesdev "PPU registers", PPUSTATUS race: a read one dot before the
+                    // flag sets sees it clear and the frame gets neither flag nor NMI; a
+                    // read in the CPU cycle that set it, before the 6502 has polled the
+                    // NMI line, sees it set and suppresses the NMI.
+                    if self.frame_dot + 1 == VBLANK_SET_DOT {
+                        self.vbl_suppressed = true;
+                    } else if self.nmi_edge_dot.is_some_and(|e| e + ACCESS_DOT > self.dot_clock) {
+                        self.nmi_pending = false;
+                    }
                     let v = self.ppustatus;
                     self.ppustatus &= !0x80;
                     self.ppu_latch = 0;
@@ -774,9 +859,12 @@ impl NesState {
             }
         }
         if addr == 0x4016 {
+            self.ppu_catch_up();
             if self.pad_strobe != 0 {
+                self.pad_polls += 1;
                 return if (self.pad_state & 0x80) != 0 { 1 } else { 0 };
             }
+            self.pad_polls += 1;
             let bit = if (self.pad_shift & 0x80) != 0 { 1 } else { 0 };
             self.pad_shift = (self.pad_shift << 1) | 1;
             return bit;
@@ -812,7 +900,9 @@ impl NesState {
             return self.prg_ram[rbank * 8192 + ((addr - 0x6000) as usize)];
         }
         if addr >= 0x8000 {
-            return if self.mapper == 1 {
+            return if self.mapper == 0 {
+                self.prg_rom[usize::from(addr - 0x8000) % self.prg_rom.len()]
+            } else if self.mapper == 1 {
                 self.prg_rom[self.sxrom_prg_addr(addr)]
             } else {
                 self.mmc5_read_8000(addr)
@@ -913,11 +1003,13 @@ impl NesState {
     }
 
     fn cpu_write(&mut self, addr: u16, val: u8) {
+        self.instr_bus += 1;
         if addr >= 0x4000 && self.cfg.record_apu && is_sound_register(self.mapper, addr) {
             self.apu_timed.push((self.cycles, addr, val));
         }
         if addr < 0x2000 {
             let zp = (addr & 0x07FF) as usize;
+            self.instr_writes.push(zp as u16);
             self.ram[zp] = val;
             if self.cfg.watch_ram.is_some_and(|(lo,hi)| lo <= zp as u16 && zp as u16 <= hi) {
                 self.ram_writes.push((self.frame_count, zp as u16, val));
@@ -936,12 +1028,21 @@ impl NesState {
             }
             return;
         }
-        if addr < 0x4000 && !matches!(addr & 7, 0..=2) {
-            self.note_ppu_write();
-        }
         if addr < 0x4000 {
+            self.ppu_catch_up();
+            if !matches!(addr & 7, 0..=2) {
+                self.note_ppu_write();
+            }
             match addr & 0x07 {
-                0 => self.ppuctrl = val,
+                0 => {
+                    // nesdev "PPU registers", PPUCTRL: turning NMI on while the VBlank
+                    // flag is still set raises an NMI at once.
+                    if self.ppuctrl & 0x80 == 0 && val & 0x80 != 0 && self.ppustatus & 0x80 != 0 {
+                        self.nmi_pending = true;
+                        self.nmi_edge_dot = Some(self.dot_clock);
+                    }
+                    self.ppuctrl = val;
+                }
                 1 => self.ppumask = val,
                 3 => self.oamaddr = val,
                 4 => {
@@ -979,21 +1080,26 @@ impl NesState {
         }
         if addr == 0x4014 {
             if self.cfg.profile_render && self.in_nmi { self.current_render.dma += 1; }
+            // nesdev "PPU registers", OAMDMA: 513 cycles, plus one alignment cycle
+            // on every other CPU cycle (DMA_ALIGN_PARITY).
+            self.ppu_catch_up();
+            let dma = 513 + u64::from((self.cycles + self.instr_bus) % 2 == DMA_ALIGN_PARITY);
             let base = (val as u16) << 8;
             for i in 0..256u16 {
                 let b = self.cpu_read(base + i);
                 let idx = self.oamaddr.wrapping_add(i as u8) as usize;
                 self.oam[idx] = b;
             }
-            self.cycles += 513;
+            self.cycles += dma;
             if let Some(p) = &mut self.prof {
-                p.on_dma(513, self.in_nmi, self.ram[0x44]);
+                p.on_dma(dma, self.in_nmi, self.ram[0x44]);
             }
-            self.frame_cycle += 513;
+            self.ppu_tick(dma);
             self.note_ppu_write();
             return;
         }
         if addr == 0x4016 {
+            self.ppu_catch_up();
             self.pad_strobe = val & 1;
             if self.pad_strobe != 0 {
                 self.pad_shift = self.pad_state;
@@ -1084,6 +1190,7 @@ impl NesState {
 
     #[inline]
     fn push(&mut self, v: u8) {
+        self.instr_writes.push(0x0100 + u16::from(self.sp));
         self.ram[0x0100 + (self.sp as usize)] = v;
         self.sp = self.sp.wrapping_sub(1);
     }
@@ -1174,6 +1281,7 @@ impl NesState {
     fn step_cpu(&mut self) {
         if self.nmi_pending {
             self.nmi_pending = false;
+            self.instr_writes.clear();
             self.in_nmi = true;
             self.nmi_start_cyc = self.cycles;
             let pc = self.pc;
@@ -1184,13 +1292,17 @@ impl NesState {
             self.p |= F_I;
             self.pc = self.read16(0xFFFA);
             self.cycles += 7;
-            self.frame_cycle += 7;
+            self.ppu_tick(7);
             if let Some(p) = &mut self.prof {
                 p.on_nmi_entry(7);
             }
             return;
         }
 
+        self.instr_bus = 0;
+        self.instr_dots = 0;
+        self.instr_writes.clear();
+        self.nmi_edge_dot = None;
         let (pc0, nmi0, ntok0, preset0) = (self.pc, self.in_nmi, self.tokens.len(), self.preset_injected);
         let op = self.fetch();
         let mut cyc = 2u64;
@@ -1474,19 +1586,78 @@ impl NesState {
         if self.in_nmi {
             self.nmi_cycles += cyc;
         }
-        self.frame_cycle += cyc;
-        if !self.vblank_fired && self.frame_cycle >= VBLANK_START {
-            self.vblank_fired = true;
-            self.ppustatus |= 0x80;
-            if (self.ppuctrl & 0x80) != 0 {
-                self.nmi_pending = true;
-            }
+        let rest = 3 * cyc - self.instr_dots;
+        let delayed = std::mem::take(&mut self.nmi_delayed);
+        self.ppu_dots(rest);
+        // nesdev "CPU interrupts": NMI is polled before the last cycle of an
+        // instruction, so an edge inside that cycle waits one more instruction.
+        if let Some(edge) = self.nmi_edge_dot
+            && self.nmi_pending
+            && edge + 3 > self.dot_clock
+        {
+            self.nmi_pending = false;
+            self.nmi_delayed = true;
         }
-        if self.frame_cycle >= CYCLES_PER_FRAME {
-            self.frame_cycle -= CYCLES_PER_FRAME;
-            self.vblank_fired = false;
-            self.ppustatus &= !0x80;
-            self.on_frame_boundary();
+        if delayed {
+            self.nmi_pending = true;
+        }
+    }
+
+    /// Bring the PPU up to the bus access in progress before a PPU register,
+    /// OAM DMA or controller port access. The access is taken to be the
+    /// instruction's `instr_bus`-th bus cycle (dummy reads and stack or
+    /// zero-page pointer accesses are not counted, which leaves absolute and
+    /// indexed register accesses exact) and sees the PPU `ACCESS_DOT` dots into it.
+    fn ppu_catch_up(&mut self) {
+        let target = 3 * self.instr_bus.saturating_sub(1) + ACCESS_DOT;
+        if target > self.instr_dots {
+            let n = target - self.instr_dots;
+            self.instr_dots = target;
+            self.ppu_dots(n);
+        }
+    }
+
+    /// Advance the PPU by `cyc` whole CPU cycles (NMI entry, OAM DMA).
+    fn ppu_tick(&mut self, cyc: u64) {
+        self.ppu_dots(3 * cyc);
+    }
+
+    /// Advance the PPU dot clock, raising every timing event crossed on the way:
+    /// VBlank set (and NMI), VBlank clear, the odd-frame dot skip and the frame end.
+    fn ppu_dots(&mut self, dots: u64) {
+        let mut left = dots;
+        while left > 0 {
+            let prev = self.frame_dot;
+            let step = left.min(self.frame_len - prev);
+            self.frame_dot += step;
+            self.dot_clock += step;
+            left -= step;
+            let crossed = |t: u64| prev < t && t <= prev + step;
+            if crossed(VBLANK_SET_DOT) {
+                if self.vbl_suppressed {
+                    self.vbl_suppressed = false;
+                } else {
+                    self.ppustatus |= 0x80;
+                    if (self.ppuctrl & 0x80) != 0 {
+                        self.nmi_pending = true;
+                        self.nmi_edge_dot = Some(self.dot_clock - (self.frame_dot - VBLANK_SET_DOT));
+                    }
+                }
+            }
+            if crossed(VBLANK_CLEAR_DOT) {
+                self.ppustatus &= !0x80;
+            }
+            if crossed(ODD_SKIP_DOT) && self.frame_count & 1 == SKIP_FRAME_PARITY && self.ppumask & 0x18 != 0 {
+                self.frame_len = DOTS_PER_FRAME - 1;
+            }
+            if self.frame_dot >= self.frame_len {
+                self.frame_dot = 0;
+                self.frame_len = DOTS_PER_FRAME;
+                if self.cfg.record_apu {
+                    self.frame_starts.push(self.dot_clock.div_ceil(3));
+                }
+                self.on_frame_boundary();
+            }
         }
     }
 }
@@ -1599,6 +1770,7 @@ fn run_state(mut s: NesState) -> Result<RunResult, String> {
         captured_fb: s.captured_fb,
         phase_cycles: s.phase_cycles,
         nmi_cycles: s.nmi_cycles,
+        frame_starts: s.frame_starts,
         profile: s.prof,
     })
 }
@@ -1673,5 +1845,153 @@ mod prg_ram_tests {
             s.cpu_write(0xE000, 0);
         }
         assert_eq!(s.cpu_read(0x6123), 0x55, "a write while disabled must not land");
+    }
+}
+
+/// 2C02 and 2A03 timing, each test citing the behavior it pins. Frame ends are
+/// also cross-checked against MesenCE by `movie mesen-check --trace` and the
+/// `mesen-route` CI stage.
+#[cfg(test)]
+mod ppu_timing_tests {
+    use super::*;
+
+    /// A 32 KiB NROM image of NOPs with every vector at $8000.
+    fn nops(record_apu: bool) -> NesState {
+        let mut rom = vec![0xEAu8; 16 + 32768];
+        rom[..16].fill(0);
+        rom[..6].copy_from_slice(b"NES\x1a\x02\x00");
+        let v = rom.len() - 6;
+        rom[v..].copy_from_slice(&[0x00, 0x80, 0x00, 0x80, 0x00, 0x80]);
+        NesState::from_bytes(&rom, RunConfig { record_apu, ..Default::default() }).unwrap()
+    }
+
+    fn frame_starts(rendering: bool, frames: usize) -> Vec<u64> {
+        let mut s = nops(true);
+        s.ppumask = if rendering { 0x18 } else { 0 };
+        while s.frame_starts.len() < frames {
+            s.ppu_tick(1);
+        }
+        s.frame_starts
+    }
+
+    #[test]
+    fn frames_end_on_the_post_render_line_where_mesence_does() {
+        // 341 x 262 = 89,342 dots, three per CPU cycle (nesdev "PPU frame
+        // timing"). The first frame ends at scanline 240 after 27,278 cycles;
+        // these are the `cpu.cycleCount` values MesenCE 2.2.1 reports at its
+        // end-of-frame events with rendering off.
+        assert_eq!(frame_starts(false, 4), vec![27_278, 57_059, 86_840, 116_620]);
+        // With rendering on, every other pre-render line is one dot short
+        // (nesdev "PPU frame timing", odd frames), so frames alternate 29,781
+        // and 29,780 cycles: MesenCE's values for a ROM that renders at once.
+        assert_eq!(frame_starts(true, 5), vec![27_278, 57_059, 86_839, 116_620, 146_400]);
+    }
+
+    #[test]
+    fn vblank_sets_on_scanline_241_and_clears_on_the_pre_render_line() {
+        // nesdev "PPU frame timing": the VBlank flag sets at dot 1 of scanline
+        // 241 (and NMI fires if PPUCTRL bit 7 is on) and clears at dot 1 of the
+        // pre-render line.
+        let mut s = nops(false);
+        s.ppuctrl = 0x80;
+        s.frame_dot = 0;
+        s.ppu_dots(VBLANK_SET_DOT - 1);
+        assert_eq!((s.ppustatus & 0x80, s.nmi_pending), (0, false));
+        s.ppu_dots(1);
+        assert_eq!((s.ppustatus & 0x80, s.nmi_pending), (0x80, true));
+        s.ppu_dots(VBLANK_CLEAR_DOT - VBLANK_SET_DOT);
+        assert_eq!(s.ppustatus & 0x80, 0);
+        assert_eq!(VBLANK_CLEAR_DOT - VBLANK_SET_DOT, 20 * 341, "VBlank lasts 20 scanlines");
+    }
+
+    /// Put the PPU so that a `$2002` read as the instruction's `bus`-th access
+    /// lands `offset` dots after the VBlank flag would set.
+    fn read_status_at(offset: i64, bus: u64) -> (NesState, u8) {
+        let mut s = nops(false);
+        s.ppuctrl = 0x80;
+        s.ppustatus = 0;
+        s.nmi_pending = false;
+        s.frame_dot = (VBLANK_SET_DOT as i64 + offset - (3 * (bus as i64 - 1) + ACCESS_DOT as i64)) as u64;
+        s.instr_bus = bus - 1;
+        s.instr_dots = 0;
+        s.nmi_edge_dot = None;
+        let v = s.cpu_read(0x2002);
+        (s, v)
+    }
+
+    #[test]
+    fn ppustatus_read_races_vblank_as_documented() {
+        // nesdev "PPU registers", PPUSTATUS: "Reading one PPU clock before reads
+        // it as clear and never sets the flag or generates NMI for that frame."
+        let (mut s, v) = read_status_at(-1, 4);
+        assert_eq!(v & 0x80, 0);
+        s.ppu_dots(30);
+        assert_eq!((s.ppustatus & 0x80, s.nmi_pending), (0, false));
+        // "Reading on the same PPU clock or one later reads it as set, clears
+        // it, and suppresses the NMI for that frame": within the CPU cycle that
+        // set it, before the 6502 polled the NMI line.
+        for at in [0, 1] {
+            let (s, v) = read_status_at(at, 4);
+            assert_eq!((v & 0x80, s.ppustatus & 0x80, s.nmi_pending), (0x80, 0, false), "read {at} dots after");
+        }
+        // A read in a later cycle than the edge sees the flag and the NMI stays.
+        let (s, v) = read_status_at(4, 4);
+        assert_eq!((v & 0x80, s.nmi_pending), (0x80, true));
+    }
+
+    #[test]
+    fn enabling_nmi_inside_vblank_fires_it_at_once() {
+        // nesdev "PPU registers", PPUCTRL: setting bit 7 while the VBlank flag
+        // is set generates an NMI immediately.
+        let mut s = nops(false);
+        s.ppustatus = 0x80;
+        s.ppuctrl = 0;
+        s.cpu_write(0x2000, 0x80);
+        assert!(s.nmi_pending);
+        let mut quiet = nops(false);
+        quiet.ppustatus = 0;
+        quiet.cpu_write(0x2000, 0x80);
+        assert!(!quiet.nmi_pending);
+    }
+
+    #[test]
+    fn nmi_edge_in_an_instructions_last_cycle_waits_one_instruction() {
+        // nesdev "CPU interrupts": interrupts are polled before the final cycle
+        // of an instruction, so an NMI that arrives in that cycle is taken after
+        // the next instruction. NOP is 2 cycles: dots 0-2 and 3-5.
+        for (edge, taken_after) in [(2u64, 1u32), (5, 2)] {
+            let mut s = nops(false);
+            s.ppuctrl = 0x80;
+            s.frame_dot = VBLANK_SET_DOT - edge;
+            let mut n = 0;
+            while !s.nmi_pending {
+                s.step_cpu();
+                n += 1;
+            }
+            assert_eq!(n, taken_after, "edge {edge} dots into the NOP");
+        }
+    }
+
+    #[test]
+    fn oam_dma_costs_513_or_514_cycles() {
+        // nesdev "PPU registers", OAMDMA: 513 cycles, plus 1 alignment cycle on
+        // every other CPU cycle. Counting the 7 reset cycles, that is a DMA that
+        // would start on an even cycle here (the phase MesenCE uses).
+        for (start, cost) in [(100u64, 514u64), (101, 513)] {
+            let mut s = nops(false);
+            s.cycles = start - 4;
+            s.instr_bus = 3;
+            s.cpu_write(0x4014, 0x02);
+            assert_eq!(s.cycles - (start - 4), cost);
+        }
+    }
+
+    #[test]
+    fn the_cpu_starts_after_the_reset_sequence() {
+        // nesdev "CPU interrupts": reset takes 7 cycles before the first fetch.
+        let s = nops(false);
+        assert_eq!(s.cycles, RESET_CYCLES);
+        assert_eq!(s.dot_clock, 3 * RESET_CYCLES);
+        assert_eq!(s.frame_dot, POWER_ON_DOT + 3 * RESET_CYCLES);
     }
 }

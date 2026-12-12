@@ -26,7 +26,7 @@ The source is 64 bitmap drawings from each of 58 Quick Draw categories. Each dow
 
 [SUN BESIDE MOON](captures/imagine/sun-beside-moon.png) gives the same pixels as SUN AND MOON, including the placement of both subjects. The [unseen spelling ZXQ VORTEX](captures/imagine/zxq-vortex.png) also produces pixels. Accepting free text is demonstrated. Recognizing arbitrary subjects remains an open model-quality problem. For example, the bicycle lacks two clear wheels, and the whale resembles the bicycle. The full fixed panel preserves both misses.
 
-The seed-one CAT remix changed 57 of 1,024 logical pixels. The same seed reproduced the complete screen. Controller submission to a verified visible picture took 34 to 108 emulator frames on this panel, with native tile, palette and pattern parity passing.
+The seed-one CAT remix changed 57 of 1,024 logical pixels. The same seed reproduced the complete screen. Controller submission to a verified visible picture took 33 to 107 emulator frames on this panel, with native tile, palette and pattern parity passing.
 
 The quality bench scores silhouette intersection over union against the last eight drawings of each subject. A score of 1 means identical foreground pixels. Each reference drawing is resampled to 26 by 26 and centered. Drawing ink starts at level 40 of 255. Any nonzero decoder pixel counts as foreground. The fixed control uses the same silhouette for every prompt, keeping positions inked in at least one quarter of training images. The retrieval control compares caption features and selects a single central training drawing from the closest class. All three use the same test images.
 

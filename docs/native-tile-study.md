@@ -1,6 +1,6 @@
 # How much game art survives a learned NES tile vocabulary?
 
-The 192-entry vocabulary preserves 95.73% of background pixel indices on three held-out game screens. Most of those screens are flat color. On the 753 cells containing an edge, letter or texture, retention falls to **83.68%**. On the 395 nonuniform cells whose exact pattern never appeared in the seven training games, it falls to **71.68%**, with zero exact tile matches. The matcher had the original drawing and could pick the lowest-error token for every position. A text predictor using these same entries inherits that ceiling under the same palette and metric. [Counts, hashes and inputs](captures/tile-study/report.json).
+The 192-entry vocabulary preserves 95.72% of background pixel indices on three held-out game screens. Most of those screens are flat color. On the 753 cells containing an edge, letter or texture, retention falls to **83.62%**. On the 395 nonuniform cells whose exact pattern never appeared in the seven training games, it falls to **71.53%**, with zero exact tile matches. The matcher had the original drawing and could pick the lowest-error token for every position. A text predictor using these same entries inherits that ceiling under the same palette and metric. [Counts, hashes and inputs](captures/tile-study/report.json).
 
 ## A court whose lines disappear
 
@@ -10,7 +10,7 @@ The 192-entry vocabulary preserves 95.73% of background pixel indices on three h
 | ![Original Turtle pond, landscape and status text](captures/tile-study/turtle-source.png) | ![Reconstructed Turtle pond with damaged lettering](captures/tile-study/turtle-192.png) |
 | ![Original Second Shift music controls and headings](captures/tile-study/second_shift-source.png) | ![Reconstructed music controls with partially legible headings](captures/tile-study/second_shift-192.png) |
 
-Tin Roof keeps its sky, court and lower border colors. The converging sidelines disappear and the net becomes a pair of short marks. Cell (4, 13), counting from the upper left, loses 36 of its 64 pixel indices even with its best token. Turtle preserves 102 of 216 nonuniform cells exactly, the strongest of the three screens. Second Shift preserves 81 of 221 and Tin Roof preserves 47 of 316. The damaged labels illustrate how one incorrect stroke can cost a whole letter. Sprites are hidden in both columns to isolate the background.
+Tin Roof keeps its sky, court and lower border colors. The converging sidelines disappear and the net becomes a pair of short marks. Cell (4, 13), counting from the upper left, loses 36 of its 64 pixel indices even with its best token. Turtle preserves 101 of 215 nonuniform cells exactly, the strongest of the three screens. Second Shift preserves 81 of 222 and Tin Roof preserves 47 of 316. The damaged labels illustrate how one incorrect stroke can cost a whole letter. Sprites are hidden in both columns to isolate the background.
 
 ## Which games taught the vocabulary
 
@@ -37,10 +37,10 @@ Start with the four possible solid tiles. Repeatedly add the candidate with the 
 
 | Entries | CHR bytes | All pixels retained | Nonuniform pixels retained | Exact nonuniform tiles / 753 | Unseen nonuniform pixels retained |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4 solid fills | 64 | 91.26% | 66.56% | 0 | 68.07% |
-| 64 | 1,024 | 94.82% | 80.20% | 96 | 70.89% |
-| 128 | 2,048 | 95.50% | 82.77% | 191 | 71.31% |
-| 192 | 3,072 | 95.73% | 83.68% | 229 | 71.68% |
+| 4 solid fills | 64 | 91.26% | 66.57% | 0 | 67.95% |
+| 64 | 1,024 | 94.80% | 80.13% | 95 | 70.76% |
+| 128 | 2,048 | 95.47% | 82.69% | 190 | 71.17% |
+| 192 | 3,072 | 95.72% | 83.62% | 229 | 71.53% |
 
 The figures pool 2,880 placed tiles from three frames. Each occurrence carries equal weight, including a repeated glyph. The solid-fill baseline reproduces all 2,127 uniform tiles exactly. The nonuniform columns remove them, and the unseen column additionally removes recurring patterns encountered during training. These are native index scores before palette mapping or left-edge clipping. Different palette indices can produce the same displayed color.
 

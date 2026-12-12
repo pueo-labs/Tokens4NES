@@ -93,7 +93,7 @@ Shared constants: 29,780 cycles per frame x about 0.92 available is about **27,4
 - Scoring: sparse hashed text features x exemplars. With about 30 active features and 928 exemplars, that is 27,840 signed byte adds. At an estimated 20 cycles per add, about 557K cycles, or **about 20 frames**. A per-class two-stage score (58 classes, then 16 exemplars) cuts this about 15 times.
 - Display: 16 nametable bytes plus at most 4 attribute bytes per object, which fits one vblank.
 - **Estimated first picture: under 30 frames (0.5 s)** after Start.
-- Open question: the tile study shows 83.68% nonuniform-pixel retention with a 192-entry vocabulary on game screens. Line drawings have not been measured; Experiment 1 measures them.
+- Open question: the tile study shows 83.62% nonuniform-pixel retention with a 192-entry vocabulary on game screens. Line drawings have not been measured; Experiment 1 measures them.
 
 ### 3.3 R2, stroke programs rasterized into CHR-RAM
 - Storage: points per Quick Draw drawing after RDP were not measured here. **Assume about 40**, packed in about 1.5 bytes each as 5-bit dx, 5-bit dy and pen bits, so about 60 bytes per drawing. 928 drawings are about **56 KB**; 2,784 are about **167 KB**.
@@ -145,7 +145,7 @@ Metric: exact checks read from the nametable and attribute table, plus human ver
 Kill: the error rate is not lower than with the current layout rules. In that case the parser, not the representation, is the bottleneck.
 
 **E5. Learned constrained codebook vs greedy vocabulary.**
-Hypothesis: a codebook learned with FSQ-style factorized codes and an edge-continuity loss beats the tile study's greedy 192-entry vocabulary on unseen nonuniform-pixel retention (71.68% baseline) and on stroke breaks, at equal CHR bytes.
+Hypothesis: a codebook learned with FSQ-style factorized codes and an edge-continuity loss beats the tile study's greedy 192-entry vocabulary on unseen nonuniform-pixel retention (71.53% baseline) and on stroke breaks, at equal CHR bytes.
 Kill: a gain under 2 percentage points with no reduction in breaks.
 
 **E6. Quality-mode refinement curve.**

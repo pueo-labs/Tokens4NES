@@ -36,7 +36,7 @@ All speech writes from the frame of the last token through silence are serialize
 | Caption | APU writes | SHA-256 |
 | --- | ---: | --- |
 | She was a little gir | 125 | `f46d8badf4ac5f95bcf9bc0fba097745270569135f6a1cbf1f2eb040a14801ad` |
-| He lived in a | 86 | `de4e71540b2d7de3222e5244697c3c1f579bb5df11058c40f76a3df8375aa027` |
-| Once upon a time, | 110 | `fcdb82d1d29621c27c9662710e418654d1df8cb429a75cdd88f0f9c988537b81` |
+| He lived in a | 86 | `451ccbfbba1215acd614a4ae5262111b57a19230248ff97e90ade1a904c8d973` |
+| Once upon a time, | 110 | `311a79a73ede2500e154a1ba82f451c41ab2e78caf1f8d21461e13ea0978e0f8` |
 
 [Voice Booth](voice-booth.md) adds a separate learned word-context cartridge and synchronized portrait. The measurements above describe Signal Voice.
