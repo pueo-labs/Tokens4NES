@@ -99,6 +99,9 @@ jobs:
       - name: Waves 10-11 - Notice Board, Museum & Comet Dispatch Kit Games
         run: cargo t4n ci kit
 
+      - name: Wave 86 - Idea Forge Evidence, Dual-Mapper Card Parity & Corrupted-Model Control
+        run: cargo t4n ci idea-forge
+
       - name: Waves 13-15, 24 & 29-30 - Chat, Painter, Voice, Club, Low Water, Nowhere AM, Turtle, Pulse Deck & PI-6502
         run: cargo t4n ci research
 

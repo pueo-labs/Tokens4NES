@@ -94,6 +94,8 @@ Run `tokens4nes-cli mesen-kit --mesen /path/to/Mesen` after `build-all`. Use `--
 
 Signal Voice's authored route plays its chime. PULSE DECK starts inference automatically and its cancel route returns to the running beat with Auto off. Agent Studio offers cancellation and agent settings, with no authored substitute for a generated chat response.
 
+Idea Forge drafts titles with its own student under a constrained decoder, so its live route types the words in the prompt column (`MOON`) on the controller keyboard and takes the expected tokens of the first card from `idea_forge::forge` with the student tables in `build/idea-forge/tables`. The bound ends between the first card's last title token and the second card's first one: frame 9000 on SXROM and 6800 on MMC5. Its authored route opens the empty gallery and its cancel route stops the run with B before the first title token. Full ten-card parity, the stop route, the battery round trip and a corrupted-model control run in the Rust console (`idea-forge check`, CI stage `idea-forge`); see [idea-forge.md](idea-forge.md#verification).
+
 The internal Rust emulator also exercises each kit cartridge. CI compares this table with the routes accepted by the independent run. Each live row requires exact reference tokens and rejection of a planted incorrect CRC.
 
 <!-- kit-coverage-begin -->
@@ -116,6 +118,8 @@ The internal Rust emulator also exercises each kit cartridge. CI compares this t
 | second_shift | authored |
 | pi_harness | live, cancel |
 | tin_roof | authored |
+| idea_forge | live, authored, cancel |
+| idea_forge_mmc5 | live, authored, cancel |
 <!-- kit-coverage-end -->
 
 ### Studio system-prompt editor

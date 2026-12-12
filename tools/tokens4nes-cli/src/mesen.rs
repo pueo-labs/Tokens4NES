@@ -911,7 +911,11 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
         }
         let pad_file = scratch.0.join("pad.txt");
         fs::write(&pad_file, pads).map_err(|e| e.to_string())?;
-        let tokens = if *route == "live" {
+        let tokens = if *route == "live" && name.starts_with("idea_forge") {
+            // Idea Forge drafts with its own student under a constrained decoder;
+            // the prompt field holds the typed words.
+            crate::idea_forge::cart::live_tokens(prompt)?
+        } else if *route == "live" {
             let mut ids = vec![1];
             for id in prompt.split(',') {
                 ids.push(id.parse().map_err(|_| format!("invalid prompt {prompt}"))?);
@@ -933,11 +937,14 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
                 writeln!(expected, "{pos} {id} 0x{crc:04X}").unwrap();
             }
             let case = format!("{name}-{route}-{control}");
+            // Wall-clock bound: 90 s, or 50 frames a second for long routes such as
+            // Idea Forge's first title, since the driver reads memory every frame.
+            let wall = 90.max(frames / 50);
             let case_dir = RunDirectory::create(&scratch.0)?;
             let expect_file = case_dir.0.join("expect.txt");
             fs::write(&expect_file, expected).map_err(|e| e.to_string())?;
             let run = run_mesen_case(binary, rom, script, &format!("kit-{route}"),
-                &expect_file, Some(&pad_file), frames, 90, None, &case, &case_dir.0.join("case.json"))?;
+                &expect_file, Some(&pad_file), frames, wall, None, &case, &case_dir.0.join("case.json"))?;
             if run.exit_code != code {
                 return Err(format!("{case}: expected {code}, got {}: {}", run.exit_code, run.receipt));
             }

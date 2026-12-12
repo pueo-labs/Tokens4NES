@@ -22,6 +22,7 @@ pub const HEADER: usize = 11;
 pub const KIND_PICTURE: u8 = 1;
 pub const KIND_SONG: u8 = 2;
 pub const KIND_STORY: u8 = 3;
+pub const KIND_CARD: u8 = 4;
 
 /// Where one cartridge keeps its gallery inside the 32 KiB image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +49,42 @@ pub const IMAGINE: Gallery =
 /// Pulse Deck songs: PRG-RAM bank 3, KV positions 60-83 that the cartridge never reaches.
 pub const PULSE_DECK: Gallery =
     Gallery { cart: 2, name: "pulse_deck", kind: KIND_SONG, bank: 3, slots: 64, stride: 128, max_len: SONG_BYTES };
-pub const GALLERIES: [Gallery; 2] = [IMAGINE, PULSE_DECK];
+/// Idea Forge cards: PRG-RAM bank 3 $6000-$6FFF, KV positions 60-83 that the
+/// cartridge never reaches (`examples/idea_forge/screens.inc`).
+pub const IDEA_FORGE: Gallery =
+    Gallery { cart: 3, name: "idea_forge", kind: KIND_CARD, bank: 3, slots: 64, stride: 64, max_len: CARD_MAX };
+pub const GALLERIES: [Gallery; 3] = [IMAGINE, PULSE_DECK, IDEA_FORGE];
+
+/// Card payload: seed (2, little-endian), the 12-byte card record, typed length,
+/// typed text (0-16 bytes). See docs/save-format.md.
+pub const CARD_MAX: usize = 2 + 12 + 1 + 16;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedCard {
+    pub seed: u16,
+    pub card: [u8; 12],
+    pub words: String,
+}
+
+impl SavedCard {
+    pub fn decode(p: &[u8]) -> Result<Self, String> {
+        if p.len() < 15 || p.len() != 15 + usize::from(p[14]) || p[14] > 16 {
+            return Err("card payload length does not match its text".into());
+        }
+        let words = String::from_utf8(p[15..].to_vec()).map_err(|_| "card text is not ASCII".to_string())?;
+        Ok(SavedCard { seed: u16::from_le_bytes([p[0], p[1]]), card: p[2..14].try_into().unwrap(), words })
+    }
+    pub fn encode(&self) -> Result<Vec<u8>, String> {
+        if self.words.len() > 16 || !self.words.bytes().all(|b| b == b' ' || b.is_ascii_uppercase()) {
+            return Err("card words: up to 16 capital letters and spaces".into());
+        }
+        let mut p = self.seed.to_le_bytes().to_vec();
+        p.extend(self.card);
+        p.push(self.words.len() as u8);
+        p.extend(self.words.bytes());
+        Ok(p)
+    }
+}
 
 pub fn gallery_named(name: &str) -> Option<Gallery> {
     let key = name.replace('-', "_");
@@ -472,7 +508,7 @@ fn galleries_in(sav: &[u8], forced: Option<Gallery>) -> Result<Vec<Gallery>, Str
         .filter(|g| (0..g.slots).any(|s| matches!(read_slot(sav, g, s), Slot::Valid { .. })))
         .collect();
     if found.is_empty() {
-        return Err("no valid gallery slot found; pass --cart imagine or --cart pulse-deck to list damaged slots".into());
+        return Err("no valid gallery slot found; pass --cart imagine, --cart pulse-deck or --cart idea-forge to list damaged slots".into());
     }
     Ok(found)
 }
@@ -500,7 +536,7 @@ pub fn export(sav: &[u8], out: &Path, opts: &ExportOptions) -> Result<Value, Str
                 }
                 Slot::Valid { seq, crc, payload } => {
                     entry.insert("status".into(), json!("valid"));
-                    entry.insert("kind".into(), json!(["", "picture", "song", "story"][usize::from(g.kind)]));
+                    entry.insert("kind".into(), json!(["", "picture", "song", "story", "card"][usize::from(g.kind)]));
                     entry.insert("seq".into(), json!(seq));
                     entry.insert("length".into(), json!(payload.len()));
                     entry.insert("crc16".into(), json!(format!("{crc:04X}")));
@@ -540,6 +576,20 @@ pub fn export(sav: &[u8], out: &Path, opts: &ExportOptions) -> Result<Value, Str
                             entry.insert("tokens".into(), json!(ids));
                             if let Some(t) = &tokenizer {
                                 let text = t.decode_ids(&ids.iter().map(|&i| usize::from(i)).collect::<Vec<_>>());
+                                entry.insert("text".into(), json!(write_file(out, &format!("{stem}.txt"), text.as_bytes())?));
+                            }
+                        }
+                        KIND_CARD => {
+                            let c = SavedCard::decode(&payload)?;
+                            entry.insert("seed".into(), json!(format!("{:04X}", c.seed)));
+                            entry.insert("words".into(), json!(c.words));
+                            entry.insert("card".into(), json!(c.card));
+                            if let Some(t) = &tokenizer {
+                                let lex = crate::idea_forge::Lexicon::new(t)?;
+                                let card = crate::idea_forge::Card::from_bytes(&c.card);
+                                let header = format!("SAVED CARD    SLOT {:02}", slot + 1);
+                                let rows = crate::idea_forge::card_rows(&lex, &card, &header, c.seed, &c.words);
+                                let text: String = rows.values().map(|r| format!("{}\n", r.trim_end())).collect();
                                 entry.insert("text".into(), json!(write_file(out, &format!("{stem}.txt"), text.as_bytes())?));
                             }
                         }
@@ -603,6 +653,13 @@ pub fn import(dir: &Path, base: Option<&[u8]>) -> Result<Vec<u8>, String> {
                 pic.encode()?
             }
             KIND_SONG => Song::from_json(&s["song"])?.encode()?,
+            KIND_CARD => {
+                let card: Vec<u8> = s["card"].as_array().filter(|a| a.len() == 12).ok_or("card needs 12 values")?
+                    .iter().map(|x| x.as_u64().filter(|&n| n < 256).map(|n| n as u8).ok_or("card value")).collect::<Result<_, _>>()?;
+                let seed = u16::from_str_radix(s["seed"].as_str().ok_or("missing seed")?, 16).map_err(|_| "bad seed")?;
+                let words = s["words"].as_str().unwrap_or("").to_string();
+                SavedCard { seed, card: card.try_into().unwrap(), words }.encode()?
+            }
             _ => {
                 let ids = s["tokens"].as_array().ok_or("missing tokens")?;
                 pack_story(&ids.iter().map(|t| t.as_u64().unwrap_or(512) as u16).collect::<Vec<_>>())?

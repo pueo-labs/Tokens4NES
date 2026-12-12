@@ -1,0 +1,143 @@
+{
+  "commercial_list": {
+    "distinct_hashes": 68,
+    "entries": 68,
+    "file": "test/idea-forge/commercial-titles.txt"
+  },
+  "fallback_cards": 5,
+  "frozen_runs": 22,
+  "full": {
+    "cards": 220,
+    "commercial_hits": 0,
+    "critic_failures": {
+      "ai": 0,
+      "buttons": 0,
+      "consistent": 0,
+      "distinct": 1,
+      "fit": 0,
+      "original": 0
+    },
+    "mean_distinct_ai_per_ten": 5.318181818181818,
+    "mean_distinct_genres_per_ten": 9.318181818181818,
+    "mean_distinct_titles_per_ten": 10.0,
+    "mean_distinct_verbs_per_ten": 8.045454545454545,
+    "model_titles": 217,
+    "titles_not_in_corpus": 32,
+    "titles_tied_to_setting_or_verb": 209,
+    "valid": 219
+  },
+  "heldout_dev": {
+    "cases": 28,
+    "copied_training_title": 16,
+    "exact_authored": 0,
+    "mean_passes": 10.964285714285714,
+    "relevant": 25,
+    "samples": [
+      "sea post -> foam rally (authored salt post)",
+      "sea help -> fog way (authored tide way)",
+      "pier dig -> bench hole (authored bay hole)",
+      "pier catch -> dock catch (authored bay net)",
+      "cave fix -> swing fix (authored drip fix)",
+      "cave bake -> fog pie (authored glow pie)",
+      "mine fly -> gull hop (authored rail hop)",
+      "mine spin -> fair beat (authored rail jig)"
+    ],
+    "split": "dev"
+  },
+  "heldout_test": {
+    "cases": 24,
+    "copied_training_title": 14,
+    "exact_authored": 0,
+    "mean_passes": 10.833333333333334,
+    "relevant": 20,
+    "samples": [
+      "sea sort -> gull soar (authored wave sort)",
+      "sea trade -> cog stall (authored salt fair)",
+      "pier grow -> dock run (authored bay root)",
+      "cave fish -> reed map (authored drip line)",
+      "mine race -> fair rally (authored rail race)",
+      "farm stack -> hay hop (authored hay stack)",
+      "city post -> neon hole (authored roof mail)",
+      "city help -> neon seed (authored neon way)"
+    ],
+    "split": "test"
+  },
+  "passes_per_run": {
+    "max": 111,
+    "median": 108,
+    "min": 72
+  },
+  "planning_revisions": 331,
+  "retrieval_baseline": {
+    "cards": 220,
+    "commercial_hits": 0,
+    "critic_failures": {
+      "ai": 0,
+      "buttons": 0,
+      "consistent": 0,
+      "distinct": 1,
+      "fit": 0,
+      "original": 0
+    },
+    "mean_distinct_ai_per_ten": 5.318181818181818,
+    "mean_distinct_genres_per_ten": 9.318181818181818,
+    "mean_distinct_titles_per_ten": 10.0,
+    "mean_distinct_verbs_per_ten": 8.045454545454545,
+    "model_titles": 0,
+    "titles_not_in_corpus": 160,
+    "titles_tied_to_setting_or_verb": 220,
+    "valid": 219
+  },
+  "schema": "idea-forge-evidence-v1",
+  "student_sha256": "aa499ce48265e22528b513faa64eb9f7205ee65902820dfbde65b85d5a50d942",
+  "template_baseline": {
+    "cards": 220,
+    "commercial_hits": 0,
+    "critic_failures": {
+      "ai": 170,
+      "buttons": 45,
+      "consistent": 125,
+      "distinct": 25,
+      "fit": 0,
+      "original": 0
+    },
+    "mean_distinct_ai_per_ten": 5.090909090909091,
+    "mean_distinct_genres_per_ten": 7.0,
+    "mean_distinct_titles_per_ten": 9.409090909090908,
+    "mean_distinct_verbs_per_ten": 6.909090909090909,
+    "model_titles": 0,
+    "titles_not_in_corpus": 173,
+    "titles_tied_to_setting_or_verb": 220,
+    "valid": 20
+  },
+  "template_best_of_n_equal_time": {
+    "cards": 220,
+    "commercial_hits": 0,
+    "critic_failures": {
+      "ai": 3,
+      "buttons": 1,
+      "consistent": 2,
+      "distinct": 4,
+      "fit": 0,
+      "original": 0
+    },
+    "mean_distinct_ai_per_ten": 4.954545454545454,
+    "mean_distinct_genres_per_ten": 6.318181818181818,
+    "mean_distinct_titles_per_ten": 9.909090909090908,
+    "mean_distinct_verbs_per_ten": 7.090909090909091,
+    "model_titles": 0,
+    "titles_not_in_corpus": 159,
+    "titles_tied_to_setting_or_verb": 220,
+    "valid": 215
+  },
+  "title_revisions": 13,
+  "training": {
+    "batch": 16,
+    "corpus": "test/idea-forge/titles.txt",
+    "corpus_jsonl_sha256": "e07504b1003629b2bf2bbb6d4428ca341be85de39dab159545600ae5e255f836",
+    "initialization": "stories260K warm start",
+    "records": 256,
+    "seed": 1337,
+    "updates": 600
+  }
+}
