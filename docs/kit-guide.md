@@ -22,6 +22,7 @@ Include [src/runtime/tokens4nes_rt_bundle.inc](../src/runtime/tokens4nes_rt_bund
 | CPU RAM `$0300-$07FF` | Runtime | Activations, Q/K/V scratch, matvec RAM stub |
 | PRG-RAM `$6000-$6EFF` (Bank 0) | Runtime | Logits, token history, decoded ASCII token buffer (`PRG_TOK_BUF`) |
 | PRG-RAM `$6F80-$6FFF` (Bank 0) | Consumer game | 128-byte battery-backed save slot, disjoint from the KV cache |
+| PRG-RAM banks the cartridge cannot reach | Consumer game (optional) | Battery save gallery: Imagine uses bank 1, Pulse Deck bank 3 (KV positions 60-83, beyond its 6-position jobs). See [save-format.md](save-format.md) |
 | PRG-RAM `$7000-$7FFF` (Bank 0) & `$6000-$7FFF` (Banks 1-3) | Runtime | 32 KiB 84-token KV cache |
 | PRG Banks `0..14`, `16..20` | Runtime | Stock `stories260K` int8 weights, LUTs, and 512-token vocabulary |
 | PRG Bank `21` (`CHRROM` on MMC5) | Consumer game | Your 8x8 tile font / graphics |
@@ -146,6 +147,10 @@ To change the opening time, edit `str_fb0` in `examples/notice_board/notice_boar
 The Notice Board guide uses a bounded SXROM action head for its optional live lookup. Edit the source posting to change the fact that appears. The cartridge computes three signed scores and the game checks the current board, request and permitted fact before display. The A-button rumor still exercises full-vocabulary generation. [Measured tradeoffs](verification.md#wave-40-decoding-and-action-scoring)
 
 The harbor sprites and tide animation live in the Notice Board consumer. The first authored reaction needs only its posting and the two-button interaction. The [before and after cartridge receipts](verification.md#wave-48-harbor-editing-and-dispatch) include reopening a posting after cancel.
+
+## Keep pictures and songs in a save gallery
+
+Include [src/save/gallery.inc](../src/save/gallery.inc) to give a cartridge a ring of CRC-checked slots in battery-backed PRG-RAM. Define `SV_ZP`, `SV_RAM`, `SV_SLOTS`, `SV_STRIDE`, `SV_KIND`, `SV_CART`, `SV_MAXLEN` and the `sv_map` and `sv_unmap` routines that select the gallery bank. Call `sv_scan`, `sv_next_target`, `sv_begin_write`, `sv_put` and `sv_finish` to save, and `sv_check`, `sv_begin_read` and `sv_get` to load. Write between frames from the main thread, never from the NMI, and keep PRG-RAM disabled while idle. Imagine ([examples/imagine/gallery.inc](../examples/imagine/gallery.inc)) and Pulse Deck ([examples/pulse_deck/gallery.inc](../examples/pulse_deck/gallery.inc)) are the worked examples. Follow the chord convention of the other kit games, SELECT with a direction or button, and show a note for every outcome. Pulse Deck saves with SELECT+LEFT and loads with SELECT+B. Use only a bank the runtime cannot reach on your cartridge, and add an assembly-time assertion that says why. [Format, space measurements and checks](save-format.md).
 
 ## Play through a local controller session
 

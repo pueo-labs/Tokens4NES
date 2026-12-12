@@ -31,7 +31,7 @@ These native 256x240 frames come from ordinary controller sessions in the Rust N
 | [signal_voice_sxrom](captures/game-art/signal_voice_sxrom.png) | 290 | 4 | `d2a1af1ef1a0b8b04f495ddbe018d434850a7cd7be4afd6e6222f8c7ccb79907` |
 | [intermission_club_sxrom](captures/game-art/intermission_club_sxrom.png) | 360 | 4 | `55c531cca58356bcc843f6c9da48fe8ddd6bb38253aeb04752ea52c1dd31ff19` |
 | [nowhere_am_sxrom](captures/game-art/nowhere_am_sxrom.png) | 290 | 4 | `99b23f26728e492a91a3cc2ede025591ac8ccb6135e812b5bb85f72f0bcba381` |
-| [pulse_deck_sxrom](captures/game-art/pulse_deck_sxrom.png) | 190 | 4 | `fe76889491a06b117acc606f1ca15dd59236de1bad58dd87328171d80568e11d` |
+| [pulse_deck_sxrom](captures/game-art/pulse_deck_sxrom.png) | 190 | 4 | `f30d980c1c5da2d4023ba80db633e76cb52c03e2c49fd8d135466067a86d6ebb` |
 | [second_shift_sxrom](captures/game-art/second_shift_sxrom.png) | 190 | 4 | `71a64fdd1b01aaaecf18337a7a6b9ea7a59f4b041e73fc9f2c3d8d863c28336e` |
 
 ¹ Colors occupying at least eight pixels in this frame. This counts the actual picture, including its backdrop.

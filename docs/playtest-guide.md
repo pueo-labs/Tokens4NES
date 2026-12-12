@@ -80,7 +80,7 @@ A radio with 64 editions. A airs a segment, Left/Right tunes, Up or Down mutes a
 A slow pond walk. Right/Left walks, Up eats clover, Down tucks into the shell, Start naps, A asks Moss for a thought. While Moss thinks: Select calls the firefly, Start begins Reed Hop and A jumps. B ends the thought.
 
 ### Pulse Deck (`pulse_deck_sxrom`)
-A groovebox. Left/Right changes the vibe, Up/Down the tempo, A drops, B turns AUTO-JAM on or off, Start mutes, Select changes colors. Select+A undoes, Select+Up pins. Listen for clicks or dropped beats while the model works.
+A groovebox. Left/Right changes the vibe, Up/Down the tempo, A drops, B turns AUTO-JAM on or off, Start mutes, Select changes colors. Select+A undoes, Select+Up pins. Select+Left saves the loop to the battery and Select+B loads the newest saved loop, then older ones (row 21 shows the result). Listen for clicks or dropped beats while the model works.
 
 ### Second Shift (`second_shift_sxrom`)
 A 16-bar techno take. Left or Right asks for a quiet draft for the next take. Hold Select while pressing Left/Right for a live draft, or hold B for a rules draft. After the take ends, Up/Down changes the hook and A replays. Start mutes during play.
@@ -95,7 +95,7 @@ The model writes a full 84-position story (about 20 minutes). Left opens postcar
 Rooftop doubles to five. Title: Select picks the learned or rules partner, Start plays. Left/Right moves, Up aims, A swings. After a match, Start plays again and B returns to the title to change partner.
 
 ### Imagine (`imagine_sxrom`)
-Type a short description with the keyboard (A types, B erases), Select changes style, Start draws. On the picture, A remixes and B edits the text.
+Type a short description with the keyboard (A types, B erases), Select changes style, Start draws. On the picture, A remixes, B edits the text and Select saves it to the battery. Start with an empty description opens the newest saved picture; Left and Right step through the others. Power off and on, then check the pictures are still there.
 
 ### Dusk Field Notes (`game_image_sxrom`)
 Left/Right picks a site, A develops the print, B cancels. Develop both sites to finish the field book.

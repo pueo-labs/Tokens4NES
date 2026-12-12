@@ -2,6 +2,7 @@
 //! 2C02 PPU RGB24 + PNG capture, Controller 1 $4016, APU telemetry trace, SRAM, NMI VBlank profiler).
 
 pub(crate) mod components;
+pub(crate) mod gallery;
 pub(crate) mod pictures;
 pub(crate) mod roof;
 pub(crate) mod terminal;
@@ -30,7 +31,7 @@ const F_N: u8 = 0x80;
 
 pub(crate) mod beam;
 
-const NES_PAL_RGB: [[u8; 3]; 64] = [
+pub(crate) const NES_PAL_RGB: [[u8; 3]; 64] = [
     [84, 84, 84], [0, 30, 116], [8, 16, 144], [48, 0, 136],
     [68, 0, 100], [92, 0, 48], [84, 4, 0], [60, 24, 0],
     [32, 42, 0], [8, 58, 0], [0, 64, 0], [0, 60, 0],
@@ -679,6 +680,12 @@ impl NesState {
         fb
     }
 
+    /// MMC1B PRG-RAM chip enable: bit 4 of the PRG register set means RAM off.
+    #[inline]
+    fn mmc1_ram_disabled(&self) -> bool {
+        self.mapper == 1 && (self.mmc1_prg & 0x10) != 0
+    }
+
     #[inline]
     fn sxrom_prg_addr(&self, addr: u16) -> usize {
         let outer = if (self.mmc1_chr0 & 0x10) != 0 { 16usize } else { 0 };
@@ -782,6 +789,11 @@ impl NesState {
             }
         }
         if (0x6000..0x8000).contains(&addr) {
+            if self.mmc1_ram_disabled() {
+                // MMC1B: PRG register bit 4 disables PRG-RAM. Reads float; the last
+                // byte on the bus is the high byte of an absolute operand.
+                return (addr >> 8) as u8;
+            }
             let rbank = if self.mapper == 1 {
                 ((self.mmc1_chr0 >> 2) & 0x03) as usize
             } else {
@@ -1010,6 +1022,9 @@ impl NesState {
         }
         if (0x6000..0x8000).contains(&addr) {
             if self.mapper == 5 && (self.mmc5_ram_pro1 != 0x02 || self.mmc5_ram_pro2 != 0x01) {
+                return;
+            }
+            if self.mmc1_ram_disabled() {
                 return;
             }
             let rbank = if self.mapper == 1 {
@@ -1611,5 +1626,31 @@ mod sprite_tests {
         assert_eq!(pixel(&s, 0, 11), NES_PAL_RGB[0x28]);
         s.ppumask &= !4;
         assert_eq!(pixel(&s, 0, 11), NES_PAL_RGB[0x0f]);
+    }
+}
+
+#[cfg(test)]
+mod prg_ram_tests {
+    use super::*;
+
+    #[test]
+    fn mmc1b_ram_disable_bit_blocks_reads_and_writes() {
+        let mut rom = vec![0; 16 + 32768];
+        rom[..6].copy_from_slice(b"NES\x1a\x02\x00");
+        rom[6] = 0x12;
+        let mut s = NesState::from_bytes(&rom, RunConfig::default()).unwrap();
+        s.cpu_write(0x6123, 0x55);
+        assert_eq!(s.cpu_read(0x6123), 0x55);
+        // Serial write of $10 to the PRG register ($E000): five writes, LSB first.
+        for bit in 0..5 {
+            s.cpu_write(0xE000, (0x10 >> bit) & 1);
+        }
+        assert!(s.mmc1_ram_disabled());
+        s.cpu_write(0x6123, 0xAA);
+        assert_ne!(s.cpu_read(0x6123), 0x55, "disabled RAM must not drive the bus");
+        for _ in 0..5 {
+            s.cpu_write(0xE000, 0);
+        }
+        assert_eq!(s.cpu_read(0x6123), 0x55, "a write while disabled must not land");
     }
 }

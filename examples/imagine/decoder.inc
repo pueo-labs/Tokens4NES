@@ -25,10 +25,15 @@ game_boot:
     inc ptr+1
     dex
     bne @atlas
+    lda #$FF
+    sta im_cur
     jsr editor
 main:
+    jsr im_ram_idle
     jsr vblank
+    jsr im_ram_on
     jsr read_pad
+    jsr im_note_flush
     lda mode
     beq @keys
     cmp #3
@@ -64,14 +69,17 @@ main:
     and #3
     sta seed
     jsr editor
-    jsr begin
+    jsr im_begin
     jmp @show
 :
     lda edge
     and #$10
-    beq @show
+    beq @gallery_keys
     jsr editor
-    jsr begin
+    jsr im_begin
+    jmp @show
+@gallery_keys:
+    jsr im_view_keys
     jmp @show
 @keys:
     jsr edit_input
@@ -94,6 +102,7 @@ main:
     sta PPUCTRL
     lda #$1E
     sta PPUMASK
+    jsr im_service
     lda mode
     cmp #1
     beq :+
@@ -158,9 +167,11 @@ edit_input:
     beq @editing
     lda length
     bne :+
+    lda #2                      ; empty description: open the gallery
+    sta im_req
     rts
 :
-    jmp begin
+    jmp im_begin
 @editing:
     lda edge
     and #$20
@@ -293,12 +304,24 @@ focus_addr:
     rts
 
 .include "src/imagine/kernel.inc"
+.include "examples/imagine/gallery.inc"
 
 ; Rasterize any 32x32 two-bit output exactly. Every atlas tile represents
 ; four arbitrary palette indices at 4x magnification.
 gallery:
     jsr clear_screen
     at $3F00
+    lda im_restored
+    beq @hues
+    ldx #0
+@saved_pal:
+    lda SVB_PAL,x
+    sta DATA
+    inx
+    cpx #16
+    bne @saved_pal
+    beq @sprite_pal
+@hues:
     lda first_hue
     asl
     asl
@@ -324,6 +347,7 @@ gallery:
 :
     cpy #16
     bne @pal
+@sprite_pal:
     ldx #0
 @sprites:
     lda editor_palette+16,x
@@ -394,6 +418,27 @@ gallery:
     lda row
     cmp #16
     bne @row
+    lda im_restored
+    beq @density_attrs
+    ldx #0
+    ldy #0
+@saved_row:
+    lda #$23
+    sta ADDR
+    lda attr_lo,x
+    sta ADDR
+.repeat 4
+    lda SVB_ATTR,y
+    sta DATA
+    iny
+.endrepeat
+    inx
+    cpx #4
+    bne @saved_row
+    lda #0
+    sta im_restored
+    jmp @attrs_done
+@density_attrs:
     ; Choose each hardware quadrant palette from its 4x4 pixel ink density.
     lda #0
     sta row
@@ -477,6 +522,7 @@ gallery:
     beq :+
     jmp @arow
 :
+@attrs_done:
     lda #0
     sta row
     ldx #0

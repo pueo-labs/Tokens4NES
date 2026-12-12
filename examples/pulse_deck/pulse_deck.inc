@@ -84,6 +84,8 @@ PD_PIN          = $026B
 PD_NEW_SEED     = $026C
 PD_UNDO_REQ     = $026D
 PD_RING         = $0280 ; 64B ASCII ticker ring ($0280-$02BF)
+PD_PROMPT_LEN   = 2             ; KV positions per phrase: prompt plus generated tokens
+PD_MAX_GEN      = 4
 
 .ifdef SECOND_SHIFT
 MODEL_HAS_ACTION_HEAD = 1
@@ -213,8 +215,15 @@ reset_handler:
     sta PD_AUTO_JAM                 ; autonomous endless LLM evolution ON!
     jsr pd_load_genre_preset
 
+.ifdef SECOND_SHIFT
     lda #$1B                        ; hdr/genre($01) + pal($02) + vu/leds($08) + status($10)
     sta ZP_PD_DIRTY
+.else
+    lda #1                          ; gallery hint on row 21
+    sta PD_SV_NOTE
+    lda #$3B                        ; as above, plus the gallery note ($20)
+    sta ZP_PD_DIRTY
+.endif
     lda #$FF                        ; first pad sample seeds levels without firing held controls
     sta ZP_PD_PAD_OLD
 
@@ -267,7 +276,19 @@ pd_main:
     lda ZP_PD_LIVE
     bne @do_step
     lda PD_AUTO_JAM
+.ifdef SECOND_SHIFT
     beq pd_main
+.else
+    bne @jam
+    lda PD_SV_REQ
+    beq :+
+    jsr pd_gallery_service
+:
+    jsr pd_ram_lock             ; idle: PRG-RAM off until the next job or save
+    jmp pd_main
+@jam:
+    jsr pd_ram_unlock
+.endif
     jsr pd_begin_ai_phrase
     jmp pd_main
 
@@ -610,9 +631,9 @@ pd_begin_ai_phrase:
     sta ZP_RT_PROMPT_PTR
     lda pd_pr_hi,x
     sta ZP_RT_PROMPT_PTR+1
-    lda #2
+    lda #PD_PROMPT_LEN
     sta ZP_RT_PROMPT_LEN
-    lda #4
+    lda #PD_MAX_GEN
     sta ZP_RT_MAX_GEN
     jsr rt_begin_job
     bcs @skip_ai
@@ -736,9 +757,13 @@ pd_pad_chords:
 @try_undo:
     txa
     and #$80
-    beq @ret
+    beq @try_gallery
     lda PD_UNDO_READY
     sta PD_UNDO_REQ
+    jmp @handled
+@try_gallery:
+    jsr pd_gallery_chord
+    bcc @ret
 .else
     rts
 .endif
@@ -1222,7 +1247,11 @@ nmi_handler:
     lda ZP_PD_DIRTY
     and #$10
     bne :+
+.ifdef SECOND_SHIFT
     jmp @p5_live
+.else
+    jmp @p6
+.endif
 :
     lda ZP_PD_DIRTY
     and #$EF
@@ -1392,6 +1421,18 @@ nmi_handler:
 .endif
     jmp @done
 
+.ifndef SECOND_SHIFT
+    ; P6: Gallery note on row 21 ($20)
+@p6:
+    lda ZP_PD_DIRTY
+    and #$20
+    beq @p5_live
+    lda ZP_PD_DIRTY
+    and #$DF
+    sta ZP_PD_DIRTY
+    jsr pd_print_note
+    jmp @done
+.endif
 @p5_live:
 .ifdef SECOND_SHIFT
     lda SS_ACTIVE
@@ -1900,6 +1941,9 @@ pd_hex:
     sta PPUDATA
     rts
 pd_hex_digits: .byte "0123456789ABCDEF"
+.ifndef SECOND_SHIFT
+.include "examples/pulse_deck/gallery.inc"
+.endif
 pd_rules_mode: .byte "  RULES ARRANGER   EDIT:",0
 pd_answer: .byte "ARP STEP ",0
 .ifdef SECOND_SHIFT

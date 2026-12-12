@@ -72,7 +72,7 @@ const STAGES: &[Stage] = &[
     Stage { name: "t1t2", job: Job::Verify, setup: false, needs_mesen: false, about: "T1 layer and T2 token parity on both mappers" },
     Stage { name: "replay", job: Job::Verify, setup: false, needs_mesen: false, about: "fail-closed controller replay and negative controls" },
     Stage { name: "midnight", job: Job::Verify, setup: false, needs_mesen: false, about: "Midnight Signal EN and JA suite" },
-    Stage { name: "kit", job: Job::Verify, setup: false, needs_mesen: false, about: "kit reference games" },
+    Stage { name: "kit", job: Job::Verify, setup: false, needs_mesen: false, about: "kit reference games and the Pulse Deck save gallery" },
     Stage { name: "research", job: Job::Verify, setup: false, needs_mesen: false, about: "research ROMs" },
     Stage { name: "preflight", job: Job::Verify, setup: false, needs_mesen: false, about: "rom-check on every built ROM, playtest and speedrun" },
     Stage { name: "foundry", job: Job::Verify, setup: false, needs_mesen: false, about: "custom foundry smoke export and frozen eval" },
@@ -292,7 +292,11 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             verb(&["doctor", "--model", MODEL, "--tokenizer", TOKENIZER])?;
             verb(&["audit"])
         }
-        "build-all" | "t0" | "t3" | "t1t2" | "replay" | "midnight" | "kit" | "research" | "hygiene" => verb(&[name]),
+        "kit" => {
+            verb(&["kit"])?;
+            verb(&["save", "check", "pulse-deck"])
+        }
+        "build-all" | "t0" | "t3" | "t1t2" | "replay" | "midnight" | "research" | "hygiene" => verb(&[name]),
         "preflight" => {
             let mut roms: Vec<PathBuf> = fs::read_dir("build")
                 .map_err(|e| format!("build/: {e}"))?
@@ -759,6 +763,7 @@ fn specialty(mesen: Option<&str>) -> Result<(), String> {
     same_json("docs/imagine-pixels.json", &run.0.join("pixels.json"))?;
     same_json("docs/imagine-grade.json", &run.0.join("grade.json"))?;
     same_tree(Path::new("docs/captures/imagine"), &run.0.join("gallery"))?;
+    verb(&["save", "check", "imagine"])?;
     replay(&["mesen-imagine", &decoder])?;
     capture(&["imagine", "refine", &drawings, &refined], &run.0.join("refinement.json"))?;
     same_json("docs/imagine-refinement.json", &run.0.join("refinement.json"))?;

@@ -6,7 +6,7 @@ Type up to 24 characters with the controller and press Start. The SXROM cartridg
 | --- | --- | --- |
 | ![Imagine controller keyboard](captures/imagine/keyboard.png) | ![Gold cat with visible ears and whiskers](captures/imagine/cat.png) | ![Blue house outline](captures/imagine/house.png) |
 
-Use the D-pad to select a letter, digit, space or punctuation. A types, B erases, Select cycles four styles and Start draws. B during inference returns to the draft. On the finished picture, A remixes, Start repeats the seed and B returns to editing. A repeated seed reproduces the pixels.
+Use the D-pad to select a letter, digit, space or punctuation. A types, B erases, Select cycles four styles and Start draws. B during inference returns to the draft. On the finished picture, A remixes, Start repeats the seed and B returns to editing. A repeated seed reproduces the pixels. Select saves the picture to the cartridge battery. Start with an empty description opens the newest saved picture, and Left and Right step through the others. A restored picture keeps its palette, caption and style, and Start redraws it so it can be remixed. [Save format and export to PNG](save-format.md).
 
 ## What the model learned
 

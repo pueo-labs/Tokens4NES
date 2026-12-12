@@ -35,6 +35,7 @@ pub enum Script {
     Booth,
     GameComponents,
     PackedHead,
+    Gallery,
 }
 
 /// The values the old scripts received through `TOKENS4NES_*` variables.
@@ -121,6 +122,7 @@ pub fn run(script: Script, emu: &mut dyn Emu, case: &Case) -> Outcome {
         Script::Booth => booth(emu, case),
         Script::GameComponents => game_components(emu, case),
         Script::PackedHead => packed_head(emu, case),
+        Script::Gallery => gallery(emu, case),
     }
 }
 
@@ -2477,5 +2479,193 @@ mod tests {
         }));
         assert_eq!(judge(Script::Guide, &mut board, &fx.case("guide-wrong-fact", b"", None, 20000)),
             (5, "wrong source passage at step 4\n".into()));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Battery save gallery (docs/save-format.md): save, power-cycle, load
+// ---------------------------------------------------------------------------
+
+/// Imagine's visible note: row 26 in the editor, eight sprites under a picture.
+fn imagine_note(emu: &mut dyn Emu) -> Result<String, String> {
+    let text = if emu.cpu(0x10)? == 0 {
+        emu.ppu_text(0x2343, 11)?
+    } else {
+        (0..8u16).map(|i| emu.cpu(0x2D1 + 4 * i).map(char::from)).collect::<Result<String, _>>()?
+    };
+    Ok(text.trim_end().to_string())
+}
+
+/// APU registers the Pulse Deck engine writes.
+const APU_REGS: [u16; 21] = [
+    0x4000, 0x4001, 0x4002, 0x4003, 0x4004, 0x4005, 0x4006, 0x4007, 0x4008, 0x4009, 0x400A, 0x400B, 0x400C,
+    0x400D, 0x400E, 0x400F, 0x4010, 0x4011, 0x4012, 0x4013, 0x4015,
+];
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02X}")).collect()
+}
+
+/// Gallery modes. Imagine: `imagine-save` draws CAT and saves it; `imagine-open`
+/// opens the newest picture from the battery and compares tiles, palette and
+/// attributes with the expect file (256 + 16 + 16 bytes). Pulse Deck: `song-save`
+/// saves the playing song and reloads it; `song-load` loads from the battery.
+/// Both song modes report the restored song and the APU stream from the load on.
+fn gallery(emu: &mut dyn Emu, case: &Case) -> Outcome {
+    match case.mode.as_str() {
+        "imagine-save" | "imagine-open" => gallery_imagine(emu, case),
+        "song-save" | "song-load" => gallery_song(emu, case),
+        m => Err(format!("unknown gallery mode {m}")),
+    }
+}
+
+fn gallery_imagine(emu: &mut dyn Emu, case: &Case) -> Outcome {
+    let save = case.mode == "imagine-save";
+    let expect = if save { Vec::new() } else { fs::read(&case.expect).map_err(|e| format!("gallery fixture: {e}"))? };
+    if !save && expect.len() != 288 {
+        return Err("gallery fixture must hold 256 tiles, 16 palette and 16 attribute bytes".into());
+    }
+    let typing = ["right", "right", "a", "left", "left", "a", "down", "down", "right", "right", "right", "a", "start"];
+    let presses: &[&str] = if save { &typing } else { &["start"] };
+    let mut asked = 0u32;
+    loop {
+        emu.advance(1)?;
+        let frame = emu.frame();
+        let mut mask = 0;
+        if frame >= 45 && (frame - 45) % 6 < 3 {
+            if let Some(k) = presses.get(((frame - 45) / 6) as usize) {
+                mask = keys(k);
+            }
+        }
+        if save && (250..253).contains(&frame) {
+            mask = keys("select");
+        }
+        emu.pad(mask)?;
+        if frame >= case.max_frames {
+            return done(4, format!("no gallery note by frame {frame}"));
+        }
+        if frame < 60 || (save && frame < 253) {
+            continue;
+        }
+        let note = imagine_note(emu)?;
+        if save && note == "SAVED 01" {
+            return done(0, "saved picture slot 01");
+        }
+        if !save && note.starts_with("DAMAGED") && emu.cpu(0x10)? == 0 {
+            return done(5, format!("refused damaged picture ({note})"));
+        }
+        if !save && note == "SLOT 01" {
+            // The note is printed once the gallery is drawn; give the PPU one more frame.
+            asked += 1;
+            if asked < 2 {
+                continue;
+            }
+            for y in 0..16u16 {
+                if emu.bytes(Mem::Ppu, 0x2108 + 32 * y, 16)? != expect[usize::from(16 * y)..usize::from(16 * y + 16)] {
+                    return done(3, "wrong restored tile");
+                }
+            }
+            let palette: Vec<u8> = emu.bytes(Mem::Palette, 0, 16)?.iter().map(|c| c & 0x3F).collect();
+            if palette != expect[256..272] {
+                return done(3, "wrong restored palette");
+            }
+            let mut attrs = Vec::new();
+            for row in [0x23D2u16, 0x23DA, 0x23E2, 0x23EA] {
+                attrs.extend(emu.bytes(Mem::Ppu, row, 4)?);
+            }
+            if attrs != expect[272..288] {
+                return done(3, "wrong restored attributes");
+            }
+            return done(0, "restored picture slot 01 exactly");
+        }
+    }
+}
+
+fn gallery_song(emu: &mut dyn Emu, case: &Case) -> Outcome {
+    let save = case.mode == "song-save";
+    for reg in APU_REGS {
+        emu.watch(reg, &[])?;
+    }
+    // Phase 0: build (save mode), 1: save requested, 2: load requested, 3: recording.
+    let (mut phase, mut loaded_at, mut stream) = (if save { 0 } else { 2 }, 0u32, Vec::new());
+    let mut song = Vec::new();
+    let mut press_at = 200u32;
+    loop {
+        let events = emu.advance(1)?;
+        let frame = emu.frame();
+        if phase >= 2 && frame > press_at {
+            stream.extend(events.iter().map(|e| (e.frame, e.addr, e.value)));
+        }
+        let mut mask = 0;
+        match (phase, frame) {
+            (0, 200..=202) => mask = keys("right"),
+            (0, 220..=222) => mask = keys("a"),
+            (0, 240..=242) => mask = keys("select") | keys("left"),
+            (2, f) if (press_at..press_at + 3).contains(&f) => mask = keys("select") | keys("b"),
+            _ => {}
+        }
+        emu.pad(mask)?;
+        if frame >= case.max_frames {
+            return done(4, format!("gallery phase {phase} unfinished by frame {frame} (press {press_at}, note {}, request {})", emu.cpu(0x2EA)?, emu.cpu(0x2E8)?));
+        }
+        let (req, note) = (emu.cpu(0x2E8)?, emu.cpu(0x2EA)?);
+        match phase {
+            0 if frame > 242 => phase = 1,
+            1 if req == 0 && note == 3 && emu.ppu_text(0x22A2, 13)? == "SAVED SONG 01" => {
+                phase = 2;
+                press_at = frame + 30;
+            }
+            2 if req == 0 && frame > press_at + 3 && matches!(note, 4..=6) => {
+                if note == 5 && emu.ppu_text(0x22A2, 15)? == "DAMAGED SONG 01" {
+                    return done(5, "refused damaged song 01");
+                }
+                if note != 4 {
+                    continue;
+                }
+                song = vec![emu.cpu(0xB0)?, emu.cpu(0xB3)?];
+                song.extend(emu.bytes(Mem::Cpu, 0x200, 68)?);
+                // The load ends with $4015 = $0F; the stream is every write after it, timed
+                // from the next write (the music NMI), so it does not depend on where the
+                // emulator puts its frame boundary.
+                let Some(at) = stream.iter().position(|e| e.1 == 0x4015) else {
+                    return done(3, "load wrote no $4015");
+                };
+                stream.drain(..=at);
+                loaded_at = u32::MAX;
+                phase = 3;
+            }
+            3 if loaded_at == u32::MAX => {
+                if let Some(e) = stream.first() {
+                    loaded_at = e.0;
+                }
+            }
+            3 if frame - loaded_at >= 2 * 64 * u32::from(song[1]) + 1 => {
+                let window = 2 * 64 * u32::from(song[1]);
+                stream.retain(|e| e.0 < loaded_at + window);
+                for e in &mut stream {
+                    e.0 -= loaded_at;
+                }
+                if emu.ppu_text(0x22A2, 14)? != "LOADED SONG 01" {
+                    return done(3, "load note not shown");
+                }
+                let flat: Vec<u8> = stream
+                    .iter()
+                    .flat_map(|&(f, a, v): &(u32, u16, u8)| {
+                        let mut b = f.to_le_bytes().to_vec();
+                        b.extend_from_slice(&a.to_le_bytes());
+                        b.push(v);
+                        b
+                    })
+                    .collect();
+                return done(0, format!(
+                    "song slot 01 loaded\n{}\n{} {} {}",
+                    hex(&song),
+                    stream.len(),
+                    window,
+                    crate::nes2::sha256_hex(&flat)
+                ));
+            }
+            _ => {}
+        }
     }
 }

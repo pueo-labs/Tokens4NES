@@ -191,7 +191,7 @@ pub fn run(root: &Path) -> Result<(), String> {
             0,
         ),
         ("notice_board_sxrom", vec![(120, 128), (122, 0)], 80, 100),
-        ("pulse_deck_sxrom", vec![(120, 1), (122, 0)], 105, 100),
+        ("pulse_deck_sxrom", vec![(120, 1), (122, 0)], 112, 100), // 105 + the gallery hint on row 21
     ] {
         let rom = root.join("build").join(format!("{name}.nes"));
         if name.starts_with("midnight_signal_") {
