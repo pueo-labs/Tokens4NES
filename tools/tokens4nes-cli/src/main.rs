@@ -3,6 +3,7 @@
 //! All maintained host utilities and test suites live here in pure Rust (6502 on cart, Rust on host).
 
 mod agent;
+mod apu;
 mod audit;
 mod roof;
 mod imagine;
@@ -102,6 +103,8 @@ VERIFICATION VERBS (100% Rust, zero Python):
             Profile stock SXROM and MMC5 per routine (ld65 labels), check T2 parity, fit
             and leave-one-out validate the cost model (default 8 tokens, build/profile/)
   profile-synth [--stock-tokens N] [--seeds N] [--quick] [--out <report.json>] [--work-dir <dir>]
+  apu-render <rom.nes> --frames N [--from FRAME] [--pad FRAME:MASK,...] [--gain G] [--filter nes|flat] --out <file.wav>
+  apu-compare <ours.wav> <reference.wav>
             Run the real kernels on synthetic matvec and vector shapes in the Rust emulator,
             check each against the integer reference, refit and validate the cost model and
             predict candidate geometries (default build/profile/synth-geometry.json)
@@ -1164,6 +1167,8 @@ fn main() -> ExitCode {
         }
         "profile" => cost_model::run_profile(&args[1..]),
         "profile-synth" => synth_geometry::run_profile_synth(&args[1..]),
+        "apu-render" => apu::cmd_apu_render(&args[1..]),
+        "apu-compare" => apu::cmd_apu_compare(&args[1..]),
         "build-all" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             build_all_present(&root, &model, &tok)
