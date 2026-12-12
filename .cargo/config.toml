@@ -1,4 +1,6 @@
 # `cargo t4n <verb>` runs tokens4nes-cli from the repository root, for example
 # `cargo t4n ci local --no-mesen`. CI calls every step this way.
+# A string, not an array: cargo concatenates array aliases from nested configs, which
+# would repeat the command inside worktrees checked out under this repository.
 [alias]
-t4n = ["run", "--release", "--quiet", "--manifest-path", "tools/tokens4nes-cli/Cargo.toml", "--"]
+t4n = "run --release --quiet --manifest-path tools/tokens4nes-cli/Cargo.toml --"
