@@ -59,6 +59,8 @@ pub struct MidnightExpect {
     pub amber: bool,
     pub cancel: bool,
     pub trace: Option<PathBuf>,
+    /// Oracle answer text the listen screen must show once a token has arrived.
+    pub fragment: String,
 }
 
 /// Exit code and receipt text, exactly as the old script would have written them.
@@ -583,7 +585,7 @@ fn midnight(emu: &mut dyn Emu, case: &Case) -> Outcome {
             } else if gs == 4 && st.end < 0 {
                 st.end = f;
             }
-            if st.tok >= 0 && st.visible < 0 && gs == 2 && contains(&nt0_ascii(emu)?, "was") {
+            if st.tok >= 0 && st.visible < 0 && gs == 2 && !exp.fragment.is_empty() && contains(&nt0_ascii(emu)?, &exp.fragment) {
                 st.visible = f;
             }
             if emu.cpu(0xB9)? == 1 && st.cancel < 0 {
@@ -625,7 +627,7 @@ fn midnight(emu: &mut dyn Emu, case: &Case) -> Outcome {
             }
         }
         if exp.tokens > 0 && st.visible < 0 {
-            fail_now!(4, "first generated fragment missing on listen screen");
+            fail_now!(4, "first generated fragment {:?} missing on listen screen", exp.fragment);
         }
         if exp.tokens >= 0 && st.tokens != exp.tokens {
             fail_now!(3, "token count mismatch: got {} expected {}", st.tokens, exp.tokens);
@@ -2403,7 +2405,7 @@ mod tests {
     fn midnight_case(fx: &Fixture, text: &str, crc: u16, ending: i32) -> Case {
         let mut case = fx.case("midnight", b"", Some("1 0x80\n3 0x00\n"), 100);
         let trace = fx.file("answer", b"2 10 100\n3 11 101\n4 12 102\n5 13 51744\n");
-        case.midnight = Some(MidnightExpect { ending, tokens: 4, crc, text: text.into(), amber: false, cancel: false, trace: Some(trace) });
+        case.midnight = Some(MidnightExpect { ending, tokens: 4, crc, text: text.into(), amber: false, cancel: false, trace: Some(trace), fragment: "was".into() });
         case
     }
 

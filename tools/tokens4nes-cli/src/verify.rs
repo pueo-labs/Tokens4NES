@@ -126,10 +126,12 @@ pub fn verify_t1t2(
 }
 
 fn verify_dry_settings(tok: &Tokenizer, oracle: &mut IntTransformer, roms: &[(&str, &std::path::PathBuf)]) -> Result<(), String> {
-    let mut changed = 0;
-    for (preset, &(name, text)) in RECEIPT_PROMPTS.iter().enumerate() {
+    // Host DRY runs for every receipt prompt through the 84-position context.
+    let mut runs = Vec::new();
+    for &(_, text) in RECEIPT_PROMPTS.iter() {
         let mut history = tok.encode(text, true, false);
         let mut expected = Vec::new();
+        let mut first_change = None;
         let mut crc = 0xffff;
         oracle.reset_cache();
         for pos in 0..84 {
@@ -138,12 +140,24 @@ fn verify_dry_settings(tok: &Tokenizer, oracle: &mut IntTransformer, roms: &[(&s
             let (baseline, _) = oracle.sample_next(&logits, 1, 16, 0x1234, &[], false);
             IntTransformer::apply_dry(&mut logits, &history, 420, 2);
             let (id, _) = oracle.sample_next(&logits, 1, 16, 0x1234, &[], false);
-            changed += usize::from(id != baseline);
             crc = crc16_update_token(crc, id as u16);
             expected.push((pos, id as u16, crc));
+            if id != baseline && first_change.is_none() { first_change = Some(expected.len()); }
             history.push(id);
-            if expected.len() == 24 { break; }
+            if history.len() >= 84 { break; }
         }
+        runs.push((expected, first_change));
+    }
+    // Each prompt replays 24 tokens on the ROMs. The prompt whose DRY penalty first changes a
+    // greedy selection replays through that token, so the controls always prove one change.
+    let probe = (0..runs.len()).filter(|&i| runs[i].1.is_some()).min_by_key(|&i| runs[i].1);
+    let Some(probe) = probe else { return Err("DRY controls never changed a greedy selection".into()) };
+    for (preset, &(name, _)) in RECEIPT_PROMPTS.iter().enumerate() {
+        let (full, first_change) = &runs[preset];
+        let window = if preset == probe { first_change.unwrap_or(24).max(24) } else { 24 };
+        let expected = full[..window.min(full.len())].to_vec();
+        let crc = expected.last().map_or(0xffff, |e| e.2);
+        let changed = first_change.is_some_and(|c| c <= expected.len());
         for &(mapper, rom) in roms {
             let result = run_nes_rom(rom, RunConfig {
                 target_preset: Some(preset as u8),
@@ -156,7 +170,9 @@ fn verify_dry_settings(tok: &Tokenizer, oracle: &mut IntTransformer, roms: &[(&s
                 || result.max_nmi_cyc > NTSC_VBLANK_BUDGET {
                 return Err(format!("{mapper} {name} failed DRY controller selection, completion or NMI budget"));
             }
-            println!("[T2] {mapper} {name} DRY 24/24 exact, CRC {crc:04X}, peak NMI {}", result.max_nmi_cyc);
+            let n = expected.len();
+            let note = if changed { format!(", DRY changed token {}", first_change.unwrap_or(0)) } else { String::new() };
+            println!("[T2] {mapper} {name} DRY {n}/{n} exact, CRC {crc:04X}, peak NMI {}{note}", result.max_nmi_cyc);
         }
     }
     for &(mapper, rom) in roms {
@@ -175,7 +191,6 @@ fn verify_dry_settings(tok: &Tokenizer, oracle: &mut IntTransformer, roms: &[(&s
             }
         }
     }
-    if changed == 0 { return Err("DRY controls never changed a greedy selection".into()); }
     Ok(())
 }
 
@@ -699,7 +714,7 @@ pub fn verify_kit_games(
     let nb_rom = repo_root.join("build/notice_board_sxrom.nes");
     for (button, prompt, winner) in [
         (1, &[1usize, 263, 415, 294, 378][..], 378),
-        (2, &[1usize, 263, 415, 414][..], 374),
+        (2, &[1usize, 263, 415, 414, 410, 293][..], 374),
     ] {
         iref.reset_cache();
         let mut full = Vec::new();
@@ -1329,13 +1344,13 @@ pub fn verify_research_roms(
     if voice_rom.exists() {
         crate::voice_checks::verify(repo_root, false)?;
         println!("=== Wave 15: On-Cart 6502 Phoneme Synth (Issue #7, pure Rust) ===");
-        let exp_v0 = iref.expected_tuples(&[1, 338], 4);
+        let exp_v0 = iref.expected_tuples(&[1, 338, 286], 4);
         let exp_v1 = iref.expected_tuples(&[1, 346], 4);
         let mut caps = Vec::new();
         if save_captures {
             caps.push((6200, cap_dir.join("signal_voice_sxrom.png")));
         }
-        // Line 0: BOS + " She" -> live generated text spoken via 6502 phoneme synth
+        // Line 0: BOS + " She was" -> live generated text spoken via 6502 phoneme synth
         let r_v0 = run_nes_rom(
             &voice_rom,
             RunConfig {

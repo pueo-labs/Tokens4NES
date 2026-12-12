@@ -259,13 +259,13 @@ fn build_luts() -> Vec<(&'static str, Vec<u8>)> {
         }
     }
 
-    let mut recip128 = vec![0u8; 128];
+    // Activation scale mantissa per normalized max nm = 128..255 (docs/math.md 2.2):
+    // m_x = round(32768 / r) with r = round(32512 / nm), clamped to 128..255.
     let mut scale_m128 = vec![0u8; 128];
     for i in 0..128usize {
         let nm = (128 + i) as f64;
         let r = py_round(127.0 * 256.0 / nm);
         let sm = py_round(128.0 * 256.0 / (r as f64)).clamp(128, 255);
-        recip128[i] = r as u8;
         scale_m128[i] = sm as u8;
     }
 
@@ -283,7 +283,6 @@ fn build_luts() -> Vec<(&'static str, Vec<u8>)> {
         ("sig_lut", sig_lut),
         ("rope_cos", rope_cos),
         ("rope_sin", rope_sin),
-        ("recip128", recip128),
         ("scale_m128", scale_m128),
     ]
 }

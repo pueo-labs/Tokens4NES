@@ -284,7 +284,9 @@ start_story:
     clc
     adc #1
     cmp ZP_T3
-    bcc @next_pos
+    bcs :+
+    jmp @next_pos
+:
 
     ; Decode next token from PRG_LOGITS (Bank 0)
     lda #0
@@ -312,8 +314,15 @@ start_story:
     jsr sample_top4_temp
 
 @picked_ok:
-    lda ZP_RT_CANCEL_REQ
-    beq :+
+    ; Claim the commit and test for a pending cancel in one read-modify-write, so
+    ; an NMI cannot land between the test and the claim: 0 -> $80 (C = 0, commit),
+    ; 1 -> $80 (C = 1, cancel). While bit 7 is set the NMI defers a B or RIGHT press
+    ; by writing $81 instead of 1, so no cancel is ever followed by this token.
+    sec
+    ror ZP_RT_CANCEL_REQ
+    bcc :+
+    lda #1
+    sta ZP_RT_CANCEL_REQ
     jmp stock_open_editor
 :
     ; Update running CRC-16/CCITT receipt with emitted token ID
@@ -355,6 +364,15 @@ start_story:
     ; T2 Emulator Token-Ready Handshake ($80 -> $004F)
     lda #$80
     sta ZP_DIAG_SIG
+
+    ; Release the commit: $80 -> 0, or a deferred $81 -> 2, raised to 1 so the next
+    ; cancel boundary opens the editor. An NMI after the shift sees bit 7 clear.
+    asl ZP_RT_CANCEL_REQ
+    lda ZP_RT_CANCEL_REQ
+    beq :+
+    lda #1
+    sta ZP_RT_CANCEL_REQ
+:
 
     ; Save per-token frame duration
     lda ZP_TOK_FRM_L

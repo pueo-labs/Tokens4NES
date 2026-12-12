@@ -17,7 +17,7 @@ signal_chat_mmc5|authored|350|-|220:20 240:80|[AUTH] BELL AT MIDNIGHT
 prompt_painter|live|6500|385|220:80|LIGHTHOUSE
 prompt_painter|cancel|900|-|220:80 450:40|LIGHTHOUSE
 prompt_painter|authored|350|-|220:20 240:80|STYLE: CLASSIC GRAMMAR
-signal_voice|live|6500|338|220:80|VOICE A: HARBOR LOG
+signal_voice|live|6500|338,286|220:80|VOICE A: HARBOR LOG
 signal_voice|cancel|900|-|220:80 450:40|VOICE A: HARBOR LOG
 signal_voice|authored|225|-|220:10|RADIO CHIME CUE
 intermission_club|live|6500|385|220:80|CALLBACK: WHAT A DAY.

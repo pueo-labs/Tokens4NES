@@ -65,7 +65,20 @@ Each vector entering a matrix multiply (normalized hidden state, attention outpu
 
 1. Compute `max_abs = max_j |v_j|` (in the current fixed-point Q format).
 2. If `max_abs == 0`, output all zeros and scale `(m=0, e=0)`.
-3. Otherwise normalize `max_abs` to determine a block-float scale `t = m_x * 2^(-e_x)` (or power-of-2 / 8-bit reciprocal multiply) so `q_j = clamp(round(v_j / t), -127, 127)`.
+3. Otherwise normalize `max_abs` to determine a block-float scale `t = m_x * 2^(-e_x)` and set `q_j = clamp(round(v_j / t), -127, 127)`, rounding once, ties away from zero.
+
+**Scale.** Shift `max_abs` by `sh` so that `nm = max_abs >> sh` (or `max_abs << -sh`) lies in [128, 255]. Since `max_abs <= 32,768`, `sh` is in -7..8. The mantissa comes from the 128-entry table `m_x = clamp(round(32,768 / r), 128, 255)` with `r = round(32,512 / nm)`, and `e_x = Q + 7 - sh` for input format Q (11 or 9). In real units `t = m_x * 2^(sh - Q - 7)`.
+
+**Rounding.** For an element `v` (an integer in format Q) with `a = |v|` **[derived]**:
+
+    v / t = a * 2^(7 - sh) / m_x
+    q     = sign(v) * min(127, floor((a * 2^(8 - sh) + m_x) / (2 m_x)))
+
+This is exactly `round(v / t)` with ties away from zero: the numerator `a * 2^(8 - sh)` is an integer because `sh <= 8`. `max_abs < 256 * 2^sh` gives `w = a * 2^(8 - sh) < 2^16`. The cart forms `Z = floor((w + m_x) / 2) < 2^16` (17-bit add, one rotate), and `floor(Z / m_x)` equals the line above. It divides with a restoring division: the first quotient bit tests `Z >= 128 m_x` (equivalently `2 Z_hi + bit 7 of Z_lo >= m_x`, which also catches `Z_hi >= m_x`) and clamps to 127, and seven more unrolled steps give the quotient bits 6..0. There is no reciprocal and no second rounding. `quantize_vec_i16` on the host computes the same integer formula, and T0 compares the cart against an independent exact rational evaluation of `round(v / t)` from the emitted `(m_x, e_x)` (`tokens4nes-cli t0`, every block shift, every rounding boundary and tie, clamps and both signs), and `cargo test` checks the host formula against the same rule for every block maximum 1..32,768 and every magnitude up to it.
+
+**Bounds [derived].** An element that does not clamp has `|v - q t| <= t / 2`, ties included. The block maximum maps to `max_abs / t` in [126.3, 128.502) over the 128 table entries, so `t <= max_abs / 126.3`. For 81 of the 128 mantissas the top of that range exceeds 127.5, so elements with `|v| / t >= 127.5` clamp to 127 with `|v - 127 t| < 1.51 t`; these lie within 1.6% of `max_abs`.
+
+Until Wave 80 the cart rounded twice: it first rounded `v` to the 8-bit normalized grid (`vn = round(v / 2^sh)`), then multiplied by the reciprocal `r` and rounded again (`q = round(vn * r / 256)`). Since `r / 256` is not exactly `128 / m_x`, an element could land up to about one step from its value instead of half a step. The measured cost of that rule and the gain from rounding once are in [harness-and-evals.md](harness-and-evals.md#where-the-300-story-gap-comes-from).
 
 ### 2.3 Accumulators: 24-bit signed (and unsigned biased)
 
@@ -134,7 +147,7 @@ Every lookup index stays in 0..511 and f(m + b) <= f(510) = 65,025, so the high-
 Two callers were tightened without changing a value:
 
 - `matvec_rescale_rows` computes `m_comb = hi + (lo >= 128)` straight from the 8x8 product (`(M + 128) >> 8` with M <= 65,025, so m_comb <= 255), and adds e_w to a once-per-call `e_x - 8 - out_q`. The sum is the same modulo 256 as before.
-- `quantize_vec_i16` (activation requantization) shifts |v| by its block shift sh. Since max |v| <= 32,768, sh <= 8 and the shifted magnitude is at most 256. For sh = 5..8 it shifts left by 8 - sh and takes the upper bytes plus bit 7 (same identity as above), and when |vn| < 256 it multiplies by the reciprocal with one 8x8 product instead of the 24x8 routine. The wide path is kept for |vn| = 256 **[derived]**.
+- `quantize_vec_i16` (activation requantization) shifted |v| by its block shift sh and multiplied by the reciprocal with one 8x8 product when |vn| < 256. Wave 80 replaced that double rounding with one exact rounding by restoring division (section 2.2); its measured cost follows the paragraph below.
 
 Cycle costs, including JSR and RTS, for one positive magnitude without clamping per column, measured in `sim65 -c` on the SXROM code path (the rounding shift is the same code on both mappers) **[measured, T0 exact]**. Other operands move both rows by a few cycles, mostly through the rounding carry:
 
@@ -150,6 +163,8 @@ Cycle costs, including JSR and RTS, for one positive magnitude without clamping 
 | `mul16x16_u` | 837 | 390 |
 
 In the full stock ROMs over 80 greedy tokens (Rust NES 2.0 emulator profiler, T2 80/80 exact on both mappers) **[measured]**: the rounding shift falls from 292.9 to 128.2 cycles per call (9,761 calls per token on both mappers), `matvec_rescale_rows` from 1,101.9 to 521.1 cycles per row on SXROM and from 613.9 to 375.2 on MMC5 **[fit]**, SXROM `mul24x8_u` from 405.7 to 183.0, SXROM `mul8x8_u` from 202.2 to 92.9 and `mul16x16_u` from 782.5 to 350.6 (SXROM) and 767.5 to 124.0 (MMC5). The mean token over t = 1..80 falls from 38.14M to 29.89M cycles on SXROM (-21.6%) and from 25.46M to 21.85M on MMC5 (-14.2%), with identical tokens and CRC. Per-routine tables are in [cost-model.md](cost-model.md#before-and-after-the-wave-76-per-row-kernels).
+
+**Wave 80 single-rounding quantizer [measured, T2 80/80 exact on both mappers].** Same profiler and prompt, 80 tokens, 36 `quantize_vec_i16` calls and 4,088 quantized elements per token. One element now costs the same code on both mappers because the division needs no multiplier: 246.7 inclusive cycles per element on average (SXROM before 247.3, MMC5 before 211.1, where the old reciprocal used the `$5205/$5206` product). Per token the quantizer takes 1.009M cycles on both mappers, against 1.011M (SXROM) and 0.863M (MMC5) before: -0.2% of quantizer time on SXROM, and +0.146M cycles, about +0.7% of a 21.9M-cycle token, on MMC5. The generated tokens differ from the Wave 76 run because the arithmetic changed, so whole-token totals also move with the zero-column count: the mean over t = 1..80 is 29.76M cycles on SXROM (was 29.89M) and 21.92M on MMC5 (was 21.85M).
 
 ## 3. Multiplication without a multiply instruction
 
@@ -206,8 +221,8 @@ During multi-token prompt prefill (`pos + 1 < prompt_len`), downstream callers d
 | Quarter squares, baseline Appendix A (no unrolling, `eor #$ff`, sign-extension branch) | **103.8** | [measured] pre-repo spike in sim65 |
 | Quarter squares, even-symmetry + biased unsigned, 2x unrolled `(zp),y` RAM stub | **68.45** | [measured] in `sim65 -c`, T0 exact on 172/172 outputs |
 | Quarter squares, even-symmetry + biased unsigned, 2x unrolled self-mod `abs,y` RAM stub (`src/kernels/matvec_qsq.inc`) | **64.45** | [measured] in `sim65 -c`, T0 exact on 172/172 outputs |
-| Full-ROM SXROM (Mapper 1) end-to-end incl. NMI + norms + attention + prefill skip | **12.90 s** TTFT / **13.77 s/tok** (8-tok `bos_only`) / **16.32 s/tok** (70-tok, 0.0613 tok/s) | [measured, Rust NES 2.0 emu, after Wave 76 per-row kernels], T1+T2 PASS, 70/70 T2 exact (CRC `0x7CA3`) |
-| Full-ROM EWROM (MMC5 sign-split `$5205/$5206`) end-to-end incl. NMI + norms + attention + prefill skip | **9.37 s** TTFT / **10.00 s/tok** (8-tok `bos_only`) / **11.93 s/tok** (70-tok, 0.0839 tok/s) | [measured, Rust NES 2.0 emu, after Wave 76 per-row kernels], T1+T2 PASS, 70/70 T2 exact (CRC `0x7CA3`) (**1.37x** over SXROM) |
+| Full-ROM SXROM (Mapper 1) end-to-end incl. NMI + norms + attention + prefill skip | **12.94 s** TTFT / **13.71 s/tok** (8-tok `bos_only`) / **16.27 s/tok** (70-tok, 0.0615 tok/s) | [measured, Rust NES 2.0 emu, Wave 80 single-rounding quantizer], T1+T2 PASS, 70/70 T2 exact (CRC `0xAF30`) |
+| Full-ROM EWROM (MMC5 sign-split `$5205/$5206`) end-to-end incl. NMI + norms + attention + prefill skip | **9.48 s** TTFT / **10.04 s/tok** (8-tok `bos_only`) / **11.98 s/tok** (70-tok, 0.0835 tok/s) | [measured, Rust NES 2.0 emu, Wave 80 single-rounding quantizer], T1+T2 PASS, 70/70 T2 exact (CRC `0xAF30`) (**1.36x** over SXROM) |
 
 ## 4. Nonlinearities and tables
 
@@ -216,7 +231,7 @@ All tables are generated deterministically by `tokens4nes-cli convert` (`tools/t
 - **RMSNorm.** For all-zero Q11 input, return zero bytes and scale. Otherwise choose a common binary shift from the largest absolute component. Round signed values to nearest (ties away from zero), and clamp to signed bytes in `[-127,127]`. Accumulate their squared magnitudes in 24 bits, with `ss <= 64 * 127^2 = 1,032,256`.
   - Shift the sum by powers of four to obtain a mantissa M in [256,1023] and exponent k. Right shifts discard low bits, so M approximates ss / 4^k. Look up r = round(32768 / sqrt(M)). LUT rounding contributes at most half an integer unit.
   - The Q11 normalized component is round(u * r / 2^(k+1)). The dimension factor sqrt(64) = 8 is folded into the shift because 32768 / 2 = 8 * 2048. Multiply by signed Q11 gain, round after division by 2048, clamp to int16, then requantize the vector to a common block scale. The float oracle separately computes the mean square and adds 1e-5. Integer arithmetic uses the zero guard.
-  - For one Q11 ulp among 64 components with unit gain, exact epsilon-free normalization gives magnitude 8. Float with epsilon gives approximately 0.1544. Across 2,640 checkpoint normalization calls (five stock presets, 48 positions each) mean square ranged from 0.03360 to 5.36204. Maximum component differences in real activation units were 0.000622 from epsilon, 0.14934 from signed-byte input rounding, 0.01814 from the sum mantissa, 0.005982 from reciprocal LUT rounding, 0.001081 from normalized Q11 rounding, 1.38786 from gain rounding and clipping, and 0.11866 from output block quantization. These are observed maxima at individual stages. [Measurement recipe and observations](https://github.com/pueo-labs/Tokens4NES/issues/60#issuecomment-7595127323)
+  - For one Q11 ulp among 64 components with unit gain, exact epsilon-free normalization gives magnitude 8. Float with epsilon gives approximately 0.1544. Across 2,640 checkpoint normalization calls (five stock presets, 48 positions each) mean square ranged from 0.03360 to 5.36204. Maximum component differences in real activation units were 0.000622 from epsilon, 0.14934 from signed-byte input rounding, 0.01814 from the sum mantissa, 0.005982 from reciprocal LUT rounding, 0.001081 from normalized Q11 rounding, 1.38786 from gain rounding and clipping, and 0.11866 from output block quantization. These are observed maxima at individual stages, measured with the two-rounding quantizer before Wave 80. [Measurement recipe and observations](https://github.com/pueo-labs/Tokens4NES/issues/60#issuecomment-7595127323)
 - **RoPE:**
   - `cos` and `sin` for 4 frequency pairs per head (`p = 0..3`, `theta_p = 10000^(-2p/8)`) and positions `pos = 0..83` (allocated up to `0..127`), stored as signed Q1.14 (int16, `1.0 = 16384`), 2 KiB total.
   - Applied to all 8 query heads and 4 KV heads: `(q0', q1') = (q0*c - q1*s, q0*s + q1*c) >> 14` with round-to-nearest.
@@ -278,13 +293,13 @@ Run via `cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- 
 
 | metric | declared gate | measured result | status |
 |---|---|---|---|
-| Residual saturation count (Q4.11) | `0` | **0** (peak residual `9.4805` vs `16.0` max) | PASS |
-| Other saturation count (Q6.9 Q/K/logits, SwiGLU, RoPE) | `0` | **0** (peak Q/K `32.5469` vs `64.0` max) | PASS |
-| Teacher-forced top-1 agreement | `>= 92.0%` | **232 / 240 (96.67%)**, 95% Wilson interval 93.56% to 98.30% | PASS |
-| Mean KL divergence | `<= 0.050` nats | **0.004820** nats | PASS |
-| Max KL divergence | `<= 0.500` nats | **0.039468** nats | PASS |
-| Max logit difference | recorded | **1.4799** | recorded |
-| Free-running greedy exact prefix match (`one_day`) | recorded | **43 / 43 tokens identical** | recorded |
+| Residual saturation count (Q4.11) | `0` | **0** (peak residual `9.4805` vs `16.0` max, measured before Wave 80) | PASS |
+| Other saturation count (Q6.9 Q/K/logits, SwiGLU, RoPE) | `0` | **0** (peak Q/K `32.5469` vs `64.0` max, measured before Wave 80) | PASS |
+| Teacher-forced top-1 agreement | `>= 92.0%` | **235 / 240 (97.92%)**, 95% Wilson interval 95.22% to 99.11% (232 / 240, 96.67% before Wave 80) | PASS |
+| Mean KL divergence | `<= 0.050` nats | **0.003737** nats, prompt bootstrap 0.003143 to 0.004382 (0.004820 before Wave 80) | PASS |
+| Max KL divergence | `<= 0.500` nats | **0.030759** nats (0.039468 before Wave 80) | PASS |
+| Max logit difference | recorded | **1.5804** (1.4799 before Wave 80) | recorded |
+| Free-running greedy exact prefix match (`one_day`) | recorded | **20 / 43 tokens identical** (43 / 43 before Wave 80; `bos_only` 48 / 48, `once_upon` 44 / 44, `lily_had` 44 / 45, `tim_went` 15 / 43) | recorded |
 
 ### Measured T1 + T2 Dual-Mapper ROM Receipts **[measured, headless NES-2.0 harness]**
 

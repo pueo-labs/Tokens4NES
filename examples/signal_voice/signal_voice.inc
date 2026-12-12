@@ -7,7 +7,7 @@
 ;     authoritative ASCII caption, then serializes our pure-6502 2A03 formant/
 ;     phoneme synthesizer over the EXACT generated text (Pulse 1 + Triangle +
 ;     Noise; zero DMC controller conflict, zero extra chip, < 350 B fixed ROM).
-;   - Reject control: Two contrasting prompts ([1, 338] vs [1, 346]) produce
+;   - Reject control: Two contrasting prompts ([1,338,286] vs [1,346]) produce
 ;     distinct generated ASCII strings and distinct 2A03 APU phoneme streams.
 ;   - SELECT toggles AUDIO ON/OFF (captions stay authoritative with audio off).
 ;   - B cancels live inference or stops active speech immediately.
@@ -18,7 +18,7 @@
 .include "src/nes_hw.inc"
 
 ; Consumer-owned ZP ($B0-$BF)
-ZP_SV_CUR       = $B0   ; 0=Line A [1,338], 1=Line B [1,346]
+ZP_SV_CUR       = $B0   ; 0=Line A [1,338,286], 1=Line B [1,346]
 ZP_SV_AUDIO     = $B1   ; 1=AUDIO ON, 0=MUTED (captions always authoritative)
 ZP_SV_LIVE      = $B2   ; 1=live stories260K job active
 ZP_SV_REQ_ID    = $B3
@@ -383,7 +383,7 @@ sv_begin_live_line:
     sta ZP_RT_PROMPT_PTR
     lda sv_pr_hi,x
     sta ZP_RT_PROMPT_PTR+1
-    lda #2
+    lda sv_plen,x
     sta ZP_RT_PROMPT_LEN
     lda #4
     sta ZP_RT_MAX_GEN
@@ -888,14 +888,15 @@ sv_opt_s_hi:    .byte >str_l0, >str_l1
 
 sv_pr_lo:       .byte <sv_p0, <sv_p1, <sv_p2
 sv_pr_hi:       .byte >sv_p0, >sv_p1, >sv_p2
+sv_plen:        .byte 3, 2, 2       ; prompt tokens per line
 sv_p2:          .word 1,403
-sv_p0:          .word 1, 338        ; BOS + " She"
+sv_p0:          .word 1, 338, 286   ; BOS + " She was"
 sv_p1:          .word 1, 346        ; BOS + " He"
 
 sv_pfx_lo:      .byte <str_px0, <str_px1, <str_px2
 sv_pfx_hi:      .byte >str_px0, >str_px1, >str_px2
 str_px2:        .byte "Once",0
-str_px0:        .byte "She", 0
+str_px0:        .byte "She was", 0
 str_px1:        .byte "He", 0
 
 sv_box_top:     .byte $E0,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E1,$E2, 0

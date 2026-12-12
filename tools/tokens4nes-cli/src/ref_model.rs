@@ -19,17 +19,57 @@ pub const RECEIPT_PROMPTS: [(&str, &str); 5] = [
     ("tim_went", "Tim went to the"),
 ];
 
-pub fn recip128_tables() -> ([i32; 128], [u8; 128]) {
-    let mut recip = [0i32; 128];
+/// Activation scale mantissa for normalized max nm = 128..255: m_x = round(32768 / r)
+/// with r = round(32512 / nm), clamped to 128..255 (docs/math.md 2.2).
+pub fn scale_m128_table() -> [u8; 128] {
     let mut scale_m = [0u8; 128];
     for i in 0..128 {
         let nm = (128 + i) as f64;
         let r = ((127.0 * 256.0) / nm).round() as i32;
-        recip[i] = r;
         let sm = ((128.0 * 256.0) / (r as f64)).round() as i32;
         scale_m[i] = sm.clamp(128, 255) as u8;
     }
-    (recip, scale_m)
+    scale_m
+}
+
+/// Block activation quantizer, bit-exact with the cart `quantize_vec_i16`: one block scale
+/// (m_x, e_x) per vector and one rounding of each element at that scale (docs/math.md 2.2).
+pub fn quantize_block(scale_m128: &[u8; 128], vec: &[i16], q_bits: i32) -> (Vec<i8>, u8, u8) {
+    let mut max_abs = 0i32;
+    for &v in vec {
+        let av = (v as i32).abs();
+        if av > max_abs {
+            max_abs = av;
+        }
+    }
+    if max_abs == 0 {
+        return (vec![0; vec.len()], 0, 0);
+    }
+    let mut sh = 0i32;
+    let mut nm = max_abs;
+    while nm >= 256 {
+        nm >>= 1;
+        sh += 1;
+    }
+    while nm < 128 {
+        nm <<= 1;
+        sh -= 1;
+    }
+    let idx = (nm - 128) as usize;
+    let m_x = scale_m128[idx];
+    let e_x = (q_bits + 7 - sh) as u8;
+    // One rounding at the emitted scale (docs/math.md 2.2): v / t = |v| * 2^(7 - sh) / m_x,
+    // rounded half away from zero, so q = floor((|v| * 2^(8 - sh) + m_x) / (2 m_x)).
+    // max_abs <= 32768 gives sh <= 8, and max_abs < 256 * 2^sh keeps |v| * 2^(8 - sh) < 2^16.
+    debug_assert!((-7..=8).contains(&sh));
+    let m = i32::from(m_x);
+    let mut out = Vec::with_capacity(vec.len());
+    for &v in vec {
+        let w = (v as i32).abs() << (8 - sh);
+        let qv = ((w + m) / (2 * m)).min(127);
+        out.push(if v < 0 { -qv } else { qv } as i8);
+    }
+    (out, m_x, e_x)
 }
 
 #[inline]
@@ -436,7 +476,6 @@ pub struct IntTransformer {
     pub sig_lut: Vec<u8>,
     pub rope_cos: Vec<i16>,
     pub rope_sin: Vec<i16>,
-    recip128: [i32; 128],
     scale_m128: [u8; 128],
     pub emb: QMatrix,
     pub layers: Vec<IntLayer>,
@@ -727,7 +766,7 @@ impl IntTransformer {
             });
         }
 
-        let (recip128, scale_m128) = recip128_tables();
+        let scale_m128 = scale_m128_table();
         Ok(Self {
             qsq_b,
             qsq_p,
@@ -737,7 +776,6 @@ impl IntTransformer {
             sig_lut,
             rope_cos,
             rope_sin,
-            recip128,
             scale_m128,
             emb,
             layers,
@@ -795,37 +833,7 @@ impl IntTransformer {
     }
 
     pub fn quantize_vec_i16(&self, vec: &[i16], q_bits: i32) -> (Vec<i8>, u8, u8) {
-        let mut max_abs = 0i32;
-        for &v in vec {
-            let av = (v as i32).abs();
-            if av > max_abs {
-                max_abs = av;
-            }
-        }
-        if max_abs == 0 {
-            return (vec![0; vec.len()], 0, 0);
-        }
-        let mut sh = 0i32;
-        let mut nm = max_abs;
-        while nm >= 256 {
-            nm >>= 1;
-            sh += 1;
-        }
-        while nm < 128 {
-            nm <<= 1;
-            sh -= 1;
-        }
-        let idx = (nm - 128) as usize;
-        let recip = self.recip128[idx] as i64;
-        let m_x = self.scale_m128[idx];
-        let e_x = (q_bits + 7 - sh) as u8;
-        let mut out = Vec::with_capacity(vec.len());
-        for &v in vec {
-            let vn = rshift_round_signed(v as i64, sh);
-            let qv = rshift_round_signed(vn * recip, 8).clamp(-127, 127) as i8;
-            out.push(qv);
-        }
-        (out, m_x, e_x)
+        quantize_block(&self.scale_m128, vec, q_bits)
     }
 
     pub fn matvec_qsq_kernel(&self, w_col: &[u8], n_in: usize, n_out: usize, x_q: &[i8]) -> Vec<i32> {
@@ -1627,4 +1635,67 @@ pub fn run_t3_fidelity_suite(
     }
     println!("T3 FIDELITY GATE PASSED (pure Rust)!");
     Ok(())
+}
+
+#[cfg(test)]
+mod quantize_tests {
+    use super::*;
+
+    /// docs/math.md 2.2 from the emitted scale alone: q = clamp(round(v / t), -127, 127) with
+    /// t = m * 2^-e in real units, v in Q(q_bits), ties away from zero, in exact integers.
+    fn exact_rule(v: i16, m: u8, e: u8, q_bits: i32) -> i8 {
+        if m == 0 {
+            return 0;
+        }
+        let d = i32::from(e) - q_bits;
+        let a = i128::from(v).abs();
+        let (num, den) = if d >= 0 { (a << d, i128::from(m)) } else { (a, i128::from(m) << -d) };
+        let q = ((2 * num + den) / (2 * den)).min(127) as i8;
+        if v < 0 { -q } else { q }
+    }
+
+    #[test]
+    fn block_quantizer_rounds_once_for_every_scale_and_magnitude() {
+        let table = scale_m128_table();
+        let (mut ties, mut clamps) = (0usize, 0usize);
+        // Every block maximum 1..=32768 fixes (sh, nm); each check covers every magnitude
+        // up to that maximum on the largest maximum of each (sh, nm) pair, both signs.
+        let mut tops: Vec<i32> = Vec::new();
+        for max_abs in 1..=32768i32 {
+            let next = max_abs + 1;
+            let norm = |x: i32| {
+                let (mut n, mut sh) = (x, 0);
+                while n >= 256 { n >>= 1; sh += 1; }
+                while n < 128 { n <<= 1; sh -= 1; }
+                (n, sh)
+            };
+            if max_abs == 32768 || norm(max_abs) != norm(next) {
+                tops.push(max_abs);
+            }
+        }
+        // 255 maxima below 256 (sh <= 0), 128 per shift 1..=7 and 32768 alone at sh 8.
+        assert_eq!(tops.len(), 255 + 7 * 128 + 1);
+        for &max_abs in &tops {
+            for q_bits in [9, 11] {
+                let mut v: Vec<i16> = (0..=max_abs).flat_map(|a| [a, -a]).map(|x| x.clamp(-32768, 32767) as i16).collect();
+                if max_abs == 32768 {
+                    v.push(i16::MIN);
+                }
+                let (q, m, e) = quantize_block(&table, &v, q_bits);
+                for (&x, &got) in v.iter().zip(&q) {
+                    assert_eq!(got, exact_rule(x, m, e, q_bits), "v {x} max {max_abs} Q{q_bits}");
+                    let d = i32::from(e) - q_bits;
+                    let a = i128::from(x).abs();
+                    let (num, den) = if d >= 0 { (a << d, i128::from(m)) } else { (a, i128::from(m) << -d) };
+                    if (2 * num) % (2 * den) == den {
+                        ties += 1;
+                    }
+                    if 2 * num >= 255 * den {
+                        clamps += 1;
+                    }
+                }
+            }
+        }
+        assert!(ties > 0 && clamps > 0, "ties {ties} clamps {clamps}");
+    }
 }

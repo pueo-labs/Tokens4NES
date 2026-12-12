@@ -132,7 +132,7 @@ ZP_BLINK     = $9B  ; 1B: cursor blink counter
 ; Reusable 6502 Runtime ABI & Game State ($A0-$BF, strictly disjoint from kernels)
 ZP_RT_STATE      = $A0 ; 1B: RT_NOT_INIT..RT_ERROR (0..7)
 ZP_RT_REQ_ID     = $A1 ; 1B: monotonically increasing job request ID
-ZP_RT_CANCEL_REQ = $A2 ; 1B: set to 1 by NMI/caller to abort at next layer boundary
+ZP_RT_CANCEL_REQ = $A2 ; 1B: set to 1 by NMI/caller to abort at next layer boundary ($80/$81 while stock commits a token)
 ZP_RT_PROMPT_LEN = $A3 ; 1B: active job prompt length (1..64)
 ZP_RT_MAX_GEN    = $A4 ; 1B: active job max generated tokens (1..64)
 ZP_RT_GEN_DONE   = $A5 ; 1B: generated tokens emitted in current job
