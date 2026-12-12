@@ -1,0 +1,64 @@
+# Tokens4NES documentation
+
+Every page in this folder, grouped by what you want to do. The [project README](../README.md) is the short tour; [overview.md](overview.md) is the longer one.
+
+## Getting started
+
+- [Platform overview](overview.md): what the platform provides, every cartridge build and what it is for, and how model output varies during play.
+- [Hardware playtest guide](playtest-guide.md): build every cartridge with one command, what to try on each and a notes template.
+- [Capture gallery](captures.md): native screenshots, MesenCE controller replays, uncut playthroughs and level-matched audio comparisons, with ROM hashes.
+- [Homebrew and release policy](homebrew-release-policy.md): what may be shared, how to describe compatibility, and why no ROMs are distributed.
+
+## Platform and runtimes
+
+- [Architecture](architecture.md): the two period mappers, bank layout, memory map, NMI console and verification seams.
+- [Math](math.md): number formats, bounds, multiply cost, error budget and speed estimate for the 6502 kernels.
+- [Cycle cost model](cost-model.md): per-routine profile of the stock cartridges, fitted matvec and attention cost models with held-out errors, and a per-token cycle breakdown.
+- [6502 game-AI kit guide](kit-guide.md): runtime ABI, memory map, vblank rules and the Notice Board starter.
+- [Wait companion](wait-companion.md): Nib, the sprite character that acts out the model's real progress, its routines, costs and T2 receipts.
+- [Battery save gallery](save-format.md): keep Imagine pictures and Pulse Deck songs on the cartridge, export them to PNG, WAV and JSON, or import edited files.
+- [2A03 APU synthesizer](apu-synth.md): renders any cartridge passage from the Rust emulator to a 44.1 kHz WAV with a cycle-driven APU, measured against MesenCE 2.2.1.
+
+## Models and evals
+
+- [Verification receipts](verification.md): T0 to T3 parity, MesenCE 2.2.1, `MS02` power-loss cuts, preflight, playtest and speedrun, wave by wave.
+- [Harness and evals](harness-and-evals.md): held-out PPL and BPB, 70-token throughput, decoding bake-off, KV-prefix cache and constrained agent.
+- [NES console bench](console-bench.md): stock and custom models on the same controller prompts, plus game, music and rendering workloads.
+- [NES student experiment](nes-student.md): training commands, held-out results and the faster authored control.
+- [Public-text student](external-student.md): a student trained from a public dataset and built into a cartridge.
+- [Repeatable model refinement](model-refinement.md): checkpoint selection on development cases before the held-out test.
+- [Imagine](imagine.md) and [pixel model refinement](imagine-refinement.md): the free-text drawing cartridge, its thirteen-prompt panel and five training recipes.
+- [Pip's Radio Booth](voice-booth.md) and [voice coverage](voice-coverage.md): the learned pronunciation model, its APU synthesizer and phoneme coverage.
+- [Tin Roof Rally](tin-roof-rally.md): a compact learned partner policy in a doubles game.
+- [NES music replay](music-replay.md): token-conditioned harmony edits on Pulse Deck and Second Shift.
+
+## Games and kit
+
+- [Designing games with a model on the console](model-game-design.md): worked examples, hardware tradeoffs and tests for whether the model improves play.
+- [Choose a model for a game](game-components.md): playable examples, actual bank costs and integration contracts.
+- [Harbor Signal speech component](game-speech-component.md) and [Dusk Field Notes picture component](game-image-component.md): the reusable speech reader and picture decoder linked into independent games.
+- [Choosing a speech or image model for a game](on-device-model-design.md): what transfers from recent work and the deployment criteria.
+
+## Tools
+
+- Save export and import: `tokens4nes-cli save`, described in [the save gallery](save-format.md#host-tool).
+- Playtest kit: `cargo t4n playtest-kit`, described in [the playtest guide](playtest-guide.md#build-the-full-set).
+- Game maker and agent skill: `tokens4nes-cli game-maker` and [its skill](../skills/tokens4nes-game-maker/SKILL.md), described in [the kit guide](kit-guide.md#6-agentic-nes-game-maker-tokens4nes-cli-game-maker--skill).
+- Controller sessions and replays: `tokens4nes-cli player` and the [published sessions](kit-guide.md#replay-the-published-controller-sessions).
+- README screenshots: `cargo t4n captures readme`, recorded in [the capture manifest](captures/readme/manifest.json).
+
+## Research
+
+- [Platform research](research.md) and [prior art](prior-art.md): sourced platform facts and earlier work.
+- [Research briefs](research-briefs/README.md): literature-grounded plans for console graphics, console-native language models, APU speech and evaluation.
+- [Graphics representation ceiling](graphics-ceiling.md) (E1 for #77) and [stroke rasterizer timing](stroke-raster.md) (E2 for #77).
+- [Native tile study](native-tile-study.md): what 64, 128 or 192 learned tiles preserve on unseen game screens.
+- [Speech, animated portraits and prompt-drawn pictures](voice-and-pixel-research.md): native representations, training sources and acceptance tests.
+- [Native agent research](native-agent-research.md): music, memory and performance test designs.
+- [Next frontier](next-frontier.md): an early research survey, kept for its reasoning; see its status note.
+
+## Project
+
+- [Roadmap](../ROADMAP.md): project status, the parity ladder and the wave history.
+- [Principles](../PRINCIPLES.md): goals and non-goals.
+- [Contributing](../CONTRIBUTING.md) and [agent and maintainer rules](../AGENTS.md).

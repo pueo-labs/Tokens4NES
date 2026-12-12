@@ -7,7 +7,7 @@ Checked Dec 8, 2026 (PT) through GitHub, web search, and the projects' own pages
 | project | what it is | hardware status (its own words) |
 |---|---|---|
 | [Scottcjn/elya-nes](https://github.com/Scottcjn/elya-nes) (Apache-2.0, 4 stars, pushed Aug 28, 2026) | Byte-level ternary transformer trained for the NES with quantisation-aware training, 446,464 ternary weights on an MMC5 cartridge, 0.634 s per token, verified token-exact against a host reference over 2,432 tokens | "Not yet. The ROM is built and verified under a cycle-exact emulator" ([project page](https://elyanlabs.ai/nes-llm.html)) |
-| Seance by BX Foundry ([FAQ](http://www.bxfoundry.com/seance_nes/faq.html)) | A released NES game with a word-level GRU of about 405,000 parameters (ternary recurrent weights, 4-bit embeddings) trained for the game, on MMC3 with 512 KB PRG-ROM; an optional larger transformer runs on an FPGA vector engine inside a flash cartridge | The standard version was "tested in emulators and on a real NES console" with a flash cartridge |
+| Seance by BX Foundry ([FAQ](https://www.bxfoundry.com/seance_nes/faq.html)) | A released NES game with a word-level GRU of about 405,000 parameters (ternary recurrent weights, 4-bit embeddings) trained for the game, on MMC3 with 512 KB PRG-ROM; an optional larger transformer runs on an FPGA vector engine inside a flash cartridge | The standard version was "tested in emulators and on a real NES console" with a flash cartridge |
 | [erodola/bigram-nes](https://github.com/erodola/bigram-nes) (33 stars, pushed Apr 3, 2026) | Bigram character-name generators embedded in NES ROM hacks | Video of the romhacks "running on real hardware" in its README |
 
 ## The same checkpoint and related LLMs on other 8-bit machines

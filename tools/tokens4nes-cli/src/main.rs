@@ -39,6 +39,8 @@ mod player;
 mod stats;
 mod synth_geometry;
 mod shots;
+mod readme_captures;
+mod docs_links;
 mod preflight;
 mod profiler;
 mod ref_model;
@@ -123,6 +125,9 @@ VERIFICATION VERBS (100% Rust, zero Python):
   kit       Run Waves 10-11 Notice Board, Museum & Comet Dispatch suite
   player <notice_board|comet_dispatch> [--pace]  Use a local controller session
   shots     <rom.nes> <script.txt> <out-dir>  Drive any cartridge from a pad script and save native frames
+  captures  readme [--out <dir>]
+            Regenerate the README screenshots and manifest.json from build/ ROMs (docs/captures/readme)
+  docs-links  Check every relative link, anchor and image in the project Markdown (no network)
   packed-head-check  Compare signed-byte and packed ternary fixture heads on both mappers
   research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
   eval      Run full LLM evals (held-out PPL/BPB, 70-tok all-4-RAM-bank stress,
@@ -1235,6 +1240,14 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "profile-synth" => synth_geometry::run_profile_synth(&args[1..]),
         "apu-render" => apu::cmd_apu_render(&args[1..]),
         "save" => save::cmd(&args[1..]),
+        "captures" => {
+            let root = env::current_dir().map_err(|e| e.to_string())?;
+            readme_captures::cmd(&root, &args[1..])
+        }
+        "docs-links" => {
+            let root = env::current_dir().map_err(|e| e.to_string())?;
+            docs_links::run(&root)
+        }
         "apu-compare" => apu::cmd_apu_compare(&args[1..]),
         "build-all" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);

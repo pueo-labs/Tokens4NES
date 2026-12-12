@@ -1,6 +1,33 @@
-# Tokens4NES roadmap
+Delivered as Nib in Wave 84: [routines, costs and T2 receipts](docs/wait-companion.md). |# Tokens4NES roadmap
 
-**Midnight Signal** is the working direction: the NES itself runs a tiny open-weight transformer, and the player meets an original night-shift radio host in a polished controller-first cartridge. Give them a useful creative prompt or a short adventure worth replaying, not a text benchmark wearing a title screen. The 6502 owns real-time state, valid choices and display; the model generates bounded dialogue and flavor, never game authority. Period mapper silicon, original 6502 product code and no external compute remain hard constraints. Host-only conversion, training and emulation keep their own boundaries. No weights or ROM images in git.
+## Project status
+
+Tokens4NES is a reference platform for machine learning on the NES, with example games that put each pattern to work ([README](README.md), [overview](docs/overview.md)). This section is the current summary; everything after it is the delivery plan and wave log, kept in the order it was written.
+
+**Works today, in emulation.** All results come from the Rust NES 2.0 emulator, `sim65` and the independent MesenCE 2.2.1 replays. No physical console run is claimed yet.
+
+- 26 cartridge builds (twenty titles) on MMC1 (SXROM) and MMC5 (EWROM), with T0 kernel, T1 layer and T2 token parity on both mappers and the T3 float fidelity gate ([verification](docs/verification.md)).
+- The stock `stories260K` runtime and kit, students trained from local or public text, the Imagine picture decoder, the Pip pronunciation model, the Tin Roof Rally partner policy and token-conditioned music edits.
+- Nib, the wait companion that acts out the model's real steps ([wait companion](docs/wait-companion.md)), and battery save galleries with host export and import ([save format](docs/save-format.md)).
+- The cycle cost model, graphics representation ceiling and stroke rasterizer timing that start the console-native model work ([cost model](docs/cost-model.md), [graphics ceiling](docs/graphics-ceiling.md), [stroke rasterizer](docs/stroke-raster.md)).
+- CI with pinned actions and toolchains, a one-command flash-cart playtest kit, README screenshots regenerated and compared byte for byte, and a no-network link check ([contributing](CONTRIBUTING.md)).
+
+**Next.**
+
+- Console-native graphics with a fast mode and a quality mode ([#77](https://github.com/pueo-labs/Tokens4NES/issues/77)) and language models shaped for the console ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)), both on hardware-sized training.
+- Idea Forge, an on-console game-idea generator ([#82](https://github.com/pueo-labs/Tokens4NES/issues/82)), and host-side speedrun and routing tools for the repository's own cartridges ([#83](https://github.com/pueo-labs/Tokens4NES/issues/83)).
+- Power-on hardening ([#107](https://github.com/pueo-labs/Tokens4NES/issues/107)), baked scene prefixes ([#106](https://github.com/pueo-labs/Tokens4NES/issues/106)), evaluation rigor ([#86](https://github.com/pueo-labs/Tokens4NES/issues/86)), APU speech ([#85](https://github.com/pueo-labs/Tokens4NES/issues/85)), region qualification ([#79](https://github.com/pueo-labs/Tokens4NES/issues/79)) and wider playtest coverage ([#50](https://github.com/pueo-labs/Tokens4NES/issues/50)).
+
+**Deferred.**
+
+- Custom models that need GPU-scale training or study, tracked as issues labeled [`later`](https://github.com/pueo-labs/Tokens4NES/issues?q=is%3Aissue+is%3Aopen+label%3Alater) (#108, #109, #112).
+- Speedruns of existing commercial games with the routing tools: a later stage, after the tools are proven on this repository's cartridges.
+- The physical NTSC board proof ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)). It gates only real-hardware claims; emulator work continues meanwhile.
+
+## Original direction
+
+
+**Midnight Signal** was the first working direction: the NES itself runs a tiny open-weight transformer, and the player meets an original night-shift radio host in a polished controller-first cartridge. Give them a useful creative prompt or a short adventure worth replaying, not a text benchmark wearing a title screen. The 6502 owns real-time state, valid choices and display; the model generates bounded dialogue and flavor, never game authority. Period mapper silicon, original 6502 product code and no external compute remain hard constraints. Host-only conversion, training and emulation keep their own boundaries. No weights or ROM images in git.
 
 Midnight Signal also proves a second deliverable: a **reusable 6502 game-AI kit**, with the stock transformer runtime, a bounded game harness and an independent example ROM. The kit is source and a reproducible integration recipe, not a bundled service.
 
@@ -71,7 +98,7 @@ The open issues also describe player journeys beyond their original checkboxes. 
 | 70. Use one name everywhere | Rename the CLI, skill, runtime symbols, environment variables and stock ROM files from the earlier project name to Tokens4NES. | One consistent name in tools, docs and links. |
 | 71. Make console graphics look excellent | Treat text to graphics as predicting native NES structures (tile patterns, tile maps, 16x16 palette regions, sprites) instead of pixels. Add a fast mode (best picture in about 10 seconds) and a quality mode (best picture in about 5 minutes). Test a learned tile vocabulary, structured layout and bounded refinement, and judge results blind against fixed controls (#77). | [Plan and evidence required](https://github.com/pueo-labs/Tokens4NES/issues/77). |
 | 72. Make language models for the console | Generalize the 6502 forward pass, bank layout and converter beyond the stories260K shape. Add a Rust architecture search, tokenizer trainer and quantization-aware training. Ship one model tailored to a game job (#78). | [Plan and evidence required](https://github.com/pueo-labs/Tokens4NES/issues/78). stories260K stays the parity reference. |
-| 73. Make every wait fun to watch | Add a reusable wait companion to the kit: a sprite character that thinks, sketches or dances in response to real model progress, with player input and cancel always live, at a measured cost under the vblank budget (#81). | [Plan and evidence required](https://github.com/pueo-labs/Tokens4NES/issues/81). |
+| 73. Make every wait fun to watch | Add a reusable wait companion to the kit: a sprite character that thinks, sketches or dances in response to real model progress, with player input and cancel always live, at a measured cost under the vblank budget (#81). | Delivered as Nib in Wave 84: [routines, costs and T2 receipts](docs/wait-companion.md). |
 | 74. Forge game ideas on the console and build one | Idea Forge runs an on-console agent loop that writes one-page game designs from a random or typed seed, cycles ten candidates and shows the pick as a QR code. A chosen card is then built into a new example cartridge with the Rust game maker and the agent skill (#82). | Phase 1 built: [Idea Forge](docs/idea-forge.md) on SXROM and MMC5 with T2 card parity, baselines and a battery gallery. The QR code and the built game are phase 2 ([#82](https://github.com/pueo-labs/Tokens4NES/issues/82)). |
 | 75. Let agents learn, route and replay games | Host-side Rust toolset and agent skill: RAM and screen observation, savestate search (beam, Go-Explore, frame-perfect windows), an optional local planner model, and verified movie files. Bring your own ROM; results are labeled tool-assisted (#83). | [Plan and evidence required](https://github.com/pueo-labs/Tokens4NES/issues/83). |
 | Later: speedrun toolset on user-supplied games | Not current. Our own cartridges are only the test bed; the purpose is popular games a user brings. More mappers, each with MesenCE accuracy tests (NROM done; UxROM, CNROM and MMC3 next, then others). Completion first, then route optimization on those real games. The local planner behind the existing localhost-only interface. Every result labeled tool-assisted, with ROM, movie and emulator identity. | Later stage after #83 phase 1. |

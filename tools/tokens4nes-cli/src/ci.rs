@@ -86,6 +86,8 @@ const STAGES: &[Stage] = &[
     Stage { name: "foundry", job: Job::Verify, setup: false, needs_mesen: false, about: "custom foundry smoke export and frozen eval" },
     Stage { name: "train-check", job: Job::Verify, setup: false, needs_mesen: false, about: "trainer derivatives, exact resume and student replay" },
     Stage { name: "evals", job: Job::Verify, setup: false, needs_mesen: false, about: "run, agent, eval, game-maker smoke, scene-check and starter-check" },
+    Stage { name: "readme-captures", job: Job::Verify, setup: false, needs_mesen: false, about: "regenerate the README screenshots from build-all ROMs and match docs/captures/readme byte for byte" },
+    Stage { name: "docs-links", job: Job::Verify, setup: false, needs_mesen: false, about: "every relative link, anchor and image in the project Markdown resolves (no network)" },
     Stage { name: "hygiene", job: Job::Verify, setup: false, needs_mesen: false, about: "repository hygiene" },
     Stage { name: "mesen-fetch", job: Job::Mesen, setup: true, needs_mesen: false, about: "download and unpack MesenCE 2.2.1 with SHA-256 checks (skipped when already pinned)" },
     Stage { name: "mesen-build", job: Job::Mesen, setup: false, needs_mesen: true, about: "check the MesenCE executable hash and build every cartridge" },
@@ -369,6 +371,14 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             same_text("docs/verification.md kit-coverage block", &documented_coverage(&doc)?, "build/kit-coverage.md", &coverage)
         }
         "mesen-route" => verb(&["route", "mesen-gate", "--mesen", m]),
+        "readme-captures" => {
+            let run = RunDirectory::create(&std::env::temp_dir())?;
+            let out = run.0.join("readme");
+            verb(&["captures", "readme", "--out", &out.display().to_string()])?;
+            same_tree(Path::new(crate::readme_captures::DIR), &out)?;
+            crate::readme_captures::check_committed(Path::new("."))
+        }
+        "docs-links" => verb(&["docs-links"]),
         "specialty" => specialty(if no_mesen { None } else { Some(m) }),
         other => Err(format!("unknown ci stage {other}")),
     }

@@ -44,7 +44,7 @@ From [nesdev MMC5](https://www.nesdev.org/wiki/MMC5):
 
 ### Smaller boards, for contrast
 
-MMC3 (iNES mapper 4) is what Seance uses: 512 KiB PRG-ROM with 8 KiB battery RAM ([Seance FAQ](http://www.bxfoundry.com/seance_nes/faq.html)). 8 KiB of PRG-RAM holds at most ~20 positions of Tokens4NES's KV cache, which is why MMC3 is not a target.
+MMC3 (iNES mapper 4) is what Seance uses: 512 KiB PRG-ROM with 8 KiB battery RAM ([Seance FAQ](https://www.bxfoundry.com/seance_nes/faq.html)). 8 KiB of PRG-RAM holds at most ~20 positions of Tokens4NES's KV cache, which is why MMC3 is not a target.
 
 ## Hardware honesty
 
