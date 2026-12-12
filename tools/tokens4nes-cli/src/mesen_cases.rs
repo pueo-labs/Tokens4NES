@@ -1502,7 +1502,9 @@ fn music(emu: &mut dyn Emu, case: &Case) -> Outcome {
             }
             accepted = val;
         }
-        if emu.frame() == 6150 {
+        // Judge 100 frames before the run window closes, as the old 6,250 / 6,150 pair did. The
+        // window covers the first phrase only, so a later phrase cannot add a fifth revision.
+        if emu.frame() == case.max_frames.saturating_sub(100) {
             return if accepted != 4 {
                 done(5, "missing score revision")
             } else {
