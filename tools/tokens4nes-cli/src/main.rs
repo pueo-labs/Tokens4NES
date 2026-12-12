@@ -9,6 +9,7 @@ mod ci;
 mod audit;
 mod roof;
 mod imagine;
+mod idea_forge;
 mod graphics_ceiling;
 mod raster_bench;
 mod voice_model;
@@ -515,7 +516,7 @@ fn cmd_convert(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-const ALL_TARGETS: [&str; 22] = [
+const ALL_TARGETS: [&str; 24] = [
     "tin-roof",
     "stock-sxrom",
     "stock-mmc5",
@@ -538,6 +539,8 @@ const ALL_TARGETS: [&str; 22] = [
     "pulse-deck",
     "second-shift",
     "pi-harness",
+    "idea-forge",
+    "idea-forge-mmc5",
 ];
 
 fn kit_rom_name(cart: &str) -> String {
@@ -592,6 +595,8 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
         "second-shift" => Ok(("examples/second_shift/rom_second_shift_sxrom.s","cfg/sxrom.cfg","second_shift_sxrom.nes")),
         "pulse-deck" => Ok(("examples/pulse_deck/rom_pulsedeck_sxrom.s", "cfg/sxrom.cfg", "pulse_deck_sxrom.nes")),
         "pi-harness" => Ok(("examples/pi_harness/rom_pi_sxrom.s", "cfg/sxrom.cfg", "pi_harness_sxrom.nes")),
+        "idea-forge" => Ok(("examples/idea_forge/rom_forge_sxrom.s", "cfg/sxrom.cfg", "idea_forge_sxrom.nes")),
+        "idea-forge-mmc5" => Ok(("examples/idea_forge/rom_forge_mmc5.s", "cfg/mmc5.cfg", "idea_forge_mmc5.nes")),
         other => Err(format!(
             "unknown build target '{}'; expected one of: {}",
             other,
@@ -857,6 +862,12 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
 }
 
 fn assemble_target(repo_root: &Path, target: &str, out_dir: &Path) -> Result<nes2::Nes2Report, String> {
+    assemble_target_in(repo_root, target, out_dir, repo_root)
+}
+
+/// Assemble with `stage` (a directory holding its own `tables/`) searched first,
+/// so a cartridge built on a custom model links that model's banks.
+fn assemble_target_in(repo_root: &Path, target: &str, out_dir: &Path, stage: &Path) -> Result<nes2::Nes2Report, String> {
     let (src_rel, cfg_rel, rom_name) = target_spec(target)?;
     fs::create_dir_all(out_dir).map_err(|e| format!("mkdir {}: {}", out_dir.display(), e))?;
     let out_rom = out_dir.join(rom_name);
@@ -864,8 +875,14 @@ fn assemble_target(repo_root: &Path, target: &str, out_dir: &Path) -> Result<nes
     let out_map = out_dir.join(format!("{}.map", target));
 
     let st_ca = Command::new("ca65")
-        .current_dir(repo_root)
+        .current_dir(stage)
         .args(["-t", "none", "-I"])
+        .arg(stage)
+        .arg("--bin-include-dir")
+        .arg(stage)
+        .arg("-I")
+        .arg(repo_root)
+        .arg("--bin-include-dir")
         .arg(repo_root)
         .arg(repo_root.join(src_rel))
         .arg("-o")
@@ -930,7 +947,12 @@ fn build_all_present(repo_root: &Path, model: &Path, tok: &Path) -> Result<(), S
         if !repo_root.join(src_rel).exists() {
             continue;
         }
-        let rep = assemble_target(repo_root, target, &build_dir)?;
+        let rep = if target.starts_with("idea-forge") {
+            let stage = idea_forge::evidence::stage_dir(repo_root)?;
+            assemble_target_in(repo_root, target, &build_dir, &stage)?
+        } else {
+            assemble_target(repo_root, target, &build_dir)?
+        };
         if !rep.supported_profile {
             return Err(format!("{} failed NES 2.0 supported profile check", rom_name));
         }
@@ -1104,6 +1126,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
             _ => Err("voice-study <pinned-cmudict-file>".into())
         },
         "imagine" => imagine::run(&args[1..]),
+        "idea-forge" => idea_forge::run(&args[1..]),
         "graphics-ceiling" => match &args[1..] {
             [dir, out] => graphics_ceiling::run(Path::new(dir), Path::new(out)),
             _ => Err("graphics-ceiling <drawing-directory> <out-directory>".into()),

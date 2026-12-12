@@ -1,0 +1,54 @@
+{
+  "cards_typed": [
+    "LUNAR MAIL",
+    "MOON HIDE",
+    "LUNAR POST",
+    "LUNAR MAP",
+    "MOON MEND",
+    "BELL CATCH",
+    "LUNAR MAP",
+    "MOON HOLE",
+    "MOON SORT",
+    "MOON HOP"
+  ],
+  "negative_control": {
+    "cart_tokens": 6,
+    "corrupted": "bank_00.bin and bank_01.bin negated",
+    "matched": false,
+    "reference_tokens": 6
+  },
+  "stop_sxrom": {
+    "drafted_cards": 2,
+    "seed": "002E",
+    "tokens": 12
+  },
+  "typed_mmc5": {
+    "cards_frames": 128,
+    "cards_s": 2.13,
+    "final_crc": "3A6F",
+    "first_model_title_frames": 8017,
+    "first_model_title_s": 133.4,
+    "max_nmi_cycles": 1687,
+    "model_titles": 8,
+    "parity": "T2 pass: every title token, position and running CRC equals the integer reference",
+    "passes": 88,
+    "ten_titles_frames": 51181,
+    "ten_titles_s": 851.6,
+    "title_tokens": 66
+  },
+  "typed_sxrom": {
+    "cards_frames": 128,
+    "cards_s": 2.13,
+    "final_crc": "3A6F",
+    "first_model_title_frames": 10883,
+    "first_model_title_s": 181.1,
+    "max_nmi_cycles": 1666,
+    "model_titles": 8,
+    "parity": "T2 pass: every title token, position and running CRC equals the integer reference",
+    "passes": 88,
+    "ten_titles_frames": 69735,
+    "ten_titles_s": 1160.3,
+    "title_tokens": 66
+  },
+  "typed_words": "MOON OTTER BAKES"
+}

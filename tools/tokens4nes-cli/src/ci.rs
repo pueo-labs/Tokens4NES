@@ -79,6 +79,7 @@ const STAGES: &[Stage] = &[
     Stage { name: "replay", job: Job::Verify, setup: false, needs_mesen: false, about: "fail-closed controller replay and negative controls" },
     Stage { name: "midnight", job: Job::Verify, setup: false, needs_mesen: false, about: "Midnight Signal EN and JA suite" },
     Stage { name: "kit", job: Job::Verify, setup: false, needs_mesen: false, about: "kit reference games, the Pulse Deck save gallery and the wait companion on Midnight Desk" },
+    Stage { name: "idea-forge", job: Job::Verify, setup: false, needs_mesen: false, about: "Idea Forge evidence receipt and cartridge parity on both mappers with a corrupted-model control" },
     Stage { name: "research", job: Job::Verify, setup: false, needs_mesen: false, about: "research ROMs" },
     Stage { name: "preflight", job: Job::Verify, setup: false, needs_mesen: false, about: "rom-check on every built ROM, playtest and speedrun" },
     Stage { name: "playtest-kit", job: Job::Verify, setup: false, needs_mesen: false, about: "build the flash-cart playtest kit in a temporary directory and match its manifest to build-all" },
@@ -311,6 +312,10 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             capture(&["console-bench", "companion-chat", &gallery.display().to_string()], &run.0.join("companion.json"))?;
             same_json("docs/companion-chat.json", &run.0.join("companion.json"))?;
             same_tree(Path::new("docs/captures/companion/desk"), &gallery)
+        }
+        "idea-forge" => {
+            verb(&["idea-forge", "evidence"])?;
+            verb(&["idea-forge", "check"])
         }
         "build-all" | "t0" | "t3" | "t1t2" | "replay" | "midnight" | "research" | "hygiene" => verb(&[name]),
         "preflight" => {

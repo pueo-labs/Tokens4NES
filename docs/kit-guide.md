@@ -106,6 +106,7 @@ Run `tokens4nes-cli starter-check` after `build-all` to repeat the edit in an is
 - **TURTLE: A Very Slow Journey** ([examples/turtle/turtle.inc](../examples/turtle/turtle.inc)): cozy multi-day 2bpp pond journey (`TR01` SRAM) celebrating the 6502's 15-22 s/token pace.
 - **PULSE DECK** ([examples/pulse_deck/pulse_deck.inc](../examples/pulse_deck/pulse_deck.inc)): endless autonomous 4-channel 2A03 electronica groovebox (House, Trance, Chill, Techno) whose 16-step melody, harmony arps, and chord progressions continuously evolve from live `stories260K` tokens while the 60 Hz NMI synthesizer pumps uninterrupted.
 - **6502 Agent Studio** ([examples/pi_harness/pi_harness.inc](../examples/pi_harness/pi_harness.inc)): on-cart agent harness featuring a 3-row D-pad keyboard, live on-cart 6502 SentencePiece `tok512` encoder, pulsing 60 Hz `THINKING L1/5..L5/5` progress bar, System Prompt & Agent Maker (`PI01` battery SRAM), Q9 tool dispatch, automatic `$4011` 7-bit DAC read-aloud speech, and a live 60 Hz Benchmark tab with `STD`, `JOKE`, `POEM`, and `TALE` modes (`TTFT`, `4-TOK`, `CRC`, `RES SAT`).
+- **Idea Forge** ([examples/idea_forge/idea_forge.inc](../examples/idea_forge/idea_forge.inc), Issue #82): plans ten game idea cards from authored blocks, checks them with six deterministic critics, revises what fails and drafts each title with a custom student through a word trie. Nib shows the real step, B stops at any moment with ten complete cards, and chosen cards go to a battery gallery (kind 4). [Design, model and evidence](idea-forge.md).
 
 ## 6. Agentic NES Game Maker (`tokens4nes-cli game-maker` + Skill)
 
@@ -151,6 +152,10 @@ The harbor sprites and tide animation live in the Notice Board consumer. The fir
 ## Keep pictures and songs in a save gallery
 
 Include [src/save/gallery.inc](../src/save/gallery.inc) to give a cartridge a ring of CRC-checked slots in battery-backed PRG-RAM. Define `SV_ZP`, `SV_RAM`, `SV_SLOTS`, `SV_STRIDE`, `SV_KIND`, `SV_CART`, `SV_MAXLEN` and the `sv_map` and `sv_unmap` routines that select the gallery bank. Call `sv_scan`, `sv_next_target`, `sv_begin_write`, `sv_put` and `sv_finish` to save, and `sv_check`, `sv_begin_read` and `sv_get` to load. Write between frames from the main thread, never from the NMI, and keep PRG-RAM disabled while idle. Imagine ([examples/imagine/gallery.inc](../examples/imagine/gallery.inc)) and Pulse Deck ([examples/pulse_deck/gallery.inc](../examples/pulse_deck/gallery.inc)) are the worked examples. Follow the chord convention of the other kit games, SELECT with a direction or button, and show a note for every outcome. Pulse Deck saves with SELECT+LEFT and loads with SELECT+B. Use only a bank the runtime cannot reach on your cartridge, and add an assembly-time assertion that says why. [Format, space measurements and checks](save-format.md).
+
+## Constrain the model to a word list
+
+Define `MODEL_HAS_ACTION_HEAD` and provide `model_try_select_action` and `model_try_action_head`. After the language-model head, the runtime calls `model_try_select_action` with the logits at `$6800` (16-bit, little-endian) and PRG-RAM bank 0 mapped. Return with carry set and `ZP_BEST_ID_L/H` holding your token to replace the stock argmax and repetition penalty, or carry clear to keep them. The CRC, the decoded fragment and the position update are unchanged, so a constrained decoder stays T2 checkable token by token. Idea Forge walks a trie of allowed title words this way, from bank 22 ([examples/idea_forge/planner.inc](../examples/idea_forge/planner.inc)); its host mirror is `idea_forge::draft` in [idea_forge.rs](../tools/tokens4nes-cli/src/idea_forge.rs).
 
 ## Show the wait with a companion
 

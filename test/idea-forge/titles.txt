@@ -1,0 +1,19 @@
+# Idea Forge title corpus: one original two-word title per setting and verb.
+# Written for this repository. Rows follow the settings, columns the verbs:
+# post dig fix fly hide sort grow fish race stack help catch bake spin map trade
+sea: salt post, tide dig, foam mend, gull soar, cove hide, wave sort, salt seed, tide line, foam rally, gull pile, tide way, foam net, salt pie, wave jig, cove map, salt fair
+pier: dock run, bay hole, dock patch, gull hop, fog hide, dock sort, bay root, dock hook, fog rally, dock pile, fog way, bay net, dock oven, dock beat, fog path, dock stall
+cave: echo mail, echo hole, drip fix, bat wing, bat den, glow sort, drip root, drip line, echo lap, glow stack, glow way, bat catch, glow pie, echo beat, echo map, glow coin
+mine: ore route, ore dig, rust fix, rail hop, lamp hide, ore pile, rust root, lamp hook, rail race, ore stack, lamp way, rail catch, ore oven, rail jig, lamp path, gold fair
+farm: hay post, corn hole, barn mend, hay hop, barn hide, hay sort, corn seed, barn bait, hay rally, hay stack, barn help, barn net, corn pie, barn jig, hay map, corn stall
+city: roof mail, brick hole, neon fix, roof hop, roof hide, brick sort, roof seed, neon hook, neon rally, brick stack, neon way, roof net, brick oven, neon beat, roof map, neon fair
+moon: lunar post, dust dig, moon mend, moon hop, dust hide, moon sort, lunar seed, moon line, lunar lap, moon stack, lunar way, dust net, lunar oven, moon beat, lunar map, moon coin
+ice: snow post, ice hole, cold fix, snow soar, berg hide, ice sort, snow seed, ice hook, snow rally, ice stack, cold way, snow catch, snow pie, ice spin, berg map, cold coin
+lab: atom post, atom hole, gear fix, atom hop, cog hide, gear sort, atom seed, cog hook, atom race, cog stack, gear help, atom net, cog oven, gear spin, atom map, cog stall
+camp: tent mail, log dig, tent mend, pine soar, pine hide, log sort, pine root, log line, fire rally, log stack, tent way, pine catch, fire pie, fire jig, pine path, tent fair
+park: kite post, bench hole, swing fix, kite soar, bench hide, pond sort, pond seed, pond hook, kite race, bench stack, swing way, kite catch, bench pie, swing beat, pond map, kite stall
+mill: wind route, mill dig, mill fix, wind soar, mill den, mill sort, wind seed, mill line, wind lap, mill pile, sail way, wind net, mill oven, sail spin, wind path, mill fair
+lake: reed mail, mud dig, reed patch, mist soar, reed hide, lily sort, lily root, mist bait, reed rally, lily stack, mist way, reed net, lily pie, mist jig, mist map, reed stall
+tower: bell post, tick dig, tick fix, bell hop, high den, tick sort, high root, bell hook, tick race, bell stack, high way, bell catch, tick oven, bell spin, high path, tick coin
+town: coin run, stall dig, fair mend, fair hop, stall hide, fair sort, fair seed, stall bait, fair rally, coin stack, fair help, stall net, fair pie, fair beat, coin map, fair stall
+sky: sky mail, isle dig, sky mend, isle soar, sky hide, isle sort, sun seed, sky hook, jet rally, isle stack, sky way, sun catch, sky pie, sun spin, isle map, sun fair

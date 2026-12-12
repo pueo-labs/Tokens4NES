@@ -1,6 +1,6 @@
 # Battery save gallery
 
-Pictures made on Imagine and songs made on Pulse Deck can be kept in the cartridge's battery-backed PRG-RAM, opened again after a power cycle, and copied to ordinary files on the computer. This page is the format, the space decision and the write rules. The 6502 library is [src/save/gallery.inc](../src/save/gallery.inc). The host side is `tokens4nes-cli save` in [save.rs](../tools/tokens4nes-cli/src/save.rs).
+Pictures made on Imagine, songs made on Pulse Deck and game idea cards made on Idea Forge can be kept in the cartridge's battery-backed PRG-RAM, opened again after a power cycle, and copied to ordinary files on the computer. This page is the format, the space decision and the write rules. The 6502 library is [src/save/gallery.inc](../src/save/gallery.inc). The host side is `tokens4nes-cli save` in [save.rs](../tools/tokens4nes-cli/src/save.rs).
 
 ## Controls
 
@@ -8,6 +8,7 @@ Pictures made on Imagine and songs made on Pulse Deck can be kept in the cartrid
 | --- | --- | --- | --- |
 | Imagine | SELECT on a finished picture | START with an empty description opens the newest picture. On a picture, LEFT and RIGHT step through older and newer saved pictures. | Under the picture: `SAVED 07`, `SLOT 07`, `BAD 07`, `FAILED`, `EMPTY`. In the editor: `NO PICTURES`, or `DAMAGED 02` with the count of damaged slots when none is valid |
 | Pulse Deck | Hold SELECT, press LEFT | Hold SELECT, press B. The first press loads the newest song, each further press the next older one. | Row 21: `SAVING SONG...`, `SAVED SONG 07`, `LOADED SONG 07`, `DAMAGED SONG 07`, `NO SAVED SONGS`, `SAVE FAILED` |
+| Idea Forge | SELECT on a chosen card (A on a card opens it full screen) | B on the title screen opens the newest card. LEFT and RIGHT step through the other valid slots. | Row 26: `SAVED TO SLOT 3`, `SAVE FAILED`, `NO SAVED CARDS` (also when every slot is damaged) |
 
 Pulse Deck shows `SEL+L:SAVE  SEL+B:LOAD` on row 21 at power-on. Both chords turn AUTO-JAM off first, so the loop that is saved or loaded is the one that keeps playing. START on a restored Imagine picture redraws it from its saved caption and style, so a gallery picture can be remixed like a new one. The existing SELECT style cycle in the Imagine editor is unchanged. Imagine's picture view reads its background from the pixel atlas, so its notes are one line of eight sprites under the picture.
 
@@ -20,8 +21,8 @@ A `.sav` file is the whole 32 KiB of PRG-RAM, banks 0 to 3 in order, as emulator
 | 0 | 1 | Commit byte: `$A5` once the slot is complete |
 | 1 | 2 | Magic `T4` |
 | 3 | 1 | Format version, 1 |
-| 4 | 1 | Kind: 1 picture, 2 song, 3 story |
-| 5 | 1 | Cartridge: 1 Imagine, 2 Pulse Deck |
+| 4 | 1 | Kind: 1 picture, 2 song, 3 story, 4 idea card |
+| 5 | 1 | Cartridge: 1 Imagine, 2 Pulse Deck, 3 Idea Forge |
 | 6 | 1 | Sequence number, wrapping |
 | 7 | 2 | Payload length, little-endian |
 | 9 | 2 | CRC-16, little-endian |
@@ -40,6 +41,8 @@ The newest valid slot is the one whose sequence number is ahead of every other i
 **Song (kind 2, Pulse Deck, 70 bytes).** Genre (0 to 3), frames per sixteenth step (5 to 12), then the 16-step lead, harmony, bass and drum lanes and the four bar chord roots exactly as they sit at `PD_MEL..PD_CHORD+3`. The cartridge refuses a song with an out-of-range genre or tempo even when its CRC is right.
 
 **Story (kind 3, host format).** A token count (up to 255) followed by 9-bit token IDs packed least-significant bit first. `save export --tokenizer models/tok512.bin` decodes it to UTF-8 text with the stock tokenizer. No shipped cartridge writes stories yet. The format is fixed now so a text cartridge can add a gallery without a new host tool.
+
+**Idea card (kind 4, Idea Forge, 15 to 31 bytes).** The seed (2 bytes, little-endian), the 12-byte card record exactly as the cartridge keeps it in its card table (genre, verb, setting, hero, adjective, twist, AI, critic mask, title word 1, title word 2, flags, revisions; see [idea-forge.md](idea-forge.md)), the length of the typed words (0 to 16) and the words in ASCII capitals and spaces. Every line of the card is rebuilt from these bytes, so a card reads the same after a power cycle and `save export --tokenizer models/tok512.bin` writes it as `slot-NN.txt`. The seed and words replay the whole run of ten cards on the cartridge or in `tokens4nes-cli idea-forge plan`.
 
 ## Where the gallery lives
 
@@ -64,6 +67,7 @@ The 128-byte slot at `$6F80` already holds each cartridge's settings records and
 | --- | --- | --- | --- | --- |
 | Imagine | 1 (`$6000-$7F7F`) | 24 x 336 | 24 pictures | none: Imagine runs no language model and uses only bank 0 |
 | Pulse Deck | 3 (`$6000-$7FFF`) | 64 x 128 | 64 songs | none: a jam job uses 2 prompt and 4 generated positions, all in bank 0. Bank 3 holds positions 60 to 83. The runtime limit is unchanged. |
+| Idea Forge | 3 (`$6000-$6FFF`) | 64 x 64 | 64 cards | none: a title job stops at position 11, inside bank 0. Bank 3 holds positions 60 to 83. |
 
 Assembly-time assertions keep both choices honest: Pulse Deck fails to assemble if `PD_PROMPT_LEN + PD_MAX_GEN` exceeds 60, and the library fails if a gallery overruns its 8 KiB bank or a payload overruns its slot. A cartridge that needs its whole context should keep its saves in the 128-byte slot or not offer a gallery.
 
@@ -83,14 +87,15 @@ tokens4nes-cli save check imagine
 tokens4nes-cli save check pulse-deck
 ```
 
-`save export` finds every gallery with a valid slot, or the one named by `--cart imagine|pulse-deck`. It writes:
+`save export` finds every gallery with a valid slot, or the one named by `--cart imagine|pulse-deck|idea-forge`. It writes:
 
 - `slot-NN.png`, the 128 by 128 picture with the saved palette and attributes in the emulator's NES palette, and `slot-NN-4x.png`, the same scaled 4x with nearest neighbor.
 - `slot-NN.wav` for a song when `--rom` names the Pulse Deck ROM: 44.1 kHz, 16-bit mono with the NES-001 filter. The tool boots the ROM with the `.sav` in the Rust console, loads the slot with SELECT+B, and renders `--loops` passes (default 2) of the loop with the [APU synthesizer](apu-synth.md) from the register writes that playback made.
-- `slot-NN.txt` for a story when `--tokenizer` is given.
+- `slot-NN.txt` for a story when `--tokenizer` is given, and for an idea card the card as the cartridge shows it.
 - `manifest.json` with each non-empty slot's cartridge, slot number, bank offset, status (damaged slots carry the reason), kind, sequence, length, CRC, caption, seed, palette, attributes, the song lanes and the APU stream digest, and the source ROM's file name and SHA-256.
 
 `save import` rebuilds a `.sav` from an export directory with fresh CRCs. Pictures are read back from `slot-NN.png`. Every 4 by 4 block must be one color from that block's palette, so a picture can be redrawn in an image editor with the saved colors. Songs come from the manifest's lane values. Slots that are not listed as valid keep their bytes from `--base`, or are zero without it. Importing an unchanged export over its own `.sav` reproduces it byte for byte.
+Idea cards come from the manifest's `seed`, `words` and `card` values.
 
 ## Checks
 
@@ -100,5 +105,7 @@ tokens4nes-cli save check pulse-deck
 - boots a new console with only the battery image, opens the saved item and compares it with the first session: every pixel of the picture against the exported PNG, or the restored song and the APU register stream against the in-session reload that the exported WAV is rendered from,
 - loads a copy with one flipped payload bit (and, for Pulse Deck, a cut commit byte) and checks that the cartridge reports the damaged slot while the picture stays on screen or the groove keeps playing,
 - checks the empty-gallery message.
+
+`idea-forge check` (CI stage `idea-forge`) saves a chosen card on the SXROM cartridge, boots a new console with only the battery image, opens the gallery with B and compares every card row on screen with the host reference, and checks that a copy with one flipped payload bit is not shown.
 
 MesenCE repeats the battery round trip independently through the generic driver. MesenCE writes the battery itself, and the Rust side reads it from MesenCE's save folder, checks the slot, and boots a second MesenCE session from it. For Imagine (`mesen-imagine`) the reopened picture's tiles, palette and attributes must equal the slot. For Pulse Deck (`mesen-kit`) the restored lanes and the register stream after a power cycle must equal the in-session reload and the Rust console's stream. A damaged copy must be refused in both. Unit tests cover the CRC check value, slot states, serial-number order, picture and song payloads, the PNG encoder and every PNG filter in the decoder, story packing and an export and import round trip.

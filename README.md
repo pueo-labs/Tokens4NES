@@ -16,7 +16,7 @@ Tokens4NES shows how to build, fit, verify and integrate models for a stock NTSC
 - **Approaches, tools and a skill.** Design guides for giving a model a useful job inside a game, a Rust game maker that scaffolds and checks cartridge projects, and an [agent skill](skills/tokens4nes-game-maker/SKILL.md) that drives it. [Designing games with a model on the console](docs/model-game-design.md) and [kit guide](docs/kit-guide.md).
 
 ### The example games
-Twenty titles in 26 cartridge builds test those patterns in play. They include a two-act radio mystery in English and Japanese, a groovebox where the model edits the harmony live, villages and ponds that remember you, an action game, a picture painter, a comedy club, an agent studio and the stock terminal. Each aims to be a good game on its own. The games keep an authored path that works when the model is off.
+Twenty-one titles in 28 cartridge builds test those patterns in play. They include a two-act radio mystery in English and Japanese, a groovebox where the model edits the harmony live, villages and ponds that remember you, an action game, a picture painter, a comedy club, an agent studio and the stock terminal. Each aims to be a good game on its own. The games keep an authored path that works when the model is off.
 
 Emulator play is verified on the supported mapper profiles. The physical NTSC board test remains open. [Hardware scope and test procedure](https://github.com/pueo-labs/Tokens4NES/issues/3) and [hardware playtest guide](docs/playtest-guide.md).
 
@@ -39,6 +39,7 @@ Native 256x240 frames from the assembled cartridges in the Rust NES emulator. Ea
 | `voice-booth` | Type a line for Pip, an animated radio with a locally trained pronunciation model. | [Portrait, sample audio and controls](docs/voice-booth.md) |
 | `imagine` | Type a short description, draw on the NES, remix the picture and keep up to 24 in a battery-backed gallery. Includes a custom drawing-model trainer. | [Keyboard, full gallery and quality measurements](docs/imagine.md) |
 | `tin-roof` | Play doubles to five points with a learned partner or a rules-based partner. | [Court, match and controller guide](docs/tin-roof-rally.md) |
+| `idea-forge` | Press START or type a few words and get ten game idea cards. Authored blocks are checked by six critics and revised, and a small model trained in this repo drafts each title on the console. Keep favorites in a battery gallery. | [Cards, design and evidence](docs/idea-forge.md) |
 | `midnight-sxrom` | Play a two-act radio mystery. Tune a station, collect both clues and choose an ending. Mira remembers a completed call. The model can add a live transmission. | [English and Japanese playthroughs](docs/captures.md#station-witness-and-continuous-dance-floor) |
 | `second-shift` | Choose a motif and a Space or Lift brief. Hear the written take immediately or let the model edit the harmony while the floor keeps playing. | [Uncut session and blind listening panel](docs/captures.md#station-witness-and-continuous-dance-floor) |
 | `notice-board` or `comet-dispatch` | Ask a village guide about a posted notice, or redirect falling comets with timed controller inputs. Notice Board doubles as the editable starter. | [Controller interface](docs/kit-guide.md#play-through-a-local-controller-session) and [visible-only dispatch pilot](docs/verification.md#wave-58-visible-dispatch-pilot) |
@@ -117,7 +118,8 @@ Every cargo command in `ci` and the `cargo t4n` alias runs with `--locked`, so `
 - [Designing games with a model on the console](docs/model-game-design.md) - worked examples, hardware tradeoffs, and tests for whether the model improves play
 - [NES music replay](docs/music-replay.md) - token-conditioned harmony edits on Pulse Deck and Second Shift takes directed by rules or two native model decisions
 - [2A03 APU synthesizer](docs/apu-synth.md) - renders any cartridge passage from the Rust emulator to a 44.1 kHz WAV with a cycle-driven APU, with unit-test receipts and a measured comparison against MesenCE 2.2.1
-- [Battery save gallery](docs/save-format.md) - keep Imagine pictures and Pulse Deck songs on the cartridge, export them to PNG, WAV and JSON, or import edited files, with `tokens4nes-cli save`
+- [Idea Forge](docs/idea-forge.md) - game idea cards from authored blocks, six deterministic critics, revisions and a custom title model on the console, with T2 card parity on both boards, timings and baselines
+- [Battery save gallery](docs/save-format.md) - keep Imagine pictures, Pulse Deck songs and Idea Forge cards on the cartridge, export them to PNG, WAV and JSON, or import edited files, with `tokens4nes-cli save`
 - [Hardware playtest guide](docs/playtest-guide.md) - build every cartridge, what to try on each and a notes template
 - [Capture Gallery](docs/captures.md) - native screenshots, MesenCE controller replays and uncut playthroughs and level-matched audio comparisons
 - [6502 Game-AI Kit Guide](docs/kit-guide.md) - runtime ABI, memory map, VBlank rules, and Notice Board starter
