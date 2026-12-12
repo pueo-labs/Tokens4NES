@@ -18,8 +18,10 @@ pub(crate) fn compare(rom: &Path, output: &Path) -> Result<(), String> {
         let mut inside = 0;
         let mut outside = 0;
         for (pixel, (a, b)) in original
-            .chunks_exact(3)
-            .zip(frame.chunks_exact(3))
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .zip(frame.as_chunks::<3>().0)
             .enumerate()
         {
             if a != b {

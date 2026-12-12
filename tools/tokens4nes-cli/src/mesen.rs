@@ -621,7 +621,7 @@ pub fn run_mesen_midnight_suite(
         .find(|text| text.chars().count() >= 3)
         .ok_or("Midnight oracle answer has fewer than three visible characters")?;
     fs::write(work.join("answer-fragment.txt"), &fragment).map_err(|e| e.to_string())?;
-    let answer_crc = answer.last().map(|t| t.2 as u16).ok_or("empty Midnight oracle answer")?;
+    let answer_crc = answer.last().map(|t| t.2).ok_or("empty Midnight oracle answer")?;
     let wrong_crc = answer_crc ^ 1;
     let cap_dir = work.join("caps");
     fs::create_dir(&cap_dir).map_err(|e| e.to_string())?;
@@ -936,7 +936,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             let case_dir = RunDirectory::create(&scratch.0)?;
             let expect_file = case_dir.0.join("expect.txt");
             fs::write(&expect_file, expected).map_err(|e| e.to_string())?;
-            let run = run_mesen_case(binary, &rom, script, &format!("kit-{route}"),
+            let run = run_mesen_case(binary, rom, script, &format!("kit-{route}"),
                 &expect_file, Some(&pad_file), frames, 90, None, &case, &case_dir.0.join("case.json"))?;
             if run.exit_code != code {
                 return Err(format!("{case}: expected {code}, got {}: {}", run.exit_code, run.receipt));
@@ -947,7 +947,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             let expected_rows = if control == "wrong-crc" { &tokens[..1] } else { &tokens[..] };
             if observed.count != rows.len() || rows.len() != expected_rows.len()
                 || !rows.iter().zip(expected_rows).all(|(&(pos, id, crc), &(ep, ei, ec))|
-                    pos == ep as usize && id == ei as usize && crc == ec)
+                    pos == ep && id == ei as usize && crc == ec)
             {
                 return Err(format!("{case}: unexpected token observations: {}", run.receipt));
             }
@@ -1052,7 +1052,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
             ("guide-wrong-fact", 5, "wrong source passage at step 4"),
         ] {
             let receipt = scratch.0.join(format!("{mode}.txt"));
-            let run = run_mesen_case(binary, &rom, script, mode, &receipt, None,
+            let run = run_mesen_case(binary, rom, script, mode, &receipt, None,
                 20000, 120, None, mode, &receipt)?;
             if run.exit_code != code || run.receipt.trim() != reason {
                 return Err(format!("{mode} failed ({}): {}", run.exit_code, run.receipt));
@@ -1081,7 +1081,7 @@ pub fn run_mesen_kit(root: &Path, binary: &Path, cart: Option<&str>) -> Result<(
                 writeln!(fixture, "{prompt}|{list}").unwrap();
             }
             fs::write(&expected, fixture).map_err(|e| e.to_string())?;
-            let run = run_mesen_case(binary, &rom, script, mode, &expected, None,
+            let run = run_mesen_case(binary, rom, script, mode, &expected, None,
                 2500, 35, None, mode, &receipt)?;
             if run.exit_code != code || run.receipt.trim() != reason {
                 return Err(format!("{mode}: unexpected receipt ({}): {}", run.exit_code, run.receipt));
@@ -1415,18 +1415,6 @@ fn last_token_frame(receipt: &str) -> Option<u32> {
         .last()
 }
 
-#[cfg(test)]
-mod receipt_tests {
-    use super::last_token_frame;
-
-    #[test]
-    fn last_token_frame_reads_the_final_tuple() {
-        let r = r#"{"frames": 4175, "tokens": [{"pos":0,"frame":866}, {"pos":3,"id":378,"frame":3338}]}"#;
-        assert_eq!(last_token_frame(r), Some(3338));
-        assert_eq!(last_token_frame(r#"{"frames": 10, "tokens": []}"#), None);
-    }
-}
-
 /// Battery path MesenCE wrote for a case run with `run_mesen_case_with_battery`.
 fn battery_after(receipt: &Path, sha: &str) -> Result<Vec<u8>, String> {
     let path = receipt.with_extension("profile").join("Saves").join(format!("{sha}.sav"));
@@ -1538,4 +1526,16 @@ fn gallery_imagine(binary: &Path, rom: &Path, scratch: &Path) -> Result<(), Stri
         println!("  [PASS] Imagine {name} {} {reason}", run.rom_sha);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::last_token_frame;
+
+    #[test]
+    fn last_token_frame_reads_the_final_tuple() {
+        let r = r#"{"frames": 4175, "tokens": [{"pos":0,"frame":866}, {"pos":3,"id":378,"frame":3338}]}"#;
+        assert_eq!(last_token_frame(r), Some(3338));
+        assert_eq!(last_token_frame(r#"{"frames": 10, "tokens": []}"#), None);
+    }
 }

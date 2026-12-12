@@ -149,11 +149,13 @@ pub fn write_corpus(
     super::prepare_records(
         &parsed,
         tok,
-        &sha256_hex(records.as_bytes()),
-        "",
+        super::Provenance {
+            corpus_sha: &sha256_hex(records.as_bytes()),
+            tok_sha: "",
+            teacher_id: "user-supplied",
+            terms_note: "local projection",
+        },
         output,
-        "user-supplied",
-        "local projection",
         0,
         true,
     )?;

@@ -288,7 +288,7 @@ impl Profiler {
         self.cur.excl[id as usize] += cyc;
         self.cur.phase[(phase & 31) as usize] += cyc;
         let cat = if self.top_cat != CAT_NONE { self.top_cat } else { self.map.cats[id as usize] };
-        if cat == CAT_NONE && (3..=19).contains(&phase) && (phase - 3) % 4 == 0 {
+        if cat == CAT_NONE && (3..=19).contains(&phase) && (phase - 3).is_multiple_of(4) {
             self.cur.att_glue += cyc;
         }
         self.cur.cats[cat as usize] += cyc;
@@ -367,11 +367,11 @@ impl Profiler {
             0x4C => {
                 // Tail call: a JMP to the first byte of a different labeled routine.
                 let target = self.map.lookup(pc_after);
-                if target != id && self.map.entry[pc_after as usize] {
-                    if let Some(sp) = self.stack.last().map(|f| f.sp_before) {
-                        self.calls[target as usize] += 1;
-                        self.push_frame(target, sp, start, ram);
-                    }
+                if target != id && self.map.entry[pc_after as usize]
+                    && let Some(sp) = self.stack.last().map(|f| f.sp_before)
+                {
+                    self.calls[target as usize] += 1;
+                    self.push_frame(target, sp, start, ram);
                 }
             }
             0x60 => {

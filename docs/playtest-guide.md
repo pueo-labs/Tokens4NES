@@ -6,22 +6,15 @@ A flashcart run is a real-console smoke test with an emulated mapper. It does no
 
 ## Build the full set
 
-Run these from the repository root after the [quickstart](../README.md#quickstart) `doctor` check passes.
+Run one command from the repository root after the [quickstart](../README.md#quickstart) `doctor` check passes:
 
 ```bash
-cli="cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml --"
-$cli build-all                      # 22 transformer cartridges into build/
-work=build/playtest-models
-$cli imagine fetch $work/drawings   # pinned public drawings, SHA-256 checked
-$cli imagine train $work/drawings $work/decoder
-curl -fsSL --max-filesize 3618488 -o $work/dict \
-  https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict
-for t in imagine game-image; do $cli build --target $t --image-model $work/decoder --out-dir build --force; done
-for t in voice-booth game-speech; do $cli build --target $t --voice-dictionary $work/dict --out-dir build --force; done
-sha256sum build/*.nes > build/playtest-SHA256SUMS
+cargo t4n playtest-kit build/playtest-kit
 ```
 
-Keep `build/playtest-SHA256SUMS` with your notes so each comment points at an exact image. The ROM files stay local. See the [homebrew release policy](homebrew-release-policy.md) before giving one to anyone else.
+It fetches the pinned stories260K checkpoint and tokenizer, Quick, Draw! drawings and CMUdict, each checked against its size and SHA-256, and never downloads a ROM. It then builds all 26 cartridges from this repository, runs `rom-check` on each and copies the ROMs into `build/playtest-kit/` with `MANIFEST.md`, `manifest.json` and `SHA256SUMS`. The manifest lists each ROM's SHA-256, mapper and board, PRG-RAM and battery, and the controls and things to try from this guide. The directory must be new or empty; pass `--force` to replace a previous kit there.
+
+Copy the `.nes` files to the flash cart and keep `MANIFEST.md` with your notes so each comment points at an exact image. The ROM files stay local. See the [homebrew release policy](homebrew-release-policy.md) before giving one to anyone else.
 
 Every cartridge needs mapper 1 (SXROM: 512 KiB PRG, 32 KiB battery PRG-RAM, 8 KiB CHR-RAM) or mapper 5 (EWROM: 512 KiB PRG, 32 KiB PRG-RAM, 8 KiB CHR-ROM). The file name ends in `_sxrom` or `_mmc5`.
 
@@ -45,64 +38,144 @@ Crashes or freezes, with the last thing you pressed:
 
 ## Cartridges
 
-Common to the model cartridges: B cancels a reply in progress. Buttons are read once per press; holding does not repeat.
+Common to the model cartridges: B cancels a reply in progress. Buttons are read once per press; holding does not repeat. Each section below is copied into the kit's `MANIFEST.md`, so keep one `Controls:` line and one `Try:` line per cartridge.
 
 ### Midnight Signal (`midnight_signal_sxrom`, `_mmc5`, `_ja_sxrom`)
-A two-act radio mystery with two endings. Title: A or Start plays, Up/Down turns the radio model on or off, Left/Right picks the channel, B switches night and amber colors, Select opens the model inspector at any time. Act screens: Up/Down picks, A confirms, Left/Right toggles sound, B goes back. During a live reply B stops listening. Try both Act 2 choices to see both endings, then check that the title counts `2/2` after a power cycle. Compare the Japanese edition's layout with the English one.
+A two-act radio mystery with two endings.
+
+Controls: Title: A or Start plays, Up/Down turns the radio model on or off, Left/Right picks the channel, B switches night and amber colors, Select opens the model inspector at any time. Act screens: Up/Down picks, A confirms, Left/Right toggles sound, B goes back. During a live reply B stops listening.
+
+Try: Play both Act 2 choices to see both endings, then check that the title counts `2/2` after a power cycle. Compare the Japanese edition's layout with the English one.
 
 ### Notice Board (`notice_board_sxrom`)
-Post village rumors and ask the guide. Up/Down picks a board, A posts a rumor (about a minute), Left asks who, Right asks when, Select turns the model on or off, Start changes colors. Pine Trail answers `NO MATCH IN THIS GUIDE` by design.
+Post village rumors and ask the guide.
+
+Controls: Up/Down picks a board, A posts a rumor (about a minute), Left asks who, Right asks when, Select turns the model on or off, Start changes colors.
+
+Try: Post a rumor and ask who and when on each board. Pine Trail answers `NO MATCH IN THIS GUIDE` by design.
 
 ### Museum of Missing Things (`museum_sxrom`)
-Six small cases. Up/Down picks an exhibit, A looks at it, Right accuses it of losing its object, Start asks the curator for a caption, Select turns the curator on or off, B moves to the next case once solved.
+Six small cases.
+
+Controls: Up/Down picks an exhibit, A looks at it, Right accuses it of losing its object, Start asks the curator for a caption, Select turns the curator on or off, B moves to the next case once solved.
+
+Try: Solve every case and ask the curator for a caption along the way.
 
 ### Comet Dispatch (`comet_dispatch_sxrom`)
-An action game. Up/Down moves the beacon between lanes and A catches a comet in the gate. Select turns the radio sign-off on or off. Between shifts Start flies the next shift. The score should reach 30/30 whether or not the radio is on.
+An action game.
+
+Controls: Up/Down moves the beacon between lanes and A catches a comet in the gate. Select turns the radio sign-off on or off. Between shifts Start flies the next shift.
+
+Try: The score should reach 30/30 whether or not the radio is on.
 
 ### Midnight Desk (`signal_chat_sxrom`, `_mmc5`)
-Ask the night host Mara a question. Up/Down picks, A asks, B changes your callsign, Right changes the motif, Select switches live and taped replies, Start opens the desk menu (resume, saved preferences, palette, clear thread, place picker). During a live reply Nib, at the bottom left, shows what the model is doing; A pokes him.
+Ask the night host Mara a question.
+
+Controls: Up/Down picks, A asks, B changes your callsign, Right changes the motif, Select switches live and taped replies, Start opens the desk menu (resume, saved preferences, palette, clear thread, place picker). During a live reply A pokes Nib.
+
+Try: Ask a live question and watch Nib, at the bottom left, show what the model is doing; poke him with A.
 
 ### Prompt Painter (`prompt_painter_sxrom`)
-Pick a subject (Up/Down), weather (Left/Right) and seed (Start), then A paints. Select switches live and grammar-only painting. B cycles the final, marked and before views. Select+A saves, Select+B loads; press both on the same frame. On Harbor cards, hold B and press Left to edit the horizon.
+Paint a card from a subject, a weather and a seed.
+
+Controls: Up/Down picks the subject, Left/Right the weather and Start the seed, then A paints. Select switches live and grammar-only painting. B cycles the final, marked and before views. Select+A saves, Select+B loads; press both on the same frame. On Harbor cards, hold B and press Left to edit the horizon.
+
+Try: Paint a live and a grammar-only card, edit a Harbor horizon, then save a card and load it back.
 
 ### Signal Voice (`signal_voice_sxrom`)
-Up/Down picks a voice, A writes and speaks a line, Right replays it, Start plays a chime, Select mutes, B stops. Note whether the spoken words are understandable.
+Write and speak short radio lines.
+
+Controls: Up/Down picks a voice, A writes and speaks a line, Right replays it, Start plays a chime, Select mutes, B stops.
+
+Try: Note whether the spoken words are understandable.
 
 ### Intermission Club (`intermission_club_sxrom`, `_mmc5`)
-Pick a prop (Left/Right) and a gripe (Down), then A starts a set. B tells a warm-up joke or cuts a live set. Hold Up and press A for a quick written set. Select switches rooms, Start switches live and scripted.
+A comedy club set built from a prop and a gripe.
+
+Controls: Left/Right picks a prop and Down a gripe, then A starts a set. B tells a warm-up joke or cuts a live set. Hold Up and press A for a quick written set. Select switches rooms, Start switches live and scripted.
+
+Try: Compare a live set with a scripted one, and try the quick written set.
 
 ### Low Water Village (`low_water_sxrom`, `_mmc5`)
-Walk with Left/Right. A talks, or chooses the ferry at the gate. B places the lamp, or chooses the seed beds at the gate. At the inn, A asks for the evening rumor, which reflects your choices. Select switches live and quiet gossip. Start twice in a row erases the village; check that one press only warns. Power off and on to check the village remembers.
+A village walk where your choices shape the evening rumor.
+
+Controls: Walk with Left/Right. A talks, or chooses the ferry at the gate. B places the lamp, or chooses the seed beds at the gate. At the inn, A asks for the evening rumor. Select switches live and quiet gossip. Start twice in a row erases the village.
+
+Try: Check that the evening rumor reflects your choices and that one Start press only warns. Power off and on to check the village remembers.
 
 ### Nowhere AM (`nowhere_am_sxrom`)
-A radio with 64 editions. A airs a segment, Left/Right tunes, Up or Down mutes and unmutes, Select jumps to edition 00, B opens the edition code editor, Start switches live and tape.
+A radio with 64 editions.
+
+Controls: A airs a segment, Left/Right tunes, Up or Down mutes and unmutes, Select jumps to edition 00, B opens the edition code editor, Start switches live and tape.
+
+Try: Air segments on a few editions and open one by its code in the editor.
 
 ### Turtle (`turtle_sxrom`)
-A slow pond walk. Right/Left walks, Up eats clover, Down tucks into the shell, Start naps, A asks Moss for a thought. While Moss thinks: Select calls the firefly, Start begins Reed Hop and A jumps. B ends the thought.
+A slow pond walk.
+
+Controls: Right/Left walks, Up eats clover, Down tucks into the shell, Start naps, A asks Moss for a thought. While Moss thinks: Select calls the firefly, Start begins Reed Hop and A jumps. B ends the thought.
+
+Try: Ask Moss for a thought and play Reed Hop while you wait.
 
 ### Pulse Deck (`pulse_deck_sxrom`)
-A groovebox. Left/Right changes the vibe, Up/Down the tempo, A drops, B turns AUTO-JAM on or off, Start mutes, Select changes colors. Select+A undoes, Select+Up pins. Select+Left saves the loop to the battery and Select+B loads the newest saved loop, then older ones (row 21 shows the result). Listen for clicks or dropped beats while the model works.
+A groovebox.
+
+Controls: Left/Right changes the vibe, Up/Down the tempo, A drops, B turns AUTO-JAM on or off, Start mutes, Select changes colors. Select+A undoes, Select+Up pins. Select+Left saves the loop to the battery and Select+B loads the newest saved loop, then older ones (row 21 shows the result).
+
+Try: Listen for clicks or dropped beats while the model works. Save a loop and load it back.
 
 ### Second Shift (`second_shift_sxrom`)
-A 16-bar techno take. Left or Right asks for a quiet draft for the next take. Hold Select while pressing Left/Right for a live draft, or hold B for a rules draft. After the take ends, Up/Down changes the hook and A replays. Start mutes during play.
+A 16-bar techno take.
+
+Controls: Left or Right asks for a quiet draft for the next take. Hold Select while pressing Left/Right for a live draft, or hold B for a rules draft. After the take ends, Up/Down changes the hook and A replays. Start mutes during play.
+
+Try: Compare a quiet, a live and a rules draft.
 
 ### Agent Studio (`pi_harness_sxrom`)
-Four tabs, cycled with Select. Chat: type with the D-pad and A, B erases, Start sends. Agent: pick settings. Bench: A or Start runs a timed benchmark; write down the TTFT and 4-TOK frame counts with the console label set by B. SYS: A changes colors; B twice resets settings.
+Four tabs, cycled with Select.
+
+Controls: Chat: type with the D-pad and A, B erases, Start sends. Agent: pick settings. Bench: A or Start runs a timed benchmark, B sets the console label. SYS: A changes colors; B twice resets settings.
+
+Try: Run the benchmark and write down the TTFT and 4-TOK frame counts with the console label set by B.
 
 ### Stock terminal (`tokens4nes_sxrom`, `tokens4nes_mmc5`)
-The model writes a full 84-position story (about 20 minutes). Left opens postcards, Right opens the prompt editor, Select switches terminal and inspector, Start begins the next story when one finishes. For the hardware baseline in #3, write down the first four token IDs and the CRC shown in the footer.
+The model writes a full 84-position story (about 20 minutes).
+
+Controls: Left opens postcards, Right opens the prompt editor, Select switches terminal and inspector, Start begins the next story when one finishes.
+
+Try: For the hardware baseline in #3, write down the first four token IDs and the CRC shown in the footer.
 
 ### Tin Roof Rally (`tin_roof_sxrom`)
-Rooftop doubles to five. Title: Select picks the learned or rules partner, Start plays. Left/Right moves, Up aims, A swings. After a match, Start plays again and B returns to the title to change partner.
+Rooftop doubles to five.
+
+Controls: Title: Select picks the learned or rules partner, Start plays. Left/Right moves, Up aims, A swings. After a match, Start plays again and B returns to the title to change partner.
+
+Try: Play a match with each partner.
 
 ### Imagine (`imagine_sxrom`)
-Type a short description with the keyboard (A types, B erases), Select changes style, Start draws. While it draws, Nib at the bottom right shows the step; A pokes him. On the picture, A remixes, B edits the text and Select saves it to the battery. Start with an empty description opens the newest saved picture; Left and Right step through the others. Power off and on, then check the pictures are still there.
+Type a short description and the cartridge draws it.
+
+Controls: A types, B erases, Select changes style, Start draws. While it draws, A pokes Nib at the bottom right. On the picture, A remixes, B edits the text and Select saves it to the battery. Start with an empty description opens the newest saved picture; Left and Right step through the others.
+
+Try: Watch Nib show the step while it draws. Save a few pictures, power off and on, then check the pictures are still there.
 
 ### Dusk Field Notes (`game_image_sxrom`)
-Left/Right picks a site, A develops the print, B cancels. Develop both sites to finish the field book.
+Develop prints of two field sites.
+
+Controls: Left/Right picks a site, A develops the print, B cancels.
+
+Try: Develop both sites to finish the field book.
 
 ### Pip's Radio Booth (`voice_booth_sxrom`)
-Type a line, Start speaks, B erases or cuts the sound, Select loads a sample line. Listen for whether Pip says your words.
+Pip speaks the line you type.
+
+Controls: Type a line, Start speaks, B erases or cuts the sound, Select loads a sample line.
+
+Try: Listen for whether Pip says your words.
 
 ### Harbor Signal (`game_speech_sxrom`)
-A sends a radio call, B cuts it, Select changes the call. The beacon answers when a call is delivered.
+Send radio calls to the harbor beacon.
+
+Controls: A sends a radio call, B cuts it, Select changes the call.
+
+Try: Check that the beacon answers when a call is delivered.

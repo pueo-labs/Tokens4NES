@@ -1,0 +1,16 @@
+# Keep the lockfiles and pinned actions current (AGENTS.md: pins and lockfiles
+# are bumped by automation). Configuration only; CI logic lives in ci.rs.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /tools/tokens4nes-cli
+    schedule:
+      interval: weekly
+  - package-ecosystem: cargo
+    directory: /tools/mesen-wav-shim
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

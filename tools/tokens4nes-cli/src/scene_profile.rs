@@ -141,7 +141,7 @@ fn game_gallery(root: &Path) -> Result<(), String> {
         let screen = pad.screen()?;
         let pixels = pad.pixels();
         let mut histogram = BTreeMap::new();
-        for rgb in pixels.chunks_exact(3) {
+        for rgb in pixels.as_chunks::<3>().0 {
             *histogram.entry([rgb[0], rgb[1], rgb[2]]).or_insert(0usize) += 1;
         }
         let used = histogram.values().filter(|&&count| count >= 8).count();
@@ -232,7 +232,7 @@ pub fn run(root: &Path) -> Result<(), String> {
             let map = &r.nametable[offset..offset + 1024];
             if let Some(old) = &previous {
                 let mut sum = [0u64; 4];
-                for (a, b) in old.chunks_exact(32).zip(map[..960].chunks_exact(32)) {
+                for (a, b) in old.as_chunks::<32>().0.iter().zip(map[..960].as_chunks::<32>().0) {
                     let dirty: Vec<_> = (0..32).filter(|&i| a[i] != b[i]).collect();
                     let costs = row_cost(&dirty, setup, cell);
                     if costs[1] != costs[2] || costs[2] > costs[3] {

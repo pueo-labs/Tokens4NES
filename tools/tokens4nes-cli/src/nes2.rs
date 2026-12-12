@@ -299,15 +299,15 @@ pub fn parse_ld65_map(path: &Path) -> Result<Vec<SegmentResidency>, String> {
                 continue;
             }
             let parts: Vec<&str> = trimmed.split_whitespace().take(4).collect();
-            if parts.len() >= 4 {
-                if let Ok(sz) = usize::from_str_radix(parts[3], 16) {
-                    out.push(SegmentResidency {
-                        name: parts[0].to_string(),
-                        start: parts[1].to_string(),
-                        end: parts[2].to_string(),
-                        size_bytes: sz,
-                    });
-                }
+            if parts.len() >= 4
+                && let Ok(sz) = usize::from_str_radix(parts[3], 16)
+            {
+                out.push(SegmentResidency {
+                    name: parts[0].to_string(),
+                    start: parts[1].to_string(),
+                    end: parts[2].to_string(),
+                    size_bytes: sz,
+                });
             }
         }
     }

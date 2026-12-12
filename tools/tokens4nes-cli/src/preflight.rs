@@ -313,23 +313,23 @@ pub fn run_preflight(
             if let Some((k, expected_hex)) = t.split_once('=') {
                 let k = k.trim();
                 let expected_hex = expected_hex.trim();
-                if let Some(num_s) = k.strip_prefix("bank_") {
-                    if let Ok(b_idx) = num_s.parse::<usize>() {
-                        if !(expected_hex.len() == 64 && expected_hex.bytes().all(|b| b.is_ascii_hexdigit())) {
-                            mismatch = Some(format!("PRG bank {b_idx} manifest digest is not 64 hex digits"));
+                if let Some(num_s) = k.strip_prefix("bank_")
+                    && let Ok(b_idx) = num_s.parse::<usize>()
+                {
+                    if !(expected_hex.len() == 64 && expected_hex.bytes().all(|b| b.is_ascii_hexdigit())) {
+                        mismatch = Some(format!("PRG bank {b_idx} manifest digest is not 64 hex digits"));
+                        break;
+                    }
+                    if b_idx < prg.len() / 16384 {
+                        let bank_slice = &prg[b_idx * 16384..(b_idx + 1) * 16384];
+                        let got = sha256_hex(bank_slice);
+                        checked_banks += 1;
+                        if got != expected_hex {
+                            mismatch = Some(format!(
+                                "PRG bank {:02} SHA-256 mismatch: ROM={} != manifest={}",
+                                b_idx, &got[..16], &expected_hex[..16.min(expected_hex.len())]
+                            ));
                             break;
-                        }
-                        if b_idx < prg.len() / 16384 {
-                            let bank_slice = &prg[b_idx * 16384..(b_idx + 1) * 16384];
-                            let got = sha256_hex(bank_slice);
-                            checked_banks += 1;
-                            if got != expected_hex {
-                                mismatch = Some(format!(
-                                    "PRG bank {:02} SHA-256 mismatch: ROM={} != manifest={}",
-                                    b_idx, &got[..16], &expected_hex[..16.min(expected_hex.len())]
-                                ));
-                                break;
-                            }
                         }
                     }
                 }

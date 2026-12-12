@@ -68,11 +68,11 @@ fn matches(
                     mask = 128;
                 }
             }
-            if let Some(dir) = out {
-                if !kept && r[0x18] == 48 {
-                    frame(&nes, &dir.join("roof-court.png"))?;
-                    kept = true;
-                }
+            if let Some(dir) = out
+                && !kept && r[0x18] == 48
+            {
+                frame(&nes, &dir.join("roof-court.png"))?;
+                kept = true;
             }
         }
         released = mask == 0;

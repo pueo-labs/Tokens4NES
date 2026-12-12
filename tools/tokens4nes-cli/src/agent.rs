@@ -413,12 +413,10 @@ pub fn eval_agent_and_prefix(
         cold_lg = model.forward(tid, p, None);
     }
     let mut cold_crc = 0xFFFFu16;
-    let mut cold_pos = full_ids.len();
-    for _ in 0..4 {
+    for cold_pos in (full_ids.len()..).take(4) {
         let (nxt, _) = model.sample_next(&cold_lg, 1, 16, 0x1234, &[], false);
         cold_crc = crc16_update_token(cold_crc, nxt as u16);
         cold_lg = model.forward(nxt, cold_pos, None);
-        cold_pos += 1;
     }
 
     // Warm run: snapshot after prefix, restore snapshot, only prefill turn_ids!

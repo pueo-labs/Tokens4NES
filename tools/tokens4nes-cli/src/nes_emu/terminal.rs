@@ -81,12 +81,12 @@ pub(crate) fn run(
             }
             seen += 1;
         }
-        if visible.is_none() {
-            if let Some(last) = fragment.bytes().position(|c| c.is_ascii_graphic()) {
-                let start = 0x82 + prompt.len();
-                if nes.nametable[start..start + last + 1] == fragment.as_bytes()[..=last] {
-                    visible = Some(nes.frame_count - submit);
-                }
+        if visible.is_none()
+            && let Some(last) = fragment.bytes().position(|c| c.is_ascii_graphic())
+        {
+            let start = 0x82 + prompt.len();
+            if nes.nametable[start..start + last + 1] == fragment.as_bytes()[..=last] {
+                visible = Some(nes.frame_count - submit);
             }
         }
         if nes.tokens.len() >= expected.len() {

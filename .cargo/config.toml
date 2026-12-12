@@ -2,5 +2,6 @@
 # `cargo t4n ci local --no-mesen`. CI calls every step this way.
 # A string, not an array: cargo concatenates array aliases from nested configs, which
 # would repeat the command inside worktrees checked out under this repository.
+# --locked makes Cargo.lock authoritative: a stale lockfile fails instead of changing.
 [alias]
-t4n = "run --release --quiet --manifest-path tools/tokens4nes-cli/Cargo.toml --"
+t4n = "run --locked --release --quiet --manifest-path tools/tokens4nes-cli/Cargo.toml --"

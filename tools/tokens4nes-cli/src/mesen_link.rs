@@ -220,7 +220,7 @@ impl Link {
 }
 
 fn parse_hex(text: &str) -> Result<Vec<u8>, String> {
-    if text.len() % 2 != 0 {
+    if !text.len().is_multiple_of(2) {
         return Err(format!("odd hex reply: {text}"));
     }
     (0..text.len()).step_by(2)

@@ -611,9 +611,7 @@ pub fn verify_midnight_signal(
     for cut_len in 0..=16usize {
         let mut cut_sram = r_b.prg_ram.clone();
         cut_sram[inactive_off + 16] = 0x00; // commit byte cleared first before write
-        for b in 0..cut_len {
-            cut_sram[inactive_off + b] = partial_new[b];
-        }
+        cut_sram[inactive_off..inactive_off + cut_len].copy_from_slice(&partial_new[..cut_len]);
         let rc = run_nes_rom(
             &sx_en,
             RunConfig {
@@ -751,9 +749,9 @@ pub fn verify_kit_games(
             pad_events: vec![(220,button),(222,0)],
             ..Default::default()
         })?;
-        for (id, bytes) in result.prg_ram[0x800..0xc00].chunks_exact(2).enumerate() {
+        for (id, bytes) in result.prg_ram[0x800..0xc00].as_chunks::<2>().0.iter().enumerate() {
             let want = if [378,374,450].contains(&id) { full[id] } else { i16::MIN };
-            if i16::from_le_bytes([bytes[0], bytes[1]]) != want {
+            if i16::from_le_bytes(*bytes) != want {
                 return Err(format!("Notice Board masked classifier differs at row {id}"));
             }
         }
@@ -932,7 +930,7 @@ fn verify_desk_rewind(root: &Path, reference: &mut IntTransformer) -> Result<(),
         if play.tokens.len() != 8 || play.max_nmi_cyc > NTSC_VBLANK_BUDGET {
             return Err(format!("{rom}: incomplete two-turn desk session"));
         }
-        for turn in play.tokens.chunks_exact(4) {
+        for turn in play.tokens.as_chunks::<4>().0 {
             for (token, &(pos, id, crc)) in turn.iter().zip(&expected) {
                 if (token.pos, token.id, token.crc) != (pos, id, crc) {
                     return Err(format!("{rom}: resident prefix changed a receipt at position {pos}"));

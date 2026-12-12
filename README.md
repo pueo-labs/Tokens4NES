@@ -96,10 +96,12 @@ cargo t4n ci t3                        # one stage, exactly as CI runs it
 
 `ci local` skips the two setup stages (`cc65`, `mesen-fetch`) unless `--with-setup` or `--only` names them. Both skip themselves when the pinned tool is already installed. `--no-mesen` drops the MesenCE stages and runs the specialty stage's Rust receipt and gallery comparisons without its MesenCE replays.
 
+Every cargo command in `ci` and the `cargo t4n` alias runs with `--locked`, so `Cargo.lock` is authoritative. `ci clippy` denies every clippy warning in both host crates. `ci advisories` runs cargo-deny with `tools/deny.toml` (RustSec advisories, licenses, duplicate or wildcard versions and crate sources) on both crates; it installs the pinned cargo-deny on the runner and skips with a note on a workstation without it. `ci playtest-kit` builds the [flash-cart playtest kit](docs/playtest-guide.md) in a temporary directory and requires its manifest hashes to equal `build-all`'s. Actions in the workflow are pinned to full commit SHAs, both jobs have a timeout, and Dependabot (`.github/dependabot.yml`) bumps the lockfiles and actions weekly. The hygiene check enforces the pins, timeouts, Dependabot coverage and `--locked`.
+
 ### What is not Rust
 
 - `test/emu/mesen_driver.lua`, the one generic MesenCE driver (see below). The hygiene check rejects any other tracked script.
-- `.github/workflows/ci.yml` and `.cargo/config.toml`, which are configuration and hold no step logic.
+- `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.cargo/config.toml` and `tools/deny.toml`, which are configuration and hold no step logic.
 - External tools that the Rust commands run but that this repository does not write or store: cc65's `ca65`, `ld65` and `sim65` (built from a pinned commit with the system `git`, `make` and C compiler), MesenCE (downloaded from its official release), `cargo` and `rustc`, `curl` for pinned downloads and, on the CI runner only, `apt-get` for the SDL2 runtime.
 
 ## Core Constraints

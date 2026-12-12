@@ -20,6 +20,10 @@ use std::process::{Command, Stdio};
 pub const CC65_COMMIT: &str = "02647328e9d19ca765c3b209f619b0320335f2f0";
 pub const CC65_REPO: &str = "https://github.com/cc65/cc65.git";
 
+/// cargo-deny release that `ci advisories` installs on the runner. The workflow
+/// cache key passes the same value in `CARGO_DENY_VERSION`.
+pub const CARGO_DENY_VERSION: &str = "0.22.3";
+
 pub const MESENCE_VERSION: &str = "2.2.1";
 const MESEN_ZIP_URL: &str =
     "https://github.com/nesdev-org/MesenCE/releases/download/2.2.1/Mesen_2.2.1_Linux_x64.zip";
@@ -37,8 +41,8 @@ const TOKENIZER_URL: &str =
 const TOKENIZER_BYTES: u64 = 6_227;
 const TOKENIZER_SHA256: &str = "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312";
 
-const CMUDICT_URL: &str = "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict";
-const CMUDICT_BYTES: u64 = 3_618_488;
+pub(crate) const CMUDICT_URL: &str = "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict";
+pub(crate) const CMUDICT_BYTES: u64 = 3_618_488;
 
 const MODEL: &str = "models/stories260K.bin";
 const TOKENIZER: &str = "models/tok512.bin";
@@ -64,7 +68,9 @@ const STAGES: &[Stage] = &[
     Stage { name: "cc65", job: Job::Verify, setup: true, needs_mesen: false, about: "build ca65, ld65 and sim65 from the pinned cc65 commit (skipped when already pinned)" },
     Stage { name: "cc65-path", job: Job::Verify, setup: false, needs_mesen: false, about: "check the pinned cc65 tools and add them to GITHUB_PATH" },
     Stage { name: "models", job: Job::Verify, setup: false, needs_mesen: false, about: "fetch stories260K.bin and tok512.bin with exact size and SHA-256" },
-    Stage { name: "rust", job: Job::Verify, setup: false, needs_mesen: false, about: "cargo test and cargo build --release" },
+    Stage { name: "rust", job: Job::Verify, setup: false, needs_mesen: false, about: "cargo test and cargo build --release, both --locked" },
+    Stage { name: "clippy", job: Job::Verify, setup: false, needs_mesen: false, about: "cargo clippy -D warnings on tokens4nes-cli and mesen-wav-shim" },
+    Stage { name: "advisories", job: Job::Verify, setup: false, needs_mesen: false, about: "cargo-deny advisories, licenses, bans and sources on both crates" },
     Stage { name: "audit", job: Job::Verify, setup: false, needs_mesen: false, about: "doctor and the 6502 language-rule auditor" },
     Stage { name: "build-all", job: Job::Verify, setup: false, needs_mesen: false, about: "converter reproducibility and every NES 2.0 cartridge" },
     Stage { name: "t0", job: Job::Verify, setup: false, needs_mesen: false, about: "T0 kernel parity under sim65 -c" },
@@ -75,6 +81,7 @@ const STAGES: &[Stage] = &[
     Stage { name: "kit", job: Job::Verify, setup: false, needs_mesen: false, about: "kit reference games, the Pulse Deck save gallery and the wait companion on Midnight Desk" },
     Stage { name: "research", job: Job::Verify, setup: false, needs_mesen: false, about: "research ROMs" },
     Stage { name: "preflight", job: Job::Verify, setup: false, needs_mesen: false, about: "rom-check on every built ROM, playtest and speedrun" },
+    Stage { name: "playtest-kit", job: Job::Verify, setup: false, needs_mesen: false, about: "build the flash-cart playtest kit in a temporary directory and match its manifest to build-all" },
     Stage { name: "foundry", job: Job::Verify, setup: false, needs_mesen: false, about: "custom foundry smoke export and frozen eval" },
     Stage { name: "train-check", job: Job::Verify, setup: false, needs_mesen: false, about: "trainer derivatives, exact resume and student replay" },
     Stage { name: "evals", job: Job::Verify, setup: false, needs_mesen: false, about: "run, agent, eval, game-maker smoke, scene-check and starter-check" },
@@ -198,7 +205,7 @@ fn run_sequence(stages: &[&Stage], opts: &Options, no_mesen: bool) -> Result<(),
 
 /// Find the checkout that contains this CLI and work from there, because every
 /// verb resolves `build/`, `docs/` and `models/` relative to the repository root.
-fn enter_repo_root() -> Result<(), String> {
+pub(crate) fn enter_repo_root() -> Result<(), String> {
     let start = std::env::current_dir().map_err(|e| e.to_string())?;
     let root = start
         .ancestors()
@@ -208,11 +215,11 @@ fn enter_repo_root() -> Result<(), String> {
 }
 
 fn check_pins() -> Result<(), String> {
-    for (key, pinned) in [("CC65_COMMIT", CC65_COMMIT), ("MESENCE_VERSION", MESENCE_VERSION)] {
-        if let Ok(value) = std::env::var(key) {
-            if value != pinned {
-                return Err(format!("{key}={value} disagrees with the pin {pinned} in ci.rs"));
-            }
+    for (key, pinned) in [("CC65_COMMIT", CC65_COMMIT), ("MESENCE_VERSION", MESENCE_VERSION), ("CARGO_DENY_VERSION", CARGO_DENY_VERSION)] {
+        if let Ok(value) = std::env::var(key)
+            && value != pinned
+        {
+            return Err(format!("{key}={value} disagrees with the pin {pinned} in ci.rs"));
         }
     }
     Ok(())
@@ -278,16 +285,20 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
         }
         "cc65" => build_cc65(&opts.cc65_prefix),
         "cc65-path" => cc65_path(&opts.cc65_prefix),
-        "models" => {
-            fs::create_dir_all("models").map_err(|e| e.to_string())?;
-            fetch_pinned(MODEL_URL, Path::new(MODEL), MODEL_BYTES, MODEL_SHA256, 300)?;
-            fetch_pinned(TOKENIZER_URL, Path::new(TOKENIZER), TOKENIZER_BYTES, TOKENIZER_SHA256, 120)
-        }
+        "models" => fetch_models(),
         "rust" => {
             let manifest = "tools/tokens4nes-cli/Cargo.toml";
-            tool(&cargo(), &["test", "--manifest-path", manifest])?;
-            tool(&cargo(), &["build", "--release", "--manifest-path", manifest])
+            tool(&cargo(), &["test", "--locked", "--manifest-path", manifest])?;
+            tool(&cargo(), &["build", "--locked", "--release", "--manifest-path", manifest])
         }
+        "clippy" => {
+            for manifest in CRATES {
+                tool(&cargo(), &["clippy", "--locked", "--all-targets", "--manifest-path", manifest, "--", "-D", "warnings"])?;
+            }
+            Ok(())
+        }
+        "advisories" => advisories(),
+        "playtest-kit" => crate::playtest_kit::ci_check(),
         "audit" => {
             verb(&["doctor", "--model", MODEL, "--tokenizer", TOKENIZER])?;
             verb(&["audit"])
@@ -353,6 +364,40 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
         "specialty" => specialty(if no_mesen { None } else { Some(m) }),
         other => Err(format!("unknown ci stage {other}")),
     }
+}
+
+/// Both host crates, for the clippy and advisories stages.
+const CRATES: [&str; 2] = ["tools/tokens4nes-cli/Cargo.toml", "tools/mesen-wav-shim/Cargo.toml"];
+
+/// Fetch stories260K.bin and tok512.bin into `models/` with exact size and SHA-256.
+pub(crate) fn fetch_models() -> Result<(), String> {
+    fs::create_dir_all("models").map_err(|e| e.to_string())?;
+    fetch_pinned(MODEL_URL, Path::new(MODEL), MODEL_BYTES, MODEL_SHA256, 300)?;
+    fetch_pinned(TOKENIZER_URL, Path::new(TOKENIZER), TOKENIZER_BYTES, TOKENIZER_SHA256, 120)
+}
+
+/// cargo-deny over both crates with `tools/deny.toml`: RustSec advisories, licenses,
+/// duplicate or wildcard versions and crate sources. On the runner it installs the
+/// pinned release with `cargo install --locked` when the cached one is missing;
+/// on a workstation without cargo-deny the stage says so and skips.
+fn advisories() -> Result<(), String> {
+    let version = Command::new(cargo()).args(["deny", "--version"]).output().ok().filter(|o| o.status.success());
+    let version = version.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let pinned = format!("cargo-deny {CARGO_DENY_VERSION}");
+    if version.as_deref() != Some(pinned.as_str()) {
+        if std::env::var_os("GITHUB_ACTIONS").is_some() {
+            tool(&cargo(), &["install", "--locked", "--force", "cargo-deny", "--version", CARGO_DENY_VERSION])?;
+        } else if version.is_none() {
+            println!("-- [SKIP] cargo-deny is not installed; CI runs this stage with {pinned} (cargo install --locked cargo-deny --version {CARGO_DENY_VERSION})");
+            return Ok(());
+        } else {
+            println!("-- note: local {} differs from the CI pin {pinned}", version.unwrap_or_default());
+        }
+    }
+    for manifest in CRATES {
+        tool(&cargo(), &["deny", "--manifest-path", manifest, "--config", "tools/deny.toml", "--locked", "check"])?;
+    }
+    Ok(())
 }
 
 fn cargo() -> String {
@@ -638,8 +683,8 @@ fn first_difference(expected: &str, actual: &str) -> String {
         first + 1
     );
     let clip = |s: &str| if s.len() > 240 { format!("{}...", &s[..s.floor_char_boundary(240)]) } else { s.to_string() };
-    for line in first.saturating_sub(2)..first {
-        out.push_str(&format!("   {}\n", clip(a[line])));
+    for line in &a[first.saturating_sub(2)..first] {
+        out.push_str(&format!("   {}\n", clip(line)));
     }
     for line in first..(first + 6) {
         if let Some(x) = a.get(line) {

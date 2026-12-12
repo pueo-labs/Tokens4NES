@@ -264,7 +264,7 @@ impl<'a> Hybrid<'a> {
     fn matvec(&mut self, mat: &Mat, qm: &QMatrix, x: &QIn, out_q: i32, round: bool) -> Vec<f64> {
         if let (true, true, Some((xq, m, e))) = (round && self.exact_q(), self.st.has('W'), &x.exact) {
             let mut sat = self.other_sat;
-            let o = self.w.int.matvec_rescale_raw(&qm.w_col, &qm.sm, &qm.se, qm.n_in, qm.n_out, xq, *m, *e, out_q, &mut sat);
+            let o = self.w.int.matvec_rescale_raw(qm.view(), xq, *m, *e, out_q, &mut sat);
             self.other_sat = sat;
             return o.into_iter().map(|v| f64::from(v) / f64::from(1u32 << out_q)).collect();
         }
@@ -463,9 +463,9 @@ impl<'a> Hybrid<'a> {
                 if exact {
                     if min_ev < 255 {
                         let mut acc = [0i64; 8];
-                        for t in 0..=pos {
+                        for (t, &prob) in probs.iter().enumerate().take(pos + 1) {
                             let ts = l * self.cap + t;
-                            let (pt, mvt) = (i64::from(probs[t]), i64::from(self.vm[ts]));
+                            let (pt, mvt) = (i64::from(prob), i64::from(self.vm[ts]));
                             if pt == 0 || mvt == 0 {
                                 continue;
                             }
@@ -485,8 +485,8 @@ impl<'a> Hybrid<'a> {
                         }
                     }
                 } else {
-                    for t in 0..=pos {
-                        let p = f64::from(probs[t]) / 255.0;
+                    for (t, &prob) in probs.iter().enumerate().take(pos + 1) {
+                        let p = f64::from(prob) / 255.0;
                         let vo = (l * self.cap + t) * 32 + kvh;
                         for d in 0..8 {
                             out[qo + d] += p * self.vf[vo + d];
@@ -501,10 +501,10 @@ impl<'a> Hybrid<'a> {
                     })
                     .collect();
                 let probs = softmax_f64(&scores);
-                for t in 0..=pos {
+                for (t, &p) in probs.iter().enumerate().take(pos + 1) {
                     let vo = (l * self.cap + t) * 32 + kvh;
                     for d in 0..8 {
-                        out[qo + d] += probs[t] * self.vf[vo + d];
+                        out[qo + d] += p * self.vf[vo + d];
                     }
                 }
             }
@@ -697,7 +697,7 @@ pub fn run(model: &Path, tok_path: &Path, tables: &Path, out: &Path, limit: usiz
                             return;
                         }
                     }
-                    if (i + 1) % 25 == 0 {
+                    if (i + 1).is_multiple_of(25) {
                         eprintln!("eval-ablation: story {} of {n} started", i + 1);
                     }
                 }
