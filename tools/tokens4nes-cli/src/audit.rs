@@ -268,6 +268,17 @@ pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
             errors.push(format!("Forbidden binary tracked in git: {}", rel));
             continue;
         }
+        // Host code is Rust only. The one exception is the generic MesenCE driver,
+        // because MesenCE can only be scripted in Lua.
+        let script_exts = [
+            "sh", "bash", "zsh", "fish", "ps1", "bat", "cmd", "js", "mjs", "cjs", "ts", "pl", "rb",
+            "awk", "sed", "lua", "mk",
+        ];
+        let make_file = p.file_name().is_some_and(|n| n == "Makefile" || n == "makefile");
+        if (script_exts.contains(&ext.as_str()) || make_file) && rel != "test/emu/mesen_driver.lua" {
+            errors.push(format!("Non-Rust host script tracked in git: {}", rel));
+            continue;
+        }
         if !text_exts.contains(&ext.as_str()) {
             continue;
         }

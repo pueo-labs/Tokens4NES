@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+# Every step runs `cargo t4n ci <stage>` (alias in .cargo/config.toml); the logic,
+# pins, hashes and receipt comparisons live in tools/tokens4nes-cli/src/ci.rs.
+# `cargo t4n ci local` runs the same stages on a workstation.
 jobs:
   verify:
     name: 100% Rust Host & 6502 Cart Verification (Zero Python)
@@ -20,11 +23,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Verify host Rust toolchain
-        run: |
-          rustc --version
-          cargo --version
-
       - name: Cache Rust cargo dependencies
         uses: actions/cache@v6
         with:
@@ -33,6 +31,9 @@ jobs:
             ~/.cargo/git
             tools/tokens4nes-cli/target
           key: cargo-${{ runner.os }}-${{ hashFiles('tools/tokens4nes-cli/Cargo.lock') }}
+
+      - name: Verify host Rust toolchain
+        run: cargo t4n ci toolchain
 
       - name: Cache pinned cc65 toolchain (ca65, ld65, sim65)
         id: cc65-cache
@@ -43,19 +44,10 @@ jobs:
 
       - name: Build pinned cc65 from source on cache miss
         if: steps.cc65-cache.outputs.cache-hit != 'true'
-        run: |
-          git clone https://github.com/cc65/cc65.git /tmp/cc65-src
-          git -C /tmp/cc65-src checkout "${CC65_COMMIT}"
-          make -C /tmp/cc65-src -j"$(nproc)" ca65 ld65 sim65
-          mkdir -p ~/.local/cc65/bin
-          cp /tmp/cc65-src/bin/ca65 /tmp/cc65-src/bin/ld65 /tmp/cc65-src/bin/sim65 ~/.local/cc65/bin/
+        run: cargo t4n ci cc65
 
       - name: Add pinned cc65 to PATH and verify versions
-        run: |
-          echo "$HOME/.local/cc65/bin" >> "$GITHUB_PATH"
-          ~/.local/cc65/bin/ca65 --version
-          ~/.local/cc65/bin/ld65 --version
-          ~/.local/cc65/bin/sim65 --version
+        run: cargo t4n ci cc65-path
 
       - name: Cache verified stories260K model and tokenizer
         uses: actions/cache@v6
@@ -64,77 +56,52 @@ jobs:
           key: stories260k-b0a507e7-037cb335
 
       - name: Fetch pinned upstream stories260K checkpoint on cache miss (SHA-256 verified by Rust CLI)
-        run: |
-          mkdir -p models
-          if [ ! -f models/stories260K.bin ]; then
-            curl -fsSL "https://huggingface.co/karpathy/tinyllamas/resolve/main/stories260K/stories260K.bin" -o models/stories260K.bin
-          fi
-          if [ ! -f models/tok512.bin ]; then
-            curl -fsSL "https://huggingface.co/karpathy/tinyllamas/resolve/main/stories260K/tok512.bin" -o models/tok512.bin
-          fi
+        run: cargo t4n ci models
 
       - name: Rust CLI Unit Tests & Release Build
-        run: |
-          cargo test --manifest-path tools/tokens4nes-cli/Cargo.toml
-          cargo build --release --manifest-path tools/tokens4nes-cli/Cargo.toml
+        run: cargo t4n ci rust
 
       - name: Stage 1 - Doctor & Pure-6502 Language-Rule Auditor (sim65 + 5 self-tests)
-        run: |
-          tools/tokens4nes-cli/target/release/tokens4nes-cli doctor --model models/stories260K.bin --tokenizer models/tok512.bin
-          tools/tokens4nes-cli/target/release/tokens4nes-cli audit
+        run: cargo t4n ci audit
 
       - name: Stage 1 & 4/5 - Rust Converter Reproducibility & Build the Standard NES 2.0 Cartridge Set
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli build-all
+        run: cargo t4n ci build-all
 
       - name: Stage 2 - T0 6502 Kernel Parity & Cycle Benchmark (sim65 -c)
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli t0
+        run: cargo t4n ci t0
 
       - name: Stage 3 - T3 Integer vs Float Model Fidelity Gate
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli t3
+        run: cargo t4n ci t3
 
       - name: Stage 4/5 - T1 Layer & T2 Token Parity on Stock SXROM & MMC5 ROMs
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli t1t2
+        run: cargo t4n ci t1t2
 
       - name: Wave 6 - Fail-Closed Controller Replay & 4 Negative Controls
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli replay
+        run: cargo t4n ci replay
 
       - name: Waves 7-9 - Midnight Signal EN/JA, SRAM, Cancel & Fallback Suite
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli midnight
+        run: cargo t4n ci midnight
 
       - name: Waves 10-11 - Notice Board, Museum & Comet Dispatch Kit Games
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli kit
+        run: cargo t4n ci kit
 
       - name: Waves 13-15, 24 & 29-30 - Chat, Painter, Voice, Club, Low Water, Nowhere AM, Turtle, Pulse Deck & PI-6502
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli research
+        run: cargo t4n ci research
 
       - name: Wave 23 - Deep ROM Preflight (#29), Zero-Cost Playtest & Speedrun Bench (#25)
-        run: |
-          for rom in build/*.nes; do
-            tools/tokens4nes-cli/target/release/tokens4nes-cli rom-check "$rom"
-          done
-          tools/tokens4nes-cli/target/release/tokens4nes-cli playtest
-          tools/tokens4nes-cli/target/release/tokens4nes-cli speedrun --budget 16
+        run: cargo t4n ci preflight
 
       - name: Wave 16 - Offline Custom Cart Foundry Smoke Export & Frozen Eval
-        run: |
-          tools/tokens4nes-cli/target/release/tokens4nes-cli foundry smoke-export --out-model build/ci_smoke.bin --out-manifest build/ci_smoke.json
-          tools/tokens4nes-cli/target/release/tokens4nes-cli foundry eval --stock models/stories260K.bin --student build/ci_smoke.bin --manifest build/ci_smoke.json --tokenizer models/tok512.bin --work-dir build/ci_foundry
+        run: cargo t4n ci foundry
 
       - name: Wave 44 - Trainer derivatives, exact resume and dual-mapper student replay
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli foundry train-check
+        run: cargo t4n ci train-check
 
       - name: Waves 18-20 & 31 - Full LLM Evals (Evals 1-6) & Offline Game Maker Self-Repair Smoke
-        run: |
-          tools/tokens4nes-cli/target/release/tokens4nes-cli run --prompt "One sunny day," --max-tokens 16 --rep-pen --json
-          tools/tokens4nes-cli/target/release/tokens4nes-cli agent --max-turns 4 --json
-          tools/tokens4nes-cli/target/release/tokens4nes-cli eval
-          tools/tokens4nes-cli/target/release/tokens4nes-cli game-maker create --idea "Starlight Harbor" --name ci_gm_smoke --genre cozy --voice --sram --provider mock --out build/ci_gm_smoke --force
-          tools/tokens4nes-cli/target/release/tokens4nes-cli scene-check
-          tools/tokens4nes-cli/target/release/tokens4nes-cli starter-check
-          rm -rf build/ci_gm_smoke
+        run: cargo t4n ci evals
 
       - name: Repository Hygiene Check (pure Rust)
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli hygiene
+        run: cargo t4n ci hygiene
 
   mesen-verify:
     name: Independent MesenCE 2.2.1 Strict Verification (#5 & #19)
@@ -148,9 +115,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install minimal headless SDL2 runtime for MesenCE
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libsdl2-2.0-0 unzip
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libsdl2-2.0-0
 
       - name: Cache Rust cargo dependencies
         uses: actions/cache@v6
@@ -170,15 +135,10 @@ jobs:
 
       - name: Build pinned cc65 on cache miss
         if: steps.cc65-cache.outputs.cache-hit != 'true'
-        run: |
-          git clone https://github.com/cc65/cc65.git /tmp/cc65-src
-          git -C /tmp/cc65-src checkout "${CC65_COMMIT}"
-          make -C /tmp/cc65-src -j"$(nproc)" ca65 ld65 sim65
-          mkdir -p ~/.local/cc65/bin
-          cp /tmp/cc65-src/bin/ca65 /tmp/cc65-src/bin/ld65 /tmp/cc65-src/bin/sim65 ~/.local/cc65/bin/
+        run: cargo t4n ci cc65
 
       - name: Add pinned cc65 to PATH
-        run: echo "$HOME/.local/cc65/bin" >> "$GITHUB_PATH"
+        run: cargo t4n ci cc65-path
 
       - name: Cache verified stories260K model and tokenizer
         uses: actions/cache@v6
@@ -187,14 +147,7 @@ jobs:
           key: stories260k-b0a507e7-037cb335
 
       - name: Fetch pinned upstream stories260K checkpoint on cache miss
-        run: |
-          mkdir -p models
-          if [ ! -f models/stories260K.bin ]; then
-            curl -fsSL "https://huggingface.co/karpathy/tinyllamas/resolve/main/stories260K/stories260K.bin" -o models/stories260K.bin
-          fi
-          if [ ! -f models/tok512.bin ]; then
-            curl -fsSL "https://huggingface.co/karpathy/tinyllamas/resolve/main/stories260K/tok512.bin" -o models/tok512.bin
-          fi
+        run: cargo t4n ci models
 
       - name: Cache official MesenCE 2.2.1 Linux x64 binary
         id: mesen-cache
@@ -205,89 +158,22 @@ jobs:
 
       - name: Download official MesenCE 2.2.1 on cache miss
         if: steps.mesen-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/.local/mesen
-          curl -fsSL "https://github.com/nesdev-org/MesenCE/releases/download/${MESENCE_VERSION}/Mesen_${MESENCE_VERSION}_Linux_x64.zip" -o /tmp/mesen.zip
-          echo "c88ff4d251b407515c43d3332d641927655cd69fb538996b6a21da4509dbb58f  /tmp/mesen.zip" | sha256sum --check
-          unzip -o /tmp/mesen.zip -d ~/.local/mesen
-          chmod +x ~/.local/mesen/Mesen
+        run: cargo t4n ci mesen-fetch
 
       - name: Verify Mesen executable and build all cartridge images
-        run: |
-          echo "64bc63dc04ae9dfe78fc6089155d5321b68fd4e5198b3c973a80532a8e285334  $HOME/.local/mesen/Mesen" | sha256sum --check
-          cargo build --release --manifest-path tools/tokens4nes-cli/Cargo.toml
-          tools/tokens4nes-cli/target/release/tokens4nes-cli build-all
+        run: cargo t4n ci mesen-build
 
       - name: Verify packed heads in independent MesenCE
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli packed-head-check --mesen ~/.local/mesen/Mesen
+        run: cargo t4n ci packed-head
 
       - name: Run Strict Mode-Separated MesenCE 2.2.1 Stock Suite (#5, 10/10 Cases)
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli mesen-verify --mesen ~/.local/mesen/Mesen
+        run: cargo t4n ci mesen-stock
 
       - name: Run Independent MesenCE 2.2.1 Midnight Signal Suite (EN and JA)
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        run: tools/tokens4nes-cli/target/release/tokens4nes-cli mesen-midnight --mesen ~/.local/mesen/Mesen
+        run: cargo t4n ci mesen-midnight
 
       - name: Verify independent kit routes and publish accepted receipts
-        run: |
-          tools/tokens4nes-cli/target/release/tokens4nes-cli mesen-kit --mesen ~/.local/mesen/Mesen
-          cat build/mesen-kit.md >> "$GITHUB_STEP_SUMMARY"
-          awk '/^\| [a-z0-9_]+ \|/ {
-            name=$2; if (!seen[name]++) order[++n]=name
-            routes[name]=routes[name] (routes[name] ? ", " : "") $4
-          } END {
-            print "| Cartridge build | Routes verified by MesenCE |"
-            print "| --- | --- |"
-            for (i=1;i<=n;i++) print "| " order[i] " | " routes[order[i]] " |"
-          }' build/mesen-kit.md > build/kit-coverage.md
-          sed -n '/<!-- kit-coverage-begin -->/,/<!-- kit-coverage-end -->/{ /<!--/!p; }' docs/verification.md | diff -u build/kit-coverage.md -
+        run: cargo t4n ci mesen-kit
 
       - name: Train and verify specialty cartridges and independent game callers
-        run: |
-          cli=tools/tokens4nes-cli/target/release/tokens4nes-cli
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          "$cli" imagine fetch "$work/drawings"
-          "$cli" imagine train "$work/drawings" "$work/decoder"
-          "$cli" build --target imagine --image-model "$work/decoder" --out-dir build --force
-          "$cli" console-bench imagine "$work/decoder" "$work/gallery" > "$work/pixels.json"
-          "$cli" imagine grade "$work/drawings" "$work/decoder" > "$work/grade.json"
-          diff -u docs/imagine-pixels.json "$work/pixels.json"
-          diff -u docs/imagine-grade.json "$work/grade.json"
-          diff -qr docs/captures/imagine "$work/gallery"
-          "$cli" mesen-imagine "$work/decoder" --mesen ~/.local/mesen/Mesen
-          "$cli" imagine refine "$work/drawings" "$work/refined" > "$work/refinement.json"
-          diff -u docs/imagine-refinement.json "$work/refinement.json"
-          "$cli" build --target imagine --image-model "$work/refined" --out-dir build --force
-          "$cli" console-bench imagine "$work/refined" "$work/refined-gallery" > "$work/refined-pixels.json"
-          diff -u docs/imagine-refined-pixels.json "$work/refined-pixels.json"
-          for subject in bicycle cat whale; do
-            cmp "docs/captures/imagine-refinement/$subject.png" "$work/refined-gallery/$subject.png"
-          done
-          "$cli" mesen-imagine "$work/refined" --mesen ~/.local/mesen/Mesen
-
-          curl -fsSL --retry 2 --max-time 90 --max-filesize 3618488 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o "$work/dict"
-          "$cli" voice-study "$work/dict" > "$work/study.json"
-          diff -u docs/voice-study.json "$work/study.json"
-          "$cli" build --target voice-booth --voice-dictionary "$work/dict" --out-dir build --force
-          "$cli" console-bench voice "$work/dict" "$work/voice-gallery" > "$work/replay.json"
-          diff -u docs/voice-booth-replay.json "$work/replay.json"
-          diff -qr docs/captures/voice-booth "$work/voice-gallery"
-          "$cli" mesen-booth "$work/dict" --mesen ~/.local/mesen/Mesen
-
-          "$cli" build --target game-image --image-model "$work/decoder" --out-dir build --force
-          "$cli" build --target game-speech --voice-dictionary "$work/dict" --out-dir build --force
-          "$cli" console-bench game-image "$work/decoder" "$work/game-gallery" > "$work/game-image.json"
-          "$cli" console-bench game-speech "$work/dict" "$work/game-gallery" > "$work/game-speech.json"
-          diff -u docs/game-image-replay.json "$work/game-image.json"
-          diff -u docs/game-speech-replay.json "$work/game-speech.json"
-          diff -qr docs/captures/game-components "$work/game-gallery"
-          "$cli" mesen-game-components "$work/decoder" "$work/dict" --mesen ~/.local/mesen/Mesen
-          "$cli" console-bench tiles "$work/tile-gallery" > "$work/tile-study.json"
-          diff -u docs/captures/tile-study/report.json "$work/tile-study.json"
-          diff -qr docs/captures/tile-study "$work/tile-gallery"
+        run: cargo t4n ci specialty
