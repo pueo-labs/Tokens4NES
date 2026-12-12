@@ -71,4 +71,5 @@ mmc5_boot_stub:
 
 .segment "CHRROM"
     .include "src/font_chr.inc"
-    .res 4096,0
+    .include "src/ui/companion_chr.inc"   ; Nib at $1000, the sprite table
+    .res 4096-CP_CHR_BYTES,0

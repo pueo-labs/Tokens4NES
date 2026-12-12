@@ -36,6 +36,7 @@ Boot: time to first picture, anything odd:
 Readability: text cut off at screen edges, hard-to-read colors:
 Controls: anything that did not do what the hint said:
 Waiting: did you know it was working, did cancel (B) feel prompt:
+Companion (Imagine, Midnight Desk): did Nib make the wait feel shorter or longer, did the status match what was happening, did a poke (A) answer at once:
 Sound: crackle, silence, too loud, speech you could understand:
 Saves: settings or progress after power off and on:
 Fun or useful: would you play it again, what would make it better:
@@ -59,7 +60,7 @@ Six small cases. Up/Down picks an exhibit, A looks at it, Right accuses it of lo
 An action game. Up/Down moves the beacon between lanes and A catches a comet in the gate. Select turns the radio sign-off on or off. Between shifts Start flies the next shift. The score should reach 30/30 whether or not the radio is on.
 
 ### Midnight Desk (`signal_chat_sxrom`, `_mmc5`)
-Ask the night host Mara a question. Up/Down picks, A asks, B changes your callsign, Right changes the motif, Select switches live and taped replies, Start opens the desk menu (resume, saved preferences, palette, clear thread, place picker).
+Ask the night host Mara a question. Up/Down picks, A asks, B changes your callsign, Right changes the motif, Select switches live and taped replies, Start opens the desk menu (resume, saved preferences, palette, clear thread, place picker). During a live reply Nib, at the bottom left, shows what the model is doing; A pokes him.
 
 ### Prompt Painter (`prompt_painter_sxrom`)
 Pick a subject (Up/Down), weather (Left/Right) and seed (Start), then A paints. Select switches live and grammar-only painting. B cycles the final, marked and before views. Select+A saves, Select+B loads; press both on the same frame. On Harbor cards, hold B and press Left to edit the horizon.
@@ -95,7 +96,7 @@ The model writes a full 84-position story (about 20 minutes). Left opens postcar
 Rooftop doubles to five. Title: Select picks the learned or rules partner, Start plays. Left/Right moves, Up aims, A swings. After a match, Start plays again and B returns to the title to change partner.
 
 ### Imagine (`imagine_sxrom`)
-Type a short description with the keyboard (A types, B erases), Select changes style, Start draws. On the picture, A remixes, B edits the text and Select saves it to the battery. Start with an empty description opens the newest saved picture; Left and Right step through the others. Power off and on, then check the pictures are still there.
+Type a short description with the keyboard (A types, B erases), Select changes style, Start draws. While it draws, Nib at the bottom right shows the step; A pokes him. On the picture, A remixes, B edits the text and Select saves it to the battery. Start with an empty description opens the newest saved picture; Left and Right step through the others. Power off and on, then check the pictures are still there.
 
 ### Dusk Field Notes (`game_image_sxrom`)
 Left/Right picks a site, A develops the print, B cancels. Develop both sites to finish the field book.

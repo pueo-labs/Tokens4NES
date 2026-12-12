@@ -1,6 +1,7 @@
 //! Pure-Rust cycle-accurate headless NES 2.0 emulator (2A03 6502, SXROM/MMC1, MMC5 Mode 0..3,
 //! 2C02 PPU RGB24 + PNG capture, Controller 1 $4016, APU telemetry trace, SRAM, NMI VBlank profiler).
 
+pub(crate) mod companion;
 pub(crate) mod components;
 pub(crate) mod gallery;
 pub(crate) mod pictures;
@@ -391,6 +392,12 @@ struct NesState {
     phase_cycles: [u64; 32],
     nmi_cycles: u64,
     prof: Option<crate::profiler::Profiler>,
+    // Vblank polling and late PPU writes (games without an NMI, wait companion checks)
+    polled: bool,
+    poll_prev: bool,
+    poll_cycles: u64,
+    vblank_write_peak: u64,
+    late_ppu_writes: u32,
 }
 
 impl NesState {
@@ -511,6 +518,11 @@ impl NesState {
             phase_cycles: [0u64; 32],
             nmi_cycles: 0,
             prof,
+            polled: false,
+            poll_prev: false,
+            poll_cycles: 0,
+            vblank_write_peak: 0,
+            late_ppu_writes: 0,
         };
         s.pc = s.read16(0xFFFC);
         Ok(s)
@@ -559,6 +571,19 @@ impl NesState {
                 pidx &= 0x0F;
             }
             self.palette[pidx] = val & 0x3F;
+        }
+    }
+
+    /// Record a PPU register or OAM DMA write made while rendering is enabled:
+    /// its offset into vblank, or a late write outside vblank.
+    fn note_ppu_write(&mut self) {
+        if self.ppumask & 0x18 == 0 {
+            return;
+        }
+        if self.frame_cycle >= VBLANK_START {
+            self.vblank_write_peak = self.vblank_write_peak.max(self.frame_cycle - VBLANK_START);
+        } else {
+            self.late_ppu_writes += 1;
         }
     }
 
@@ -745,6 +770,7 @@ impl NesState {
         if addr < 0x4000 {
             match addr & 0x07 {
                 2 => {
+                    self.polled = true;
                     let v = self.ppustatus;
                     self.ppustatus &= !0x80;
                     self.ppu_latch = 0;
@@ -929,6 +955,9 @@ impl NesState {
             }
             return;
         }
+        if addr < 0x4000 && !matches!(addr & 7, 0..=2) {
+            self.note_ppu_write();
+        }
         if addr < 0x4000 {
             match addr & 0x07 {
                 0 => self.ppuctrl = val,
@@ -980,6 +1009,7 @@ impl NesState {
                 p.on_dma(513, self.in_nmi, self.ram[0x44]);
             }
             self.frame_cycle += 513;
+            self.note_ppu_write();
             return;
         }
         if addr == 0x4016 {
@@ -1439,6 +1469,16 @@ impl NesState {
             }
         }
 
+        if self.polled {
+            self.polled = false;
+            self.poll_prev = true;
+            self.poll_cycles += cyc;
+        } else if self.poll_prev {
+            self.poll_prev = false;
+            if matches!(op, 0x10 | 0x30) {
+                self.poll_cycles += cyc;
+            }
+        }
         self.cycles += cyc;
         self.phase_cycles[(self.ram[0x44] & 31) as usize] += cyc;
         if let Some(p) = &mut self.prof {

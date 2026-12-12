@@ -72,7 +72,7 @@ const STAGES: &[Stage] = &[
     Stage { name: "t1t2", job: Job::Verify, setup: false, needs_mesen: false, about: "T1 layer and T2 token parity on both mappers" },
     Stage { name: "replay", job: Job::Verify, setup: false, needs_mesen: false, about: "fail-closed controller replay and negative controls" },
     Stage { name: "midnight", job: Job::Verify, setup: false, needs_mesen: false, about: "Midnight Signal EN and JA suite" },
-    Stage { name: "kit", job: Job::Verify, setup: false, needs_mesen: false, about: "kit reference games and the Pulse Deck save gallery" },
+    Stage { name: "kit", job: Job::Verify, setup: false, needs_mesen: false, about: "kit reference games, the Pulse Deck save gallery and the wait companion on Midnight Desk" },
     Stage { name: "research", job: Job::Verify, setup: false, needs_mesen: false, about: "research ROMs" },
     Stage { name: "preflight", job: Job::Verify, setup: false, needs_mesen: false, about: "rom-check on every built ROM, playtest and speedrun" },
     Stage { name: "foundry", job: Job::Verify, setup: false, needs_mesen: false, about: "custom foundry smoke export and frozen eval" },
@@ -294,7 +294,12 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
         }
         "kit" => {
             verb(&["kit"])?;
-            verb(&["save", "check", "pulse-deck"])
+            verb(&["save", "check", "pulse-deck"])?;
+            let run = RunDirectory::create(&std::env::temp_dir())?;
+            let gallery = run.0.join("companion");
+            capture(&["console-bench", "companion-chat", &gallery.display().to_string()], &run.0.join("companion.json"))?;
+            same_json("docs/companion-chat.json", &run.0.join("companion.json"))?;
+            same_tree(Path::new("docs/captures/companion/desk"), &gallery)
         }
         "build-all" | "t0" | "t3" | "t1t2" | "replay" | "midnight" | "research" | "hygiene" => verb(&[name]),
         "preflight" => {
@@ -763,6 +768,9 @@ fn specialty(mesen: Option<&str>) -> Result<(), String> {
     same_json("docs/imagine-pixels.json", &run.0.join("pixels.json"))?;
     same_json("docs/imagine-grade.json", &run.0.join("grade.json"))?;
     same_tree(Path::new("docs/captures/imagine"), &run.0.join("gallery"))?;
+    capture(&["console-bench", "companion-imagine", &decoder, &w("companion")], &run.0.join("companion.json"))?;
+    same_json("docs/companion-imagine.json", &run.0.join("companion.json"))?;
+    same_tree(Path::new("docs/captures/companion/imagine"), &run.0.join("companion"))?;
     verb(&["save", "check", "imagine"])?;
     replay(&["mesen-imagine", &decoder])?;
     capture(&["imagine", "refine", &drawings, &refined], &run.0.join("refinement.json"))?;

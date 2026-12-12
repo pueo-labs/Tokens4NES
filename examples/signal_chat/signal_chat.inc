@@ -35,16 +35,16 @@ ZP_SC_PAD_NEW   = $BC
 ZP_SC_PAD_OLD   = $BD
 ZP_SC_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 
-SC_PLACE        = $02C7 ; current listener only: unknown, quay, hill, inn
-SC_CALLSIGN     = $02C6 ; listener identity, independent of the story motif
-SC_PREFIX_READY = $02C5 ; volatile: only a complete persona prefix may be reused
+SC_PLACE        = $67   ; current listener only: unknown, quay, hill, inn
+SC_CALLSIGN     = $66   ; listener identity, independent of the story motif
+SC_PREFIX_READY = $65   ; volatile: only a complete persona prefix may be reused
 SC_PREFIX_LEN   = 3     ; BOS + "She said", shared by every live desk intent
-SC_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
-SC_MOTIF        = $02C0 ; player-pinned motif (0=BELL, 1=BOAT, 2=STAR, #26)
-SC_MENU_OPEN    = $02C1 ; 0=Chat Desk, 1=START Desk Menu (never wipes on START!)
-SC_MENU_CUR     = $02C2 ; Desk Menu cursor 0..3
-SC_SAVE_ON      = $02C3 ; 0=volatile default, 1=remember motif+palette in MD01 SRAM
-SC_PAL_AMBER    = $02C4 ; 0=phosphor green, 1=warm amber
+SC_RING         = $C0   ; 64-byte ASCII ring buffer ($C0-$FF, unused by the runtime)
+SC_MOTIF        = $60   ; player-pinned motif (0=BELL, 1=BOAT, 2=STAR, #26)
+SC_MENU_OPEN    = $61   ; 0=Chat Desk, 1=START Desk Menu (never wipes on START!)
+SC_MENU_CUR     = $62   ; Desk Menu cursor 0..3
+SC_SAVE_ON      = $63   ; 0=volatile default, 1=remember motif+palette in MD01 SRAM
+SC_PAL_AMBER    = $64   ; 0=phosphor green, 1=warm amber
 
 reset_handler:
     sei
@@ -78,6 +78,7 @@ reset_handler:
 
     jsr rt_init
     jsr sc_sram_load
+    jsr sc_cp_boot
 
 .ifndef USE_MMC5
     ; Upload 8x8 ASCII font from Bank 21 -> CHR-RAM
@@ -91,7 +92,7 @@ reset_handler:
     lda #$00
     sta PPUADDR
     sta PPUADDR
-    ldx #16
+    ldx #19                         ; font $0000-$0FFF, then Nib at $1000
     ldy #0
 @chr_lp:
     lda (ZP_XPTR),y
@@ -167,7 +168,7 @@ reset_handler:
     lda #0
     sta PPUSCROLL
     sta PPUSCROLL
-    lda #$80
+    lda #$88                        ; NMI on, sprites from the $1000 table
     sta PPUCTRL
     lda #$0A
     sta PPUMASK
@@ -795,6 +796,9 @@ nmi_handler:
     beq @nc
     lda #1
     sta ZP_RT_CANCEL_REQ
+    lda #CP_R_ERASE                 ; Nib starts erasing at once
+    ldx #30
+    jsr cp_react
     pla
     lda #0
     pha
@@ -804,6 +808,12 @@ nmi_handler:
     ; B. Action presses would otherwise all fire when the reply finishes.
     ldy ZP_SC_LIVE
     beq @nc_merge
+    cmp #$80                        ; A while a reply generates pokes Nib
+    bcc @no_poke
+    pha
+    jsr cp_poke
+    pla
+@no_poke:
     and #$60
 @nc_merge:
     ora ZP_SC_PAD_NEW
@@ -1055,11 +1065,19 @@ nmi_handler:
     jmp @done
 
 @drain:
+    lda cp_dirty                    ; a changed status line takes this frame
+    beq @ring
+    jsr sc_cp_status
+    jmp @quiet
+@ring:
+    lda ZP_SC_R_TAIL
+    cmp ZP_SC_R_HEAD
+    beq @cp                         ; nothing to print: animate this frame
     ldx #4
 @dl:
     lda ZP_SC_R_TAIL
     cmp ZP_SC_R_HEAD
-    beq @done
+    beq @quiet
     tay
     lda SC_RING,y
     pha
@@ -1099,13 +1117,21 @@ nmi_handler:
     dex
     bne @dl
 
+@quiet:
+    ; Printing frames keep the last pose: DMA only, no animation step.
+    jsr sc_cp_vblank
+    jsr sc_scroll
+    jmp @exit
+@cp:
+    ; Frames without a dirty redraw also carry the companion: status, OAM
+    ; DMA and sprite enable in vblank, then the RAM-only animation step.
+    jsr sc_cp_vblank
+    jsr sc_scroll
+    jsr sc_cp_update
+    jmp @exit
 @done:
-    bit PPUSTATUS
-    lda #0
-    sta PPUSCROLL
-    sta PPUSCROLL
-    lda #$80
-    sta PPUCTRL
+    jsr sc_scroll
+@exit:
     pla
     tay
     pla
@@ -1283,3 +1309,4 @@ str_f2:         .byte "[AUTH] STAR OVER THE CAPE.", 0
 str_f3:         .byte "[AUTH] NO EXTERNAL FEED.  ", 0
 
 .include "src/runtime/tokens4nes_rt_bundle.inc"
+.include "examples/signal_chat/companion.inc"
