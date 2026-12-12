@@ -284,6 +284,7 @@ pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
             errors.push(format!("Forbidden cancel-in-progress: true in {}", rel));
         }
     }
+    errors.extend(ci_policy_errors(repo_root, &tracked));
 
     if !errors.is_empty() {
         return Err(format!("HYGIENE FAIL:\n  {}", errors.join("\n  ")));
@@ -295,9 +296,72 @@ pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// CI hardening rules (#110): every workflow action is pinned to a full commit
+/// SHA with its release in a comment, every job has a timeout, Dependabot keeps
+/// both lockfiles and the actions current, and every cargo command in ci.rs and
+/// the `cargo t4n` alias runs with `--locked`.
+fn ci_policy_errors(repo_root: &Path, tracked: &[String]) -> Vec<String> {
+    let read = |rel: &str| fs::read_to_string(repo_root.join(rel)).unwrap_or_default();
+    let mut errors = Vec::new();
+    for rel in tracked.iter().filter(|r| r.starts_with(".github/workflows/")) {
+        errors.extend(workflow_policy_errors(&read(rel)).into_iter().map(|e| format!("{rel}: {e}")));
+    }
+    let dependabot = ".github/dependabot.yml";
+    if !tracked.iter().any(|r| r == dependabot) {
+        errors.push(format!("{dependabot} is missing"));
+    }
+    let text = read(dependabot);
+    for want in ["directory: /tools/tokens4nes-cli", "directory: /tools/mesen-wav-shim", "package-ecosystem: github-actions"] {
+        if !text.contains(want) {
+            errors.push(format!("{dependabot} does not cover {want}"));
+        }
+    }
+    let alias = read(".cargo/config.toml");
+    if !alias.lines().any(|l| l.starts_with("t4n = \"run --locked ")) {
+        errors.push(".cargo/config.toml: the t4n alias must be a string starting with run --locked".into());
+    }
+    for (n, line) in read("tools/tokens4nes-cli/src/ci.rs").lines().enumerate() {
+        if line.contains("tool(&cargo(), &[\"") && !line.contains("\"--version\"") && !line.contains("\"--locked\"") {
+            errors.push(format!("tools/tokens4nes-cli/src/ci.rs:{}: cargo command without --locked", n + 1));
+        }
+    }
+    errors
+}
+
+fn workflow_policy_errors(text: &str) -> Vec<String> {
+    let mut errors = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let Some(rest) = line.trim_start().trim_start_matches("- ").strip_prefix("uses: ") else { continue };
+        let (action, comment) = rest.split_once(" # ").unwrap_or((rest, ""));
+        let sha = action.rsplit_once('@').map_or("", |(_, s)| s);
+        let pinned = sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase());
+        if !pinned || !comment.starts_with('v') {
+            errors.push(format!("line {}: pin {action} to a full commit SHA with its release as # vX.Y.Z", n + 1));
+        }
+    }
+    let jobs = text.lines().filter(|l| l.trim_start().starts_with("runs-on:")).count();
+    let timeouts = text.lines().filter(|l| l.trim_start().starts_with("timeout-minutes:")).count();
+    if timeouts < jobs {
+        errors.push(format!("{jobs} jobs but only {timeouts} timeout-minutes"));
+    }
+    errors
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workflow_actions_need_sha_pins_and_jobs_need_timeouts() {
+        let good = "jobs:\n  a:\n    runs-on: x\n    timeout-minutes: 5\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n";
+        assert!(workflow_policy_errors(good).is_empty());
+        let tag = good.replace("3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "v7");
+        assert_eq!(workflow_policy_errors(&tag).len(), 1);
+        let no_comment = good.replace(" # v7.0.1", "");
+        assert_eq!(workflow_policy_errors(&no_comment).len(), 1);
+        let no_timeout = good.replace("    timeout-minutes: 5\n", "");
+        assert!(workflow_policy_errors(&no_timeout)[0].contains("timeout-minutes"));
+    }
 
     #[test]
     fn reports_missing_current_tool_paths() {

@@ -16,15 +16,17 @@ jobs:
   verify:
     name: 100% Rust Host & 6502 Cart Verification (Zero Python)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       CC65_COMMIT: 02647328e9d19ca765c3b209f619b0320335f2f0
+      CARGO_DENY_VERSION: 0.22.3
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Cache Rust cargo dependencies
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -37,7 +39,7 @@ jobs:
 
       - name: Cache pinned cc65 toolchain (ca65, ld65, sim65)
         id: cc65-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/cc65
           key: cc65-${{ runner.os }}-${{ env.CC65_COMMIT }}
@@ -50,7 +52,7 @@ jobs:
         run: cargo t4n ci cc65-path
 
       - name: Cache verified stories260K model and tokenizer
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: models
           key: stories260k-b0a507e7-037cb335
@@ -60,6 +62,18 @@ jobs:
 
       - name: Rust CLI Unit Tests & Release Build
         run: cargo t4n ci rust
+
+      - name: Clippy with warnings denied on both host crates
+        run: cargo t4n ci clippy
+
+      - name: Cache pinned cargo-deny
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-deny
+          key: cargo-deny-${{ runner.os }}-${{ env.CARGO_DENY_VERSION }}
+
+      - name: Dependency advisories, licenses and sources (cargo-deny)
+        run: cargo t4n ci advisories
 
       - name: Stage 1 - Doctor & Pure-6502 Language-Rule Auditor (sim65 + 5 self-tests)
         run: cargo t4n ci audit
@@ -91,6 +105,9 @@ jobs:
       - name: Wave 23 - Deep ROM Preflight (#29), Zero-Cost Playtest & Speedrun Bench (#25)
         run: cargo t4n ci preflight
 
+      - name: Flash-cart playtest kit matches build-all (#111)
+        run: cargo t4n ci playtest-kit
+
       - name: Wave 16 - Offline Custom Cart Foundry Smoke Export & Frozen Eval
         run: cargo t4n ci foundry
 
@@ -106,19 +123,20 @@ jobs:
   mesen-verify:
     name: Independent MesenCE 2.2.1 Strict Verification (#5 & #19)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       CC65_COMMIT: 02647328e9d19ca765c3b209f619b0320335f2f0
       MESENCE_VERSION: 2.2.1
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install minimal headless SDL2 runtime for MesenCE
         run: sudo apt-get update -qq && sudo apt-get install -y -qq libsdl2-2.0-0
 
       - name: Cache Rust cargo dependencies
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -128,7 +146,7 @@ jobs:
 
       - name: Cache pinned cc65 toolchain
         id: cc65-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/cc65
           key: cc65-${{ runner.os }}-${{ env.CC65_COMMIT }}
@@ -141,7 +159,7 @@ jobs:
         run: cargo t4n ci cc65-path
 
       - name: Cache verified stories260K model and tokenizer
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: models
           key: stories260k-b0a507e7-037cb335
@@ -151,7 +169,7 @@ jobs:
 
       - name: Cache official MesenCE 2.2.1 Linux x64 binary
         id: mesen-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/mesen
           key: mesence-${{ runner.os }}-${{ env.MESENCE_VERSION }}

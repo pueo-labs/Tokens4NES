@@ -1,0 +1,40 @@
+# cargo-deny policy for tools/tokens4nes-cli and tools/mesen-wav-shim, run by
+# `cargo t4n ci advisories`. It reads the RustSec advisory database and crates.io
+# metadata only; no other service is contacted.
+
+[graph]
+all-features = true
+
+[advisories]
+# Every RustSec advisory, unmaintained and unsound notices included, fails the
+# stage. Fix it by updating the dependency, never by adding an ignore here.
+version = 2
+yanked = "deny"
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.93
+# One policy serves both crates; the shim has no dependencies, so an allowance
+# may go unused there.
+unused-allowed-license = "allow"
+# Permissive licenses compatible with the Apache-2.0 host tools.
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = false
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

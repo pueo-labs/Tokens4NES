@@ -33,6 +33,7 @@ mod save;
 mod nes2;
 mod nes_emu;
 mod playtest;
+mod playtest_kit;
 mod player;
 mod stats;
 mod synth_geometry;
@@ -150,6 +151,9 @@ VERIFICATION VERBS (100% Rust, zero Python):
             Run independent MesenCE 2.2.1 Midnight Signal full-game suite (#19)
   playtest  [--json]
             Run zero-cost Rust 2x2 graph coverage & rough-edge pad fuzzer (#25)
+  playtest-kit <out-dir> [--force]
+            Fetch pinned inputs, build every cartridge, rom-check each and copy the ROMs
+            with MANIFEST.md, manifest.json and SHA256SUMS for a flash-cart playtest
   imagine fetch <directory> | train <directory> <new-model> | grade <directory> <model> | refine <directory> <new-model>
   graphics-ceiling <drawing-directory> <out-directory>
             Fetch pinned Quick Draw strokes and score oracle encodings per NES format (E1, #77)
@@ -1159,6 +1163,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
             let json = args.iter().any(|a| a == "--json");
             playtest::run_playtest_suite(&root, json)
         }
+        "playtest-kit" => playtest_kit::run(&args[1..]),
         "speedrun" => {
             let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
             let json = args.iter().any(|a| a == "--json");
