@@ -48,7 +48,12 @@ pub const SCENES: &[Scene] = &[
         script: &["wait 120", "hold A 2", "wait 238", "hold s 2", "wait 288"],
     },
     Scene { file: "low-water.png", title: "Low Water Village", rom: "low_water_sxrom.nes", script: &["wait 220", "hold R 2", "wait 38"] },
-    Scene { file: "midnight-signal-ja.png", title: "Midnight Signal (Japanese)", rom: "midnight_signal_ja_sxrom.nes", script: &["wait 210"] },
+    Scene {
+        file: "idea-forge.png",
+        title: "Idea Forge card 1 of 10 while Nib drafts the next title",
+        rom: "idea_forge_sxrom.nes",
+        script: &["wait 120", "tap S", "wait 10500"],
+    },
 ];
 
 /// Committed images that another CI stage regenerates from a ROM outside

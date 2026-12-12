@@ -12,7 +12,7 @@ Run one command from the repository root after the [quickstart](../README.md#qui
 cargo t4n playtest-kit build/playtest-kit
 ```
 
-It fetches the pinned stories260K checkpoint and tokenizer, Quick, Draw! drawings and CMUdict, each checked against its size and SHA-256, and never downloads a ROM. It then builds all 26 cartridges from this repository, runs `rom-check` on each and copies the ROMs into `build/playtest-kit/` with `MANIFEST.md`, `manifest.json` and `SHA256SUMS`. The manifest lists each ROM's SHA-256, mapper and board, PRG-RAM and battery, and the controls and things to try from this guide. The directory must be new or empty; pass `--force` to replace a previous kit there.
+It fetches the pinned stories260K checkpoint and tokenizer, Quick, Draw! drawings and CMUdict, each checked against its size and SHA-256, and never downloads a ROM. It then builds all 28 cartridges from this repository, runs `rom-check` on each and copies the ROMs into `build/playtest-kit/` with `MANIFEST.md`, `manifest.json` and `SHA256SUMS`. The manifest lists each ROM's SHA-256, mapper and board, PRG-RAM and battery, and the controls and things to try from this guide. The directory must be new or empty; pass `--force` to replace a previous kit there.
 
 Copy the `.nes` files to the flash cart and keep `MANIFEST.md` with your notes so each comment points at an exact image. The ROM files stay local. See the [homebrew release policy](homebrew-release-policy.md) before giving one to anyone else.
 

@@ -6,26 +6,26 @@
 [![Latest release](https://img.shields.io/github/v/release/pueo-labs/Tokens4NES)](https://github.com/pueo-labs/Tokens4NES/releases/latest)
 [![License: Apache 2.0](https://img.shields.io/github/license/pueo-labs/Tokens4NES)](LICENSE)
 
-Tokens4NES is a reference platform for putting models on a stock NTSC NES cartridge. The console's own 1.79 MHz 6502 runs the game and every model step; the cartridge carries the program, weights and mapper memory, and nothing is computed off the console during play. It provides on-cart runtimes, models fitted to the console, a Rust model maker, evals and design guides. Twenty titles in 26 cartridge builds put those patterns to work, and each one keeps an authored path that plays without the model. The open-weight `stories260K` transformer runs unmodified as the parity reference.
+Tokens4NES is a reference platform for putting models on a stock NTSC NES cartridge. The console's own 1.79 MHz 6502 runs the game and every model step; the cartridge carries the program, weights and mapper memory, and nothing is computed off the console during play. It provides on-cart runtimes, models fitted to the console, a Rust model maker, evals and design guides. Twenty-one titles in 28 cartridge builds put those patterns to work, and each one keeps an authored path that plays without the model. The open-weight `stories260K` transformer runs unmodified as the parity reference.
 
 | Midnight Signal | Nib on Midnight Desk | Imagine |
 | :---: | :---: | :---: |
 | ![Midnight Signal title: a gold lighthouse beam over a blue coastline](docs/captures/readme/midnight-signal.png) | ![Nib sketching under Midnight Desk while the model thinks, layer 1 of 5](docs/captures/readme/nib-midnight-desk.png) | ![Imagine's drawing for the typed prompt CAT](docs/captures/imagine/cat.png) |
 | **Pulse Deck** | **Second Shift** | **Tin Roof Rally** |
 | ![Pulse Deck, a 2A03 dance groovebox with save and load chords](docs/captures/readme/pulse-deck.png) | ![Second Shift's dance floor and sequencer](docs/captures/readme/second-shift.png) | ![Doubles rally on a rooftop court at sunset](docs/captures/readme/tin-roof-rally.png) |
-| **TURTLE** | **Low Water Village** | **Midnight Signal (Japanese)** |
-| ![Moonlit pond, turtle and visiting firefly](docs/captures/readme/turtle.png) | ![Waterfront homes and a ferry landing](docs/captures/readme/low-water.png) | ![Kana-first title of the Japanese edition](docs/captures/readme/midnight-signal-ja.png) |
+| **TURTLE** | **Low Water Village** | **Idea Forge** |
+| ![Moonlit pond where the turtle ponders while the narrator thinks](docs/captures/readme/turtle.png) | ![Waterfront homes and a ferry landing](docs/captures/readme/low-water.png) | ![Idea card MILL FIX, a shooter about a nervous owl, while Nib drafts the next title](docs/captures/readme/idea-forge.png) |
 
 Native 256x240 frames from the current cartridges in the Rust NES emulator, each with its game's own palette. `cargo t4n captures readme` regenerates them and [their manifest](docs/captures/readme/manifest.json) records the controller script, frame and ROM SHA-256 of each; CI fails if a committed frame no longer matches. More in the [capture gallery](docs/captures.md).
 
 ## Highlights
 
 - **Runtimes on the console.** A reusable 6502 inference runtime with banked weights, KV cache, cancel and progress, plus drop-in text, picture and speech components for MMC1 and MMC5 boards. [Kit guide](docs/kit-guide.md)
-- **Models built for the console.** Open models as they are, students trained from local or public text on the same kernels, a text-to-picture decoder, a pronunciation model for the 2A03 and small decision policies. [Overview](docs/overview.md#the-platform)
+- **Models built for the console.** Open models as they are, students trained from local or public text on the same kernels, a text-to-picture decoder, a pronunciation model for the 2A03, an Idea Forge title model and small decision policies. [Overview](docs/overview.md#the-platform)
 - **Every token proven.** Kernel, layer and token parity against a host integer reference, float-to-integer fidelity, controller replays and an independent second emulator. [Verification](docs/verification.md)
 - **A model maker.** Rust tools check a candidate against the board's banks, RAM and context, then train, resume, quantize to the kernels' exact integer arithmetic and pack. [Model refinement](docs/model-refinement.md)
 - **Waits worth watching.** Nib acts out the model's real steps while input and cancel stay live. [Wait companion](docs/wait-companion.md)
-- **Saves that leave the cartridge.** Pictures and songs kept in battery RAM export to PNG, WAV and JSON. [Save gallery](docs/save-format.md)
+- **Saves that leave the cartridge.** Pictures, songs and idea cards kept in battery RAM export to PNG, WAV and JSON. [Save gallery](docs/save-format.md)
 - **Tools for makers.** A game maker and agent skill, a one-command flash-cart playtest kit and a cycle-driven APU renderer. [Tools](#documentation)
 
 ## Quickstart
@@ -47,7 +47,7 @@ cargo t4n doctor --model models/stories260K.bin --tokenizer models/tok512.bin
 cargo t4n build --target midnight-sxrom \
   --model models/stories260K.bin --tokenizer models/tok512.bin --out-dir build/out
 
-# Or build all 26 cartridges with a manifest for a flash cart
+# Or build all 28 cartridges with a manifest for a flash cart
 cargo t4n playtest-kit build/playtest-kit
 
 # Run the CI sequence locally (add --mesen <path> to include the MesenCE job)
@@ -65,6 +65,7 @@ cargo t4n ci local --no-mesen
 | Pip's Radio Booth | `voice-booth` | Speaks a typed line through the 2A03 with a moving mouth | [Voice booth](docs/voice-booth.md) |
 | Pulse Deck and Second Shift | `pulse-deck`, `second-shift` | Edits the harmony of a live dance loop | [Music replay](docs/music-replay.md) |
 | Tin Roof Rally | `tin-roof` | Plays your doubles partner | [Tin Roof Rally](docs/tin-roof-rally.md) |
+| Idea Forge | `idea-forge`, `idea-forge-mmc5` | Drafts a title for each of ten game idea cards that authored blocks and six critics build | [Idea Forge](docs/idea-forge.md) |
 | Midnight Desk | `signal-chat`, `signal-chat-mmc5` | Answers as a radio host while Nib shows each step | [Wait companion](docs/wait-companion.md) |
 | Harbor Signal and Dusk Field Notes | `game-speech`, `game-image` | Speech and picture components linked into independent games | [Game components](docs/game-components.md) |
 | Notice Board, Museum, Comet Dispatch and more | `notice-board`, `museum`, `comet-dispatch`, ... | Kit reference games; Notice Board is the editable starter | [Kit guide](docs/kit-guide.md) |
@@ -91,9 +92,9 @@ The cartridge must match a host integer reference bit for bit, and that referenc
 
 ## Project status
 
-- **Works today, in emulation:** 26 cartridge builds on MMC1 and MMC5 with T0 to T3 parity, independent MesenCE replays, battery saves with host export, Nib the wait companion, a trained picture decoder, a pronunciation model, decision policies and students trained from local or public text.
-- **Next:** console-native graphics with fast and quality modes ([#77](https://github.com/pueo-labs/Tokens4NES/issues/77)), language models shaped for the console ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)), Idea Forge ([#82](https://github.com/pueo-labs/Tokens4NES/issues/82)), host speedrun and routing tools ([#83](https://github.com/pueo-labs/Tokens4NES/issues/83)) and power-on hardening ([#107](https://github.com/pueo-labs/Tokens4NES/issues/107)).
-- **Deferred:** custom models that need GPU-scale training ([issues labeled `later`](https://github.com/pueo-labs/Tokens4NES/issues?q=is%3Aissue+is%3Aopen+label%3Alater)), speedruns of existing commercial games, and the physical NTSC board proof ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)).
+- **Works today, in emulation:** 28 cartridge builds on MMC1 and MMC5 with T0 to T3 parity, independent MesenCE replays, battery saves with host export, Nib the wait companion, Idea Forge phase 1, a trained picture decoder, a pronunciation model, decision policies and students trained from local or public text.
+- **Next:** console-native graphics with fast and quality modes ([#77](https://github.com/pueo-labs/Tokens4NES/issues/77)), language models shaped for the console ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)), Idea Forge phase 2, which builds one of its cards into a game ([#82](https://github.com/pueo-labs/Tokens4NES/issues/82)), and power-on hardening ([#107](https://github.com/pueo-labs/Tokens4NES/issues/107)).
+- **Deferred:** custom models that need GPU-scale training ([issues labeled `later`](https://github.com/pueo-labs/Tokens4NES/issues?q=is%3Aissue+is%3Aopen+label%3Alater)), speedrun and route tools applied to games a user supplies (phase 1 groundwork exists, [#83](https://github.com/pueo-labs/Tokens4NES/issues/83)), and the physical NTSC board proof ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)).
 
 The [roadmap](ROADMAP.md#project-status) has the detail.
 
@@ -104,8 +105,8 @@ The [roadmap](ROADMAP.md#project-status) has the detail.
 | Getting started | [Overview](docs/overview.md), [playtest guide](docs/playtest-guide.md), [capture gallery](docs/captures.md) |
 | Platform and runtimes | [Architecture](docs/architecture.md), [math](docs/math.md), [cost model](docs/cost-model.md), [kit guide](docs/kit-guide.md), [wait companion](docs/wait-companion.md), [APU synthesizer](docs/apu-synth.md) |
 | Models and evals | [Verification](docs/verification.md), [harness and evals](docs/harness-and-evals.md), [console bench](docs/console-bench.md), [students](docs/nes-student.md), [refinement](docs/model-refinement.md), [Imagine](docs/imagine.md), [voice booth](docs/voice-booth.md) |
-| Games and kit | [Game design with a model](docs/model-game-design.md), [game components](docs/game-components.md), [music replay](docs/music-replay.md), [Tin Roof Rally](docs/tin-roof-rally.md) |
-| Tools | [Save export](docs/save-format.md), [playtest kit](docs/playtest-guide.md#build-the-full-set), [game maker and skill](docs/kit-guide.md#6-agentic-nes-game-maker-tokens4nes-cli-game-maker--skill), [controller sessions](docs/kit-guide.md#play-through-a-local-controller-session) |
+| Games and kit | [Game design with a model](docs/model-game-design.md), [game components](docs/game-components.md), [music replay](docs/music-replay.md), [Tin Roof Rally](docs/tin-roof-rally.md), [Idea Forge](docs/idea-forge.md) |
+| Tools | [Save export](docs/save-format.md), [playtest kit](docs/playtest-guide.md#build-the-full-set), [game maker and skill](docs/kit-guide.md#6-agentic-nes-game-maker-tokens4nes-cli-game-maker--skill), [controller sessions](docs/kit-guide.md#play-through-a-local-controller-session), and groundwork for a later stage: [speedrun and route tools](docs/speedrun-toolset.md) |
 | Research | [Research](docs/research.md), [prior art](docs/prior-art.md), [research briefs](docs/research-briefs/README.md), [graphics ceiling](docs/graphics-ceiling.md), [native tile study](docs/native-tile-study.md) |
 | Project | [Roadmap](ROADMAP.md), [principles](PRINCIPLES.md), [contributing](CONTRIBUTING.md), [release policy](docs/homebrew-release-policy.md) |
 

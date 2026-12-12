@@ -16,7 +16,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - [Cycle cost model](cost-model.md): per-routine profile of the stock cartridges, fitted matvec and attention cost models with held-out errors, and a per-token cycle breakdown.
 - [6502 game-AI kit guide](kit-guide.md): runtime ABI, memory map, vblank rules and the Notice Board starter.
 - [Wait companion](wait-companion.md): Nib, the sprite character that acts out the model's real progress, its routines, costs and T2 receipts.
-- [Battery save gallery](save-format.md): keep Imagine pictures and Pulse Deck songs on the cartridge, export them to PNG, WAV and JSON, or import edited files.
+- [Battery save gallery](save-format.md): keep Imagine pictures, Pulse Deck songs and Idea Forge cards on the cartridge, export them to PNG, WAV and JSON, or import edited files.
 - [2A03 APU synthesizer](apu-synth.md): renders any cartridge passage from the Rust emulator to a 44.1 kHz WAV with a cycle-driven APU, measured against MesenCE 2.2.1.
 
 ## Models and evals
@@ -30,6 +30,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - [Imagine](imagine.md) and [pixel model refinement](imagine-refinement.md): the free-text drawing cartridge, its thirteen-prompt panel and five training recipes.
 - [Pip's Radio Booth](voice-booth.md) and [voice coverage](voice-coverage.md): the learned pronunciation model, its APU synthesizer and phoneme coverage.
 - [Tin Roof Rally](tin-roof-rally.md): a compact learned partner policy in a doubles game.
+- [Idea Forge](idea-forge.md): game idea cards from authored blocks, six deterministic critics, revisions and a custom title model on the console, with T2 card parity on both boards, timings and baselines.
 - [NES music replay](music-replay.md): token-conditioned harmony edits on Pulse Deck and Second Shift.
 
 ## Games and kit
@@ -46,6 +47,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - Game maker and agent skill: `tokens4nes-cli game-maker` and [its skill](../skills/tokens4nes-game-maker/SKILL.md), described in [the kit guide](kit-guide.md#6-agentic-nes-game-maker-tokens4nes-cli-game-maker--skill).
 - Controller sessions and replays: `tokens4nes-cli player` and the [published sessions](kit-guide.md#replay-the-published-controller-sessions).
 - README screenshots: `cargo t4n captures readme`, recorded in [the capture manifest](captures/readme/manifest.json).
+- Speedrun and route tools, groundwork for a later stage: observe a ROM, complete it with savestate search, and record and verify tool-assisted movies, with completion rates per method on this repository's cartridges. [Speedrun toolset](speedrun-toolset.md), [movie format](movie-format.md) and [its skill](../skills/tokens4nes-speedrun/SKILL.md).
 
 ## Research
 

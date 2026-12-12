@@ -1,27 +1,27 @@
-Delivered as Nib in Wave 84: [routines, costs and T2 receipts](docs/wait-companion.md). |# Tokens4NES roadmap
+# Tokens4NES roadmap
 
 ## Project status
 
-Tokens4NES is a reference platform for machine learning on the NES, with example games that put each pattern to work ([README](README.md), [overview](docs/overview.md)). This section is the current summary; everything after it is the delivery plan and wave log, kept in the order it was written. Rows 71 to 75 of the production table are numbered plans rather than wave numbers; later waves (76 to 87: faster rescale, CI steps in Rust, the APU synthesizer, the single-rounding quantizer, Nib, the save gallery, CI hardening and the playtest kit) are recorded in git history and the linked docs.
+Tokens4NES is a reference platform for machine learning on the NES, with example games that put each pattern to work ([README](README.md), [overview](docs/overview.md)). This section is the current summary; everything after it is the delivery plan and wave log, kept in the order it was written. Rows 71 to 75 of the production table are numbered plans rather than wave numbers; later waves (76 to 87: faster rescale, CI steps in Rust, the APU synthesizer, the single-rounding quantizer, Nib, speedrun groundwork, Idea Forge, the save gallery, CI hardening and the playtest kit) are recorded in git history and the linked docs.
 
 **Works today, in emulation.** All results come from the Rust NES 2.0 emulator, `sim65` and the independent MesenCE 2.2.1 replays. No physical console run is claimed yet.
 
-- 26 cartridge builds (twenty titles) on MMC1 (SXROM) and MMC5 (EWROM), with T0 kernel, T1 layer and T2 token parity on both mappers and the T3 float fidelity gate ([verification](docs/verification.md)).
+- 28 cartridge builds (twenty-one titles) on MMC1 (SXROM) and MMC5 (EWROM), with T0 kernel, T1 layer and T2 token parity on both mappers and the T3 float fidelity gate ([verification](docs/verification.md)).
 - The stock `stories260K` runtime and kit, students trained from local or public text, the Imagine picture decoder, the Pip pronunciation model, the Tin Roof Rally partner policy and token-conditioned music edits.
-- Nib, the wait companion that acts out the model's real steps ([wait companion](docs/wait-companion.md)), and battery save galleries with host export and import ([save format](docs/save-format.md)).
+- Nib, the wait companion that acts out the model's real steps ([wait companion](docs/wait-companion.md)), Idea Forge phase 1 with on-console title drafting ([Idea Forge](docs/idea-forge.md)), and battery save galleries with host export and import ([save format](docs/save-format.md)).
 - The cycle cost model, graphics representation ceiling and stroke rasterizer timing that start the console-native model work ([cost model](docs/cost-model.md), [graphics ceiling](docs/graphics-ceiling.md), [stroke rasterizer](docs/stroke-raster.md)).
 - CI with pinned actions and toolchains, a one-command flash-cart playtest kit, README screenshots regenerated and compared byte for byte, and a no-network link check ([contributing](CONTRIBUTING.md)).
 
 **Next.**
 
 - Console-native graphics with a fast mode and a quality mode ([#77](https://github.com/pueo-labs/Tokens4NES/issues/77)) and language models shaped for the console ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)), both on hardware-sized training.
-- Idea Forge, an on-console game-idea generator ([#82](https://github.com/pueo-labs/Tokens4NES/issues/82)), and host-side speedrun and routing tools for the repository's own cartridges ([#83](https://github.com/pueo-labs/Tokens4NES/issues/83)).
+- Idea Forge phase 2: build one of its cards into a new example cartridge with the game maker ([#82](https://github.com/pueo-labs/Tokens4NES/issues/82)).
 - Power-on hardening ([#107](https://github.com/pueo-labs/Tokens4NES/issues/107)), baked scene prefixes ([#106](https://github.com/pueo-labs/Tokens4NES/issues/106)), evaluation rigor ([#86](https://github.com/pueo-labs/Tokens4NES/issues/86)), APU speech ([#85](https://github.com/pueo-labs/Tokens4NES/issues/85)), region qualification ([#79](https://github.com/pueo-labs/Tokens4NES/issues/79)) and wider playtest coverage ([#50](https://github.com/pueo-labs/Tokens4NES/issues/50)).
 
 **Deferred.**
 
 - Custom models that need GPU-scale training or study, tracked as issues labeled [`later`](https://github.com/pueo-labs/Tokens4NES/issues?q=is%3Aissue+is%3Aopen+label%3Alater) (#108, #109, #112).
-- Speedruns of existing commercial games with the routing tools: a later stage, after the tools are proven on this repository's cartridges.
+- Speedrun and route tools on games a user supplies: the last stage on this roadmap. Phase 1 groundwork exists (completion from a cold start on this repository's cartridges, [speedrun toolset](docs/speedrun-toolset.md), [#83](https://github.com/pueo-labs/Tokens4NES/issues/83)); more mappers and route optimization come later.
 - The physical NTSC board proof ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)). It gates only real-hardware claims; emulator work continues meanwhile.
 
 ## Original direction

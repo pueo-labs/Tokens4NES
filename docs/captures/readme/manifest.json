@@ -78,7 +78,7 @@
       "file": "docs/captures/readme/turtle.png",
       "frame": 650,
       "height": 240,
-      "png_sha256": "58be92450d7f25db2059ee5b88556183b0c1b50d25a4533accf43e2c37f6d836",
+      "png_sha256": "1212247615f1caaf8a14b9886408518b8560d5d767898a9ab4aca9523930ba01",
       "rom": "turtle_sxrom.nes",
       "rom_sha256": "e3a7c4f156d008e13df1b94cd0c2e92c4fa3655bf19d245ca86c7b8310d9b259",
       "script": [
@@ -107,16 +107,18 @@
       "width": 256
     },
     {
-      "file": "docs/captures/readme/midnight-signal-ja.png",
-      "frame": 210,
+      "file": "docs/captures/readme/idea-forge.png",
+      "frame": 10630,
       "height": 240,
-      "png_sha256": "2d72f3a17c987691b0e46e0877bf6f773a23d437de9ad28862f700aa9f1c7a12",
-      "rom": "midnight_signal_ja_sxrom.nes",
-      "rom_sha256": "05b48f4dcade9178e173358735e258045ffbb20277398bfee41ff4c18689a742",
+      "png_sha256": "d2bb3c966dc0014da464facb00c7244686671b95b9f7adf97cc7212c332915e3",
+      "rom": "idea_forge_sxrom.nes",
+      "rom_sha256": "c99cf12530f4ba527f9141ad6ef4caec2d84ac7843735fee17d572b46d7ee127",
       "script": [
-        "wait 210"
+        "wait 120",
+        "tap S",
+        "wait 10500"
       ],
-      "title": "Midnight Signal (Japanese)",
+      "title": "Idea Forge card 1 of 10 while Nib drafts the next title",
       "width": 256
     }
   ],

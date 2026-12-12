@@ -61,7 +61,7 @@ use std::process::{Command, ExitCode};
 
 fn print_help() {
     println!(
-        "tokens4nes-cli 0.5.0 - offline Rust developer & verification CLI for Tokens4NES
+        "tokens4nes-cli {} - offline Rust developer & verification CLI for Tokens4NES
 
 USAGE:
   tokens4nes-cli <VERB> [OPTIONS]
@@ -180,6 +180,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
             Run the CI workflow steps in Rust (`cargo t4n ci list` shows every stage)
   all       Run the complete end-to-end verification pipeline (zero Python)"
 ,
+        env!("CARGO_PKG_VERSION"),
         tas::USAGE
     );
 }

@@ -8,7 +8,7 @@ For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM 
 
 | Verification Tier | Target | Status | Measured Result |
 | --- | --- | --- | --- |
-| Language-rule audit | Pure 6502 `tools/audit/auditor.s` under `sim65` | **PASS** | 0 violations across every `src/` and `examples/` assembly file (105 when last counted); 5/5 planted violations caught (`R1`..`R5`) |
+| Language-rule audit | Pure 6502 `tools/audit/auditor.s` under `sim65` | **PASS** | 0 violations across every `src/` and `examples/` assembly file (110 when last counted); 5/5 planted violations caught (`R1`..`R5`) |
 | Converter reproducibility | Rust `tokens4nes-cli convert` (`stories260K.bin` + `tok512.bin`) | **PASS** | SHA-256 verified (`b0a507e7...` / `037cb335...`); 2 runs byte-identical; 20 PRG banks, master CRC-16 `0x9ADF` (Wave 80 tables), mean Frobenius err `0.610%` |
 | Deep ROM Preflight (#29) | `tokens4nes-cli rom-check` across the built NES 2.0 ROMs | **PASS** | **CI checks every top-level build image** (`PF01`..`PF05`: NES 2.0 header, SXROM mirror & MMC5 Mode 3 `$E000-$FFFF` boot vectors, map residency, manifest digests, honest `not_checked` boundaries) |
 | **T0** kernel + Kit ABI (#22) | All 6502 kernels (`src/kernels/`) + `tokens4nes_rt.inc` under `sim65 -c` | **PASS** | Bit-for-bit exact vs pure-Rust `IntTransformer`; `quantize_vec_i16` also exact vs an independent rational `round(v / t)` on 198 vectors (27,567 elements, all 16 block shifts, every rounding boundary, 512 exact ties, 189 clamps, both signs); `matvec_qsq` = **64.45 cycles/MAC**; `#22` ABI lifecycle exact (`not-ready`, `badarg`, `ctx-full`, `busy-preserve`, `read-once`, `cancel`, `256-wrap`) |
