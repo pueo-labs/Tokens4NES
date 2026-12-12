@@ -209,10 +209,10 @@ fn enter_repo_root() -> Result<(), String> {
 
 fn check_pins() -> Result<(), String> {
     for (key, pinned) in [("CC65_COMMIT", CC65_COMMIT), ("MESENCE_VERSION", MESENCE_VERSION)] {
-        if let Ok(value) = std::env::var(key) {
-            if value != pinned {
-                return Err(format!("{key}={value} disagrees with the pin {pinned} in ci.rs"));
-            }
+        if let Ok(value) = std::env::var(key)
+            && value != pinned
+        {
+            return Err(format!("{key}={value} disagrees with the pin {pinned} in ci.rs"));
         }
     }
     Ok(())
@@ -638,8 +638,8 @@ fn first_difference(expected: &str, actual: &str) -> String {
         first + 1
     );
     let clip = |s: &str| if s.len() > 240 { format!("{}...", &s[..s.floor_char_boundary(240)]) } else { s.to_string() };
-    for line in first.saturating_sub(2)..first {
-        out.push_str(&format!("   {}\n", clip(a[line])));
+    for line in &a[first.saturating_sub(2)..first] {
+        out.push_str(&format!("   {}\n", clip(line)));
     }
     for line in first..(first + 6) {
         if let Some(x) = a.get(line) {

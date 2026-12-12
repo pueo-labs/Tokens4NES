@@ -168,8 +168,8 @@ pub(crate) fn unique_tiles(canvas: &[u8]) -> usize {
 /// Returns an error if a tile's planes differ or a pixel is not color 0 or 3.
 pub(crate) fn compose(map: &[u8], chr: &[u8]) -> Result<Canvas, String> {
     let mut canvas = vec![0; SIDE * SIDE];
-    for cell in 0..256 {
-        let t = usize::from(map[cell]);
+    for (cell, &tile) in map.iter().enumerate().take(256) {
+        let t = usize::from(tile);
         let (cx, cy) = (cell % 16, cell / 16);
         for r in 0..8 {
             let (p0, p1) = (chr[t * 16 + r], chr[t * 16 + 8 + r]);
@@ -547,7 +547,7 @@ mod tests {
         let mut map = [0u8; 256];
         let mut chr = vec![0u8; 16 * 4];
         let mut seen: Vec<[u8; 8]> = Vec::new();
-        for cell in 0..256 {
+        for (cell, slot) in map.iter_mut().enumerate() {
             let t = cell_rows(&canvas, cell % 16, cell / 16);
             if t == [0; 8] {
                 continue;
@@ -556,7 +556,7 @@ mod tests {
                 seen.push(t);
                 seen.len() - 1
             }) + 1;
-            map[cell] = id as u8;
+            *slot = id as u8;
             chr[id * 16..id * 16 + 8].copy_from_slice(&t);
             chr[id * 16 + 8..id * 16 + 16].copy_from_slice(&t);
         }

@@ -1,7 +1,7 @@
 //! Offline full-parameter supervised training. Only the converter output enters the ROM.
 use crate::backprop::{self, COUNT};
 use crate::convert::{EXPECTED_MODEL_SHA256, EXPECTED_TOK_SHA256};
-use crate::foundry::{explicit_splits, parse_corpus_jsonl, prepare_records};
+use crate::foundry::{Provenance, explicit_splits, parse_corpus_jsonl, prepare_records};
 use crate::nes2::sha256_hex;
 use crate::ref_model::Tokenizer;
 use crate::run_directory::RunDirectory;
@@ -55,8 +55,10 @@ fn initial(stock: Option<&Path>, seed: u64) -> Result<Vec<f32>, String> {
 }
 
 fn read_floats(data: &[u8]) -> Vec<f32> {
-    data.chunks_exact(4)
-        .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
+    data.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&v| f32::from_le_bytes(v))
         .collect()
 }
 fn append_floats(out: &mut Vec<u8>, data: &[f32]) {
@@ -114,8 +116,10 @@ fn restore(path: &Path, id: &str) -> Result<State, String> {
     }
     let u = |i: usize| u64::from_le_bytes(data[i..i + 8].try_into().unwrap());
     let tensors: Vec<_> = data[100..end]
-        .chunks_exact(COUNT * 4)
-        .map(read_floats)
+        .as_chunks::<{ COUNT * 4 }>()
+        .0
+        .iter()
+        .map(|t| read_floats(t))
         .collect();
     if tensors.iter().flatten().any(|v| !v.is_finite()) || tensors[2].iter().any(|&v| v < 0.) {
         return Err("invalid checkpoint parameters or moments".into());
@@ -150,10 +154,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mut total = 100usize;
     let mut batch = 8usize;
     let mut stop = None;
-    let mut opts = args.chunks_exact(2);
-    for pair in &mut opts {
-        let value = &pair[1];
-        match pair[0].as_str() {
+    let (opts, rest) = args.as_chunks::<2>();
+    for [flag, value] in opts {
+        match flag.as_str() {
             "--corpus" => corpus = Some(PathBuf::from(value)),
             "--out" => out = Some(PathBuf::from(value)),
             "--tokenizer" => tok = PathBuf::from(value),
@@ -166,7 +169,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             a => return Err(format!("unknown option {a}")),
         }
     }
-    if !opts.remainder().is_empty() {
+    if !rest.is_empty() {
         return Err("training option requires its value".into());
     }
     let corpus = corpus.ok_or("foundry train requires --corpus")?;
@@ -190,11 +193,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     prepare_records(
         &records,
         &tokenizer,
-        &corpus_hash,
-        &tok_sha,
+        Provenance { corpus_sha: &corpus_hash, tok_sha: &tok_sha, teacher_id: "local-original", terms_note: "local corpus" },
         &out.join("intake.json"),
-        "local-original",
-        "local corpus",
         seed,
         true,
     )?;

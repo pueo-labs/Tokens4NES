@@ -123,14 +123,14 @@ fn panel(
     save("head.s", entry.as_bytes())?;
     assemble(
         Command::new("ca65")
-            .current_dir(&dir)
+            .current_dir(dir)
             .arg("-I")
             .arg(root)
             .args(["head.s", "-o", "head.o"]),
     )?;
     assemble(
         Command::new("ld65")
-            .current_dir(&dir)
+            .current_dir(dir)
             .arg("-C")
             .arg(root.join(format!("cfg/{mapper}.cfg")))
             .args(["head.o", "-o", "head.nes"]),
@@ -144,7 +144,7 @@ fn panel(
         },
     )?;
     if lookup {
-        for (block, values) in x.chunks_exact(4).enumerate() {
+        for (block, values) in x.as_chunks::<4>().0.iter().enumerate() {
             for code in 0..81usize {
                 let mut digits = code;
                 let sum: i16 = values

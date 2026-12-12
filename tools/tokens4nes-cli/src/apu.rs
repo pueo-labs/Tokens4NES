@@ -535,10 +535,7 @@ impl Apu {
         let c = self.fc_cycle;
         if c == FC_STEPS[0] || c == FC_STEPS[2] {
             self.quarter();
-        } else if c == FC_STEPS[1] {
-            self.quarter();
-            self.half();
-        } else if !self.five_step && c == FC_STEPS[3] {
+        } else if c == FC_STEPS[1] || (!self.five_step && c == FC_STEPS[3]) {
             self.quarter();
             self.half();
         } else if !self.five_step && c == FC_STEPS[3] + 1 {
@@ -799,7 +796,7 @@ pub fn read_wav(bytes: &[u8]) -> Result<(u32, Vec<f64>), String> {
             let s = body
                 .chunks_exact(frame)
                 .map(|f| {
-                    let sum: f64 = f.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f64).sum();
+                    let sum: f64 = f.as_chunks::<2>().0.iter().map(|&c| i16::from_le_bytes(c) as f64).sum();
                     sum / channels as f64 / 32768.0
                 })
                 .collect();
@@ -936,9 +933,9 @@ fn power_at(s: &[f64], rate: u32, t: f64) -> Vec<f64> {
     let start = (t * rate as f64).round() as usize;
     let mut re = vec![0.0; FFT_SIZE];
     let mut im = vec![0.0; FFT_SIZE];
-    for i in 0..len.min(FFT_SIZE) {
+    for (i, slot) in re.iter_mut().enumerate().take(len.min(FFT_SIZE)) {
         let w = 0.5 - 0.5 * (2.0 * PI * i as f64 / (len - 1) as f64).cos();
-        re[i] = s.get(start + i).copied().unwrap_or(0.0) * w;
+        *slot = s.get(start + i).copied().unwrap_or(0.0) * w;
     }
     fft(&mut re, &mut im);
     (0..FFT_SIZE / 2).map(|k| re[k] * re[k] + im[k] * im[k]).collect()
@@ -1242,8 +1239,7 @@ mod tests {
         let start = seq.iter().position(|&v| v == 15).unwrap();
         let run: Vec<u8> = seq[start..start + 30].to_vec();
         let mut want = Vec::new();
-        for k in 0..32 {
-            let v = full[k];
+        for &v in &full[..32] {
             if want.last() != Some(&v) {
                 want.push(v);
             }
@@ -1257,9 +1253,8 @@ mod tests {
 
     #[test]
     fn noise_periods_and_lfsr_lengths() {
-        let mut n = Noise::default();
-        n.period = NOISE_PERIOD[3];
-        let mut shifts = 0;
+        let mut n = Noise { period: NOISE_PERIOD[3], ..Default::default() };
+        let mut shifts = 0i32;
         let mut last = n.lfsr;
         for _ in 0..32 * 1000 {
             n.clock_timer();
@@ -1268,7 +1263,7 @@ mod tests {
                 last = n.lfsr;
             }
         }
-        assert!((shifts as i32 - 1000).abs() <= 1, "shifts {shifts}");
+        assert!((shifts - 1000).abs() <= 1, "shifts {shifts}");
         for (mode, want) in [(false, 32767usize), (true, 93)] {
             let mut n = Noise { mode, period: 4, ..Default::default() };
             let mut seen = 0;

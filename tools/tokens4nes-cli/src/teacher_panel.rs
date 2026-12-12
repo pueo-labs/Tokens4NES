@@ -89,7 +89,7 @@ fn audit_records(raw: &str, tok: &Tokenizer) -> Result<(), String> {
         {
             return Err("duplicate or invalid teacher variant".into());
         }
-        let result = classify(&tok, &row, allowed);
+        let result = classify(tok, &row, allowed);
         println!("{} {} {result}", row.prompt, row.variant);
         admitted += usize::from(result == "admitted");
     }

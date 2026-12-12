@@ -528,7 +528,7 @@ mod tests {
             assert!(seen.iter().all(|&s| s));
         }
         // 7 whole slots of 32 beats of 9 frames lie between two showings.
-        assert!(7 * 32 * 9 >= REPEAT_FLOOR);
+        const _: () = assert!(7 * 32 * 9 >= REPEAT_FLOOR);
         assert_eq!(STEPS.len(), 12);
     }
 }

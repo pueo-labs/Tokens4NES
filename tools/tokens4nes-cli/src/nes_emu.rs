@@ -66,6 +66,7 @@ pub struct EmittedToken {
 }
 
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub struct RunConfig {
     pub target_preset: Option<u8>,
     pub max_gen_tokens: usize,
@@ -83,26 +84,6 @@ pub struct RunConfig {
     pub profile: Option<std::sync::Arc<crate::profiler::ProfileMap>>,
 }
 
-impl Default for RunConfig {
-    fn default() -> Self {
-        Self {
-            target_preset: None,
-            max_gen_tokens: 0,
-            max_frames: 0,
-            pad_events: Vec::new(),
-            expect: Vec::new(),
-            capture_pngs: Vec::new(),
-            capture_frame_at: None,
-            sram_in: None,
-            record_t1: false,
-            record_apu: false,
-            watch_ram: None,
-            profile_render: false,
-            watch_nametable: Vec::new(),
-            profile: None,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RenderWork {
@@ -593,7 +574,7 @@ impl NesState {
         }
         let height = if self.ppuctrl & 0x20 != 0 { 16 } else { 8 };
         let mut counts = [0u8; 240];
-        for sprite in self.oam.chunks_exact(4) {
+        for sprite in self.oam.as_chunks::<4>().0 {
             for n in counts
                 .iter_mut()
                 .skip(usize::from(sprite[0]) + 1)
@@ -624,7 +605,7 @@ impl NesState {
             0x0000
         };
         let bg_col = NES_PAL_RGB[(self.palette[0] & 0x3F) as usize];
-        for px in fb.chunks_exact_mut(3) {
+        for px in fb.as_chunks_mut::<3>().0 {
             px.copy_from_slice(&bg_col);
         }
 
@@ -659,7 +640,7 @@ impl NesState {
             let height = if self.ppuctrl & 0x20 != 0 { 16 } else { 8 };
             for y in 0..240 {
                 let mut claimed = [false; 256];
-                let on_line = self.oam.chunks_exact(4).filter(|sp| {
+                let on_line = self.oam.as_chunks::<4>().0.iter().filter(|sp| {
                     let top = usize::from(sp[0]) + 1;
                     (top..top + height).contains(&y)
                 });
@@ -946,12 +927,12 @@ impl NesState {
                 self.saw_cancel |= self.saw_busy && val == 5;
             } else if zp == 0x004F {
                 self.on_diag_signal(val);
-            } else if zp == 0x004B && val == 1 && !self.preset_injected {
-                if let Some(p) = self.cfg.target_preset {
-                    self.ram[0x91] = p;
-                    self.preset_injected = true;
-                    self.prev_token_cycles = self.cycles;
-                }
+            } else if zp == 0x004B && val == 1 && !self.preset_injected
+                && let Some(p) = self.cfg.target_preset
+            {
+                self.ram[0x91] = p;
+                self.preset_injected = true;
+                self.prev_token_cycles = self.cycles;
             }
             return;
         }
@@ -1162,10 +1143,10 @@ impl NesState {
                 self.pad_state = mask;
             }
         }
-        if let Some(cf) = self.cfg.capture_frame_at {
-            if cf == self.frame_count {
-                self.captured_fb = Some(self.render_rgb24());
-            }
+        if let Some(cf) = self.cfg.capture_frame_at
+            && cf == self.frame_count
+        {
+            self.captured_fb = Some(self.render_rgb24());
         }
         for i in 0..self.cfg.capture_pngs.len() {
             if self.cfg.capture_pngs[i].0 == self.frame_count {

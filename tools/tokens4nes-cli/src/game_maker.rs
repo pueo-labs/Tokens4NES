@@ -1321,10 +1321,10 @@ fn static_6502_check(source_dir: &Path) -> Result<(PathBuf, PathBuf, bool), Stri
             .to_ascii_lowercase();
         match ext.as_str() {
             "s" => {
-                if name.starts_with("rom_") && name.ends_with("_sxrom.s") {
-                    if rom_s.replace(p.clone()).is_some() {
-                        return Err("multiple cartridge entry points in source directory".into());
-                    }
+                if name.starts_with("rom_") && name.ends_with("_sxrom.s")
+                    && rom_s.replace(p.clone()).is_some()
+                {
+                    return Err("multiple cartridge entry points in source directory".into());
                 }
             }
             "inc" => {
@@ -1941,7 +1941,7 @@ fn extract_json_string_after(haystack: &str, needle: &str) -> Option<String> {
     let idx = haystack.find(needle)?;
     let rest = &haystack[idx + needle.len()..];
     let qstart = rest.find('"')?;
-    let bytes = rest[qstart + 1..].as_bytes();
+    let bytes = &rest.as_bytes()[qstart + 1..];
     let mut out = String::new();
     let mut i = 0usize;
     while i < bytes.len() {
@@ -1954,12 +1954,11 @@ fn extract_json_string_after(haystack: &str, needle: &str) -> Option<String> {
                 b'\\' => out.push('\\'),
                 b'/' => out.push('/'),
                 b'u' if i + 5 < bytes.len() => {
-                    if let Ok(hex) = std::str::from_utf8(&bytes[i + 2..i + 6]) {
-                        if let Ok(code) = u32::from_str_radix(hex, 16) {
-                            if let Some(ch) = char::from_u32(code) {
-                                out.push(ch);
-                            }
-                        }
+                    if let Ok(hex) = std::str::from_utf8(&bytes[i + 2..i + 6])
+                        && let Ok(code) = u32::from_str_radix(hex, 16)
+                        && let Some(ch) = char::from_u32(code)
+                    {
+                        out.push(ch);
                     }
                     i += 6;
                     continue;
@@ -2692,6 +2691,48 @@ fn cmd_prompt(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Run a child to completion, killing it if it exceeds `limit`. Output pipes
+/// are drained on helper threads so a chatty child cannot deadlock the wait.
+fn output_within(
+    cmd: &mut Command,
+    limit: std::time::Duration,
+) -> std::io::Result<std::process::Output> {
+    use std::io::Read;
+    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut out = child.stdout.take().expect("piped stdout");
+    let mut err = child.stderr.take().expect("piped stderr");
+    let out_t = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = out.read_to_end(&mut v);
+        v
+    });
+    let err_t = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = err.read_to_end(&mut v);
+        v
+    });
+    let start = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if start.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("stopped after {} s", limit.as_secs()),
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    Ok(std::process::Output {
+        status,
+        stdout: out_t.join().unwrap_or_default(),
+        stderr: err_t.join().unwrap_or_default(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2755,46 +2796,4 @@ mod tests {
         let got = extract_json_string_after(sample, "\"content\":").unwrap();
         assert_eq!(got, "TITLE: NIGHT\nPALETTE: amber");
     }
-}
-
-/// Run a child to completion, killing it if it exceeds `limit`. Output pipes
-/// are drained on helper threads so a chatty child cannot deadlock the wait.
-fn output_within(
-    cmd: &mut Command,
-    limit: std::time::Duration,
-) -> std::io::Result<std::process::Output> {
-    use std::io::Read;
-    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-    let mut out = child.stdout.take().expect("piped stdout");
-    let mut err = child.stderr.take().expect("piped stderr");
-    let out_t = std::thread::spawn(move || {
-        let mut v = Vec::new();
-        let _ = out.read_to_end(&mut v);
-        v
-    });
-    let err_t = std::thread::spawn(move || {
-        let mut v = Vec::new();
-        let _ = err.read_to_end(&mut v);
-        v
-    });
-    let start = std::time::Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if start.elapsed() > limit {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                format!("stopped after {} s", limit.as_secs()),
-            ));
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    };
-    Ok(std::process::Output {
-        status,
-        stdout: out_t.join().unwrap_or_default(),
-        stderr: err_t.join().unwrap_or_default(),
-    })
 }

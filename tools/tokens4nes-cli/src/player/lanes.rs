@@ -13,7 +13,7 @@ fn tile(pixels: &[u8], col: usize, row: usize) -> [u8; 8] {
     let mut mask = [0u8; 8];
     for (dy, line) in mask.iter_mut().enumerate() {
         let start = ((row * 8 + dy) * 256 + col * 8) * 3;
-        for rgb in pixels[start..start + 24].chunks_exact(3) {
+        for rgb in pixels[start..start + 24].as_chunks::<3>().0 {
             *line = (*line << 1) | u8::from(rgb != &pixels[..3]);
         }
     }

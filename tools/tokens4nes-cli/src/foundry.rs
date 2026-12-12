@@ -131,27 +131,30 @@ pub fn prepare_corpus(
     prepare_records(
         &records,
         &tok,
-        &corpus_sha,
-        &sha256_hex(&tokenizer_bytes),
+        Provenance { corpus_sha: &corpus_sha, tok_sha: &sha256_hex(&tokenizer_bytes), teacher_id, terms_note },
         out_manifest,
-        teacher_id,
-        terms_note,
         seed,
         dry_run,
     )
 }
 
+/// Where a corpus came from, as recorded in its intake manifest.
+pub struct Provenance<'a> {
+    pub corpus_sha: &'a str,
+    pub tok_sha: &'a str,
+    pub teacher_id: &'a str,
+    pub terms_note: &'a str,
+}
+
 pub fn prepare_records(
     records: &[CorpusRecord],
     tok: &Tokenizer,
-    corpus_sha: &str,
-    tok_sha: &str,
+    provenance: Provenance,
     out_manifest: &Path,
-    teacher_id: &str,
-    terms_note: &str,
     seed: u64,
     dry_run: bool,
 ) -> Result<PrepareSummary, String> {
+    let Provenance { corpus_sha, tok_sha, teacher_id, terms_note } = provenance;
     // Group by family to guarantee family-disjoint train vs held-out splits
     let mut families: Vec<String> = records
         .iter()
@@ -173,7 +176,7 @@ pub fn prepare_records(
         let h = sha256_hex(format!("{}:{}", seed, fam).as_bytes());
         let b0 = u8::from_str_radix(&h[0..2], 16).unwrap_or(0);
         // Reserve ~25% of families for held_out (at least 1, never all)
-        let ho = (b0 % 4 == 0) || (idx == families.len() - 1 && held_fams == 0);
+        let ho = b0.is_multiple_of(4) || (idx == families.len() - 1 && held_fams == 0);
         if ho && held_fams + 1 < families.len() {
             fam_is_held_out.insert(fam.clone(), true);
             held_fams += 1;

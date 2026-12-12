@@ -14,7 +14,7 @@ use crate::agent::eval_agent_and_prefix;
 use crate::nes2::sha256_hex;
 use crate::nes_emu::{run_nes_rom, RunConfig, NTSC_CLOCK_HZ, NTSC_VBLANK_BUDGET};
 use crate::ref_model::{
-    crc16_update_token, softmax_f64, FloatTransformer, IntTransformer, Tokenizer, Q_QK,
+    crc16_update_token, softmax_f64, Dry, FloatTransformer, IntTransformer, Tokenizer, Q_QK,
     RECEIPT_PROMPTS,
 };
 use std::collections::HashSet;
@@ -307,7 +307,7 @@ pub fn run_full_evals(
                             i_model.sample_next(&lg, top_k, inv_t, lfsr, &gen_only, rep)
                         }
                         DecStrat::MinPDry(min_p, inv_t, dry_m, dry_len) => {
-                            i_model.sample_next_minp_dry(&lg, min_p, inv_t, lfsr, &seq, dry_m, dry_len)
+                            i_model.sample_next_minp_dry(&lg, min_p, inv_t, lfsr, &seq, Dry { mult_q9: dry_m, allowed_len: dry_len })
                         }
                     };
                     lfsr = next_lfsr;
@@ -495,8 +495,8 @@ pub fn run_full_evals(
             for gen_i in 0..8 {
                 let mut last_logits = Vec::new();
                 if gen_i == 0 {
-                    for p in 0..seq.len() {
-                        last_logits = i_model.forward(seq[p], p, None);
+                    for (p, &tok) in seq.iter().enumerate() {
+                        last_logits = i_model.forward(tok, p, None);
                     }
                 } else {
                     let p = seq.len() - 1;

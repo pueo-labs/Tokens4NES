@@ -185,7 +185,7 @@ fn rdp(points: &[(u8, u8)], epsilon: i64, keep: &mut Vec<(u8, u8)>) {
         let (px, py) = (i64::from(p.0), i64::from(p.1));
         // Squared distance times norm2, compared against epsilon^2 * norm2.
         let d = if norm2 == 0 {
-            ((px - ax).pow(2) + (py - ay).pow(2)) * 1
+            (px - ax).pow(2) + (py - ay).pow(2)
         } else {
             ((bx - ax) * (ay - py) - (ax - px) * (by - ay)).pow(2)
         };
@@ -765,7 +765,7 @@ fn alignment(
     let dilate = |ink: &[bool]| -> Vec<bool> {
         (0..784)
             .map(|i| {
-                let (x, y) = ((i % 28) as i32, (i / 28) as i32);
+                let (x, y) = (i % 28, i / 28);
                 (-1..=1).any(|dy| {
                     (-1..=1).any(|dx| {
                         let (xx, yy) = (x + dx, y + dy);
@@ -931,8 +931,8 @@ pub fn run(dir: &Path, out: &Path) -> Result<(), String> {
                 name: Box::leak(format!("tiles-{kind}-{k}").into_boxed_str()),
                 per_picture: format!(
                     "256 B nametable ({} B if packed at {} bits per cell)",
-                    256 * (k as usize).next_power_of_two().ilog2() as usize / 8,
-                    (k as usize).next_power_of_two().ilog2()
+                    256 * k.next_power_of_two().ilog2() as usize / 8,
+                    k.next_power_of_two().ilog2()
                 ),
                 shared: format!("{} B CHR ({k} tiles x 16 B), {label}", 16 * k),
             });
@@ -1227,10 +1227,10 @@ mod tests {
         let stroke: Stroke = (0..=200u8)
             .map(|i| (i, ((i as u32 * 7) % 256) as u8))
             .collect();
-        let full = quantize(&[stroke.clone()], 8, usize::MAX);
+        let full = quantize(std::slice::from_ref(&stroke), 8, usize::MAX);
         assert_eq!(full.points, 201);
         assert_eq!(full.bytes, 1 + (201 * 17usize).div_ceil(8));
-        assert_eq!(rasterize(&full.drawing), rasterize(&[stroke.clone()]));
+        assert_eq!(rasterize(&full.drawing), rasterize(std::slice::from_ref(&stroke)));
         let p = quantize(&[stroke.clone(), vec![(9, 9), (250, 250)]], 4, 8);
         assert!(p.points <= 8 && p.points > 0);
         assert_eq!(p.bytes, 1 + (p.points * 9).div_ceil(8));

@@ -272,11 +272,11 @@ pub fn check_harbor_edit(rom: &Path) -> Result<(), String> {
         }
         let pending = play(rom, &taps, 360, None)?;
         let mut expected = base.clone();
-        for i in 0..240 {
+        for (i, slot) in expected.iter_mut().enumerate().take(240) {
             if (edit == 1 && i / 24 == 8)
                 || (edit == 2 && (6..=7).contains(&(i / 24)) && (1..=9).contains(&(i % 24)))
             {
-                expected[i] = 0x80;
+                *slot = 0x80;
             }
         }
         if expected == base
@@ -1185,7 +1185,7 @@ pub fn student_village(
         if r.tokens
             .iter()
             .map(|t| (t.pos, t.id, t.crc))
-            .ne(want.into_iter())
+            .ne(want)
         {
             return Err(format!("legacy village without lamp diverged for {cue}"));
         }

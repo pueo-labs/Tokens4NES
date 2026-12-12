@@ -213,29 +213,6 @@ fn missing_tool_paths(tracked: &[String], markdown: &str) -> Vec<String> {
     missing
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reports_missing_current_tool_paths() {
-        let tracked = vec!["tools/tokens4nes-cli/Cargo.toml".to_string()];
-        let doc = "Use `tools/tokens4nes-cli/Cargo.toml`.\n## Historical tooling\n`tools/old/tool`\n## Commands\nrun tools/missing.py.";
-        assert_eq!(
-            missing_tool_paths(&tracked, doc),
-            ["line 5 references missing tools/missing.py"]
-        );
-        assert!(missing_tool_paths(&tracked, "Use `tools/tokens4nes-cli/`.").is_empty());
-        assert_eq!(
-            missing_tool_paths(&tracked, "tools/../README.md tools/tokens4nes-cli/target/local"),
-            [
-                "line 1 references missing tools/../README.md",
-                "line 1 references missing tools/tokens4nes-cli/target/local"
-            ]
-        );
-    }
-}
-
 pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
     let forbidden_exts = [
         "bin",
@@ -316,4 +293,27 @@ pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
         tracked.len()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_missing_current_tool_paths() {
+        let tracked = vec!["tools/tokens4nes-cli/Cargo.toml".to_string()];
+        let doc = "Use `tools/tokens4nes-cli/Cargo.toml`.\n## Historical tooling\n`tools/old/tool`\n## Commands\nrun tools/missing.py.";
+        assert_eq!(
+            missing_tool_paths(&tracked, doc),
+            ["line 5 references missing tools/missing.py"]
+        );
+        assert!(missing_tool_paths(&tracked, "Use `tools/tokens4nes-cli/`.").is_empty());
+        assert_eq!(
+            missing_tool_paths(&tracked, "tools/../README.md tools/tokens4nes-cli/target/local"),
+            [
+                "line 1 references missing tools/../README.md",
+                "line 1 references missing tools/tokens4nes-cli/target/local"
+            ]
+        );
+    }
 }

@@ -84,7 +84,7 @@ pub fn fetch(dir: &Path) -> Result<(), String> {
                 if e.kind() == std::io::ErrorKind::AlreadyExists
                     && sha256_hex(&super::bounded_file(&path, 50256)?) == sha =>
             {
-                ()
+                
             }
             Err(e) => return Err(e.to_string()),
         }
@@ -100,7 +100,7 @@ pub(crate) fn drawings(dir: &Path, word: &str, sha: &str) -> Result<Vec<Vec<u8>>
     {
         return Err(format!("invalid pinned drawing slice {word}"));
     }
-    Ok(b[80..].chunks_exact(784).map(|v| v.to_vec()).collect())
+    Ok(b[80..].as_chunks::<784>().0.iter().map(|v| v.to_vec()).collect())
 }
 fn ink(word: &str) -> usize {
     match word {

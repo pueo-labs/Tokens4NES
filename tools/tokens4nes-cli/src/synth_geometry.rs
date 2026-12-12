@@ -15,7 +15,7 @@ use crate::cost_model::{self as cm, least_squares, round3, MapperRun, Obs};
 use crate::nes2::sha256_hex;
 use crate::nes_emu::{run_nes_image, RunConfig, NTSC_CLOCK_HZ};
 use crate::profiler::*;
-use crate::ref_model::IntTransformer;
+use crate::ref_model::{IntTransformer, QView};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -244,7 +244,7 @@ fn run_matvec(h: &Harness, iref: &IntTransformer, pools: &Pools, rows: usize, co
     let (ram, prof) = h.run(&banks, sram)?;
     let want_acc = iref.matvec_qsq_kernel(&w, cols, rows, &x);
     let mut sat = 0usize;
-    let want_out = iref.matvec_rescale_raw(&w, &sm, &se, cols, rows, &x, mx, ex, outq as i32, &mut sat);
+    let want_out = iref.matvec_rescale_raw(QView { w_col: &w, sm: &sm, se: &se, n_in: cols, n_out: rows }, &x, mx, ex, outq as i32, &mut sat);
     let got_acc: Vec<i32> = (0..rows)
         .map(|i| {
             let v = ram[SY_ACC[0] + i] as i32 | (ram[SY_ACC[1] + i] as i32) << 8 | (ram[SY_ACC[2] + i] as i32) << 16;
@@ -703,9 +703,9 @@ fn analyze(m: &MapperData) -> (Value, Units) {
                 "weighting": if relative { "relative error (rows divided by measured cycles)" } else { "ordinary least squares on cycles" },
                 "terms": form.terms(),
                 "coefficients": c.as_ref().map(|c| json!(c.iter().map(|v| round3(*v)).collect::<Vec<_>>())).unwrap_or_else(|e| json!(e)),
-                "leave_one_shape_out": summarize(&leave_group_out(form, &all, relative, &shape_key)),
-                "leave_one_row_count_out": summarize(&leave_group_out(form, &all, relative, &|o| format!("rows={:03}", o.rows))),
-                "leave_one_col_count_out": summarize(&leave_group_out(form, &all, relative, &|o| format!("cols={:03}", o.cols))),
+                "leave_one_shape_out": summarize(&leave_group_out(form, all, relative, &shape_key)),
+                "leave_one_row_count_out": summarize(&leave_group_out(form, all, relative, &|o| format!("rows={:03}", o.rows))),
+                "leave_one_col_count_out": summarize(&leave_group_out(form, all, relative, &|o| format!("cols={:03}", o.cols))),
             }));
         }
     }

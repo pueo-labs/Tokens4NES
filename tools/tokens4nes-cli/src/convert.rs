@@ -262,11 +262,11 @@ fn build_luts() -> Vec<(&'static str, Vec<u8>)> {
     // Activation scale mantissa per normalized max nm = 128..255 (docs/math.md 2.2):
     // m_x = round(32768 / r) with r = round(32512 / nm), clamped to 128..255.
     let mut scale_m128 = vec![0u8; 128];
-    for i in 0..128usize {
+    for (i, slot) in scale_m128.iter_mut().enumerate() {
         let nm = (128 + i) as f64;
         let r = py_round(127.0 * 256.0 / nm);
         let sm = py_round(128.0 * 256.0 / (r as f64)).clamp(128, 255);
-        scale_m128[i] = sm as u8;
+        *slot = sm as u8;
     }
 
     vec![
@@ -472,7 +472,7 @@ pub fn convert_with_identity(
         let score = read_f32_le(&tok_raw, toff)?;
         let slen = read_i32_le(&tok_raw, toff + 4)?;
         toff += 8;
-        if slen < 0 || slen >= 256 || toff + (slen as usize) > tok_raw.len() {
+        if !(0..256).contains(&slen) || toff + (slen as usize) > tok_raw.len() {
             return Err(format!("malformed token {} length {} in tokenizer", i, slen));
         }
         pieces.push(&tok_raw[toff..toff + slen as usize]);

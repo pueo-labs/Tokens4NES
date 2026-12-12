@@ -235,7 +235,9 @@ fn screen_pixels(reply: &Value) -> Result<Vec<u8>, String> {
     }
     let bytes = hex
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             std::str::from_utf8(pair)
                 .ok()
@@ -589,7 +591,9 @@ pub fn verify(root: &Path) -> Result<(), String> {
         let hex = screen["png_hex"].as_str().ok_or("missing visible frame")?;
         let bytes = hex
             .as_bytes()
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;

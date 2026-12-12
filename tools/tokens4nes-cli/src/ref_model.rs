@@ -23,11 +23,11 @@ pub const RECEIPT_PROMPTS: [(&str, &str); 5] = [
 /// with r = round(32512 / nm), clamped to 128..255 (docs/math.md 2.2).
 pub fn scale_m128_table() -> [u8; 128] {
     let mut scale_m = [0u8; 128];
-    for i in 0..128 {
+    for (i, slot) in scale_m.iter_mut().enumerate() {
         let nm = (128 + i) as f64;
         let r = ((127.0 * 256.0) / nm).round() as i32;
         let sm = ((128.0 * 256.0) / (r as f64)).round() as i32;
-        scale_m[i] = sm.clamp(128, 255) as u8;
+        *slot = sm.clamp(128, 255) as u8;
     }
     scale_m
 }
@@ -170,12 +170,11 @@ impl Tokenizer {
         if prev_token == 1 && piece.starts_with(b" ") {
             piece = &piece[1..];
         }
-        if piece.len() == 6 && piece.starts_with(b"<0x") && piece.ends_with(b">") {
-            if let Ok(hex) = std::str::from_utf8(&piece[3..5]) {
-                if let Ok(b) = u8::from_str_radix(hex, 16) {
-                    return String::from_utf8_lossy(&[b]).into_owned();
-                }
-            }
+        if piece.len() == 6 && piece.starts_with(b"<0x") && piece.ends_with(b">")
+            && let Ok(hex) = std::str::from_utf8(&piece[3..5])
+            && let Ok(b) = u8::from_str_radix(hex, 16)
+        {
+            return String::from_utf8_lossy(&[b]).into_owned();
         }
         String::from_utf8_lossy(piece).into_owned()
     }
@@ -242,12 +241,12 @@ impl Tokenizer {
                 for idx in 0..tokens.len().saturating_sub(1) {
                     let mut merged = self.vocab[tokens[idx]].clone();
                     merged.extend_from_slice(&self.vocab[tokens[idx + 1]]);
-                    if let Some(&mid) = self.str_to_id.get(&merged) {
-                        if self.scores[mid] > best_score {
-                            best_score = self.scores[mid];
-                            best_id = mid;
-                            best_idx = Some(idx);
-                        }
+                    if let Some(&mid) = self.str_to_id.get(&merged)
+                        && self.scores[mid] > best_score
+                    {
+                        best_score = self.scores[mid];
+                        best_id = mid;
+                        best_idx = Some(idx);
                     }
                 }
                 if let Some(bi) = best_idx {
@@ -404,8 +403,8 @@ impl FloatTransformer {
                     att.push((s * scale) as f64);
                 }
                 let probs = softmax_f64(&att);
-                for t in 0..=pos {
-                    let p = probs[t] as f32;
+                for (t, &prob) in probs.iter().enumerate().take(pos + 1) {
+                    let p = prob as f32;
                     let vo = (l * 512 + t) * 32 + kvh;
                     for d in 0..8 {
                         xb_att[h * 8 + d] += p * self.val_cache[vo + d];
@@ -444,6 +443,29 @@ pub struct QMatrix {
     pub sm: Vec<u8>,
     pub se: Vec<u8>,
     pub rs: Vec<u16>,
+}
+
+/// DRY repetition penalty: Q9 multiplier and the shortest repeated n-gram it penalizes.
+#[derive(Clone, Copy)]
+pub struct Dry {
+    pub mult_q9: i32,
+    pub allowed_len: usize,
+}
+
+/// Borrowed packed weights of one matrix: biased columns, row mantissas and exponents.
+#[derive(Clone, Copy)]
+pub struct QView<'a> {
+    pub w_col: &'a [u8],
+    pub sm: &'a [u8],
+    pub se: &'a [u8],
+    pub n_in: usize,
+    pub n_out: usize,
+}
+
+impl QMatrix {
+    pub fn view(&self) -> QView<'_> {
+        QView { w_col: &self.w_col, sm: &self.sm, se: &self.se, n_in: self.n_in, n_out: self.n_out }
+    }
 }
 
 pub struct IntLayer {
@@ -522,10 +544,10 @@ impl KvSnapshot {
         }
         buf.extend_from_slice(&self.v_cache_m);
         buf.extend_from_slice(&self.v_cache_e);
-        if let Some(p) = path.parent() {
-            if !p.as_os_str().is_empty() {
-                fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {}", p.display(), e))?;
-            }
+        if let Some(p) = path.parent()
+            && !p.as_os_str().is_empty()
+        {
+            fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {}", p.display(), e))?;
         }
         fs::write(path, buf).map_err(|e| format!("write {}: {}", path.display(), e))
     }
@@ -582,10 +604,10 @@ fn parse_table_defs(inc_text: &str) -> HashMap<String, usize> {
         if let Some((lhs, rhs)) = trimmed.split_once('=') {
             let key = lhs.trim().to_string();
             let val_s = rhs.trim();
-            if let Some(hex) = val_s.strip_prefix('$') {
-                if let Ok(v) = usize::from_str_radix(hex, 16) {
-                    map.insert(key, v);
-                }
+            if let Some(hex) = val_s.strip_prefix('$')
+                && let Ok(v) = usize::from_str_radix(hex, 16)
+            {
+                map.insert(key, v);
             }
         }
     }
@@ -611,9 +633,9 @@ fn unpack_meta(bank: &[u8], off: usize, n_out: usize) -> (Vec<u8>, Vec<u8>, Vec<
 
 fn unpack_i16_64(bank: &[u8], off: usize) -> [i16; 64] {
     let mut out = [0i16; 64];
-    for i in 0..64 {
+    for (i, slot) in out.iter_mut().enumerate() {
         let o = off + i * 2;
-        out[i] = i16::from_le_bytes([bank[o], bank[o + 1]]);
+        *slot = i16::from_le_bytes([bank[o], bank[o + 1]]);
     }
     out
 }
@@ -872,17 +894,14 @@ impl IntTransformer {
 
     pub fn matvec_rescale_raw(
         &self,
-        w_col: &[u8],
-        sm: &[u8],
-        se: &[u8],
-        n_in: usize,
-        n_out: usize,
+        w: QView,
         x_q: &[i8],
         m_x: u8,
         e_x: u8,
         out_q: i32,
         sat_counter: &mut usize,
     ) -> Vec<i16> {
+        let QView { w_col, sm, se, n_in, n_out } = w;
         if m_x == 0 {
             return vec![0; n_out];
         }
@@ -935,18 +954,7 @@ impl IntTransformer {
         out_q: i32,
         sat_counter: &mut usize,
     ) -> Vec<i16> {
-        self.matvec_rescale_raw(
-            &m.w_col,
-            &m.sm,
-            &m.se,
-            m.n_in,
-            m.n_out,
-            x_q,
-            m_x,
-            e_x,
-            out_q,
-            sat_counter,
-        )
+        self.matvec_rescale_raw(m.view(), x_q, m_x, e_x, out_q, sat_counter)
     }
 
     pub fn rmsnorm_quant(&mut self, x_q11: &[i16], gain_q11: &[i16]) -> (Vec<i8>, u8, u8) {
@@ -1186,8 +1194,8 @@ impl IntTransformer {
                 let probs = self.softmax_u8(&scores_q6);
                 if min_ev < 255 {
                     let mut acc_v = [0i64; 8];
-                    for t in 0..=pos {
-                        let pt = probs[t] as i64;
+                    for (t, &prob) in probs.iter().enumerate().take(pos + 1) {
+                        let pt = prob as i64;
                         let ts = l * capacity + t;
                         let mvt = self.v_cache_m[ts] as i64;
                         if pt == 0 || mvt == 0 {
@@ -1350,7 +1358,7 @@ impl IntTransformer {
 
     pub fn apply_dry(work: &mut [i16], history: &[usize], dry_mult_q9: i32, dry_allowed_len: usize) {
         // 1. Integer DRY n-gram suffix penalty (leaves normal single words unpenalized!)
-        if dry_allowed_len > 0 && dry_mult_q9 > 0 && history.len() >= dry_allowed_len + 1 {
+        if dry_allowed_len > 0 && dry_mult_q9 > 0 && history.len() > dry_allowed_len {
             let n = history.len();
             let mut max_match = [0usize; 512];
             for end_idx in (dry_allowed_len - 1)..(n - 1) {
@@ -1392,9 +1400,9 @@ impl IntTransformer {
         inv_temp_q4: i32,
         mut lfsr_state: u16,
         history: &[usize],
-        dry_mult_q9: i32,
-        dry_allowed_len: usize,
+        dry: Dry,
     ) -> (usize, u16) {
+        let Dry { mult_q9: dry_mult_q9, allowed_len: dry_allowed_len } = dry;
         let mut work = logits_q9.to_vec();
 
         Self::apply_dry(&mut work, history, dry_mult_q9, dry_allowed_len);

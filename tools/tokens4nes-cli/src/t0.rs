@@ -1,6 +1,6 @@
 //! Pure-Rust T0 6502 Kernel Parity & Cycle Benchmark Suite under sim65.
 
-use crate::ref_model::{IntTransformer, crc16_update_token};
+use crate::ref_model::{IntTransformer, QView, crc16_update_token};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -105,10 +105,10 @@ fn parse_cycles(stdout: &str) -> u64 {
     for line in stdout.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
         for w in parts.windows(2) {
-            if w[1] == "cycles" {
-                if let Ok(c) = w[0].parse::<u64>() {
-                    return c;
-                }
+            if w[1] == "cycles"
+                && let Ok(c) = w[0].parse::<u64>()
+            {
+                return c;
             }
         }
     }
@@ -295,7 +295,7 @@ fn test_matvec_qsq(repo_root: &Path, iref: &IntTransformer) -> Result<f64, Strin
 
         let exp_acc = iref.matvec_qsq_kernel(&w_col, n_in, n_out, &x_q);
         let mut sat = 0usize;
-        let exp_out = iref.matvec_rescale_raw(&w_col, &sm, &se, n_in, n_out, &x_q, m_x, e_x, out_q, &mut sat);
+        let exp_out = iref.matvec_rescale_raw(QView { w_col: &w_col, sm: &sm, se: &se, n_in, n_out }, &x_q, m_x, e_x, out_q, &mut sat);
 
         let off_w = 0x6000 + n_in;
         let off_sm = off_w + n_in * n_out;
@@ -1456,7 +1456,7 @@ fn rshift_u_contract(x: u32, neg: bool, shift: i8) -> (u16, bool) {
     } else if shift > 0 {
         let s = shift as u32;
         let floor = if s >= 32 { 0 } else { x >> s };
-        let round = if s - 1 >= 32 { 0 } else { (x >> (s - 1)) & 1 };
+        let round = if s > 32 { 0 } else { (x >> (s - 1)) & 1 };
         floor + round
     } else {
         let t = (-(shift as i32)) as u32;

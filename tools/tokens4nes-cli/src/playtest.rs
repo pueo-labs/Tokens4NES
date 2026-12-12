@@ -316,7 +316,7 @@ fn eval_midnight_ending1(rom: &Path, spans: &[PadSpan]) -> Result<Option<u32>, S
 
 fn eval_comet_score30(rom: &Path, spans: &[PadSpan]) -> Result<Option<(u32, u8)>, String> {
     let (ev, last_f) = spans_to_events(spans);
-    let max_f = (last_f + 40).max(460).min(700);
+    let max_f = (last_f + 40).clamp(460, 700);
     let r = run_nes_rom(
         rom,
         RunConfig {
@@ -375,10 +375,10 @@ pub fn run_speedrun_bench(repo_root: &Path, seed: u64, budget: usize, json: bool
                 s.hold = rng_r.range(1, 2);
             }
         }
-        if let Some(f) = eval_midnight_ending1(&ms_rom, &cand)? {
-            if f < rand_best_f {
-                rand_best_f = f;
-            }
+        if let Some(f) = eval_midnight_ending1(&ms_rom, &cand)?
+            && f < rand_best_f
+        {
+            rand_best_f = f;
         }
     }
 
@@ -451,11 +451,11 @@ pub fn run_speedrun_bench(repo_root: &Path, seed: u64, budget: usize, json: bool
         let floor = if idx == 0 { 185 } else { 4 };
         cand[idx].gap = cand[idx].gap.saturating_sub(rng_a.range(1, 8)).max(floor);
         cand[idx].hold = 1;
-        if let Some((f, sc)) = eval_comet_score30(&cd_rom, &cand)? {
-            if sc >= 30 && f < cd_best_f {
-                cd_best_f = f;
-                cd_best_spans = cand;
-            }
+        if let Some((f, sc)) = eval_comet_score30(&cd_rom, &cand)?
+            && sc >= 30 && f < cd_best_f
+        {
+            cd_best_f = f;
+            cd_best_spans = cand;
         }
     }
     // Reject control: stalled Comet run (score 0) MUST be rejected!
