@@ -570,7 +570,7 @@
       "background_sha256": "7fcc542f9e315a9ca2deed5a07728db96da611cfbfd7b37ab406b2daec0cb65e",
       "frame": 290,
       "rom": "signal_chat_sxrom.nes",
-      "rom_sha256": "290459a0b05bb51920fcfdcc12d66f7a10ff103ae233eb5700da3c79a4474cf2",
+      "rom_sha256": "14d9d40e6ad98dae0be0beed92fc712e3fa34d91471a74e2bdefe60e2da393b4",
       "tile_stream_sha256": "7ab786d290588045d68a7dd1f6f65951efffbc904320a538fcebc692ce699bbe",
       "two_frame_taps": [
         [
