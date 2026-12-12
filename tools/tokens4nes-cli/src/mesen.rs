@@ -608,7 +608,7 @@ pub fn run_mesen_midnight_suite(
     let (m5_en, _) = stage_rom(work, &m5_en)?;
     let (sx_ja, ja_sha) = stage_rom(work, &sx_ja)?;
     let mut oracle = crate::ref_model::IntTransformer::load(&repo_root.join("tables"))?;
-    let answer = oracle.expected_tuples(&[1, 338], 4);
+    let answer = oracle.expected_tuples(&crate::verify::MIDNIGHT_PROMPT_T0, 4);
     let trace: String = answer.iter()
         .map(|(pos, id, crc)| format!("{pos} {id} {crc}\n")).collect();
     fs::write(work.join("answer-tokens.txt"), trace).map_err(|e| e.to_string())?;

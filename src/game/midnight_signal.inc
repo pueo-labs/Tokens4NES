@@ -56,11 +56,11 @@ GS_ACT1_LISTEN = 2
 GS_ACT2_CHOICE = 3
 GS_ENDING      = 4
 
-; Compact 2-token stock stories260K prompts (preflight-verified in Issue #4!)
-; Twist 0 (Answer the Signal): BOS + " She" -> "'s J" ("was a little g" before Wave 80)
+; Compact stock stories260K prompts; the float and integer models give the same continuations.
+; Twist 0 (Answer the Signal): BOS + " She was" -> " a little gir" (3 tokens)
 ms_prompt_twist0:
-    .word 1, 338
-; Twist 1 (Trace the Bearing): BOS + " He"  -> 'lived in a big f'
+    .word 1, 338, 286
+; Twist 1 (Trace the Bearing): BOS + " He" -> " lived in a" (2 tokens)
 ms_prompt_twist1:
     .word 1, 346
 
@@ -2093,14 +2093,14 @@ run_act1_burst:
     sta ZP_RT_PROMPT_PTR
     lda #>ms_prompt_twist0
     sta ZP_RT_PROMPT_PTR+1
-    jmp @p_set
+    lda #3                          ; BOS + " She was"
+    bne @length
 @p_t1:
     lda #<ms_prompt_twist1
     sta ZP_RT_PROMPT_PTR
     lda #>ms_prompt_twist1
     sta ZP_RT_PROMPT_PTR+1
-@p_set:
-    lda #2                          ; 2 compact prompt tokens (BOS + word)
+    lda #2                          ; BOS + " He"
 @length:
     sta ZP_RT_PROMPT_LEN
     lda #4                          ; bounded 4-token live burst

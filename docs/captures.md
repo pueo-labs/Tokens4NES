@@ -19,8 +19,8 @@ These native 256x240 frames come from ordinary controller sessions in the Rust N
 
 | Game | Frame | Visible colors¹ | Cartridge SHA-256 |
 | --- | ---: | ---: | --- |
-| [midnight_signal_sxrom](captures/game-art/midnight_signal_sxrom.png) | 210 | 10 | `a9371b58aa8bc3dd723615decdf62e0f2ced94a25482ed2bd53508701251bcb3` |
-| [midnight_signal_ja_sxrom](captures/game-art/midnight_signal_ja_sxrom.png) | 210 | 6 | `ae595ff54c052ae3c251b945a98a6b6709c665d18fe9db34261d659ccd7a3541` |
+| [midnight_signal_sxrom](captures/game-art/midnight_signal_sxrom.png) | 210 | 10 | `c80ced1154982b2290188c5e506ec8973769ad9ba9a89a6d17e941c1b859265b` |
+| [midnight_signal_ja_sxrom](captures/game-art/midnight_signal_ja_sxrom.png) | 210 | 6 | `05b48f4dcade9178e173358735e258045ffbb20277398bfee41ff4c18689a742` |
 | [turtle_sxrom](captures/game-art/turtle_sxrom.png) | 650 | 11 | `e3a7c4f156d008e13df1b94cd0c2e92c4fa3655bf19d245ca86c7b8310d9b259` |
 | [low_water_sxrom](captures/game-art/low_water_sxrom.png) | 260 | 11 | `f0f0efe1f6204df4fe2762701656cc4204de4371281ece60bc1266246b736e39` |
 | [notice_board_sxrom](captures/game-art/notice_board_sxrom.png) | 148 | 11 | `8f4b993788c0533e44713eafcbecacaabd099c8ad5bfa2f04332373725ff05a3` |

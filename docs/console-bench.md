@@ -11,7 +11,7 @@ cli console-bench terminal build/public-phrases/warm/step-000080/student.bin \
 
 The four workloads are greeting, direct question, story continuation and an activity cue. Read each raw response before judging whether it answers the prompt. EOS counts as one output. Time to first token starts at controller submission. Time to first visible glyph requires a nonblank pixel-font character agreeing with decoded output after the displayed prompt. A null means the bench did not observe that event within the output budget. The recorded frames include prompt processing and cartridge drawing.
 
-In the stock run, “Hello” produced “was a little girl named Lily”. The first visible glyph appeared after 3,649 frames on SXROM and 2,572 on MMC5 (T2 pass on both). “Who are you?” produced “Whiskers,”. Its first token arrived at 8,329 and 5,853 frames, but visible letters took 9,395 and 6,596 frames (T2 pass on both). Neither continuation answered the question. [All three model reports](bench-terminal-v1.json) and [the frozen prompts](../test/bench/terminal-v1.json).
+In the stock run, “Hello” produced “was a big, brave”. The first visible glyph appeared after 2,971 frames on SXROM and 2,181 on MMC5 (T2 pass on both). “Who are you?” produced “Whiskers,”. Its first token arrived at 6,738 and 4,951 frames, but visible letters took 7,603 and 5,588 frames (T2 pass on both). These runs use the Wave 76 per-row kernels and the Wave 80 single-rounding quantizer. Neither continuation answered the question. [All three model reports](bench-terminal-v1.json) and [the frozen prompts](../test/bench/terminal-v1.json).
 
 | Local command after building the ROMs | What it measures |
 | --- | --- |

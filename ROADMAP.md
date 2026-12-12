@@ -108,7 +108,7 @@ The [native game design guide](docs/model-game-design.md) and [music and benchma
 
 ## Wave 7: play one good scene [DONE in headless NES-2.0 harness]
 
-[#4](https://github.com/pueo-labs/Tokens4NES/issues/4), with localization layout from [#8](https://github.com/pueo-labs/Tokens4NES/issues/8). Implemented in Midnight Signal (`src/game/midnight_signal.inc`) with zero-wait controller-first title screen, Act 1 choice ("Answer the Signal" `[1, 338]` vs "Trace the Bearing" `[1, 346]`), bounded 4-token live bursts, safe layer-boundary `B`-cancel (<= 1/5th token, 0 stale tokens), explicit no-result messaging, and instant `MODEL: OFF` authored mode.
+[#4](https://github.com/pueo-labs/Tokens4NES/issues/4), with localization layout from [#8](https://github.com/pueo-labs/Tokens4NES/issues/8). Implemented in Midnight Signal (`src/game/midnight_signal.inc`) with zero-wait controller-first title screen, Act 1 choice ("Answer the Signal" `[1, 338, 286]` vs "Trace the Bearing" `[1, 346]`), bounded 4-token live bursts, safe layer-boundary `B`-cancel (<= 1/5th token, 0 stale tokens), explicit no-result messaging, and instant `MODEL: OFF` authored mode.
 
 ## Wave 8: finish the small game [DONE in headless NES-2.0 harness]
 

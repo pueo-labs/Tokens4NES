@@ -39,7 +39,7 @@
           "positions": 155,
           "rows": 22,
           "split": "dev",
-          "target_bits_per_token": 11.122633546327814,
+          "target_bits_per_token": 11.185335025274673,
           "training_mode_suffix": " gardening"
         }
       },
@@ -56,7 +56,7 @@
           "positions": 155,
           "rows": 22,
           "split": "dev",
-          "target_bits_per_token": 7.961278183390308,
+          "target_bits_per_token": 7.959868945963448,
           "training_mode_suffix": " gardening"
         }
       },
@@ -73,7 +73,7 @@
           "positions": 155,
           "rows": 22,
           "split": "dev",
-          "target_bits_per_token": 7.483405349223287,
+          "target_bits_per_token": 7.48389339495895,
           "training_mode_suffix": " gardening"
         }
       },
@@ -90,7 +90,7 @@
           "positions": 155,
           "rows": 22,
           "split": "dev",
-          "target_bits_per_token": 7.336394773945468,
+          "target_bits_per_token": 7.3356257228694455,
           "training_mode_suffix": " gardening"
         }
       },
@@ -107,7 +107,7 @@
           "positions": 155,
           "rows": 22,
           "split": "dev",
-          "target_bits_per_token": 7.319378170260497,
+          "target_bits_per_token": 7.318199382034124,
           "training_mode_suffix": " gardening"
         }
       },
@@ -124,7 +124,7 @@
           "positions": 155,
           "rows": 22,
           "split": "dev",
-          "target_bits_per_token": 7.597300966909558,
+          "target_bits_per_token": 7.6389404721388825,
           "training_mode_suffix": " gardening"
         }
       },
@@ -141,7 +141,7 @@
           "positions": 155,
           "rows": 22,
           "split": "dev",
-          "target_bits_per_token": 6.185596756210427,
+          "target_bits_per_token": 6.227573669711177,
           "training_mode_suffix": " gardening"
         }
       },
@@ -150,15 +150,15 @@
         "score": {
           "baseline_exact": 1,
           "corpus_sha256": "0dcb6cc5dd0c919e1495abb6498168147f1bd8d71e57a9cfbb98ba0191626507",
-          "eos_within_budget": 1,
+          "eos_within_budget": 0,
           "exact_including_eos": 0,
-          "four_to_eight_visible_then_eos": 1,
+          "four_to_eight_visible_then_eos": 0,
           "immediate_eos": 0,
           "model_sha256": "4b1394ac1ff5b95155e4a643c072756418e2c954c62b361fab16d10bdf4a9281",
           "positions": 155,
           "rows": 22,
           "split": "dev",
-          "target_bits_per_token": 5.936839709091817,
+          "target_bits_per_token": 5.942589722298079,
           "training_mode_suffix": " gardening"
         }
       },
@@ -167,15 +167,15 @@
         "score": {
           "baseline_exact": 1,
           "corpus_sha256": "0dcb6cc5dd0c919e1495abb6498168147f1bd8d71e57a9cfbb98ba0191626507",
-          "eos_within_budget": 0,
+          "eos_within_budget": 2,
           "exact_including_eos": 0,
-          "four_to_eight_visible_then_eos": 0,
+          "four_to_eight_visible_then_eos": 2,
           "immediate_eos": 0,
           "model_sha256": "0ce53e7bf2b0678e034529a780729da5b442416171dc6855feb65515c32b375e",
           "positions": 155,
           "rows": 22,
           "split": "dev",
-          "target_bits_per_token": 5.857991235156596,
+          "target_bits_per_token": 5.8774954790141924,
           "training_mode_suffix": " gardening"
         }
       }
@@ -198,7 +198,7 @@
       "positions": 205,
       "rows": 28,
       "split": "test",
-      "target_bits_per_token": 7.321003376627214,
+      "target_bits_per_token": 7.3206763127065315,
       "training_mode_suffix": " gardening"
     },
     "stock": {
@@ -212,7 +212,7 @@
       "positions": 205,
       "rows": 28,
       "split": "test",
-      "target_bits_per_token": 10.864424116741535,
+      "target_bits_per_token": 10.896144701210364,
       "training_mode_suffix": " gardening"
     },
     "winner": "scratch/step-000080"
@@ -222,7 +222,7 @@
     "controller_driver_sha256": "6a2aaf4c3a9d1d54d74b89756d6d99bf27899f243daaa2879868403b477e1cf4",
     "decoding": "greedy",
     "emulator": "tokens4nes-cli",
-    "emulator_source_sha256": "7602d6de7fe7cbdb7cbeb797f4b0872cb86912e29392788d1c5e8d80b6390a4f",
+    "emulator_source_sha256": "5363f868308d8d86ce5b1834b71803a46eb541520d03496b3cbad7b16188005f",
     "max_output_tokens_including_eos": 8,
     "model_sha256": "8e17449c7b0956e3a2e1a3e8cdda2cc97bc1b036150f44c02013d5e8098c1455",
     "panel_sha256": "48cbd9668892d0b51ca36a432f4977e585719ca29b72bf82f050382e5a3d05e3",
@@ -233,18 +233,18 @@
         "cases": [
           {
             "eos": true,
-            "first_glyph_frames": 3699,
-            "first_token_frames": 3698,
+            "first_glyph_frames": 3016,
+            "first_token_frames": 3015,
             "input_ids": [
               1,
               346,
               306,
               414
             ],
-            "last_token_frames": 5787,
+            "last_token_frames": 4706,
             "parity": "T2 pass",
             "prompt": "Hello",
-            "submit_frame": 484,
+            "submit_frame": 345,
             "task": "greeting",
             "text": "oing",
             "tokens": [
@@ -268,7 +268,7 @@
           {
             "eos": true,
             "first_glyph_frames": null,
-            "first_token_frames": 8455,
+            "first_token_frames": 6835,
             "input_ids": [
               1,
               410,
@@ -280,10 +280,10 @@
               364,
               450
             ],
-            "last_token_frames": 8455,
+            "last_token_frames": 6835,
             "parity": "T2 pass",
             "prompt": "Who are you?",
-            "submit_frame": 780,
+            "submit_frame": 641,
             "task": "question",
             "text": "",
             "tokens": [
@@ -297,17 +297,17 @@
           {
             "eos": true,
             "first_glyph_frames": null,
-            "first_token_frames": 3694,
+            "first_token_frames": 3015,
             "input_ids": [
               1,
               403,
               407,
               261
             ],
-            "last_token_frames": 3694,
+            "last_token_frames": 3015,
             "parity": "T2 pass",
             "prompt": "Once upon a",
-            "submit_frame": 700,
+            "submit_frame": 561,
             "task": "story",
             "text": "",
             "tokens": [
@@ -321,17 +321,17 @@
           {
             "eos": true,
             "first_glyph_frames": null,
-            "first_token_frames": 3686,
+            "first_token_frames": 3005,
             "input_ids": [
               1,
               368,
               315,
               418
             ],
-            "last_token_frames": 3686,
+            "last_token_frames": 3005,
             "parity": "T2 pass",
             "prompt": "Bird",
-            "submit_frame": 476,
+            "submit_frame": 337,
             "task": "activity",
             "text": "",
             "tokens": [
@@ -343,25 +343,25 @@
             ]
           }
         ],
-        "rom_sha256": "f618d374a98b4a4a2c67fde59165414b339c2db80945308e64b9274b51602d61",
+        "rom_sha256": "33fb71dd950ff5ff4958c39f9b7fa4c6bedb34aa1c908620a08f3c7ba1e62193",
         "target": "stock-sxrom"
       },
       {
         "cases": [
           {
             "eos": true,
-            "first_glyph_frames": 2613,
-            "first_token_frames": 2612,
+            "first_glyph_frames": 2216,
+            "first_token_frames": 2215,
             "input_ids": [
               1,
               346,
               306,
               414
             ],
-            "last_token_frames": 4079,
+            "last_token_frames": 3455,
             "parity": "T2 pass",
             "prompt": "Hello",
-            "submit_frame": 429,
+            "submit_frame": 410,
             "task": "greeting",
             "text": "oing",
             "tokens": [
@@ -385,7 +385,7 @@
           {
             "eos": true,
             "first_glyph_frames": null,
-            "first_token_frames": 5949,
+            "first_token_frames": 5027,
             "input_ids": [
               1,
               410,
@@ -397,10 +397,10 @@
               364,
               450
             ],
-            "last_token_frames": 5949,
+            "last_token_frames": 5027,
             "parity": "T2 pass",
             "prompt": "Who are you?",
-            "submit_frame": 725,
+            "submit_frame": 706,
             "task": "question",
             "text": "",
             "tokens": [
@@ -414,17 +414,17 @@
           {
             "eos": true,
             "first_glyph_frames": null,
-            "first_token_frames": 2608,
+            "first_token_frames": 2215,
             "input_ids": [
               1,
               403,
               407,
               261
             ],
-            "last_token_frames": 2608,
+            "last_token_frames": 2215,
             "parity": "T2 pass",
             "prompt": "Once upon a",
-            "submit_frame": 645,
+            "submit_frame": 626,
             "task": "story",
             "text": "",
             "tokens": [
@@ -438,17 +438,17 @@
           {
             "eos": true,
             "first_glyph_frames": null,
-            "first_token_frames": 2606,
+            "first_token_frames": 2210,
             "input_ids": [
               1,
               368,
               315,
               418
             ],
-            "last_token_frames": 2606,
+            "last_token_frames": 2210,
             "parity": "T2 pass",
             "prompt": "Bird",
-            "submit_frame": 421,
+            "submit_frame": 402,
             "task": "activity",
             "text": "",
             "tokens": [
@@ -460,12 +460,12 @@
             ]
           }
         ],
-        "rom_sha256": "f96d917bcc9d941cc80bbe11070472711463d20e5c0e29100d1ea41ed2592401",
+        "rom_sha256": "a647256bfcb56bd92c811e1da0028989618d753cfbab16a6c12f495e0ad332c7",
         "target": "stock-mmc5"
       }
     ],
     "schema": 1,
-    "tables_crc16": 29574,
+    "tables_crc16": 40299,
     "tokenizer_sha256": "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312",
     "workload": "terminal"
   }
