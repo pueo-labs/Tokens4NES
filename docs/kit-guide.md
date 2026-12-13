@@ -163,7 +163,7 @@ Include [src/ui/companion.inc](../src/ui/companion.inc) and its art [src/ui/comp
 
 ## Play through a local controller session
 
-Build the ROMs, then run `tokens4nes-cli player notice_board` or `tokens4nes-cli player comet_dispatch`. Each opens the ordinary SXROM image in the Rust NES emulator. A local client reads and writes one JSON object per line on standard I/O. The greeting identifies protocol version 1, the ROM SHA-256, NTSC timing, the initial frame and next sequence number. The emulator waits for a command. Add `--pace` to advance the emulator at NTSC speed during each requested interval. It replies at the end of the interval. Request a single frame followed by Screen for frame-by-frame animation.
+Build the ROMs, then run `tokens4nes-cli player notice_board` or `tokens4nes-cli player comet_dispatch`. Each opens the ordinary SXROM image in the Rust NES emulator. A local client reads and writes one JSON object per line on standard I/O. The greeting identifies protocol version 1, the ROM SHA-256, NTSC timing, the initial frame and next sequence number. This is decision-step play. The emulator waits for a command and game time stands still between replies and new commands. Add `--pace` to advance the emulator at NTSC speed during each requested interval. It replies at the end of the interval. Request a single frame followed by Screen for frame-by-frame animation.
 
 For Notice Board use Down to choose a posting, Select to change between the town crier and the archive, A to read, Left for who and Right for when. For Comet use Up or Down to change lanes and A to open the gate. The screen displays the incoming comet and the score. Both work with the same pad bits.
 

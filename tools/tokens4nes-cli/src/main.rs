@@ -102,7 +102,7 @@ DEVELOPER VERBS:
             Agentic 6502 NES Game Maker (offline scaffold/verify + Ollama / OpenRouter / OpenAI-compatible self-repair loop).
 
 VERIFICATION VERBS (100% Rust, zero Python):
-  audit     Run pure-6502 language-rule auditor under sim65 (+ 5 planted self-tests)
+  audit     Run pure-6502 language-rule auditor under sim65 (+ 6 planted self-tests)
   scene-check  Profile real title and live nametables, span costs and interrupt deadlines
   t0        Run T0 6502 kernel parity & cycle benchmark suite under sim65 -c
   t3        Run T3 integer vs float model fidelity gate (240 positions, 5 prompts)
@@ -159,6 +159,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   playtest  [--json]
             Run zero-cost Rust 2x2 graph coverage & rough-edge pad fuzzer (#25)
   playtest-kit <out-dir> [--force]
+  playtest-kit --verify <original-kit> <copied-kit>
             Fetch pinned inputs, build every cartridge, rom-check each and copy the ROMs
             with MANIFEST.md, manifest.json and SHA256SUMS for a flash-cart playtest
   imagine fetch <directory> | train <directory> <new-model> | grade <directory> <model> | refine <directory> <new-model>

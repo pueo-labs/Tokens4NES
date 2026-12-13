@@ -165,6 +165,8 @@ reset_handler:
     jsr rom_selftest
 
     ; Bring up 60 Hz phosphor CRT console
+    lda #$FF                        ; suppress edges on the first pad sample
+    sta ZP_PAD_CUR
     jsr ppu_init_console
 
     ; Default max context length = 84 (32 KiB PRG-RAM commercial limit)

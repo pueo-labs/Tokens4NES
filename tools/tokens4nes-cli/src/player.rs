@@ -356,9 +356,9 @@ fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u3
         ));
     }
     if start == 0
-        && (finish != 223
-            || actions != [(124, 128), (131, 4), (170, 128), (177, 4), (216, 128)]
-            || bytes != if assisted { 12_474 } else { 106_965 })
+        && (finish != 227
+            || actions != [(128, 128), (135, 4), (174, 128), (181, 4), (220, 128)]
+            || bytes != if assisted { 12_716 } else { 108_646 })
     {
         return Err(format!(
             "cold observation receipt changed: {finish} {actions:?} {bytes}"
@@ -369,6 +369,39 @@ fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u3
         actions.len()
     );
     Ok((finish, actions))
+}
+
+/// Block the next request after a visible frame, just as a slow client would.
+/// The command loop reads one line at a time, so the pause starts after the
+/// previous reply has been flushed, including in paced mode.
+fn delayed_client(path: &Path, paced: bool) -> Result<(), String> {
+    struct Delayed(&'static [u8]);
+    impl Read for Delayed {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if !self.0.is_empty() {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            self.0.read(buf)
+        }
+    }
+    let start = b"{\"seq\":1,\"frame\":0,\"action\":{\"op\":\"advance\",\"mask\":0,\"frames\":120}}\n";
+    let later = Delayed(b"{\"seq\":2,\"frame\":120,\"action\":{\"op\":\"screen\"}}\n");
+    let mut out = Vec::new();
+    serve(path, "comet_dispatch", paced, io::BufReader::new(start.as_slice().chain(later)), &mut out)?;
+    let replies = out.lines().map(|line| {
+        serde_json::from_str::<Value>(&line.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }).collect::<Result<Vec<_>, _>>()?;
+    let [_, before, after] = replies.as_slice() else {
+        return Err("missing delayed client reply".into());
+    };
+    if before["frame"] != 120 || after["frame"] != 120 || after["changed"] != false
+        || before["screen_sha256"] != after["screen_sha256"] || after["seq"] != 2
+        || screen_pixels(after)?.is_empty()
+    {
+        return Err(format!("delayed client lost frame 120 (paced={paced})"));
+    }
+    println!("Comet Dispatch: frame and screen digest held across two seconds without input (paced={paced})");
+    Ok(())
 }
 
 pub fn verify(root: &Path) -> Result<(), String> {
@@ -397,6 +430,8 @@ pub fn verify(root: &Path) -> Result<(), String> {
         }
         let rom = fs::read(&path).map_err(|e| e.to_string())?;
         if cart == "comet_dispatch" {
+            delayed_client(&path, false)?;
+            delayed_client(&path, true)?;
             let mut sample = PadSession::open(&rom)?;
             sample.advance(0, 120)?;
             let mut pixels = sample.pixels();
@@ -443,9 +478,9 @@ pub fn verify(root: &Path) -> Result<(), String> {
         }
         delays.sort_unstable();
         let expected_delays = if cart == "notice_board" {
-            [2, 3, 3, 3, 3, 3, 3, 3]
+            [3, 3, 3, 3, 3, 3, 3, 3]
         } else {
-            [2, 2, 2, 2, 2, 2, 3, 3]
+            [2, 2, 2, 2, 2, 3, 3, 3]
         };
         if delays != expected_delays {
             return Err(format!("{cart} changed visible response times: {delays:?}"));
@@ -506,7 +541,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
                 "{cart} assisted wait failed to stop on the first visible change"
             ));
         }
-        // A one-frame wait in the settled title must time out without a change.
+        // Check one-frame timeouts and autonomous animation without a button press.
         let mut idle = Player {
             pad: PadSession::open(&rom)?,
             seq: 1,
@@ -515,15 +550,20 @@ pub fn verify(root: &Path) -> Result<(), String> {
             dispatch: cart == "comet_dispatch",
         };
         idle.pad.advance(0, 210)?;
-        let (idle_reply, _) = idle
-            .command(Input {
-                seq: 1,
-                frame: 210,
-                action: Action::WaitChange { frames: 1 },
-            })
-            .map_err(|_| "idle wait rejected")?;
-        if idle_reply["wait"]["visible_change"] != false || idle_reply["wait"]["elapsed"] != 1 {
-            return Err(format!("{cart} idle wait falsely reported a visible event"));
+        for (seq, frame) in [(1, 210), (2, 211)] {
+            let before = idle.pad.pixels();
+            let (reply, _) = idle
+                .command(Input { seq, frame, action: Action::WaitChange { frames: 1 } })
+                .map_err(|_| "idle wait rejected")?;
+            // Comet moves at 211 with no input. Both games hold still at 212.
+            let changed = cart == "comet_dispatch" && frame == 210;
+            if (idle.pad.pixels() != before) != changed
+                || reply["wait"]["visible_change"] != changed
+                || reply["wait"]["elapsed"] != 1
+                || reply["frame"] != frame + 1
+            {
+                return Err(format!("{cart} idle wait disagrees with pixels after frame {frame}"));
+            }
         }
         let mut requests = Vec::new();
         let (mut seq, mut frame) = (1, 0);

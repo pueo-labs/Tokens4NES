@@ -236,6 +236,8 @@ reset_handler:
     sta $0200,x
     inx
     bne @oam
+    lda #$FF                        ; first poll records levels without firing boot presses
+    sta IF_PAD_OLD
 @v2:
     bit PPUSTATUS
     bpl @v2

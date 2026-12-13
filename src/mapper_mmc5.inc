@@ -28,6 +28,13 @@ mapper_init:
     lda #$01
     sta MMC5_PRG_MODE               ; PRG mode 1 (16K + 16K)
     lda #$00
+    sta $5200                       ; disable split screen
+    sta $5204                       ; disable scanline IRQ
+    sta $5106                       ; clear fill tile and attribute
+    sta $5107
+    sta $5010                       ; PCM write mode, no IRQ
+    sta $5015                       ; silence both expansion pulses
+    sta $5130                       ; latch zero upper bits before selecting CHR
     sta MMC5_CHR_MODE               ; 8K CHR-ROM mode
     sta MMC5_CHR_A7
     sta MMC5_CHR_B3

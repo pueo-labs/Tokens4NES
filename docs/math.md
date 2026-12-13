@@ -406,16 +406,16 @@ Digits 0, 1 and 2 encode zero, plus one and minus one. The first activation uses
 
 | Width | Encoding | Weight bytes | Bank changes | SXROM CPU cycles | MMC5 CPU cycles |
 | ---: | --- | ---: | ---: | ---: | ---: |
-| 64 | Signed byte | 32768 | 1 | 1581517 | 1587858 |
-| 64 | 2 trits, direct | 16384 | 0 | 2281560 | 2281491 |
-| 64 | 4 trits, direct | 8192 | 0 | 2142168 | 2142099 |
-| 64 | 4 trits, lookup | 8192 | 0 | 864464 | 863819 |
-| 64 | 5 trits, direct | 6656 | 0 | 2116188 | 2116119 |
-| 172 | Signed byte | 88064 | 5 | 4247962 | 4216648 |
-| 172 | 2 trits, direct | 44032 | 2 | 6108218 | 6107977 |
-| 172 | 4 trits, direct | 22016 | 1 | 5729006 | 5728851 |
-| 172 | 4 trits, lookup | 22016 | 1 | 2234749 | 2233173 |
-| 172 | 5 trits, direct | 17920 | 1 | 5658672 | 5658517 |
+| 64 | Signed byte | 32768 | 1 | 1581517 | 1573124 |
+| 64 | 2 trits, direct | 16384 | 0 | 2281560 | 2281519 |
+| 64 | 4 trits, direct | 8192 | 0 | 2142168 | 2142127 |
+| 64 | 4 trits, lookup | 8192 | 0 | 864464 | 864423 |
+| 64 | 5 trits, direct | 6656 | 0 | 2116188 | 2116147 |
+| 172 | Signed byte | 88064 | 5 | 4247962 | 4230967 |
+| 172 | 2 trits, direct | 44032 | 2 | 6108218 | 6108005 |
+| 172 | 4 trits, direct | 22016 | 1 | 5729006 | 5728879 |
+| 172 | 4 trits, lookup | 22016 | 1 | 2234749 | 2234770 |
+| 172 | 5 trits, direct | 17920 | 1 | 5658672 | 5658545 |
 
 <!-- /packed-head-results -->
 

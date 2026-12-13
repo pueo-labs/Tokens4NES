@@ -75,7 +75,7 @@ jobs:
       - name: Dependency advisories, licenses and sources (cargo-deny)
         run: cargo t4n ci advisories
 
-      - name: Stage 1 - Doctor & Pure-6502 Language-Rule Auditor (sim65 + 5 self-tests)
+      - name: Stage 1 - Doctor & Pure-6502 Language-Rule Auditor (sim65 + 6 self-tests)
         run: cargo t4n ci audit
 
       - name: Stage 1 & 4/5 - Rust Converter Reproducibility & Build the Standard NES 2.0 Cartridge Set

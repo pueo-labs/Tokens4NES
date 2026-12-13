@@ -11,7 +11,7 @@ The screenshots on the [project README](../README.md) live in [captures/readme](
 [Tin Roof Rally](tin-roof-rally.md) shows the title, doubles court and match result. [Imagine](imagine.md#how-pictures-hold-up) shows the keyboard and every image from its thirteen-prompt test panel, including unfamiliar subjects. Each gallery identifies its assembled ROM and replay.
 
 
-Screenshots come from the assembled NES ROMs in independent MesenCE or the Rust NES emulator. Native resolution is 256x240. Some screenshots are enlarged 3x with nearest-neighbor scaling. Later sections include controller recordings with audio, a blind listening panel and the ROM hashes. Physical NTSC evidence is tracked in [issue 3](https://github.com/pueo-labs/Tokens4NES/issues/3).
+Screenshots come from the assembled NES ROMs in independent MesenCE or the Rust NES emulator. Native resolution is 256x240. Click a screenshot for a crisp 1024x960 view. Each original pixel fills a 4x4 square. Later sections include controller recordings with audio, a blind listening panel and the ROM hashes. Physical NTSC evidence is tracked in [issue 3](https://github.com/pueo-labs/Tokens4NES/issues/3).
 
 [Harbor Signal and Dusk Field Notes](game-components.md) show the harbor beacon after both radio calls and the two developed field prints. The [native tile study](native-tile-study.md) pairs original game backgrounds with their best 192-entry reconstructions.
 
@@ -23,20 +23,20 @@ These native 256x240 frames come from ordinary controller sessions in the Rust N
 
 | Game | Frame | Visible colors¹ | Cartridge SHA-256 |
 | --- | ---: | ---: | --- |
-| [midnight_signal_sxrom](captures/game-art/midnight_signal_sxrom.png) | 210 | 10 | `c80ced1154982b2290188c5e506ec8973769ad9ba9a89a6d17e941c1b859265b` |
-| [midnight_signal_ja_sxrom](captures/game-art/midnight_signal_ja_sxrom.png) | 210 | 6 | `05b48f4dcade9178e173358735e258045ffbb20277398bfee41ff4c18689a742` |
-| [turtle_sxrom](captures/game-art/turtle_sxrom.png) | 650 | 11 | `e3a7c4f156d008e13df1b94cd0c2e92c4fa3655bf19d245ca86c7b8310d9b259` |
-| [low_water_sxrom](captures/game-art/low_water_sxrom.png) | 260 | 11 | `f0f0efe1f6204df4fe2762701656cc4204de4371281ece60bc1266246b736e39` |
-| [notice_board_sxrom](captures/game-art/notice_board_sxrom.png) | 148 | 11 | `8f4b993788c0533e44713eafcbecacaabd099c8ad5bfa2f04332373725ff05a3` |
-| [comet_dispatch_sxrom](captures/game-art/comet_dispatch_sxrom.png) | 293 | 5 | `a36cc5619976151d98a8d1b68dc13b33c4a84e66a1c86aca1134a113d7b3cd34` |
-| [museum_sxrom](captures/game-art/museum_sxrom.png) | 248 | 4 | `2652e84cbab4fbffadee0e609f09659f975f7ae8fbf79ca863dc9daeeecde1c3` |
-| [signal_chat_sxrom](captures/game-art/signal_chat_sxrom.png) | 290 | 4 | `3ec2c51ccd093e1a1b8940a79e8fedb80de3ef6090f3e8f408c3b34ea4602735` |
-| [prompt_painter_sxrom](captures/game-art/prompt_painter_sxrom.png) | 480 | 7 | `c2ceba2a5115ce29c5958ad11823ce2fc1fce24c0360b5e22d0e301d6e5a330a` |
-| [signal_voice_sxrom](captures/game-art/signal_voice_sxrom.png) | 290 | 4 | `d2a1af1ef1a0b8b04f495ddbe018d434850a7cd7be4afd6e6222f8c7ccb79907` |
-| [intermission_club_sxrom](captures/game-art/intermission_club_sxrom.png) | 360 | 4 | `55c531cca58356bcc843f6c9da48fe8ddd6bb38253aeb04752ea52c1dd31ff19` |
-| [nowhere_am_sxrom](captures/game-art/nowhere_am_sxrom.png) | 290 | 4 | `99b23f26728e492a91a3cc2ede025591ac8ccb6135e812b5bb85f72f0bcba381` |
-| [pulse_deck_sxrom](captures/game-art/pulse_deck_sxrom.png) | 190 | 4 | `f30d980c1c5da2d4023ba80db633e76cb52c03e2c49fd8d135466067a86d6ebb` |
-| [second_shift_sxrom](captures/game-art/second_shift_sxrom.png) | 190 | 4 | `71a64fdd1b01aaaecf18337a7a6b9ea7a59f4b041e73fc9f2c3d8d863c28336e` |
+| [midnight_signal_sxrom](captures/readme/4x/gallery/game-art/midnight_signal_sxrom.png) | 210 | 10 | `c80ced1154982b2290188c5e506ec8973769ad9ba9a89a6d17e941c1b859265b` |
+| [midnight_signal_ja_sxrom](captures/readme/4x/gallery/game-art/midnight_signal_ja_sxrom.png) | 210 | 6 | `05b48f4dcade9178e173358735e258045ffbb20277398bfee41ff4c18689a742` |
+| [turtle_sxrom](captures/readme/4x/gallery/game-art/turtle_sxrom.png) | 650 | 11 | `d4d9a0c8d23903534bb73edb43b54b756edfc6d0a18f5a6261d2b93c45382b22` |
+| [low_water_sxrom](captures/readme/4x/gallery/game-art/low_water_sxrom.png) | 260 | 11 | `0b83f1f2ca10abe65d8a36605ba9d1380a63502ca4452a771dba685303160363` |
+| [notice_board_sxrom](captures/readme/4x/gallery/game-art/notice_board_sxrom.png) | 148 | 11 | `29a4272b16e9c369ed9501ff41e7f59feeb8e95ac0ba63ab787d5d3d79df6b4c` |
+| [comet_dispatch_sxrom](captures/readme/4x/gallery/game-art/comet_dispatch_sxrom.png) | 293 | 5 | `6e3eb4dc91e243ae2877282eeaa5ba0da2a14a4d047564ebeee37f3cebf17b18` |
+| [museum_sxrom](captures/readme/4x/gallery/game-art/museum_sxrom.png) | 248 | 4 | `4f00f14cb028808b9c8c0570ead647018e97d7a6114e08f3d35423f5b18346d9` |
+| [signal_chat_sxrom](captures/readme/4x/gallery/game-art/signal_chat_sxrom.png) | 290 | 4 | `cc5ed5940dd0c096570ca094b959ee15b0cb900ccfb5eca8fcd7542e7cb29ecb` |
+| [prompt_painter_sxrom](captures/readme/4x/gallery/game-art/prompt_painter_sxrom.png) | 480 | 7 | `6701ca76657e7ee64695f11c0b117cafde10a5dc826f21dbad8c1a5b09475ab6` |
+| [signal_voice_sxrom](captures/readme/4x/gallery/game-art/signal_voice_sxrom.png) | 290 | 4 | `8c20a28dc29b780dad4ecb18e2fc7ac24a55a6b30d2210ceab0162dc2d1cc785` |
+| [intermission_club_sxrom](captures/readme/4x/gallery/game-art/intermission_club_sxrom.png) | 360 | 4 | `33cc07c6790f62dc79944815563e4f906c33d79e3bebc01ebd044eef6c924a80` |
+| [nowhere_am_sxrom](captures/readme/4x/gallery/game-art/nowhere_am_sxrom.png) | 290 | 4 | `99b23f26728e492a91a3cc2ede025591ac8ccb6135e812b5bb85f72f0bcba381` |
+| [pulse_deck_sxrom](captures/readme/4x/gallery/game-art/pulse_deck_sxrom.png) | 190 | 4 | `f30d980c1c5da2d4023ba80db633e76cb52c03e2c49fd8d135466067a86d6ebb` |
+| [second_shift_sxrom](captures/readme/4x/gallery/game-art/second_shift_sxrom.png) | 190 | 4 | `71a64fdd1b01aaaecf18337a7a6b9ea7a59f4b041e73fc9f2c3d8d863c28336e` |
 
 ¹ Colors occupying at least eight pixels in this frame. This counts the actual picture, including its backdrop.
 
@@ -46,37 +46,37 @@ Captured directly from official headless **MesenCE 2.2.1** via `tokens4nes-cli m
 
 | MesenCE 2.2.1 Midnight Signal Title (2bpp Lighthouse) | MesenCE 2.2.1 Ending 1 (Correction Filed) | MesenCE 2.2.1 Ending 2 (Raw Entry Kept) |
 | :---: | :---: | :---: |
-| ![MesenCE Midnight Signal Title](captures/mesen_ms_e1_title.png) | ![MesenCE Midnight Signal Ending 1](captures/mesen_ms_e1_ending.png) | ![MesenCE Midnight Signal Ending 2](captures/mesen_ms_e2_ending.png) |
+| [![MesenCE Midnight Signal Title](captures/mesen_ms_e1_title.png)](captures/readme/4x/gallery/mesen_ms_e1_title.png) | [![MesenCE Midnight Signal Ending 1](captures/mesen_ms_e1_ending.png)](captures/readme/4x/gallery/mesen_ms_e1_ending.png) | [![MesenCE Midnight Signal Ending 2](captures/mesen_ms_e2_ending.png)](captures/readme/4x/gallery/mesen_ms_e2_ending.png) |
 
 | MesenCE 2.2.1 SXROM Terminal (Amber) | MesenCE 2.2.1 SXROM Inspector (Top-4 Q9) | MesenCE 2.2.1 MMC5 Terminal (Amber) | MesenCE 2.2.1 MMC5 Inspector (Top-4 Q9) |
 | :---: | :---: | :---: | :---: |
-| ![MesenCE SXROM Terminal](captures/mesen_sxrom_terminal.png) | ![MesenCE SXROM Inspector](captures/mesen_sxrom_inspector.png) | ![MesenCE MMC5 Terminal](captures/mesen_mmc5_terminal.png) | ![MesenCE MMC5 Inspector](captures/mesen_mmc5_inspector.png) |
+| [![MesenCE SXROM Terminal](captures/mesen_sxrom_terminal.png)](captures/readme/4x/gallery/mesen_sxrom_terminal.png) | [![MesenCE SXROM Inspector](captures/mesen_sxrom_inspector.png)](captures/readme/4x/gallery/mesen_sxrom_inspector.png) | [![MesenCE MMC5 Terminal](captures/mesen_mmc5_terminal.png)](captures/readme/4x/gallery/mesen_mmc5_terminal.png) | [![MesenCE MMC5 Inspector](captures/mesen_mmc5_inspector.png)](captures/readme/4x/gallery/mesen_mmc5_inspector.png) |
 
 ## 2. Flagship Adventure & Cozy Slow-LLM Cartridges (Internal Rust Emulator)
 
 | Midnight Signal EN (SXROM Title) | Midnight Signal EN (Live 4-Tok Burst) | Midnight Signal EN (Model Inspector) | Midnight Signal JA (Kana-First UI) |
 | :---: | :---: | :---: | :---: |
-| ![Midnight Signal Title EN](captures/midnight_signal_title_en.png) | ![Midnight Signal Live Burst EN](captures/midnight_signal_live_burst_en.png) | ![Midnight Signal Inspector EN](captures/midnight_signal_inspector_en.png) | ![Midnight Signal JA Act 1](captures/midnight_signal_act1_ja.png) |
+| [![Midnight Signal Title EN](captures/midnight_signal_title_en.png)](captures/readme/4x/gallery/midnight_signal_title_en.png) | [![Midnight Signal Live Burst EN](captures/midnight_signal_live_burst_en.png)](captures/readme/4x/gallery/midnight_signal_live_burst_en.png) | [![Midnight Signal Inspector EN](captures/midnight_signal_inspector_en.png)](captures/readme/4x/gallery/midnight_signal_inspector_en.png) | [![Midnight Signal JA Act 1](captures/midnight_signal_act1_ja.png)](captures/readme/4x/gallery/midnight_signal_act1_ja.png) |
 
 | TURTLE: A Very Slow Journey (`TR01` Multi-Day Pond) | Low Water Village (`LW01` Memory RPG, `#28`) | Nowhere AM (`NA01` + `$4011` DAC Speech, `#31`) | Intermission Club (2-Room Comedy, `#27`) |
 | :---: | :---: | :---: | :---: |
-| ![TURTLE Slow Journey](captures/turtle_sxrom.png) | ![Low Water Village](captures/low_water_sxrom.png) | ![Nowhere AM Radio](captures/nowhere_am_sxrom.png) | ![Intermission Club](captures/intermission_club_sxrom.png) |
+| [![TURTLE Slow Journey](captures/turtle_sxrom.png)](captures/readme/4x/gallery/turtle_sxrom.png) | [![Low Water Village](captures/low_water_sxrom.png)](captures/readme/4x/gallery/low_water_sxrom.png) | [![Nowhere AM Radio](captures/nowhere_am_sxrom.png)](captures/readme/4x/gallery/nowhere_am_sxrom.png) | [![Intermission Club](captures/intermission_club_sxrom.png)](captures/readme/4x/gallery/intermission_club_sxrom.png) |
 
 ## 3. Reusable Kit Examples & Research Cartridges (Internal Rust Emulator)
 
 | Midnight Desk (`signal-chat`, `#10`/`#26`) | Prompt Painter (Lighthouse / Storm, `#6`) | Prompt Painter (Harbor / Clear, `#6`) | Signal Voice (2A03 Phoneme Synth, `#7`) |
 | :---: | :---: | :---: | :---: |
-| ![Signal Chat](captures/signal_chat_sxrom.png) | ![Prompt Painter Lighthouse Storm](captures/prompt_painter_lighthouse.png) | ![Prompt Painter Harbor Clear](captures/prompt_painter_harbor.png) | ![Signal Voice](captures/signal_voice_sxrom.png) |
+| [![Signal Chat](captures/signal_chat_sxrom.png)](captures/readme/4x/gallery/signal_chat_sxrom.png) | [![Prompt Painter Lighthouse Storm](captures/prompt_painter_lighthouse.png)](captures/readme/4x/gallery/prompt_painter_lighthouse.png) | [![Prompt Painter Harbor Clear](captures/prompt_painter_harbor.png)](captures/readme/4x/gallery/prompt_painter_harbor.png) | [![Signal Voice](captures/signal_voice_sxrom.png)](captures/readme/4x/gallery/signal_voice_sxrom.png) |
 
 | Village Notice Board (`notice-board`) | Museum of Missing Things (`museum`) | Comet Dispatch (60 Hz Action, `comet-dispatch`) | PULSE DECK (Endless 2A03 EDM Synth, `pulse-deck`) |
 | :---: | :---: | :---: | :---: |
-| ![Village Notice Board](captures/notice_board_sxrom.png) | ![Museum of Missing Things](captures/museum_sxrom.png) | ![Comet Dispatch](captures/comet_dispatch_sxrom.png) | ![PULSE DECK 2A03 EDM Synth](captures/pulse_deck_sxrom.png) |
+| [![Village Notice Board](captures/notice_board_sxrom.png)](captures/readme/4x/gallery/notice_board_sxrom.png) | [![Museum of Missing Things](captures/museum_sxrom.png)](captures/readme/4x/gallery/museum_sxrom.png) | [![Comet Dispatch](captures/comet_dispatch_sxrom.png)](captures/readme/4x/gallery/comet_dispatch_sxrom.png) | [![PULSE DECK 2A03 EDM Synth](captures/pulse_deck_sxrom.png)](captures/readme/4x/gallery/pulse_deck_sxrom.png) |
 
 ## 4. 6502 Agent Studio: Keyboard, Live Thinking HUD, `$4011` Voice & Benchmark (`pi-harness`)
 
 | 6502 Agent Studio `[CHAT]` (On-Cart Keyboard + `tok512` + Tool) | 6502 Agent Studio `[BENCH]` (Live 60 Hz TTFT, 4-TOK, CRC & SAT) |
 | :---: | :---: |
-| ![6502 Agent Studio Chat & Keyboard](captures/pi_harness_chat.png) | ![6502 Agent Studio Live 6502 Benchmark](captures/pi_harness_bench.png) |
+| [![6502 Agent Studio Chat & Keyboard](captures/pi_harness_chat.png)](captures/readme/4x/gallery/pi_harness_chat.png) | [![6502 Agent Studio Live 6502 Benchmark](captures/pi_harness_bench.png)](captures/readme/4x/gallery/pi_harness_bench.png) |
 
 ## Controller recordings at original NTSC pace
 

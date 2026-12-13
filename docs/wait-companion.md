@@ -42,7 +42,7 @@ Imagine (`examples/imagine/companion.inc`):
 
 ## Never the same twice in 30 seconds
 
-A slot lasts 32 beats of 9 frames (4.8 s). Slot k plays performance `perm[(k + seed) & 7]` from one of four seeded permutations of 0 to 7. Performances 0 to 5 are the step's lead routine in three tempos and two facings. Performances 6 and 7 are an interlude in two facings. A performance comes back only 8 slots later, so at least 7 whole slots (2,016 frames, 33.6 s) pass between the end of one showing and the start of the next. The Rust check reads the schedule state every frame and fails if any scheduled performance repeats within 1,800 frames. The receipts record the shortest gap: 2,024 frames on SXROM and 2,031 on MMC5. A unit test keeps the host mirror of the table equal to the cartridge table.
+A slot lasts 32 beats of 9 frames (4.8 s). Slot k plays performance `perm[(k + seed) & 7]` from one of four seeded permutations of 0 to 7. Performances 0 to 5 are the step's lead routine in three tempos and two facings. Performances 6 and 7 are an interlude in two facings. A performance comes back only 8 slots later, so at least 7 whole slots (2,016 frames, 33.6 s) pass between the end of one showing and the start of the next. The Rust check reads the schedule state every frame and fails if any scheduled performance repeats within 1,800 frames. The receipts record the shortest gap: 2,023 frames on SXROM and 2,032 on MMC5. A unit test keeps the host mirror of the table equal to the cartridge table.
 
 ## Poke and cancel
 
@@ -54,8 +54,8 @@ The component only writes RAM and its eight OAM entries. It rewrites them only w
 
 | Cart | Measure | Off | On | Cost |
 | --- | --- | --- | --- | --- |
-| `signal_chat_sxrom` | CPU cycles from A to the fourth word | 156,320,852 | 157,445,319 | +0.719% |
-| `signal_chat_mmc5` | CPU cycles from A to the fourth word | 114,609,450 | 115,437,800 | +0.723% |
+| `signal_chat_sxrom` | CPU cycles from A to the fourth word | 156,366,232 | 157,491,135 | +0.719% |
+| `signal_chat_mmc5` | CPU cycles from A to the fourth word | 114,577,145 | 115,411,478 | +0.728% |
 | `imagine_sxrom`, CAT | frames to the picture | 32 | 32 | 0 |
 | `imagine_sxrom`, CAT | CPU cycles in the job, without vblank polling | 448,160 | 457,101 | +2.00% |
 | `imagine_sxrom`, SUN AND MOON | frames to the picture | 66 | 66 | 0 |
@@ -63,7 +63,7 @@ The component only writes RAM and its eight OAM entries. It rewrites them only w
 
 All rows are T2 exact: tokens, cartridge RAM, APU writes, screens and pictures match with Nib on and off. Imagine draws one step per frame and waits for vblank, so Nib's cycles come out of idle polling and the picture arrives on the same frame.
 
-The worst NMI on Midnight Desk is 1,789 cycles on SXROM and 1,791 on MMC5, under the 2,273-cycle NTSC vblank budget. Before this change the worst was 1,777. It is the same with Nib off, because the worst frame prints a word, not Nib. Imagine has no NMI. Its last PPU write ends 1,207 cycles into vblank with Nib on, against 1,088 with Nib off. Nib adds no PPU write outside vblank.
+The worst NMI on Midnight Desk is 1,796 cycles on SXROM and 1,794 on MMC5, under the 2,273-cycle NTSC vblank budget. Before this change the worst was 1,777. It is the same with Nib off, because the worst frame prints a word, not Nib. Imagine has no NMI. Its last PPU write ends 1,207 cycles into vblank with Nib on, against 1,088 with Nib off. Nib adds no PPU write outside vblank.
 
 ## Parity checks
 

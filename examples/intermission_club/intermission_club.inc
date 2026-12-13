@@ -67,6 +67,8 @@ reset_handler:
     sta $0700,x
     inx
     bne @zr
+    lda #$FF                        ; first poll records levels without firing boot presses
+    sta ZP_IC_PAD_OLD
 @v2: bit PPUSTATUS
     bpl @v2
 

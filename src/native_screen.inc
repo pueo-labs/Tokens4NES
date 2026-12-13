@@ -63,7 +63,7 @@ reset:
     inx
     bne @clear
     lda #$FF
-    ldx #0
+    sta pad                         ; X wrapped to zero. First poll suppresses boot edges.
 @oam:
     sta $0200,x
     inx

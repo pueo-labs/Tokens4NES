@@ -69,13 +69,13 @@ Nothing trained is committed. `build-all` (and `idea-forge train`) writes the co
 | Item | SXROM (MMC1) | MMC5 (EWROM) |
 | --- | --- | --- |
 | Model banks | 0 to 14 and 16 to 20 | 0 to 14 and 16 to 20 |
-| Fixed bank use | `$3ADA` of `$4000` (banks 15 and 31, identical) | `$32AF` of `$4000` |
+| Fixed bank use | `$3ADA` of `$4000` (banks 15 and 31, identical) | `$32E0` of `$4000` |
 | Planner, critics, screens, gallery | bank 22, `$1FD7` of `$4000`, called through a jump table at `$8000` | bank 22, the same code |
 | Card text | 3,520 bytes of CHR at `$1240-$1FFF`, read back through `$2007` while a row is drawn | the same |
 | Card table | 10 x 12 bytes at `$6F80` in PRG-RAM bank 0 | the same |
 | Gallery | bank 3, 64 slots of 64 bytes, kind 4 | the same |
 
-The title decoder runs inside the stock runtime through its action-head hook: after the language-model head, `model_try_select_action` maps bank 22 and picks the allowed token with the highest logit. Rows are drawn one per frame in vblank. On a frame that draws a row, Nib's animation step waits a frame, which keeps the worst NMI at 1,666 cycles on SXROM and 1,687 on MMC5 against the 2,273-cycle budget. The card record and the [save payload](save-format.md) are 12 bytes: genre, verb, setting, hero, adjective, twist, AI, critic mask, title word 1, title word 2, flags (1 model title, 2 fallback, 4 title tried) and revisions (plan revisions in the low nibble, title revisions in the high nibble).
+The title decoder runs inside the stock runtime through its action-head hook: after the language-model head, `model_try_select_action` maps bank 22 and picks the allowed token with the highest logit. Rows are drawn one per frame in vblank. On a frame that draws a row, Nib's animation step waits a frame, which keeps the worst NMI at 1,666 cycles on SXROM and 1,675 on MMC5 against the 2,273-cycle budget. The card record and the [save payload](save-format.md) are 12 bytes: genre, verb, setting, hero, adjective, twist, AI, critic mask, title word 1, title word 2, flags (1 model title, 2 fallback, 4 title tried) and revisions (plan revisions in the low nibble, title revisions in the high nibble).
 
 ## Timing
 
@@ -85,7 +85,7 @@ All times are from the Rust NES emulator at NTSC 60.0988 frames per second, from
 | --- | ---: | ---: |
 | Ten planned cards on screen (template titles, critics run) | 2.13 s | 2.13 s |
 | First model title on a card | 181.1 s | 133.4 s |
-| All ten title jobs done (8 model titles, 88 model passes, 66 tokens) | 1,160.3 s (19.3 min) | 851.6 s (14.2 min) |
+| All ten title jobs done (8 model titles, 88 model passes, 66 tokens) | 1,160.4 s (19.3 min) | 851.2 s (14.2 min) |
 | Model pass, mean | 13.2 s | 9.7 s |
 
 The frozen evidence set needs 72 to 111 passes for a full run (median 108), so a complete run takes about 16 to 24 minutes on SXROM and 12 to 18 minutes on MMC5 at the measured pass rates. These are estimates from the measured pass rate and the host pass counts, not separate runs. Most of the time is prompt prefill: each title job reprocesses the verb keyword, which takes 2 to 4 passes before the first decision.
