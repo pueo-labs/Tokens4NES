@@ -23,6 +23,46 @@ fn play(
     )
 }
 
+/// Replay a known battery image without altering it between trials. Check
+/// the picture as well as writes back to the game's reserved save area.
+pub(crate) fn saved_boot(
+    rom: &Path,
+    save: &[u8],
+    pad_events: Vec<(u32, u8)>,
+    frames: u32,
+) -> Result<RunResult, String> {
+    let image = std::fs::read(rom).map_err(|e| e.to_string())?;
+    if save.len() != crate::save::SAV_BYTES || image.get(6).is_none_or(|f| f & 2 == 0) {
+        return Err(format!("{}: invalid battery fixture", rom.display()));
+    }
+    let replay = |power_seed| {
+        let run = crate::nes_emu::run_nes_image(&image, RunConfig {
+            max_frames: frames,
+            capture_frame_at: Some(frames),
+            pad_events: pad_events.clone(),
+            sram_in: Some(save.to_vec()),
+            power_seed,
+            ..Default::default()
+        })?;
+        if run.captured_fb.is_none() || run.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+            return Err(format!("{} {power_seed:?}: incomplete saved route or NMI overrun", rom.display()));
+        }
+        Ok(run)
+    };
+    let clean = replay(None)?;
+    for seed in [0, 42, 0xdeadbeef] {
+        let trial = replay(Some(seed))?;
+        if trial.captured_fb != clean.captured_fb
+            || trial.prg_ram[0xf80..0x1000] != clean.prg_ram[0xf80..0x1000]
+            || trial.tokens != clean.tokens
+            || trial.saw_busy != clean.saw_busy || trial.saw_cancel != clean.saw_cancel
+        {
+            return Err(format!("{}: battery replay diverged on seed {seed}",rom.display()));
+        }
+    }
+    Ok(clean)
+}
+
 fn invalid_field(
     original: &[u8],
     base: usize,
@@ -55,6 +95,10 @@ pub fn check_desk_places(rom: &Path, model: &mut IntTransformer) -> Result<(), S
     let hill = play(rom, &taps, 390, None)?.prg_ram;
     taps.extend([(382, 16), (395, 1), (408, 4), (421, 128)]);
     let inn = play(rom, &taps, 450, None)?.prg_ram;
+    let restored = saved_boot(rom, &inn, vec![], 240)?;
+    if restored.cpu_ram[0x67] != 3 {
+        return Err("Desk lost the inn on cold boot".into());
+    }
     for (saved, place, suffix, line) in [
         (&quay, 1, 317, "LILY'S QUAY"),
         (&hill, 2, 326, "TIM'S HILL"),
@@ -217,6 +261,7 @@ pub fn check_transmission(rom: &Path, japanese: bool) -> Result<(), String> {
             },
         )?;
         if !trace {
+            saved_boot(rom, &finished.prg_ram, vec![], 240)?;
             crate::nes_emu::gallery::midnight_resets(rom, &finished.prg_ram)?;
         }
         let note = if trace { 0xd5 } else { 0x45 };
@@ -452,7 +497,11 @@ pub fn check_harbor_edit(rom: &Path) -> Result<(), String> {
             for i in 0..n {
                 recall.push((255 + 25 * i, 64));
             }
-            let r = play(rom, &recall, 335, Some(saved.clone()))?;
+            let r = if n == 0 {
+                saved_boot(rom, &saved, vec![(220, 96), (222, 0)], 335)?
+            } else {
+                play(rom, &recall, 335, Some(saved.clone()))?
+            };
             if canvas(&r) != want || !r.tokens.is_empty() || r.max_nmi_cyc > NTSC_VBLANK_BUDGET {
                 return Err(format!("harbor edit {edit}, cold view {n} diverged"));
             }
@@ -740,7 +789,7 @@ pub fn check_performance_cues(root: &Path) -> Result<(), String> {
 pub fn check_radio(root: &Path) -> Result<(), String> {
     let rom = root.join("build/nowhere_am_sxrom.nes");
     let first = play(&rom, &[], 240, None)?;
-    let second = play(&rom, &[], 240, Some(first.prg_ram))?;
+    let second = saved_boot(&rom, &first.prg_ram, vec![], 240)?;
     let base = [0xf80, 0xfc0]
         .into_iter()
         .find(|&b| second.prg_ram[b + 6] == 18)
@@ -1031,6 +1080,12 @@ pub fn check_village(root: &Path, model: &mut IntTransformer) -> Result<(), Stri
             return Err("Low Water histories alias on the village map".into());
         }
         if gate == 128 && site == 0 {
+            for board in [&rom, &root.join("build/low_water_mmc5.nes")] {
+                let cold = saved_boot(board, &saved, vec![], 240)?;
+                if cold.prg_ram[0xf80..0xf8a] != saved[0xf80..0xf8a] {
+                    return Err(format!("{}: cold boot lost village history",board.display()));
+                }
+            }
             check_village_power_cut(&rom, &saved)?;
         }
         let worker = if gate == 128 { 0 } else { 1 };

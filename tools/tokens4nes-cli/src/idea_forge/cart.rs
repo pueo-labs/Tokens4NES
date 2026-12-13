@@ -293,6 +293,10 @@ pub fn check(args: &[String]) -> Result<(), String> {
     let mut damaged = sav.clone();
     let res = run_cap(Path::new(SX_ROM), taps(&[(GO, B)]), GO + 120, Some(sav), cap("sxrom-gallery", GO + 118))?;
     compare_screen(&lex, &res, &f.run.cards[0], "SAVED CARD    SLOT 01", seed, "", "gallery")?;
+    for board in [SX_ROM, MMC5_ROM] {
+        let cold = crate::game_checks::saved_boot(Path::new(board), &damaged, taps(&[(GO, B)]), GO + 120)?;
+        compare_screen(&lex, &cold, &f.run.cards[0], "SAVED CARD    SLOT 01", seed, "", "seeded gallery")?;
+    }
     damaged[crate::save::IDEA_FORGE.offset(0) + crate::save::HEADER + 3] ^= 1;
     let res = run(Path::new(SX_ROM), taps(&[(GO, B)]), GO + 120, Some(damaged))?;
     if status_row(&res) != "NO SAVED CARDS" {

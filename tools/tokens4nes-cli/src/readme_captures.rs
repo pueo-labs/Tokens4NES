@@ -171,7 +171,7 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
         entry["zoom"] = zoom(out, name, &png)?;
     }
     let mut gallery = Vec::new();
-    for folder in ["", "game-art"] {
+    for folder in ["", "game-art", "tile-study"] {
         let base = root.join("docs/captures").join(folder);
         for item in fs::read_dir(base).map_err(|e| e.to_string())? {
             let item = item.map_err(|e| e.to_string())?;

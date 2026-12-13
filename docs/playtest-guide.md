@@ -59,11 +59,11 @@ Controls: Up/Down picks a board, A posts a rumor (about a minute), Left asks who
 Try: Post a rumor and ask who and when on each board. Pine Trail answers `NO MATCH IN THIS GUIDE` by design.
 
 ### Museum of Missing Things (`museum_sxrom`)
-Six small cases.
+Each night one exhibit disappears. Every morning it comes back. Follow the glass owl across six nights to find out why.
 
 Controls: Up/Down picks an exhibit, A looks at it, Right accuses it of losing its object, Start asks the curator for a caption, Select turns the curator on or off, B moves to the next case once solved.
 
-Try: Solve every case and ask the curator for a caption along the way.
+Try: Inspect all three stands before accusing one. Follow the story at the bottom of the screen after each solve. Turn the console off after night one and check that you return on night two. Look for a different final line if you finish the last night with fewer clues.
 
 ### Comet Dispatch (`comet_dispatch_sxrom`)
 An action game.

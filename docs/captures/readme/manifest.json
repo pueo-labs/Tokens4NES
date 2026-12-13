@@ -60,7 +60,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/game-art/museum_sxrom.png",
       "height": 960,
-      "png_sha256": "cf85cc7bdb1748bc5fbf180de38444685e896cbd2f90d564194cd36f88c5be13",
+      "png_sha256": "2adfd62d67e6ff42e4dd628cfe8aee304c983cd5f9fec209b5a59baed394a9f9",
       "width": 1024
     },
     {
@@ -210,7 +210,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/museum_sxrom.png",
       "height": 960,
-      "png_sha256": "5073d8108b2951d706d17f8f76dc9b052324771bc28b6b5609ba5246f6e1c8c2",
+      "png_sha256": "9574a2b6fd7bf62fe084f2c89c9c8e68275db50e1c856f341ca3403a2dc9caf6",
       "width": 1024
     },
     {
@@ -283,6 +283,42 @@
       "file": "docs/captures/readme/4x/gallery/signal_voice_sxrom.png",
       "height": 960,
       "png_sha256": "f4c377e66b84f3d27aa1aedb887c359072cfe26a4f6625c9aa7ca0116a97b0c8",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/tile-study/second_shift-192.png",
+      "height": 960,
+      "png_sha256": "0e773e042519b91ed06659599f278afd39f1c52eeffe093b68471f3fb3372a5a",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/tile-study/second_shift-source.png",
+      "height": 960,
+      "png_sha256": "c57d70e544f786c1cf9e2484341116f8762f916be5a6c67a494d1299845575ae",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/tile-study/tin_roof-192.png",
+      "height": 960,
+      "png_sha256": "89f92236f2a9c06a0f90fdb8ea073fa755ee8a96371a6784775bd019915cfb9f",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/tile-study/tin_roof-source.png",
+      "height": 960,
+      "png_sha256": "8acc3f1e627e2ed2caeb4dfb34d9636a21e4db442fd6485e3238f24e5b03e2c8",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/tile-study/turtle-192.png",
+      "height": 960,
+      "png_sha256": "97c17d1e030c24c73c67b32c5ebe5490c471256447f8b625c3081a07555d8d52",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/tile-study/turtle-source.png",
+      "height": 960,
+      "png_sha256": "44e00d33b387982dbd20b970b72773e538b47c8a04b4cce4f373566360caffc6",
       "width": 1024
     },
     {

@@ -205,16 +205,39 @@ impl<'a> KitRoute<'a> {
         Ok(())
     }
 }
+fn routes() -> impl Iterator<Item = &'static str> {
+    include_str!("../../../test/emu/kit-routes.txt")
+        .lines()
+        .filter(|row| !row.is_empty() && !row.starts_with('#'))
+}
+
+fn reset_live_jobs(root: &Path, json: bool) -> Result<(), String> {
+    let mut failures = Vec::new();
+    for row in routes() {
+        let case = KitRoute::parse(row)?;
+        if case.route == "live" {
+            let rom = root.join("build").join(crate::kit_rom_name(case.cart));
+            if let Err(e) = crate::nes_emu::gallery::live_reset(&rom, &case.taps) {
+                failures.push(format!("{}: {e}", case.cart));
+            } else if !json {
+                println!("  [PASS] {}: reset during live generation", case.cart);
+            }
+        }
+    }
+    if !failures.is_empty() {
+        return Err(failures.join("\n"));
+    }
+    Ok(())
+}
+
 fn fuzz_kit_routes(root: &Path, json: bool) -> Result<(usize, usize), String> {
     use std::collections::BTreeMap;
     let mut reference = crate::ref_model::IntTransformer::load(&root.join("tables"))?;
     let mut seen = std::collections::BTreeSet::new();
     let mut totals = BTreeMap::new();
     let mut failed = Vec::new();
-    for row in include_str!("../../../test/emu/kit-routes.txt")
-        .lines()
-        .filter(|row| !row.is_empty() && !row.starts_with('#'))
-    {
+    reset_live_jobs(root, json)?;
+    for row in routes() {
         let case = KitRoute::parse(row)?;
         if !seen.insert((case.cart, case.route)) {
             return Err(format!("duplicate kit route {row}"));

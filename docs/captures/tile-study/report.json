@@ -36,14 +36,14 @@
           "scores": {
             "all": {
               "cells": 960,
-              "exact_tiles": 794,
-              "matching_pixels": 58940,
+              "exact_tiles": 798,
+              "matching_pixels": 58944,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 215,
-              "exact_tiles": 49,
-              "matching_pixels": 11260,
+              "exact_tiles": 53,
+              "matching_pixels": 11264,
               "total_pixels": 13760
             },
             "unseen_nonuniform": {
@@ -65,14 +65,14 @@
           "scores": {
             "all": {
               "cells": 960,
-              "exact_tiles": 834,
-              "matching_pixels": 59406,
+              "exact_tiles": 833,
+              "matching_pixels": 59386,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 215,
-              "exact_tiles": 89,
-              "matching_pixels": 11726,
+              "exact_tiles": 88,
+              "matching_pixels": 11706,
               "total_pixels": 13760
             },
             "unseen_nonuniform": {
@@ -94,14 +94,14 @@
           "scores": {
             "all": {
               "cells": 960,
-              "exact_tiles": 846,
-              "matching_pixels": 59594,
+              "exact_tiles": 850,
+              "matching_pixels": 59606,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 215,
-              "exact_tiles": 101,
-              "matching_pixels": 11914,
+              "exact_tiles": 105,
+              "matching_pixels": 11926,
               "total_pixels": 13760
             },
             "unseen_nonuniform": {
@@ -202,14 +202,14 @@
           "scores": {
             "all": {
               "cells": 960,
-              "exact_tiles": 679,
-              "matching_pixels": 57786,
+              "exact_tiles": 678,
+              "matching_pixels": 57784,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 316,
-              "exact_tiles": 35,
-              "matching_pixels": 16570,
+              "exact_tiles": 34,
+              "matching_pixels": 16568,
               "total_pixels": 20224
             },
             "unseen_nonuniform": {
@@ -306,20 +306,20 @@
           "scores": {
             "all": {
               "cells": 960,
-              "exact_tiles": 764,
-              "matching_pixels": 58249,
+              "exact_tiles": 763,
+              "matching_pixels": 58288,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 222,
-              "exact_tiles": 26,
-              "matching_pixels": 11017,
+              "exact_tiles": 25,
+              "matching_pixels": 11056,
               "total_pixels": 14208
             },
             "unseen_nonuniform": {
               "cells": 89,
               "exact_tiles": 0,
-              "matching_pixels": 3345,
+              "matching_pixels": 3404,
               "total_pixels": 5696
             }
           },
@@ -335,20 +335,20 @@
           "scores": {
             "all": {
               "cells": 960,
-              "exact_tiles": 804,
-              "matching_pixels": 58785,
+              "exact_tiles": 801,
+              "matching_pixels": 58830,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 222,
-              "exact_tiles": 66,
-              "matching_pixels": 11553,
+              "exact_tiles": 63,
+              "matching_pixels": 11598,
               "total_pixels": 14208
             },
             "unseen_nonuniform": {
               "cells": 89,
               "exact_tiles": 0,
-              "matching_pixels": 3393,
+              "matching_pixels": 3456,
               "total_pixels": 5696
             }
           },
@@ -364,20 +364,20 @@
           "scores": {
             "all": {
               "cells": 960,
-              "exact_tiles": 819,
-              "matching_pixels": 58947,
+              "exact_tiles": 818,
+              "matching_pixels": 58998,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 222,
-              "exact_tiles": 81,
-              "matching_pixels": 11715,
+              "exact_tiles": 80,
+              "matching_pixels": 11766,
               "total_pixels": 14208
             },
             "unseen_nonuniform": {
               "cells": 89,
               "exact_tiles": 0,
-              "matching_pixels": 3442,
+              "matching_pixels": 3505,
               "total_pixels": 5696
             }
           },
@@ -431,24 +431,24 @@
       "scores": {
         "all": {
           "cells": 2880,
-          "exact_tiles": 2222,
-          "matching_pixels": 174744,
+          "exact_tiles": 2225,
+          "matching_pixels": 174787,
           "total_pixels": 184320
         },
         "nonuniform": {
           "cells": 753,
-          "exact_tiles": 95,
-          "matching_pixels": 38616,
+          "exact_tiles": 98,
+          "matching_pixels": 38659,
           "total_pixels": 48192
         },
         "unseen_nonuniform": {
           "cells": 395,
           "exact_tiles": 0,
-          "matching_pixels": 17889,
+          "matching_pixels": 17948,
           "total_pixels": 25280
         }
       },
-      "vocabulary_sha256": "10ef7067617a4ab3399961c3ee09a915aab8320657fc18342f213af2d331ee34"
+      "vocabulary_sha256": "f4f8f1bb585a1311b8e1caffa674c43bcb1538db694176294b020cc4f5b194fe"
     },
     {
       "entries": 128,
@@ -456,24 +456,24 @@
       "scores": {
         "all": {
           "cells": 2880,
-          "exact_tiles": 2317,
-          "matching_pixels": 175977,
+          "exact_tiles": 2312,
+          "matching_pixels": 176000,
           "total_pixels": 184320
         },
         "nonuniform": {
           "cells": 753,
-          "exact_tiles": 190,
-          "matching_pixels": 39849,
+          "exact_tiles": 185,
+          "matching_pixels": 39872,
           "total_pixels": 48192
         },
         "unseen_nonuniform": {
           "cells": 395,
           "exact_tiles": 0,
-          "matching_pixels": 17992,
+          "matching_pixels": 18055,
           "total_pixels": 25280
         }
       },
-      "vocabulary_sha256": "bb134b26e3a8ac0857fc542ee359a5c9155e0252fb18028aa664779b094526e4"
+      "vocabulary_sha256": "2bd2c05ff6611df357fb783023ee09045716ebfc2b75433f471b1d161aebe90b"
     },
     {
       "entries": 192,
@@ -481,24 +481,24 @@
       "scores": {
         "all": {
           "cells": 2880,
-          "exact_tiles": 2356,
-          "matching_pixels": 176428,
+          "exact_tiles": 2359,
+          "matching_pixels": 176491,
           "total_pixels": 184320
         },
         "nonuniform": {
           "cells": 753,
-          "exact_tiles": 229,
-          "matching_pixels": 40300,
+          "exact_tiles": 232,
+          "matching_pixels": 40363,
           "total_pixels": 48192
         },
         "unseen_nonuniform": {
           "cells": 395,
           "exact_tiles": 0,
-          "matching_pixels": 18084,
+          "matching_pixels": 18147,
           "total_pixels": 25280
         }
       },
-      "vocabulary_sha256": "d41fdb6d97d7e35c3ac21b613d340927e1090d7f25128f52b8e2f6f25289307c"
+      "vocabulary_sha256": "0569676b77a053aff0e04efe0daac9ff01da9562c36e47274c1ff4f933e9a4a4"
     }
   ],
   "schema": 1,
@@ -554,11 +554,11 @@
       ]
     },
     {
-      "background_sha256": "feeb51745c4b3329eb693d642ea6ba6bcf3fa8a09f87ba5af7215b7993262631",
+      "background_sha256": "12c6c84cc8b6534def8162161d099220d7555c59cc7e7e2f0fae0720b506ed22",
       "frame": 248,
       "rom": "museum_sxrom.nes",
-      "rom_sha256": "4f00f14cb028808b9c8c0570ead647018e97d7a6114e08f3d35423f5b18346d9",
-      "tile_stream_sha256": "62d0f11b6b8c8b7e1756c26bc4e58d01c7b1fc047a98cd9e9b0e3566b364b7a4",
+      "rom_sha256": "adde1dcb56ad65c04469c91e8fec2d2d31169905f383bbcebaa62623be55d789",
+      "tile_stream_sha256": "7e9c75c30b7f29cb169aff7514d702c978e729b07703564570f1622982a7c665",
       "two_frame_taps": [
         [
           220,

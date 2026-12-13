@@ -35,6 +35,7 @@ fn digest(events: &[(u32, u16, u8)]) -> String {
 
 fn check_song(rom: &Path, doc: &mut String) -> Result<(), String> {
     let first = play(rom, 2400, &[])?;
+    crate::nes_emu::gallery::second_shift_reset(rom, &first)?;
     let repeat = play(rom, 2400, &[])?;
     let restarted = play(rom, 4800, &[(410, 16), (470, 40), (2500, 128)])?;
     let bars: Vec<_> = first

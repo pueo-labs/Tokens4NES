@@ -2,7 +2,7 @@
 ; Museum of Missing Things - Kit Reference Game (Issue #13, 100% 6502 Assembly)
 ; =============================================================================
 ; Demonstrates an authored logic-mystery puzzle built on src/runtime/tokens4nes_rt_bundle.inc:
-;   - 3 exhibits (SUNDIAL, GLASS OWL, BRASS KEY); 1 missing object per case (0..5).
+;   - 3 exhibits (SUNDIAL, GLASS OWL, IRON KEY); 1 missing object per case (0..5).
 ;   - Deterministic authored clue table guarantees the puzzle solves identically
 ;     with MODEL: ON or MODEL: OFF. The transformer has ZERO game-state authority.
 ;   - Controls:
@@ -38,6 +38,7 @@ ZP_MM_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 MM_INSPECTED    = $0200 ; current case evidence mask
 MM_LAST_EXHIBIT = $0201 ; last inspected exhibit, separate from the cursor
 MM_HINT_FACTS   = $0202 ; snapshot of inspected exhibits when START was pressed
+MM_SOLVED       = $0203 ; validated MM01 mask, never read battery RAM from NMI
 MM_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
 
 ; =============================================================================
@@ -76,6 +77,7 @@ reset_handler:
     bpl @v2
 
     jsr rt_init
+    jsr mm_resume
 
     ; Upload 8x8 ASCII font from Bank 21 -> CHR-RAM
     lda #21
@@ -167,7 +169,6 @@ reset_handler:
     cpx #24
     bne @cases
     lda #0
-    sta ZP_MM_CASE
     sta ZP_MM_CUR
     sta ZP_MM_STATE
     sta ZP_MM_STATUS_ID
@@ -175,7 +176,7 @@ reset_handler:
     sta ZP_TOP_K
     lda #1
     sta ZP_MM_MODEL_ON
-    lda #$1B                        ; draw palette + all UI slices
+    lda #$7B                        ; bit 6 draws the night and case notes
     sta ZP_MM_DIRTY
 
     bit PPUSTATUS
@@ -269,7 +270,7 @@ mm_main:
     adc #1                          ; status_id = 1..3 (clue for exhibit 0..2)
     sta ZP_MM_STATUS_ID
     lda ZP_MM_DIRTY
-    ora #$19
+    ora #$59
     sta ZP_MM_DIRTY
     jmp mm_main
 
@@ -295,7 +296,7 @@ mm_main:
     sta ZP_MM_STATUS_ID
     jsr mm_save_solved
     lda ZP_MM_DIRTY
-    ora #$08
+    ora #$48
     sta ZP_MM_DIRTY
     jmp mm_main
 
@@ -333,7 +334,7 @@ mm_main:
     sta ZP_MM_STATE
     sta ZP_MM_STATUS_ID
     lda ZP_MM_DIRTY
-    ora #$3D
+    ora #$7D
     sta ZP_MM_DIRTY
     jmp mm_main
 
@@ -408,7 +409,11 @@ mm_start_caption:
     sta ZP_MM_DIRTY
     lda MM_HINT_FACTS
     bne :+
-    rts
+    lda #<mm_no_clue
+    sta ZP_XPTR
+    lda #>mm_no_clue
+    sta ZP_XPTR+1
+    jmp @caption
 :
     lda ZP_MM_MODEL_ON
     beq @authored
@@ -452,6 +457,7 @@ mm_start_caption:
     sta ZP_XPTR
     lda mm_cap_fb_hi,x
     sta ZP_XPTR+1
+@caption:
     ldy #0
 @f_lp:
     lda (ZP_XPTR),y
@@ -485,12 +491,79 @@ mm_ring_push:
 @full:
     rts
 
-; Save solved marker in PRG-RAM Bank 0 $6F80 ("MM01" + case mask)
+; Only consecutive solved nights can be earned. Reject gaps, unknown bits
+; and broken check bytes even if the four header bytes happen to match.
+; X selects the primary ($00) or the previous record ($10). A=0 on failure.
+mm_read_record:
+    lda PRG_SAVE_HDR,x
+    cmp #'M'
+    bne @bad
+    cmp PRG_SAVE_HDR+1,x
+    bne @bad
+    lda PRG_SAVE_HDR+2,x
+    cmp #'0'
+    bne @bad
+    lda PRG_SAVE_HDR+3,x
+    cmp #'1'
+    bne @bad
+    lda PRG_SAVE_HDR+4,x
+    cmp #64
+    bcs @bad
+    adc #1                         ; carry clear
+    and PRG_SAVE_HDR+4,x
+    bne @bad
+    lda PRG_SAVE_HDR+5,x
+    eor #$5A
+    cmp PRG_SAVE_HDR+4,x
+    beq @done
+@bad:
+    lda #0
+@done:
+    cmp #0                         ; callers branch on the mask, not checksum equality
+    rts
+
+mm_resume:
+    lda #0
+    jsr mapper_set_ram_bank
+    ldx #0
+    jsr mm_read_record
+    bne :+
+    ldx #$10
+    jsr mm_read_record
+:
+    sta MM_SOLVED
+    ldx #0
+@next:
+    lsr a
+    bcc @ready
+    inx
+    cpx #6
+    bcc @next
+    ldx #0                         ; full journal: replay from night one
+@ready:
+    stx ZP_MM_CASE
+    rts
+
+; Keep the old six-byte MM01 receipt at $6F80 for readers. A shadow at
+; $6F90 survives reset while the primary is changing. Commit magic last.
 mm_save_solved:
     lda #0
     jsr mapper_set_ram_bank
+    ldx #0
+    jsr mm_read_record
+    beq @write                     ; never replace a good shadow with a torn primary
+    lda #0
+    sta PRG_SAVE_HDR+$10
+    ldx #5
+@copy:
+    lda PRG_SAVE_HDR,x
+    sta PRG_SAVE_HDR+$10,x
+    dex
+    bpl @copy
+@write:
+    lda #0
+    sta PRG_SAVE_HDR
     lda #'M'
-    sta PRG_SAVE_HDR+0
     sta PRG_SAVE_HDR+1
     lda #'0'
     sta PRG_SAVE_HDR+2
@@ -498,14 +571,17 @@ mm_save_solved:
     sta PRG_SAVE_HDR+3
     ldx ZP_MM_CASE
     lda mm_case_bit,x
-    ora PRG_SAVE_HDR+4
+    ora MM_SOLVED
+    sta MM_SOLVED
     sta PRG_SAVE_HDR+4
     eor #$5A
     sta PRG_SAVE_HDR+5
+    lda #'M'
+    sta PRG_SAVE_HDR
     rts
 
 ; =============================================================================
-; NMI Handler (strict <= 1,600 cyc budget, zero mapper writes)
+; NMI Handler (one UI slice per vblank, zero mapper writes)
 ; =============================================================================
 nmi_handler:
     pha
@@ -719,6 +795,15 @@ nmi_handler:
     ; The curator relates only the exhibit marks held when START was pressed.
 @chk_hint:
     lda ZP_MM_DIRTY
+    and #$40
+    beq @compare
+    lda ZP_MM_DIRTY
+    and #$BF
+    sta ZP_MM_DIRTY
+    jsr mm_draw_story
+    jmp @nmi_done
+@compare:
+    lda ZP_MM_DIRTY
     and #$20
     beq @drain
     lda ZP_MM_DIRTY
@@ -729,6 +814,15 @@ nmi_handler:
     sta PPUADDR
     lda #$82
     sta PPUADDR
+    lda MM_HINT_FACTS
+    bne @marks
+    lda #<mm_look
+    sta ZP_MM_PTR
+    lda #>mm_look
+    sta ZP_MM_PTR+1
+    jsr mm_nmi_puts
+    jmp @nmi_done
+@marks:
     lda #<mm_compare
     sta ZP_MM_PTR
     lda #>mm_compare
@@ -757,6 +851,11 @@ nmi_handler:
     inx
     cpx #3
     bcc @fact
+    ldx #7                          ; erase remainder of the 28-column prompt
+@erase:
+    sta PPUDATA
+    dex
+    bne @erase
     jmp @nmi_done
 
     ; Priority 4: Drain up to 4 chars/frame from MM_RING
@@ -821,6 +920,62 @@ nmi_handler:
 
 irq_handler:
     rti
+
+; One separate vblank slice. The hint text stays independent of live captions.
+mm_draw_story:
+    bit PPUSTATUS
+    lda #$20
+    sta PPUADDR
+    lda #$82                        ; row 4
+    sta PPUADDR
+    ldx ZP_MM_CASE
+    jsr mm_write_note
+    bit PPUSTATUS
+    lda #$23
+    sta PPUADDR
+    lda #$02                        ; row 24
+    sta PPUADDR
+    lda ZP_MM_STATE
+    bne @reveal
+    lda #<mm_night
+    sta ZP_MM_PTR
+    lda #>mm_night
+    sta ZP_MM_PTR+1
+    jsr mm_nmi_puts
+    lda ZP_MM_CASE
+    clc
+    adc #'1'
+    sta PPUDATA
+    lda #<mm_search
+    sta ZP_MM_PTR
+    lda #>mm_search
+    sta ZP_MM_PTR+1
+    jsr mm_nmi_puts
+    ldx MM_INSPECTED
+    lda mm_counts,x
+    sta PPUDATA
+    lda #'/'
+    sta PPUDATA
+    lda #'3'
+    sta PPUDATA
+    rts
+@reveal:
+    lda ZP_MM_CASE
+    clc
+    adc #6
+    tax
+    cpx #11
+    bne mm_write_note
+    lda MM_INSPECTED
+    cmp #7
+    bne mm_write_note
+    inx
+mm_write_note:
+    lda mm_note_lo,x
+    sta ZP_MM_PTR
+    lda mm_note_hi,x
+    sta ZP_MM_PTR+1
+    jmp mm_nmi_puts
 
 mm_draw_ex_row:
     bit PPUSTATUS
@@ -924,10 +1079,30 @@ mm_display_cases:
 mm_pal:
     .byte $0F,$12,$28,$37
 mm_solution_tbl: .byte 1, 2, 0, 2, 0, 1
+mm_counts: .byte "01121223"
+mm_night: .byte "NIGHT ",0
+mm_search: .byte "/6        CHECKED ",0
+mm_note_lo: .byte <mm_note0,<mm_note1,<mm_note2,<mm_note3,<mm_note4,<mm_note5,<mm_note6,<mm_note7,<mm_note8,<mm_note9,<mm_note10,<mm_note11,<mm_note12
+mm_note_hi: .byte >mm_note0,>mm_note1,>mm_note2,>mm_note3,>mm_note4,>mm_note5,>mm_note6,>mm_note7,>mm_note8,>mm_note9,>mm_note10,>mm_note11,>mm_note12
+mm_note0: .byte "EACH DAWN THE LOOT RETURNS. ",0
+mm_note1: .byte "THE OWL TAPS THE VAULT.     ",0
+mm_note2: .byte "A CHIRP BEHIND THE WALL!    ",0
+mm_note3: .byte "THE OWL TRIES THE KEY AGAIN.",0
+mm_note4: .byte "THE HATCH SLAMS SHUT.       ",0
+mm_note5: .byte "A WING BEATS IN THE DARK.   ",0
+mm_note6: .byte "THE OWL WAITS BY THE VAULT. ",0
+mm_note7: .byte "THE KEY TURNS. A FAINT PEEP.",0
+mm_note8: .byte "THE DIAL POINTS TO A HATCH. ",0
+mm_note9: .byte "THE KEY FITS THE HATCH!     ",0
+mm_note10: .byte "THE DIAL PROPS IT OPEN.     ",0
+mm_note11: .byte "TWO GLASS OWLS FLY FREE.    ",0
+mm_note12: .byte "MAMA OWL AND CHICK FLY HOME.",0
 mm_case_bit:     .byte 1, 2, 4, 8, 16, 32
 mm_case_offset:  .byte 0, 3, 6, 9, 12, 15
 ; Each case has one disturbed stand and two independent signs of continuity.
 mm_fact_tbl: .byte 0,1,2, 2,0,3, 1,4,0, 4,2,5, 3,0,4, 2,5,4
+mm_look:     .byte "FIND THE DISTURBED STAND.   ",0
+mm_no_clue:  .byte "LOOK WITH A, THEN START.",0
 mm_compare:  .byte "COMPARE MARKS: ",0
 mm_mark:     .byte "LDWTSP"
 mm_fact_lo:  .byte <mm_latch,<mm_dust,<mm_wax,<mm_track,<mm_silk,<mm_print
