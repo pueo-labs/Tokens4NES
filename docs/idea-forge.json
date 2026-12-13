@@ -42,6 +42,11 @@
       "mine fly -> gull hop (authored rail hop)",
       "mine spin -> fair beat (authored rail jig)"
     ],
+    "source": {
+      "path": "test/idea-forge/titles.txt",
+      "selector": "(7*setting + 3*verb) % 10 = 0",
+      "sha256": "6da0c3f898daf89222c32969d1ee393a630ef5d65a15cb71f079a2fbebe4ba91"
+    },
     "split": "dev"
   },
   "heldout_test": {
@@ -60,6 +65,11 @@
       "city post -> neon hole (authored roof mail)",
       "city help -> neon seed (authored neon way)"
     ],
+    "source": {
+      "path": "test/idea-forge/titles.txt",
+      "selector": "(7*setting + 3*verb) % 10 = 5",
+      "sha256": "6da0c3f898daf89222c32969d1ee393a630ef5d65a15cb71f079a2fbebe4ba91"
+    },
     "split": "test"
   },
   "passes_per_run": {

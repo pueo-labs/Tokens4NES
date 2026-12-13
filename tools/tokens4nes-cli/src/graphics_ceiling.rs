@@ -12,9 +12,9 @@ use std::{collections::BTreeMap, fs, io::Write, path::Path};
 pub const INDEX: &str = include_str!("../../../test/graphics-ceiling/strokes.txt");
 pub(crate) const SIDE: usize = 128;
 const BOX: usize = 104;
-const TRAIN: usize = 48;
-pub(crate) const HELD: std::ops::Range<usize> = 56..64;
-const UNSEEN: [&str; 3] = ["cactus", "tent", "whale"];
+const TRAIN: usize = crate::holdout::TRAIN_END;
+pub(crate) const HELD: std::ops::Range<usize> = crate::holdout::TEST_START..64;
+use crate::holdout::UNSEEN;
 const INK: u8 = 3;
 const RESAMPLES: usize = 2000;
 const SEED: u64 = 0x7739_e1e1;
@@ -835,6 +835,7 @@ struct Format {
 }
 
 pub fn run(dir: &Path, out: &Path) -> Result<(), String> {
+    crate::holdout::check()?;
     fetch(dir)?;
     learn::fetch(dir)?;
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
@@ -1136,7 +1137,7 @@ pub fn run(dir: &Path, out: &Path) -> Result<(), String> {
         "experiment": "E1 representation ceiling with oracle encoding (issue #77)",
         "proxies_only": "Automatic proxies against the stroke-rendered reference. No human has judged these pictures.",
         "source": {"dataset":"Quick Draw simplified strokes, CC BY 4.0, https://github.com/googlecreativelab/quickdraw-dataset",
-            "pins":"test/graphics-ceiling/strokes.txt","drawings_per_class":HELD.end,
+            "pins":crate::holdout::STROKES.path,"pins_sha256":crate::holdout::STROKES.sha256,"drawings_per_class":HELD.end,
             "training":"first 48 drawings of the 55 training classes","training_drawings":training,
             "held_out":"drawings 56 to 63 of every class; cactus, tent and whale never train",
             "held_out_line_matches_numpy_bitmap_row":[aligned, classes.len() * HELD.len()]},

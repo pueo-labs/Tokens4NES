@@ -29,7 +29,7 @@ struct Subject {
 fn panel(dir: &Path, first: usize, include_unseen: bool) -> Result<Vec<Subject>, String> {
     let mut subjects = Vec::new();
     for (word, _, sha) in learn::rows() {
-        if !include_unseen && ["cactus", "tent", "whale"].contains(&word) {
+        if !include_unseen && crate::holdout::UNSEEN.contains(&word) {
             continue;
         }
         let samples = learn::drawings(dir, word, sha)?;
@@ -88,7 +88,7 @@ fn measure(weights: &[u8], subjects: &[Subject]) -> Score {
     score
 }
 pub(super) fn compare(dir: &Path) -> Result<(Vec<u8>, Value), String> {
-    let dev = panel(dir, 48, false)?;
+    let dev = panel(dir, crate::holdout::TRAIN_END, false)?;
     let base = learn::train(dir)?;
     let base_dev = measure(&base, &dev);
     let mut best = base.clone();
@@ -114,8 +114,8 @@ pub(super) fn compare(dir: &Path) -> Result<(Vec<u8>, Value), String> {
             json!({"recipe":name,"development":dev_score.report(),"sha256":sha256_hex(&model)}),
         );
     }
-    let test = panel(dir, 56, true)?;
-    let report = json!({"schema":1,"chosen":chosen,"dev_classes":dev.len(),"test_classes":test.len(),
+    let test = panel(dir, crate::holdout::TEST_START, true)?;
+    let report = json!({"schema":1,"source":crate::holdout::DRAWINGS,"test_sha256":crate::holdout::PANEL,"chosen":chosen,"dev_classes":dev.len(),"test_classes":test.len(),
         "selection":"highest development top1 then top5, at least 98 percent of original development overlap",
         "trials":trials,"heldout_original":measure(&base,&test).report(),"heldout_selected":measure(&best,&test).report(),
         "original_sha256":sha256_hex(&base),"selected_sha256":sha256_hex(&best),"selected_grade":learn::grade(dir,&best)?});

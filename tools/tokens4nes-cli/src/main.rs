@@ -20,6 +20,7 @@ mod eval_ablation;
 mod cost_model;
 mod evals;
 mod foundry;
+mod holdout;
 mod backprop;
 mod trainer;
 mod teacher_panel;
@@ -132,6 +133,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   docs-links  Check every relative link, anchor and image in the project Markdown (no network)
   packed-head-check  Compare signed-byte and packed ternary fixture heads on both mappers
   research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
+  eval-registry  Verify the frozen source hashes and print the evaluation registry
   eval      Run full LLM evals (held-out PPL/BPB, 70-tok all-4-RAM-bank stress,
             decoding bake-off, on-ROM Top-4+RepPen parity, TTFT/TPS telemetry)
   eval-ablation [--model <path>] [--tokenizer <path>] [--tables <dir>] [--out <json>]
@@ -1145,7 +1147,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
             _ => Err("mesen-booth <CMUdict> --mesen <path>".into())
         },
         "voice-study" => match &args[1..] {
-            [path] => voice_model::train(Path::new(path)).map(|(_,result)|println!("{result}")),
+            [path] => voice_model::score(Path::new(path),true).map(|(_,result)|println!("{result}")),
             _ => Err("voice-study <pinned-cmudict-file>".into())
         },
         "imagine" => imagine::run(&args[1..]),
@@ -1289,6 +1291,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
             let (root, _, _, caps) = parse_model_tok_caps(&args[1..]);
             verify::verify_research_roms(&root, &root.join("tables"), caps)
         }
+        "eval-registry" => holdout::check().map(|()| println!("{}",serde_json::to_string_pretty(&holdout::registry()).unwrap())),
         "eval" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             let mut out_json: Option<PathBuf> = None;

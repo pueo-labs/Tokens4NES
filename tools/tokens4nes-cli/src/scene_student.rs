@@ -5,7 +5,7 @@ use crate::ref_model::{FloatTransformer, IntTransformer, Tokenizer};
 use crate::run_directory::RunDirectory;
 use std::{fs, path::Path};
 
-const SCENES: [(&str, &str); 8] = [
+pub(crate) const SCENES: [(&str, &str); 8] = [
     ("+L", " Go now."),
     ("-L", " Stay here."),
     ("+D", " Too dark."),
@@ -18,7 +18,7 @@ const SCENES: [(&str, &str); 8] = [
 
 pub fn corpus(path: &Path) -> Result<(), String> {
     let mut rows = String::new();
-    for line in include_str!("../../../test/foundry/places.txt").lines() {
+    for line in crate::holdout::PLACES.lines() {
         let mut words = line.split_whitespace();
         let split = words.next().ok_or("missing family split")?;
         for place in words {
@@ -66,6 +66,8 @@ pub fn evaluate(
     let raw = fs::read_to_string(corpus).map_err(|e| e.to_string())?;
     let records = parse_corpus_jsonl(&raw)?;
     crate::foundry::explicit_splits(&records)?;
+    crate::holdout::records(&records)?;
+    println!("evaluation registry={} corpus_sha256={}", crate::holdout::registry_hash(), crate::nes2::sha256_hex(raw.as_bytes()));
     let mut total = 0;
     let mut exact = 0;
     let mut sampled_exact = [0; 3];

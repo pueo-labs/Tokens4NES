@@ -1,0 +1,61 @@
+{
+  "plan_commit": "e41f69de6e136c0775f10b6e54ac4177ce674684",
+  "quick_draw_test_sha256": "b36019f03067246df69c5c13d24ef6cda2c4f5951c4756f7d6bb30cb8543e8da",
+  "sources": [
+    {
+      "path": "test/corpus/tinystories-validation.txt",
+      "selector": "all 300 excerpts",
+      "sha256": "8be04e94de0435810c751e86ab8fe9e1566144da600446a3383316bfb57796ab"
+    },
+    {
+      "path": "test/corpus/short-passages.txt",
+      "selector": "all eight lines",
+      "sha256": "9153df6219061d114ed7be2c5263ede76b63465a58bfac44897de7993054db68"
+    },
+    {
+      "path": "test/foundry/low-water-pilot.jsonl",
+      "selector": "split=test",
+      "sha256": "646fe27e8e8ff441b665395eedc00fe1464d3ca36d989e96740c13d1095d95b2"
+    },
+    {
+      "path": "test/foundry/places.txt",
+      "selector": "test places, every scene",
+      "sha256": "fd958b6de6f873f2f0df7822f8434c142e6ccd7e019f8c4531ba6fc5a5d0e630"
+    },
+    {
+      "path": "test/idea-forge/titles.txt",
+      "selector": "(7*setting + 3*verb) % 10 = 5",
+      "sha256": "6da0c3f898daf89222c32969d1ee393a630ef5d65a15cb71f079a2fbebe4ba91"
+    },
+    {
+      "path": "test/imagine/sources.txt",
+      "selector": "56..64 per subject, exclude cactus tent whale from fit and selection",
+      "sha256": "db830e602a9b524c57a5f3e342749f2e8ee689c5eef3334522f5600ad41f179b"
+    },
+    {
+      "path": "test/graphics-ceiling/strokes.txt",
+      "selector": "56..64 per subject, exclude cactus tent whale from fit and selection",
+      "sha256": "d6f504f7a9f1c1e0973159c86a1f1fe7f70b26bf98a79c17001245fa9036030b"
+    },
+    {
+      "path": "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict",
+      "selector": "eligible lowercase words, FNV-1a32 mod 10 = 0",
+      "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22"
+    }
+  ],
+  "speech_test_sha256": "079dc1c252e8915b39d3384b2ca652d26c4505f25c5611bfe6ff9eaca48c49ff",
+  "tile_streams": [
+    {
+      "path": "build/turtle_sxrom.nes",
+      "tile_stream_sha256": "ad02dd2d87a1971bfb677849294a1a4068466c0a2b5c13e224ec530b6f264edd"
+    },
+    {
+      "path": "build/tin_roof_sxrom.nes",
+      "tile_stream_sha256": "2b8c3613ca172bd57c640deb1f607732f6da59cb96a2aab597d1a30731acf184"
+    },
+    {
+      "path": "build/second_shift_sxrom.nes",
+      "tile_stream_sha256": "f10a0bd6c1eef2acef60bdbb0216d995523d542c5cda78e44c2b74c36d844b02"
+    }
+  ]
+}

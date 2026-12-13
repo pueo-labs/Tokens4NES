@@ -8,7 +8,9 @@ use crate::ref_model::IntTransformer;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const RUN_DIR: &str = "build/idea-forge/student";
+pub fn default_run() -> PathBuf {
+    Path::new("build/idea-forge").join(format!("student-{}",crate::holdout::registry_hash()))
+}
 pub const TABLES_DIR: &str = "build/idea-forge/tables";
 pub const SEED: u64 = 1337;
 pub const UPDATES: usize = 600;
@@ -30,24 +32,25 @@ pub struct Student {
 /// Train (or reuse a finished run of) the title student: stories260K warm
 /// start, the repository's own AdamW trainer, fixed seed, the in-repo corpus.
 pub fn train(dir: &Path) -> Result<Student, String> {
+    crate::holdout::check()?;
     let corpus = corpus_jsonl()?;
     let corpus_sha = sha256_hex(corpus.as_bytes());
     let step = dir.join(format!("step-{UPDATES:06}"));
     let manifest = step.join("manifest.json");
     let reusable = fs::read_to_string(&manifest).ok().and_then(|m| serde_json::from_str::<serde_json::Value>(&m).ok()).is_some_and(|m| {
         let c = &m["training_config"];
-        c["corpus_sha256"] == corpus_sha.as_str() && c["seed"] == SEED && c["updates"] == UPDATES && c["batch"] == BATCH && c["initialization"] == "stock"
+        c["evaluation_registry"] == crate::holdout::registry_hash() && c["corpus_sha256"] == corpus_sha.as_str() && c["seed"] == SEED && c["updates"] == UPDATES && c["batch"] == BATCH && c["initialization"] == "stock"
     });
     if !reusable {
-        if dir.exists() {
-            fs::remove_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        if dir.try_exists().map_err(|e| e.to_string())? {
+            return Err(format!("{} is not a reusable Idea Forge run. Choose a fresh directory.",dir.display()));
         }
-        let parent = dir.parent().unwrap_or(Path::new("."));
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        let corpus_path = parent.join("titles.jsonl");
+        let scratch = crate::run_directory::RunDirectory::create(&std::env::temp_dir())?;
+        let corpus_path = scratch.0.join("titles.jsonl");
         fs::write(&corpus_path, &corpus).map_err(|e| e.to_string())?;
+        let output = dir.to_str().ok_or("invalid output path")?;
         let args: Vec<String> = [
-            "--corpus", &corpus_path.display().to_string(), "--out", &dir.display().to_string(),
+            "--corpus", corpus_path.to_str().ok_or("invalid corpus path")?, "--out", output,
             "--warm-start", "models/stories260K.bin", "--seed", &SEED.to_string(),
             "--updates", &UPDATES.to_string(), "--batch", &BATCH.to_string(),
         ].iter().map(|s| s.to_string()).collect();
@@ -64,7 +67,7 @@ pub fn train(dir: &Path) -> Result<Student, String> {
 
 /// Convert the student into cartridge banks and write the Idea Forge tables.
 pub fn stage(tables: &Path) -> Result<(Student, u16), String> {
-    let student = train(Path::new(RUN_DIR))?;
+    let student = train(&default_run())?;
     let s = crate::convert::convert_with_identity(&student.model, Path::new("models/tok512.bin"), tables, Some(&student.sha256), false)?;
     let lex = load_lexicon()?;
     let (text, plan, chr) = tables::generate(&lex)?;
@@ -100,7 +103,10 @@ pub fn heldout(lex: &Lexicon, model: &mut dyn Logits, split: &str) -> Result<ser
             samples.push(format!("{} {} -> {x} {y} (authored {a} {b})", SETTINGS[*s as usize].kw, VERBS[*v as usize].kw));
         }
     }
-    Ok(serde_json::json!({"split": split, "cases": n, "exact_authored": exact, "relevant": rel, "copied_training_title": copy, "mean_passes": passes as f64 / n.max(1) as f64, "samples": samples}))
+    let source = if split == "dev" {
+        serde_json::json!({"path":crate::holdout::TITLES.path,"sha256":crate::holdout::TITLES.sha256,"selector":"(7*setting + 3*verb) % 10 = 0"})
+    } else { serde_json::json!(crate::holdout::TITLES) };
+    Ok(serde_json::json!({"source":source,"split": split, "cases": n, "exact_authored": exact, "relevant": rel, "copied_training_title": copy, "mean_passes": passes as f64 / n.max(1) as f64, "samples": samples}))
 }
 
 struct Tally {
@@ -268,4 +274,24 @@ pub fn stage_dir(repo_root: &Path) -> Result<PathBuf, String> {
     let dir = repo_root.join("build/idea-forge");
     stage(&dir.join("tables"))?;
     Ok(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn train_and_export_preserve_existing_files() {
+        let temp = crate::run_directory::RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let run = temp.0.join("student");
+        fs::create_dir(&run).unwrap();
+        let keep = run.join("notes.txt");
+        let titles = temp.0.join("titles.jsonl");
+        fs::write(&keep, "keep").unwrap();
+        fs::write(&titles, "mine").unwrap();
+        assert!(train(&run).is_err_and(|e| e.contains("fresh directory")));
+        assert!(crate::idea_forge::run(&["corpus".into(), titles.display().to_string()]).is_err());
+        assert_eq!(fs::read(keep).unwrap(), b"keep");
+        assert_eq!(fs::read(titles).unwrap(), b"mine");
+    }
 }

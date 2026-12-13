@@ -187,10 +187,17 @@ impl Measures {
 }
 
 pub(crate) fn run(root: &Path, dest: Option<&Path>) -> Result<(), String> {
+    use crate::holdout::TILE_STREAMS;
+    if !TEST.iter().map(|s|s.0).eq(TILE_STREAMS.map(|(name,_)|name)) || TRAIN.iter().any(|s| TEST.iter().any(|t| s.0==t.0)) {
+        return Err("tile training or test partition changed".into());
+    }
     let mut training = Vec::new();
     let mut hist = BTreeMap::new();
     for &scene in TRAIN {
         let frame = Frame::read(root, scene)?;
+        if TILE_STREAMS.iter().any(|(_,sha)| frame.identity["tile_stream_sha256"]==*sha) {
+            return Err("held-out tile stream in training".into());
+        }
         training.push(frame.identity);
         for tile in frame.tiles {
             *hist.entry(tile).or_insert(0) += 1;
@@ -204,8 +211,9 @@ pub(crate) fn run(root: &Path, dest: Option<&Path>) -> Result<(), String> {
     let mut totals: [Measures; 4] = std::array::from_fn(|_| Measures::default());
     let mut heldout = Vec::new();
     let mut files = Vec::new();
-    for &scene in TEST {
+    for (&scene,(_,sha)) in TEST.iter().zip(TILE_STREAMS) {
         let mut frame = Frame::read(root, scene)?;
+        if frame.identity["tile_stream_sha256"]!=sha {return Err(format!("{} test tile stream changed",scene.0));}
         let mut results = Vec::new();
         for (j, &size) in sizes.iter().enumerate() {
             let mut measures = Measures::default();

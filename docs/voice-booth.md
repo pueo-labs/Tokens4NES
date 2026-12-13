@@ -22,6 +22,8 @@ Each letter gets a 256-byte page for its first phone and a second page for its o
 
 The split is deterministic by spelling, with 105,832 training words. Related spellings can land on different sides. These figures cover one selected pronunciation per word, before sound rendering. Most held-out words still have at least one error. QUIET NOW is an instructive miss in the native recording: the model ends NOW with OW. English pronunciation here requires AW. Dictionary accuracy does not establish that someone can understand the audio without seeing the caption. [Frozen training and scoring receipt](voice-study.json).
 
+On this split the [paired 95% interval](harness-and-evals.md#evaluation-boundaries) for the reduction in phone errors is 21.01 to 22.02 percentage points. Four-letter prefix groups approximate spelling families.
+
 ## Build and reproduce
 
 From the repository root with Cargo, curl, ca65 and ld65:

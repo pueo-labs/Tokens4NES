@@ -19,7 +19,7 @@ Evaluated teacher-forced across the 8 fixed project regression passages (394 tok
 | Cross-Entropy (nats) | `1.7441` | `1.7469` | `+0.0028` |
 | Perplexity (PPL) | `5.721` | `5.737` | `+0.016` (negligible quantization loss) |
 | Bits Per Byte (BPB) | `1.218` | `1.220` | `+0.002` |
-| Top-1 Token Agreement | 100.00% | **94.42%** (`372/394`), 95% Wilson interval 91.69% to 96.28% | point estimate above the 92% gate; the interval does not clear it |
+| Top-1 Token Agreement | 100.00% | **94.42%** (`372/394`), 95% passage bootstrap 93.53% to 95.32% | smoke test only |
 | Top-5 Token Agreement | 100.00% | **100.00%** (`394/394`) | exact top-5 preservation |
 | KL Divergence (mean / max) | 0 | `0.005709` / `0.050288` nats | well below `0.050` / `0.500` gates |
 | Residual Saturations | 0 | **0** | zero Q4.11 clipping |
@@ -38,7 +38,7 @@ Intervals resample whole stories (percentile bootstrap, 10,000 resamples, fixed 
 | Full excerpt | 95.85% to 96.16% | 0.8047 to 0.8408 | 0.0043 to 0.0056 |
 | Blocks of 84 | 95.59% to 95.94% | 0.8982 to 0.9363 | 0.0034 to 0.0045 |
 
-**Which top-1 figure to cite.** Three sets report float-to-integer top-1 agreement, and they answer different questions. The 300-story figure (96.01%, 66,296 positions) is the headline estimate: it is the largest held-out set and its interval is narrow. The T3 figure (97.92%, 240 positions from five receipt prompts) is a regression gate, and its Wilson interval of 95.22% to 99.11% is too wide to compare models. The 8-passage figure (94.42%, 394 positions) is a smoke check whose 91.69% to 96.28% interval reaches below the 92% gate. Cite the set with the number, and compare models only on the 300-story set or larger.
+**Which top-1 figure to cite.** The estimate is 96.01% over 300 held-out excerpts and 66,296 positions. The T3 gate is 97.92% over 240 positions on five prompts, with a 95% prompt bootstrap interval of 95.83% to 99.58%. The eight short passages give a smoke test of 94.42% over 394 positions. Their 95% passage interval is 93.53% to 95.32%. The older Wilson calculation treated positions as independent and gave 91.69% to 96.28%. Compare candidates on the same held-out set and context policy.
 
 Ties prefer the lowest token ID. KL uses both vocabulary softmax distributions without smoothing. The full-excerpt float BPB rounds to the comparison value 0.8177. Integer BPB is 0.20% above 0.8210. The independently built SNES Rust reference reproduced all six full-excerpt metrics of the pre-Wave 80 cart rule (95.4537%, 0.008589 nats, 0.823991 BPB) on the same corpus; it has not been rerun with the single-rounding quantizer. The original NumPy notebook and its exact inputs remain unavailable. The historical comparison's 96.85% top-1 and 0.0044 KL are reproduced by int8 weights and int8 activations alone, not by the cart rule; see the next subsection. [Cross-console comparison](https://github.com/pueo-labs/Tokens4NES/issues/54)
 
@@ -184,3 +184,15 @@ A multi-pass bug hunt and security review across all 44 6502 source files and `t
   4. **Integer reference parser bounds (`tools/tokens4nes-cli/src/ref_model.rs`):** Added `checked_add` on `tok512.bin` string lengths, rejected negative lengths, and replaced `v - 0x8000` with `checked_sub(0x8000)` on `table_defs.inc` offsets.
   5. **KV snapshot format validation (`tools/tokens4nes-cli/src/ref_model.rs`):** Enforced `RKV1` magic header, exact byte length, and `pos <= MAX_POS` bounds check.
   6. **Unit test coverage:** Expanded Rust unit suite to **13/13 passing tests**, explicitly exercising malformed ROMs, bad mappers, negative tokenizer lengths, underflowing `table_defs.inc` addresses, tampered `RKV1` KV snapshots, NaN weights, wrong SHA-256s, and foundry leakage/truncation guards.
+
+## Evaluation boundaries
+
+The [replay plan](eval-plan.md) was committed before rerunning the existing measures. The [registry](../test/corpus/registry.json) records the sources and selectors. CI compares it and the [language receipt](eval-receipts.json) byte for byte against a fresh run. The [value ladder](../ROADMAP.md#the-value-ladder) limits what each benchmark can claim.
+
+| Question | Result on the original split | Interpretation |
+| --- | --- | --- |
+| Does context help pronunciation? | [Phone error](voice-study.json) fell from 42.53% to 21.02%. The paired reduction was 21.01 to 22.02 percentage points at 95% confidence. | The reference is a dictionary transcription. Nothing here measures whether listeners understand the audio. |
+| Does Imagine beat a fixed silhouette? | [Mean overlap](imagine-grade.json) on 55 seen subjects was 0.326 vs 0.344. The decoder minus control interval was -0.031 to -0.004. On three unseen subjects it was 0.244 vs 0.313, interval -0.116 to -0.016. | The decoder lost this comparison. Three subjects give a fragile estimate, and overlap cannot establish recognition. |
+| Do the words change the game? | The [player guide](player-notes.md) describes how two early conversations change Low Water's ending. The story replays check both branches on both mappers. | These consequences are authored. The live rumor is separate. Whether players enjoy the story is unmeasured. |
+
+The speech interval groups the 11,637 evaluation words by their first four letters, keeping shorter words intact. This gives 6,847 groups. It approximates spelling families and can merge unrelated words or separate relatives. The historical split assigns individual words to folds, so relatives can still appear in training. For pictures, all eight test drawings for one subject travel together. See [interval calculations](math.md#intervals-for-the-frozen-evaluations) and the [data checks](../test/corpus/README.md#training-exclusions).
