@@ -1057,7 +1057,79 @@ fn check_village_power_cut(rom: &Path, saved: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+// Only neighbors heard before the gate can help on the other shore.
+fn check_village_story(rom: &Path) -> Result<(), String> {
+    for heard in 0..4 {
+        let mut walk = Vec::new();
+        let inspect = |pad: &[(u32, u8)], frame, save, first: &str, last: &str| {
+            let run = play(rom, pad, frame, save)?;
+            if !run.nametable[0x1e2..0x1fe].starts_with(first.as_bytes())
+                || !run.nametable[0x222..0x23e].starts_with(last.as_bytes())
+                || run.max_nmi_cyc > NTSC_VBLANK_BUDGET
+            {
+                return Err(format!(
+                    "{}: neighbors {heard}, expected {first} / {last}, got {} / {}",
+                    rom.display(),
+                    String::from_utf8_lossy(&run.nametable[0x1e2..0x1fe]),
+                    String::from_utf8_lossy(&run.nametable[0x222..0x23e])
+                ));
+            }
+            Ok(run.prg_ram)
+        };
+        if heard & 1 != 0 {
+            walk.push((210, 128));
+        }
+        walk.push((230, 1));
+        if heard & 2 != 0 {
+            walk.push((250, 128));
+        }
+        let (line, hint) = [
+            ("KIDS WAIT", "A: HEAR BOTH"),
+            ("FERRYMAN: BRING", "TALK TO THE KEEPER"),
+            ("KEEPER: OUR WINTER FOOD", "TALK TO FERRYMAN"),
+            ("ONE TIDE. TWO PROMISES.", "THEN LIGHT"),
+        ][heard];
+        inspect(&walk, 265, None, line, hint)?;
+        walk.push((270, 1));
+        for (gate, result, target) in [
+            (128, "THE FERRY BRINGS", "BEDS"),
+            (64, "THE SEEDS WILL", "DOCK"),
+        ] {
+            let mut route = walk.clone();
+            route.push((290, gate));
+            inspect(
+                &route,
+                310,
+                None,
+                result,
+                &format!("SET LAMP WITH B AT THE {target}."),
+            )?;
+            route.push((315, 2));
+            for site in [1, 0] {
+                let mut taps = route.clone();
+                if site == 0 {
+                    taps.push((335, 2));
+                }
+                taps.extend([(355, 128), (375, 64)]);
+                let (line, ending) = match (heard, gate, site) {
+                    (3, 128, 1) => ("THE KIDS HELP DIG", "WE FIND ONE DRY SEED JAR!"),
+                    (3, 64, 0) => ("KEEPER: I KNOW", "BY LAMP WE WALK THEM HOME."),
+                    (_, 128, 0) => ("THE KIDS LAND BY", "SALT CLAIMS"),
+                    (_, 128, 1) => ("THE KIDS LAND IN", "WE SEARCH"),
+                    (_, 64, 0) => ("THE BOAT SITS", "A LIT PATH"),
+                    _ => ("THE KIDS WAIT", "WE PLANT"),
+                };
+                let saved = inspect(&taps, 400, None, line, ending)?;
+                inspect(&[], 240, Some(saved), line, ending)?;
+            }
+        }
+    }
+    Ok(())
+}
 pub fn check_village(root: &Path, model: &mut IntTransformer) -> Result<(), String> {
+    for mapper in ["sxrom", "mmc5"] {
+        check_village_story(&root.join(format!("build/low_water_{mapper}.nes")))?;
+    }
     let rom = root.join("build/low_water_sxrom.nes");
     let mut maps = BTreeSet::new();
     for (gate, site, token, fact) in [

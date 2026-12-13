@@ -4,7 +4,7 @@ The 192-entry vocabulary preserves 95.75% of background pixel indices on three h
 
 ## A court whose lines disappear
 
-Click either image to compare the original and reconstructed tiles at 4x. The Museum night counter changed the training screen. The held-out games and inputs are unchanged.
+Click either image to compare the original and reconstructed tiles at 4x. The Museum night counter and the village dialogue changed two training screens. The held-out games and inputs are unchanged.
 
 | Original background | Best pixel-index match with 192 entries |
 | --- | --- |
