@@ -90,7 +90,7 @@ The cartridge must match a host integer reference bit for bit, and that referenc
 | T2 token | Generated token IDs and running CRC-16 | PASS, 40/40 tokens per mapper; 19.20 s/token SXROM, 14.08 s/token MMC5 (mean, T2 exact) |
 | T3 fidelity | Integer reference against the float model | PASS, 97.92% top-1 (235/240), mean KL 0.003737 nats, 0 saturations |
 
-[Verification receipts](docs/verification.md), [harness and evals](docs/harness-and-evals.md) and [the parity ladder](ROADMAP.md#the-parity-ladder).
+[Verification receipts](docs/verification.md), [harness and evals](docs/harness-and-evals.md), [parity](ROADMAP.md#the-parity-ladder) and [evidence of value](ROADMAP.md#the-value-ladder).
 
 ## Project status
 

@@ -11,7 +11,8 @@ impl RunDirectory {
             "Cannot establish run directory in {}: {e}. Build the ROMs first and use a writable build directory.",
             parent.display()
         ))?;
-        sweep_abandoned(&parent);
+        // A sibling with an old PID may contain a deliberately retained rollback
+        // backup or someone else's files. Only Drop cleans our own directory.
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -38,36 +39,6 @@ impl RunDirectory {
     }
 }
 
-/// An interrupted run (Ctrl-C) skips Drop and leaves its private directory.
-/// Remove directories whose owning process no longer exists. Only names this
-/// module creates are considered, and only on systems that expose /proc.
-fn sweep_abandoned(parent: &Path) {
-    if !Path::new("/proc/self").exists() {
-        return;
-    }
-    let Ok(entries) = fs::read_dir(parent) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(rest) = name.to_str().and_then(|n| n.strip_prefix("private-run-")) else {
-            continue;
-        };
-        let Some((pid, sequence)) = rest.split_once('-') else {
-            continue;
-        };
-        let (Ok(pid), Ok(_)) = (pid.parse::<u32>(), sequence.parse::<u32>()) else {
-            continue;
-        };
-        if pid == std::process::id() || Path::new(&format!("/proc/{pid}")).exists() {
-            continue;
-        }
-        // symlink_metadata: never follow a link planted under this name.
-        if entry.path().symlink_metadata().is_ok_and(|m| m.is_dir()) {
-            let _ = fs::remove_dir_all(entry.path());
-        }
-    }
-}
 
 impl Drop for RunDirectory {
     fn drop(&mut self) {
@@ -184,6 +155,19 @@ fn commit_staged(mut staged: Vec<(RunDirectory, PathBuf)>, replace: bool) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leave_unowned_directories_and_retained_backups_alone() {
+        let scratch = RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let old = scratch.0.join("private-run-4294967295-0");
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("previous"), "backup").unwrap();
+        let current = RunDirectory::create(&scratch.0).unwrap();
+        let path = current.0.clone();
+        drop(current);
+        assert!(!path.exists());
+        assert_eq!(fs::read(old.join("previous")).unwrap(), b"backup");
+    }
 
     #[test]
     fn rollback_restores_committed_files_and_respects_a_late_creator() {

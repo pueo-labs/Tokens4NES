@@ -112,26 +112,29 @@ fn ink(word: &str) -> usize {
         _ => 3,
     }
 }
+use crate::holdout::{TRAIN_END,TEST_START,UNSEEN};
+const _: () = assert!(TRAIN_END + 8 == TEST_START && TEST_START + 8 == 64);
 pub fn train(dir: &Path) -> Result<Vec<u8>, String> {
     fit(dir, 1., 1.)
 }
 pub(super) fn fit(dir: &Path, noun_weight: f64, base_pen: f64) -> Result<Vec<u8>, String> {
+    crate::holdout::check()?;
     // Ridge regression accumulates sparse caption features against native pixel
     // intensities and four color scores. The last feature is the intercept.
     let mut gram = vec![0f64; N * N];
     let mut rhs = vec![0f64; N * OUTPUT];
     for (word, _, sha) in rows() {
         let mut samples = drawings(dir, word, sha)?;
-        if ["cactus", "tent", "whale"].contains(&word) {
+        if UNSEEN.contains(&word) {
             continue;
         }
-        samples.truncate(48);
+        samples.truncate(TRAIN_END);
         // Learn the contour of a typical drawing rather than a blurred
         // superposition. The center example is chosen on training pixels only.
         let mut mean = [0.; 784];
         for image in &samples {
             for (out, &value) in mean.iter_mut().zip(image) {
-                *out += f64::from(value) / 48.;
+                *out += f64::from(value) / TRAIN_END as f64;
             }
         }
         let representative = samples
@@ -375,24 +378,26 @@ pub fn grade(dir: &Path, weights: &[u8]) -> Result<serde_json::Value, String> {
         }
         overlap as f64 / union.max(1) as f64
     }
-    let unseen = ["cactus", "tent", "whale"];
+    crate::holdout::check()?;
+    let mut held_bytes = Vec::new();
     let mut library = Vec::new();
     let mut mass = [0usize; 1024];
     let mut total = 0;
     let mut panel = Vec::new();
     for (word, _, sha) in rows() {
         let samples = drawings(dir, word, sha)?;
+        held_bytes.extend(samples[TEST_START..].iter().flatten().copied());
         panel.push((
             word,
-            samples[56..64]
+            samples[TEST_START..64]
                 .iter()
                 .map(|s| silhouette(s))
                 .collect::<Vec<_>>(),
         ));
-        if unseen.contains(&word) {
+        if UNSEEN.contains(&word) {
             continue;
         }
-        let shapes = samples[..48]
+        let shapes = samples[..TRAIN_END]
             .iter()
             .map(|s| silhouette(s))
             .collect::<Vec<_>>();
@@ -413,6 +418,8 @@ pub fn grade(dir: &Path, weights: &[u8]) -> Result<serde_json::Value, String> {
             .unwrap();
         library.push((features(word, 0), *reference));
     }
+    if sha256_hex(&held_bytes) != crate::holdout::PANEL { return Err("Quick Draw test panel mismatch".into()); }
+    let mut clusters = [Vec::new(), Vec::new()];
     let fixed = mass.map(|v| 4 * v >= total);
     let mut sums = [[0.; 3]; 2];
     let mut counts = [0; 2];
@@ -426,20 +433,24 @@ pub fn grade(dir: &Path, weights: &[u8]) -> Result<serde_json::Value, String> {
             })
             .unwrap();
         let output = picture(weights, word, 0).pixels.map(|p| p > 0);
-        let group = usize::from(unseen.contains(&word));
+        let group = usize::from(UNSEEN.contains(&word));
+        let initial = sums[group];
         for test in tests {
             for (sum, base) in sums[group].iter_mut().zip([&output, &fixed, &retrieved.1]) {
                 *sum += iou(base, &test);
             }
             counts[group] += 1;
         }
+        clusters[group].push(std::array::from_fn::<_,3,_>(|i| (sums[group][i]-initial[i])/8.));
     }
     let score = |g: usize| {
         let [model, fixed, retrieved] = sums[g].map(|s| s / counts[g] as f64);
-        json!({"drawings":counts[g],"decoder":model,"fixed":fixed,"retrieved":retrieved})
+        let ci = |i:usize,j:Option<usize>| crate::stats::interval(clusters[g].iter().map(|s| (s[i] - j.map_or(0., |k| s[k]),1.)));
+        json!({"drawings":counts[g],"subjects":clusters[g].len(),"decoder":model,"fixed":fixed,"retrieved":retrieved,
+            "subject_ci95":{"decoder":ci(0,None),"fixed":ci(1,None),"retrieved":ci(2,None),"decoder_minus_fixed":ci(0,Some(1)),"decoder_minus_retrieved":ci(0,Some(2))}})
     };
     Ok(
-        json!({"metric":"mean silhouette intersection over union","model_sha256":sha256_hex(weights),
+        json!({"source":crate::holdout::DRAWINGS,"plan_commit":crate::holdout::PLAN,"test_sha256":crate::holdout::PANEL,"metric":"mean silhouette intersection over union","model_sha256":sha256_hex(weights),
         "training_drawings":total,"seen_subjects":score(0),"unseen_subjects":score(1)}),
     )
 }

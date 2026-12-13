@@ -298,7 +298,7 @@ Run via `cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- 
 | Residual saturation count (Q4.11) | `0` | **0** over every teacher-forced and free-running position of all 5 prompts (peak residual `10.4590` vs `16.0` max; `9.4805` before Wave 80) | PASS |
 | Other saturation count outside the RMSNorm output clamp (Q6.9 Q/K/logits, SwiGLU, RoPE, attention, rescale) | `0` | **0** (peak Q/K after RoPE `34.2891` vs `64.0` max; `32.5469` before Wave 80) | PASS |
 | RMSNorm output clamp (int16 Q11 after the gain, section 4) | recorded | **12** clamps over all 5 prompts, counted by the cart's other-saturation counter as well | recorded |
-| Teacher-forced top-1 agreement | `>= 92.0%` | **235 / 240 (97.92%)**, 95% Wilson interval 95.22% to 99.11% (232 / 240, 96.67% before Wave 80) | PASS |
+| Teacher-forced top-1 agreement | `>= 92.0%` | **235 / 240 (97.92%)**, 95% prompt bootstrap 95.83% to 99.58%, Wilson interval 95.22% to 99.11% (232 / 240, 96.67% before Wave 80) | PASS |
 | Mean KL divergence | `<= 0.050` nats | **0.003737** nats, prompt bootstrap 0.003143 to 0.004382 (0.004820 before Wave 80) | PASS |
 | Max KL divergence | `<= 0.500` nats | **0.030759** nats (0.039468 before Wave 80) | PASS |
 | Max logit difference | recorded | **1.5804** (1.4799 before Wave 80) | recorded |
@@ -462,3 +462,22 @@ cancel leaves the request cancelled. The token checksum starts fresh in
 either case. CRC detects accidental damage and provides no authentication.
 
 [Bank costs and controller measurements](architecture.md#fixed-prompt-builds)
+
+## Intervals for the frozen evaluations
+
+For each independent unit i, store the numerator n(i) and denominator d(i).
+A bootstrap draw samples as many units as the original set, with replacement.
+The statistic is the sum of the sampled numerators divided by the sum of
+the sampled denominators. This preserves position weighting for token
+agreement and KL, byte weighting for bits per byte and phone weighting for
+edit rate. For a paired difference with the same denominator, subtract
+numerators within each unit before resampling. For pictures, take the
+mean of eight overlaps within a subject and give the subject weight one.
+
+The reported interval uses sorted draws 250 and 9749 (zero based), from
+10,000 draws with seed `0x7433`. The implemented index is the nearest
+integer to the quantile times 9999. Top-one and top-five rates stay in
+[0, 100] percent. Exact word and silhouette scores stay in [0, 1]. Phone
+error can exceed one because edits include insertions. A point interval
+for a perfect sample describes those observed units only. Cartridge number
+formats, kernels and parity tolerances are unchanged.

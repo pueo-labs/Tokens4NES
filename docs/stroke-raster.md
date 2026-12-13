@@ -79,7 +79,7 @@ All 464 held-out drawings (drawings 56 to 63 of each of the 58 classes, as in E1
 
 **MMC5, measured, kernel-level pixel parity 464/464 (PRG-RAM and nametable; CHR-ROM board, see above)**
 
-The MMC5 harness runs the same code under the other linker config. Mean `rs_draw` is 62,522 cycles and mean `rs_finish` is 41,643, both within 0.3% of SXROM. The differences come from page-crossing and branch costs at other addresses. The total is the same, 0.238 s mean and 0.394 s max.
+The MMC5 harness runs the same code under the other linker config. Mean `rs_draw` is 62,374 cycles and mean `rs_finish` is 41,982, both within 1% of SXROM. The differences come from page-crossing and branch costs at other addresses. The total is the same, 0.238 s mean and 0.394 s max.
 
 **Upload calibration, measured on SXROM:** the NMI costs 668 cycles with no data, including OAM DMA, and 234 cycles per 16-byte unit. A batch of 6 units, 96 bytes per vblank, keeps the measured peak NMI at 2,084 cycles on both mappers, under the 2,200 planning figure and the 2,273 vblank. The brief's estimate of about 160 bytes per vblank assumed an 8-cycle `LDA abs / STA $2007` copy. The measured loop uses `LDA (zp),Y`, which costs 11 cycles per byte with the index step, plus per-unit address and pointer work.
 

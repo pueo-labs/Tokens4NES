@@ -4,6 +4,8 @@ These are scoped technical receipts verified by the pure-Rust host toolchain (`t
 
 For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM decoding bake-offs (`Min-P` + `DRY`), KV-prefix caching, and constrained agent telemetry, see [docs/harness-and-evals.md](harness-and-evals.md) and [docs/eval-receipts.json](eval-receipts.json).
 
+See [evaluation boundaries](harness-and-evals.md#evaluation-boundaries) for the registered sources, original split results and limits on quality claims. The evals stage checks the [registry](../test/corpus/registry.json) and [language results](eval-receipts.json) byte for byte. The training check plants a renamed protected prompt in a valid corpus and requires rejection before the trainer creates an output directory.
+
 ## Verified Receipts (100% Rust Host & 6502 Cart, Zero Python)
 
 | Verification Tier | Target | Status | Measured Result |
@@ -12,7 +14,7 @@ For full held-out ML evaluations, 6502 per-phase cycle profiling, 2025/2026 SLM 
 | Converter reproducibility | Rust `tokens4nes-cli convert` (`stories260K.bin` + `tok512.bin`) | **PASS** | SHA-256 verified (`b0a507e7...` / `037cb335...`); 2 runs byte-identical; 20 PRG banks, master CRC-16 `0x9ADF` (Wave 80 tables), mean Frobenius err `0.610%` |
 | Deep ROM Preflight (#29) | `tokens4nes-cli rom-check` across the built NES 2.0 ROMs | **PASS** | **CI checks every top-level build image** (`PF01`..`PF05`: NES 2.0 header, SXROM mirror & MMC5 Mode 3 `$E000-$FFFF` boot vectors, map residency, manifest digests, honest `not_checked` boundaries) |
 | **T0** kernel + Kit ABI (#22) | All 6502 kernels (`src/kernels/`) + `tokens4nes_rt.inc` under `sim65 -c` | **PASS** | Bit-for-bit exact vs pure-Rust `IntTransformer`; `quantize_vec_i16` also exact vs an independent rational `round(v / t)` on 198 vectors (27,567 elements, all 16 block shifts, every rounding boundary, 512 exact ties, 189 clamps, both signs); `matvec_qsq` = **64.45 cycles/MAC**; `#22` ABI lifecycle exact (`not-ready`, `badarg`, `ctx-full`, `busy-preserve`, `read-once`, `cancel`, `256-wrap`) |
-| **T3** model fidelity | Pure-Rust `IntTransformer` vs `FloatTransformer` (240 pos, 5 prompts) | **PASS** | **97.92% top-1** (`235/240`, 95% Wilson interval 95.22% to 99.11%; five prompts, so treat as a gate, not an estimate), **0.003737 nats mean KL**, **0.030759 max KL**, **0 residual saturations** |
+| **T3** model fidelity | Pure-Rust `IntTransformer` vs `FloatTransformer` (240 pos, 5 prompts) | **PASS** | **97.92% top-1** (`235/240`, 95% prompt bootstrap 95.83% to 99.58% on the five-prompt gate), **0.003737 nats mean KL**, **0.030759 max KL**, **0 residual saturations** |
 | **T1 + T2** Stock SXROM | `tokens4nes_sxrom.nes` (Mapper 1, mirrored banks 15 & 31) | **PASS** | 285/285 layers & 40/40 tokens exact across 5 presets; **13.71 s/tok** (`bos_only`) / **19.20 s/tok** mean; worst NMI **2,211 cyc** `[Rust NES 2.0 emu]` |
 | **T1 + T2** Stock MMC5 | `tokens4nes_mmc5.nes` (Mapper 5 Mode 3 `$FFE0` stub, sign-split `$5205/$5206`) | **PASS** | 285/285 layers & 40/40 tokens exact across 5 presets; **10.04 s/tok** (`bos_only`) / **14.08 s/tok** mean (**1.36x speedup**); worst NMI **2,208 cyc** `[Rust NES 2.0 emu]` |
 | **MesenCE 2.2.1 Stock (#5)** | External MesenCE 2.2.1 (`tokens4nes-cli mesen-verify`) | **PASS** | **10/10 cases passed:** Stock SXROM & fixed MMC5 Mode 3 pass strict `token-only` + `controller` (`Terminal->Inspector->Terminal` + PPU NT2 + Amber `$17` + pixel PNG diff) + **6/6 fail-closed negative controls** |

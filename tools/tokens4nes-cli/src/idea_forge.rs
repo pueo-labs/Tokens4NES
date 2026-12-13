@@ -734,11 +734,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         Some("corpus") if args.len() == 2 => {
-            std::fs::write(&args[1], corpus_jsonl()?).map_err(|e| e.to_string())?;
+            use std::io::Write;
+            let records=corpus_jsonl()?;
+            std::fs::File::create_new(&args[1]).and_then(|mut f| f.write_all(records.as_bytes())).map_err(|e| e.to_string())?;
             println!("wrote {} records to {}", corpus()?.len(), args[1]);
             Ok(())
         }
-        Some("train") => evidence::train(args.get(1).map(Path::new).unwrap_or(Path::new(evidence::RUN_DIR))).map(|_| ()),
+        Some("train") if args.len() <= 2 => evidence::train(&args.get(1).map(std::path::PathBuf::from).unwrap_or_else(evidence::default_run)).map(|_| ()),
         Some("plan") => {
             let lex = load_lexicon()?;
             let cr = Critics::new(&lex);

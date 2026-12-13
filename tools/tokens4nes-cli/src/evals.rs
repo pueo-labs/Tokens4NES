@@ -21,40 +21,6 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-const HELD_OUT_STORIES: [(&str, &str); 8] = [
-    (
-        "ho_cat_garden",
-        "One sunny morning, a little cat walked into the green garden. She saw a small blue bird sitting on a tall tree.",
-    ),
-    (
-        "ho_boy_boat",
-        "Ben had a red toy boat. He took it to the pond with his dad and watched it float across the water.",
-    ),
-    (
-        "ho_lost_hat",
-        "Mia could not find her yellow hat. She looked under the bed and behind the door until her dog found it.",
-    ),
-    (
-        "ho_rainy_day",
-        "It started to rain very hard outside. Sam and his mom stayed in the house and baked a warm cake together.",
-    ),
-    (
-        "ho_old_key",
-        "In the park, a little boy found a shiny old key near the bench. He gave it to the kind lady who lost it.",
-    ),
-    (
-        "ho_night_stars",
-        "At night, Lily looked out her window at the bright moon and stars. She made a wish and went to sleep.",
-    ),
-    (
-        "ho_sharing_ball",
-        "Tom had a big green ball. His friend wanted to play too, so they took turns kicking it on the grass.",
-    ),
-    (
-        "ho_kind_bear",
-        "A big brown bear lived in the woods. One day he helped a tiny rabbit cross the river safely.",
-    ),
-];
 
 fn distinct_n(tokens: &[usize], n: usize) -> f64 {
     if tokens.len() < n {
@@ -108,9 +74,9 @@ pub fn run_full_evals(
     i_model.profile_receipt_norms(&tok)?;
 
     // =========================================================================
-    // EVAL 1: Held-Out TinyStories Perplexity, BPB, Top-1/Top-5, KL (Float vs Int8)
+    // EVAL 1: Short-Passage Perplexity, BPB, Top-1/Top-5, KL (Float vs Int8)
     // =========================================================================
-    println!("=== EVAL 1: Held-Out TinyStories Perplexity & Quantization Fidelity ===");
+    println!("=== EVAL 1: Short-Passage Perplexity & Quantization Fidelity ===");
     let mut n_pos = 0usize;
     let mut total_bytes = 0usize;
     let mut sum_nll_f = 0.0f64;
@@ -120,7 +86,12 @@ pub fn run_full_evals(
     let mut kl_sum = 0.0f64;
     let mut kl_max = 0.0f64;
 
-    for &(_name, text) in &HELD_OUT_STORIES {
+    let mut passages = Vec::new();
+    let mut passage_top1 = Vec::new();
+    let mut passage_bpb = Vec::new();
+    for text in crate::holdout::SHORT.lines() {
+        let (start, hits, five, divergence, float, integer) =
+            (n_pos, top1_ok, top5_ok, kl_sum, sum_nll_f, sum_nll_i);
         let ids = tok.encode(text, true, false);
         total_bytes += text.len();
         f_model.reset_cache();
@@ -145,7 +116,7 @@ pub fn run_full_evals(
             let f_top1 = f_lg
                 .iter()
                 .enumerate()
-                .max_by(|a, b| a.1.total_cmp(b.1))
+                .max_by(|a, b| a.1.total_cmp(b.1).then(b.0.cmp(&a.0)))
                 .unwrap()
                 .0;
             let i_top1 = i_lg_q9
@@ -174,7 +145,24 @@ pub fn run_full_evals(
             }
             n_pos += 1;
         }
+        let positions = n_pos - start;
+        let bits = (sum_nll_i - integer) / std::f64::consts::LN_2;
+        passage_top1.push((100. * (top1_ok - hits) as f64, positions as f64));
+        passage_bpb.push((bits, text.len() as f64));
+        passages.push(crate::stats::LanguageSample {
+            positions,
+            top5: top5_ok - five,
+            kl: kl_sum - divergence,
+            float_bits: (sum_nll_f - float) / std::f64::consts::LN_2,
+            bytes: text.len(),
+        });
     }
+    let mut ci = crate::stats::language_intervals(&passages);
+    ci["top1_pct"] = serde_json::json!(crate::stats::reported(passage_top1.into_iter()));
+    ci["int_bpb"] = serde_json::json!(crate::stats::reported(passage_bpb.into_iter()));
+    let panel = serde_json::json!(crate::holdout::SMOKE);
+    let plan = crate::holdout::PLAN;
+    println!("Eight-passage smoke test, 95% intervals {ci}");
     let ce_f = sum_nll_f / (n_pos as f64);
     let ce_i = sum_nll_i / (n_pos as f64);
     let ppl_f = ce_f.exp();
@@ -185,7 +173,7 @@ pub fn run_full_evals(
     let top5_pct = (top5_ok as f64) * 100.0 / (n_pos as f64);
     let kl_mean = kl_sum / (n_pos as f64);
 
-    println!("  Evaluated {} held-out positions across {} passages ({} bytes):", n_pos, HELD_OUT_STORIES.len(), total_bytes);
+    println!("  Evaluated {} held-out positions across {} passages ({} bytes):", n_pos, passages.len(), total_bytes);
     println!("  Float32 reference : CE={:.4} nats | PPL={:.3} | BPB={:.3}", ce_f, ppl_f, bpb_f);
     println!("  Int8 6502 model   : CE={:.4} nats | PPL={:.3} | BPB={:.3} (dPPL={:+.3})", ce_i, ppl_i, bpb_i, ppl_i - ppl_f);
     println!("  Agreement         : Top-1={:.2}% ({}/{}) | Top-5={:.2}% ({}/{})", top1_pct, top1_ok, n_pos, top5_pct, top5_ok, n_pos);
@@ -556,10 +544,10 @@ pub fn run_full_evals(
             })
             .collect();
         let json_doc = format!(
-            "{{\n  \"schema_version\": \"1.3\",\n  \"validation_300\": {validation_300},\n  \"model_sha256\": \"{model_sha}\",\n  \"tokenizer_sha256\": \"{tokenizer_sha}\",\n  \"packed_tables_sha256\": \"{packed_sha}\",\n  \"sxrom_rom_sha256\": \"{}\",\n  \"mmc5_rom_sha256\": \"{}\",\n  \"held_out_eval\": {{\n    \"passages\": {},\n    \"positions\": {},\n    \"bytes\": {},\n    \"float32_ce_nats\": {:.6},\n    \"float32_ppl\": {:.4},\n    \"float32_bpb\": {:.4},\n    \"int8_6502_ce_nats\": {:.6},\n    \"int8_6502_ppl\": {:.4},\n    \"int8_6502_bpb\": {:.4},\n    \"delta_ppl\": {:.4},\n    \"top1_agreement_pct\": {:.2},\n    \"top5_agreement_pct\": {:.2},\n    \"kl_mean_nats\": {:.6},\n    \"kl_max_nats\": {:.6},\n    \"residual_saturations\": {}\n  }},\n  \"kv_70tok_stress\": [\n{}\n  ],\n  \"decoding_bakeoff\": [\n{}\n  ],\n  \"interactive_midnight_signal\": {{\n    \"sxrom_confirm_to_ttft_sec\": {:.3},\n    \"sxrom_4tok_burst_sec\": {:.3},\n    \"mmc5_confirm_to_ttft_sec\": {:.3},\n    \"mmc5_4tok_burst_sec\": {:.3}\n  }},\n  \"cycle_profile_70tok_pct\": {{\n    \"sxrom\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}},\n    \"mmc5\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}}\n  }},\n  \"agent_and_prefix_eval\": {{\n    \"prefix_len\": {},\n    \"turn_len\": {},\n    \"cold_prefill_tokens\": {},\n    \"warm_prefill_tokens\": {},\n    \"prefill_ttft_speedup\": {:.2},\n    \"prefix_bit_exact\": {},\n    \"prefix_crc16\": \"0x{:04X}\",\n    \"act_zero_skip_pct\": {:.2},\n    \"constrained_valid_turns\": {},\n    \"constrained_total_turns\": {},\n    \"unconstrained_json_valid\": {},\n    \"max_ctx_used\": {}\n  }},\n  \"creative_bench_eval\": [\n{}\n  ]\n}}\n",
+            "{{\n  \"schema_version\": \"1.4\",\n  \"plan_commit\": \"{plan}\",\n  \"smoke_fixture\": {panel},\n  \"smoke_ci95\": {ci},\n  \"validation_300\": {validation_300},\n  \"model_sha256\": \"{model_sha}\",\n  \"tokenizer_sha256\": \"{tokenizer_sha}\",\n  \"packed_tables_sha256\": \"{packed_sha}\",\n  \"sxrom_rom_sha256\": \"{}\",\n  \"mmc5_rom_sha256\": \"{}\",\n  \"held_out_eval\": {{\n    \"passages\": {},\n    \"positions\": {},\n    \"bytes\": {},\n    \"float32_ce_nats\": {:.6},\n    \"float32_ppl\": {:.4},\n    \"float32_bpb\": {:.4},\n    \"int8_6502_ce_nats\": {:.6},\n    \"int8_6502_ppl\": {:.4},\n    \"int8_6502_bpb\": {:.4},\n    \"delta_ppl\": {:.4},\n    \"top1_agreement_pct\": {:.2},\n    \"top5_agreement_pct\": {:.2},\n    \"kl_mean_nats\": {:.6},\n    \"kl_max_nats\": {:.6},\n    \"residual_saturations\": {}\n  }},\n  \"kv_70tok_stress\": [\n{}\n  ],\n  \"decoding_bakeoff\": [\n{}\n  ],\n  \"interactive_midnight_signal\": {{\n    \"sxrom_confirm_to_ttft_sec\": {:.3},\n    \"sxrom_4tok_burst_sec\": {:.3},\n    \"mmc5_confirm_to_ttft_sec\": {:.3},\n    \"mmc5_4tok_burst_sec\": {:.3}\n  }},\n  \"cycle_profile_70tok_pct\": {{\n    \"sxrom\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}},\n    \"mmc5\": {{\"att\": {:.2}, \"ffn\": {:.2}, \"lm_head\": {:.2}, \"emb\": {:.2}, \"sample\": {:.2}, \"nmi\": {:.2}, \"boot_idle\": {:.2}}}\n  }},\n  \"agent_and_prefix_eval\": {{\n    \"prefix_len\": {},\n    \"turn_len\": {},\n    \"cold_prefill_tokens\": {},\n    \"warm_prefill_tokens\": {},\n    \"prefill_ttft_speedup\": {:.2},\n    \"prefix_bit_exact\": {},\n    \"prefix_crc16\": \"0x{:04X}\",\n    \"act_zero_skip_pct\": {:.2},\n    \"constrained_valid_turns\": {},\n    \"constrained_total_turns\": {},\n    \"unconstrained_json_valid\": {},\n    \"max_ctx_used\": {}\n  }},\n  \"creative_bench_eval\": [\n{}\n  ]\n}}\n",
             sx_sha,
             m5_sha,
-            HELD_OUT_STORIES.len(),
+            passages.len(),
             n_pos,
             total_bytes,
             ce_f,

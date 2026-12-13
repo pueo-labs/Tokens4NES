@@ -764,10 +764,11 @@ fn report(rows: &[(String, Stages)], res: &[StoryResult]) -> String {
     }
     format!(
         concat!(
-            r#"{{"schema":"eval-ablation 1","issue":54,"stories":{},"positions":{},"bytes":{},"float32_bpb":{:.6},"float_argmax_equals_target_pct":{:.4},"#,
+            r#"{{"schema":"eval-ablation 1","fixture_sha256":"{}","plan_commit":"{}","issue":54,"stories":{},"positions":{},"bytes":{},"float32_bpb":{:.6},"float_argmax_equals_target_pct":{:.4},"#,
             r#""reference":"float32 FloatTransformer, full story context, BOS and no EOS","stages":"{}","interval":"percentile bootstrap over stories, 10000 resamples, seed 0x7433","#,
             r#""rows":[{}]}}"#, "\n"
         ),
+        crate::holdout::LANGUAGE.sha256, crate::holdout::PLAN,
         res.len(),
         positions,
         bytes,

@@ -37,6 +37,8 @@ The quality bench scores silhouette intersection over union against the last eig
 
 The fixed silhouette wins on both cohorts. Shape overlap rewards shared ink near the center, so it cannot establish that people recognize the caption. The gallery and the raw scores are both part of the result. [Quality receipt](imagine-grade.json).
 
+The [subject intervals](harness-and-evals.md#evaluation-boundaries) keep all eight test pictures of one subject together. The unseen result covers only cactus, tent and whale.
+
 ## Build, play and reproduce the gallery
 
 From the repository root, with Cargo, curl and the cc65 tools installed:

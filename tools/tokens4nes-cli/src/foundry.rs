@@ -24,6 +24,9 @@ pub struct CorpusRecord {
 }
 
 pub fn parse_corpus_jsonl(raw: &str) -> Result<Vec<CorpusRecord>, String> {
+    if !raw.trim_start().starts_with('{') {
+        crate::holdout::reject_text(raw)?;
+    }
     let mut records = Vec::new();
     for (lineno, line) in raw.lines().enumerate() {
         let t = line.trim();
@@ -154,6 +157,7 @@ pub fn prepare_records(
     seed: u64,
     dry_run: bool,
 ) -> Result<PrepareSummary, String> {
+    crate::holdout::records(records)?;
     let Provenance { corpus_sha, tok_sha, teacher_id, terms_note } = provenance;
     // Group by family to guarantee family-disjoint train vs held-out splits
     let mut families: Vec<String> = records
@@ -270,7 +274,7 @@ pub fn prepare_records(
     }
     let manifest_json = serde_json::to_string_pretty(&serde_json::json!({
         "schema_version":"1.0","kind":"tokens4nes_foundry_corpus","teacher_id":teacher_id,
-        "terms_review":terms_note,"seed":seed,"corpus_sha256":corpus_sha,"tokenizer_sha256":tok_sha,
+        "evaluation_registry":crate::holdout::registry_hash(),"terms_review":terms_note,"seed":seed,"corpus_sha256":corpus_sha,"tokenizer_sha256":tok_sha,
         "cart_context_cap":MAX_POS,"max_record_tokens":max_total_tokens,
         "train_records":train_recs.len(),"held_out_records":held_recs.len(),
         "train_families":families.len()-held_fams,"held_out_families":held_fams

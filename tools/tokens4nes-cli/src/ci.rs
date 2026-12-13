@@ -349,7 +349,13 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
         "evals" => {
             verb(&["run", "--prompt", "One sunny day,", "--max-tokens", "16", "--rep-pen", "--json"])?;
             verb(&["agent", "--max-turns", "4", "--json"])?;
-            verb(&["eval"])?;
+            let scratch = RunDirectory::create(&std::env::temp_dir())?;
+            let file = scratch.0.join("registry.json");
+            capture(&["eval-registry"], &file)?;
+            same_json("test/corpus/registry.json", &file)?;
+            let receipt = scratch.0.join("receipt.json");
+            verb(&["eval", "--out", receipt.to_str().ok_or("invalid evaluation path")?])?;
+            same_json("docs/eval-receipts.json", &receipt)?;
             verb(&["game-maker", "create", "--idea", "Starlight Harbor", "--name", "ci_gm_smoke", "--genre", "cozy", "--voice", "--sram", "--provider", "mock", "--out", "build/ci_gm_smoke", "--force"])?;
             verb(&["scene-check"])?;
             verb(&["starter-check"])?;

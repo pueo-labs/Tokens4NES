@@ -33,7 +33,7 @@ Use this queue for new work. The earlier tables below preserve the original desi
 | 89 | Boot controls and kit integrity (#107, #50). Compare held and fresh presses across the full kit under dirty memory. Check flash copies against a trusted local manifest. Interrupt saves in Imagine and Pulse Deck and reset Pulse Deck during inference and playback. |
 | 90 | Finish reset and save recovery (#107). Run the existing routes under multiple seeds, verify valid battery fixtures and extend the reset checks to remaining paths. Check recovery of the previous complete record or documented defaults. Include cancel on the token commit frame. |
 | 91 | [Fixed prompts](docs/architecture.md#fixed-prompt-builds) (#106). Optional stock builds for Desk and Low Water, checked against live prefill and the integer reference on both mappers. |
-| 92 | Evaluation baseline (#86, #1). Separate gate and estimate, resample by family, freeze splits, preregister comparisons and publish the value ladder. Start automated controls before training. Keep human preference claims pending consented trials. |
+| 92 | [Evaluation baseline](docs/harness-and-evals.md#evaluation-boundaries) (#86, #112). Protect frozen inputs and replay the existing measures with intervals. Next test disjoint spelling families and at least ten unseen drawing subjects. Human studies remain pending. |
 | 93 | Graphics (#77). Trace missing parts from caption through plan to NES tiles. Run paired count and paraphrase tests, compare the E2 stroke renderer against silhouettes, then test fast and refined modes on unseen subjects. |
 | 94 | Speech (#85). Test the formant score with known phones before fitting pronunciation, timing and units. Compare word families, both emulators and blind transcription separately. |
 | 95 | Playability (#50, #62, #1). Expand authored, live, cancel and recovery routes to every kit game. Fuzz edges and chords. Check Story Lab onboarding and Second Shift continuity against an on-time rules mix. |
@@ -207,6 +207,19 @@ The float reference (`FloatTransformer`) and integer reference (`IntTransformer`
 **No speed number without its parity status next to it.** **No real-hardware claim without a real-hardware run.**
 
 **CI.** Because this repository is public, GitHub Actions CI runs on GitHub-hosted runners (`ubuntu-latest`) with no self-hosted runners, building the pinned cc65 toolchain from source/cache and never needing Nintendo ROMs or commercial firmware.
+
+## The value ladder
+
+Parity asks whether the cartridge computes what the host predicts. Use a separate grade for the evidence that a feature helps.
+
+| Grade | Evidence required | Example of the claim it supports |
+| --- | --- | --- |
+| V0 | A defined metric with an interval over independent units | Integer and float agree on a stated fraction of positions in the held-out stories. |
+| V1 | A paired comparison that beats a declared authored control on that metric | Context reduces phone edits against a letter lookup on this dictionary split. |
+| V2 | An automatic judge calibrated against independent people, with pair order swapped and agreement at least as high as between people | The judge can screen future candidates for this task. |
+| V3 | A preregistered, blinded, consented human comparison | Participants in this study recognized more captions or preferred one partner. |
+
+Only V3 supports a claim about player preference or recognizability. A story replay can establish that a promise changes an ending. The player still gets to decide whether it was worth keeping. See the [current results and limits](docs/harness-and-evals.md#evaluation-boundaries).
 
 ## Wave 1 (Stage 0): docs, research and architecture [DONE]
 

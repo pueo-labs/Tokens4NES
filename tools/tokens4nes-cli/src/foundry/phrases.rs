@@ -86,6 +86,7 @@ pub fn write_corpus(
         .collect();
     let mut excluded_overlap = 0usize;
     let source = fs::read_to_string(input).map_err(|e| e.to_string())?;
+    crate::holdout::reject_text(&source)?;
     let raw = if nvidia {
         project_page(&source)?
     } else {
@@ -205,6 +206,7 @@ pub(super) fn score(
     let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let rows = parse_corpus_jsonl(&raw)?;
     explicit_splits(&rows)?;
+    crate::holdout::records(&rows)?;
     let temp = RunDirectory::create(&std::env::temp_dir())?;
     let hash = if identity == "stock" {
         crate::convert::EXPECTED_MODEL_SHA256.to_owned()
@@ -275,7 +277,7 @@ pub(super) fn score(
         return Err("empty held-out set".into());
     }
     Ok(
-        json!({"split":part,"rows":count,"positions":positions,"target_bits_per_token":nll/(positions as f64*std::f64::consts::LN_2),"exact_including_eos":exact,"eos_within_budget":eos,"four_to_eight_visible_then_eos":bounded_nonempty,"immediate_eos":immediate_eos,"training_mode_suffix":baseline,"baseline_exact":base_exact,"corpus_sha256":sha256_hex(raw.as_bytes()),"model_sha256":hash}),
+        json!({"evaluation_registry":crate::holdout::registry_hash(),"split":part,"rows":count,"positions":positions,"target_bits_per_token":nll/(positions as f64*std::f64::consts::LN_2),"exact_including_eos":exact,"eos_within_budget":eos,"four_to_eight_visible_then_eos":bounded_nonempty,"immediate_eos":immediate_eos,"training_mode_suffix":baseline,"baseline_exact":base_exact,"corpus_sha256":sha256_hex(raw.as_bytes()),"model_sha256":hash}),
     )
 }
 

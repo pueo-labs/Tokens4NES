@@ -139,6 +139,11 @@ pub fn pronounce(model: &[u8], word: &[u8]) -> Vec<u8> {
     phones
 }
 pub fn train(path: &Path) -> Result<(Vec<u8>, serde_json::Value), String> {
+    score(path, false)
+}
+
+pub fn score(path: &Path, intervals: bool) -> Result<(Vec<u8>, serde_json::Value), String> {
+    crate::holdout::check()?;
     let file = bounded_file(path, 3618488)?;
     if sha256_hex(&file) != DIGEST {
         return Err("CMUdict digest mismatch".into());
@@ -148,6 +153,7 @@ pub fn train(path: &Path) -> Result<(Vec<u8>, serde_json::Value), String> {
     let mut contexts = vec![BTreeMap::<Pair, u32>::new(); CELLS];
     let mut letters = vec![BTreeMap::<Pair, u32>::new(); 26];
     let mut held = Vec::new();
+    let mut fixture=Vec::new();
     let mut fitted = 0;
     for line in data.lines() {
         let mut parts = line.split('#').next().unwrap_or("").split_whitespace();
@@ -173,6 +179,10 @@ pub fn train(path: &Path) -> Result<(Vec<u8>, serde_json::Value), String> {
             (h ^ u32::from(*b)).wrapping_mul(16777619)
         }) % 10;
         if fold == 0 {
+            fixture.push(w.len() as u8);
+            fixture.extend_from_slice(w);
+            fixture.push(pron.len() as u8);
+            fixture.extend_from_slice(&pron);
             held.push((w, pron));
             continue;
         }
@@ -182,6 +192,7 @@ pub fn train(path: &Path) -> Result<(Vec<u8>, serde_json::Value), String> {
             *contexts[cell(w, i)].entry(pair).or_default() += 1;
         }
     }
+    if sha256_hex(&fixture)!=crate::holdout::WORDS {return Err("speech test fold changed".into());}
     let mut model = vec![0; CELLS * 2];
     let mut base = vec![0; CELLS * 2];
     for i in 0..CELLS {
@@ -208,7 +219,29 @@ pub fn train(path: &Path) -> Result<(Vec<u8>, serde_json::Value), String> {
         }
         json!({"exact_words":exact,"phone_edits":edits,"reference_phones":phones,"phone_error_rate":edits as f64/phones as f64})
     };
-    let report = json!({"schema":1,"dictionary_sha256":DIGEST,"model_sha256":sha256_hex(&model),"bytes":model.len(),
+    let mut report = json!({"schema":2,"source":crate::holdout::SPEECH,"plan_commit":crate::holdout::PLAN,"dictionary_sha256":DIGEST,"model_sha256":sha256_hex(&model),"bytes":model.len(),
         "training_words":fitted,"test_words":held.len(),"letter_baseline":evaluate(&base),"context_model":evaluate(&model)});
+    if intervals {
+        // Preserve the legacy split. Group spelling relatives for inference
+        // only. A shared prefix is an imperfect proxy for a word family.
+        let mut families=BTreeMap::<&[u8],[f64;6]>::new();
+        for (word,want) in &held {
+            let family=families.entry(&word[..word.len().min(4)]).or_default();
+            family[0]+=1.;
+            family[1]+=want.len() as f64;
+            for (i,table) in [&base,&model].into_iter().enumerate(){
+                let got=pronounce(table,word);
+                family[2+i]+=f64::from(got==*want);
+                family[4+i]+=distance(&got,want) as f64;
+            }
+        }
+        let ci=|num:usize,sub:Option<usize>,den:usize|{
+            crate::stats::interval(families.values().map(|r| (r[num]-sub.map_or(0.,|i|r[i]),r[den])))
+        };
+        report["test_sha256"]=json!(crate::holdout::WORDS);
+        report["family_ci95"]=json!({"unit":"first four letters, shorter words intact","groups":families.len(),
+            "letter_exact_rate":ci(2,None,0),"context_exact_rate":ci(3,None,0),"context_minus_letter_exact_rate":ci(3,Some(2),0),
+            "letter_phone_error":ci(4,None,1),"context_phone_error":ci(5,None,1),"context_minus_letter_phone_error":ci(5,Some(4),1)});
+    }
     Ok((model, report))
 }

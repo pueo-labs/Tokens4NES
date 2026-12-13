@@ -64,10 +64,10 @@
           "p95": 2840.0
         },
         "total_wall": {
-          "max": 704533.0,
-          "mean": 426062.063,
-          "median": 406959.0,
-          "p95": 585411.0
+          "max": 704521.0,
+          "mean": 426055.364,
+          "median": 406952.0,
+          "p95": 585399.0
         },
         "upload_nmi_only": {
           "max": 35424.0,
@@ -76,10 +76,10 @@
           "p95": 29491.0
         },
         "upload_wall": {
-          "max": 520542.0,
-          "mean": 320102.123,
-          "median": 316046.0,
-          "p95": 443623.0
+          "max": 520530.0,
+          "mean": 320095.425,
+          "median": 316040.0,
+          "p95": 443611.0
         }
       },
       "drawings": 464,
@@ -166,58 +166,58 @@
       "chr": "8 KiB CHR-ROM in this repository's EWROM config: pattern writes do not land; PRG-RAM tiles and the nametable are checked",
       "cycles_measured": {
         "draw": {
-          "max": 143804.0,
-          "mean": 62521.683,
-          "median": 62006.0,
-          "p95": 89975.0
+          "max": 143643.0,
+          "mean": 62374.291,
+          "median": 61987.5,
+          "p95": 89745.0
         },
         "draw_finish_wall_with_nmi": {
-          "max": 204772.0,
-          "mean": 106137.927,
-          "median": 104830.5,
-          "p95": 148662.0
+          "max": 205091.0,
+          "mean": 106332.037,
+          "median": 104980.0,
+          "p95": 148881.0
         },
         "draw_per_ink_pixel": {
-          "max": 271.759,
-          "mean": 163.576,
-          "median": 162.661,
-          "p95": 203.519
+          "max": 271.481,
+          "mean": 163.19,
+          "median": 162.221,
+          "p95": 203.178
         },
         "draw_per_plot": {
-          "max": 214.734,
-          "mean": 147.266,
-          "median": 147.504,
-          "p95": 175.492
+          "max": 214.515,
+          "mean": 146.917,
+          "median": 147.252,
+          "p95": 175.176
         },
         "draw_per_point": {
-          "max": 2962.667,
-          "mean": 1753.545,
-          "median": 1683.663,
-          "p95": 2300.292
+          "max": 2950.444,
+          "mean": 1749.17,
+          "median": 1681.374,
+          "p95": 2289.375
         },
         "draw_plus_finish": {
-          "max": 200796.0,
-          "mean": 104164.616,
-          "median": 103126.5,
-          "p95": 145822.0
+          "max": 201115.0,
+          "mean": 104356.278,
+          "median": 103276.0,
+          "p95": 146041.0
         },
         "finish_dedup": {
-          "max": 74006.0,
-          "mean": 41642.933,
-          "median": 41170.5,
-          "p95": 58387.0
+          "max": 74619.0,
+          "mean": 41981.987,
+          "median": 41496.0,
+          "p95": 58855.0
         },
         "nmi_during_draw_and_finish": {
           "max": 3976.0,
-          "mean": 1973.31,
+          "mean": 1975.759,
           "median": 1704.0,
           "p95": 2840.0
         },
         "total_wall": {
-          "max": 704534.0,
-          "mean": 426192.644,
-          "median": 406961.0,
-          "p95": 585411.0
+          "max": 704525.0,
+          "mean": 426313.953,
+          "median": 421254.5,
+          "p95": 585400.0
         },
         "upload_nmi_only": {
           "max": 35424.0,
@@ -226,20 +226,20 @@
           "p95": 29491.0
         },
         "upload_wall": {
-          "max": 520200.0,
-          "mean": 320054.718,
-          "median": 315839.0,
-          "p95": 443317.0
+          "max": 519894.0,
+          "mean": 319981.916,
+          "median": 316202.0,
+          "p95": 443035.0
         }
       },
       "drawings": 464,
-      "harness_sha256": "99bf03949ea5e707cc290e19c2ce3959cb18b60c5d19a189a06831783cf73f78",
+      "harness_sha256": "42ca20b410310d2cc736a7cd001a9f0341204229d7672a9b2fe7e17bb0e92d13",
       "mapper": "MMC5",
       "mean_total_seconds": 0.238,
       "parity": "kernel-level pixel parity on every drawing listed (PRG-RAM tile map and CHR, nametable, and on CHR-RAM the PPU pattern table)",
       "seconds_measured": {
         "draw_finish_wall": {
-          "max": 0.114,
+          "max": 0.115,
           "mean": 0.059,
           "median": 0.059,
           "p95": 0.083
@@ -247,19 +247,19 @@
         "fraction_of_10s_fast_budget": {
           "max": 0.039,
           "mean": 0.024,
-          "median": 0.023,
+          "median": 0.024,
           "p95": 0.033
         },
         "total_wall": {
           "max": 0.394,
           "mean": 0.238,
-          "median": 0.227,
+          "median": 0.235,
           "p95": 0.327
         },
         "upload_wall": {
-          "max": 0.291,
+          "max": 0.29,
           "mean": 0.179,
-          "median": 0.176,
+          "median": 0.177,
           "p95": 0.248
         }
       },
@@ -330,6 +330,11 @@
     "mean": 52.476,
     "median": 52.0,
     "p95": 83.0
+  },
+  "source": {
+    "path": "test/graphics-ceiling/strokes.txt",
+    "selector": "56..64 per subject, exclude cactus tent whale from fit and selection",
+    "sha256": "d6f504f7a9f1c1e0973159c86a1f1fe7f70b26bf98a79c17001245fa9036030b"
   },
   "upload_calibration_measured": {
     "bytes_per_vblank": 96,

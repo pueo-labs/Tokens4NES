@@ -123,6 +123,18 @@ pub fn check(root: &Path, stock: &Path, tok: &Path) -> Result<(), String> {
     };
     let uninterrupted = base.0.join("full");
     let interrupted = base.0.join("split");
+    // A valid JSONL corpus can hide a test prompt under a different family.
+    // Make it a training row and exercise the actual trainer before any update.
+    let original = fs::read_to_string(&corpus).map_err(|e|e.to_string())?;
+    let blocked = base.0.join("blocked");
+    for prompt in ["Hut+L", "Cider-L", crate::holdout::SHORT.lines().next().unwrap()] {
+        let leak = serde_json::json!({"family":"new","prompt":prompt,"completion":" Go now.","split":"train"});
+        fs::write(&corpus, format!("{leak}\n{original}")).map_err(|e|e.to_string())?;
+        if !run(&blocked, &[]).is_err_and(|e| e.contains("protected")) || blocked.exists() {
+            return Err("trainer accepted protected data or created output before refusing it".into());
+        }
+    }
+    fs::write(&corpus,original).map_err(|e|e.to_string())?;
     run(&uninterrupted, &[])?;
     run(&interrupted, &["--stop-after", "75"])?;
     let prior = interrupted.join("step-000075");

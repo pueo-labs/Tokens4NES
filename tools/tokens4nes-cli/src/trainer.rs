@@ -222,7 +222,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
     }
     let kind = if warm.is_some() { "stock" } else { "scratch" };
-    let config = serde_json::json!({"recipe":"full-adamw-v1","corpus_sha256":corpus_hash,
+    let config = serde_json::json!({"evaluation_registry":crate::holdout::registry_hash(),"recipe":"full-adamw-v1","corpus_sha256":corpus_hash,
         "tokenizer_sha256":tok_sha,"initialization":kind,
         "initial_model_sha256":warm.as_ref().map(|_|EXPECTED_MODEL_SHA256),
         "seed":seed,"updates":total,"batch":batch,"prompt_cap_including_bos":8,"completion_cap_excluding_eos":8,

@@ -108,6 +108,33 @@ pub fn cluster_bootstrap_mean(clusters: &[Vec<f64>], resamples: usize, seed: u64
     (at(0.025), at(0.975))
 }
 
+/// Bootstrap a ratio of totals. Each pair belongs to one independent unit.
+pub fn interval(pairs: impl Iterator<Item = (f64, f64)>) -> (f64, f64) {
+    cluster_bootstrap_ratio(&pairs.collect::<Vec<_>>(), 10_000, 0x7433)
+}
+
+pub struct LanguageSample {
+    pub top5: usize,
+    pub kl: f64,
+    pub positions: usize,
+    pub float_bits: f64,
+    pub bytes: usize,
+}
+
+// Keep log-derived results at the same precision as the point estimates.
+pub fn reported(pairs: impl Iterator<Item = (f64, f64)>) -> [f64; 2] {
+    let (low, high) = interval(pairs);
+    [low, high].map(|v| (v * 1e6).round() / 1e6)
+}
+
+pub fn language_intervals(rows: &[LanguageSample]) -> serde_json::Value {
+    serde_json::json!({
+        "top5_pct": reported(rows.iter().map(|r| (100. * r.top5 as f64, r.positions as f64))),
+        "kl_float_to_int_nats": reported(rows.iter().map(|r| (r.kl, r.positions as f64))),
+        "float_bpb": reported(rows.iter().map(|r| (r.float_bits, r.bytes as f64))),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,7 +143,10 @@ mod tests {
     fn wilson_matches_published_reference() {
         // Newcombe (1998), example: 81 of 263 gives 0.2553 to 0.3662.
         let (lo, hi) = wilson(81, 263, Z95);
-        assert!((lo - 0.2553).abs() < 5e-4 && (hi - 0.3662).abs() < 5e-4, "{lo} {hi}");
+        assert!(
+            (lo - 0.2553).abs() < 5e-4 && (hi - 0.3662).abs() < 5e-4,
+            "{lo} {hi}"
+        );
         let (lo, hi) = wilson(0, 10, Z95);
         assert!(lo == 0.0 && (hi - 0.2775).abs() < 5e-4, "{hi}");
     }

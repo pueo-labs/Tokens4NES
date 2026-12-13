@@ -351,6 +351,7 @@ fn items(dir: &Path, limit: Option<usize>) -> Result<Vec<Item>, String> {
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
+    crate::holdout::check()?;
     let repo = std::env::current_dir().map_err(|e| e.to_string())?;
     let (mut dir, mut out, mut work, mut limit) = (None, None, None, None);
     let mut i = 0;
@@ -449,6 +450,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         "experiment": "E2 for #77: native 6502 stroke-program rasterizer",
         "format": "strokes-5bit-cap64: count byte, then pen/x/y = 1+5+5 bits per point, MSB first",
         "drawings": items.len(),
+        "source":crate::holdout::STROKES,
         "held_out": "drawings 56..63 of each of the 58 Imagine classes, as in E1",
         "points": summary(&items.iter().map(|it| it.points as f64).collect::<Vec<_>>()),
         "program_bytes": summary(&items.iter().map(|it| it.program.len() as f64).collect::<Vec<_>>()),

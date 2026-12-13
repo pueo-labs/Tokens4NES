@@ -908,6 +908,7 @@
       464
     ],
     "pins": "test/graphics-ceiling/strokes.txt",
+    "pins_sha256": "d6f504f7a9f1c1e0973159c86a1f1fe7f70b26bf98a79c17001245fa9036030b",
     "training": "first 48 drawings of the 55 training classes",
     "training_drawings": 2640
   },
