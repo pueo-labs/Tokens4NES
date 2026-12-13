@@ -161,7 +161,7 @@ Draw a picture or help Pip find Dot in a game of hide-and-seek.
 
 Controls: On an empty draft B loads the story. Start draws. A types, B erases and Select changes style. While it draws, A pokes Nib at the bottom right. On the picture, A remixes, B edits the text and Select saves it to the battery. Start with an empty description opens the newest saved picture; Left and Right step through the others.
 
-Try: From power on, tap B then Start. Press Down on the first page. Listen and look for a clue. Choose Up for town or Down for the pond. To make your own version, press B on a picture, change the caption and draw it again.
+Try: From power on, tap B then Start. Press Down on the first page. Listen and look for a clue. Choose Up for town or Down for the pond. At the reunion press Up for Magic. Can you give the fish two cat tails? Up swaps the animals and Down changes the count. To make your own version, press B on a picture, change the caption and draw it again.
 
 ### Idea Forge (`idea_forge_sxrom`, `_mmc5`)
 Ten game idea cards from a seed; a small model drafts each title (about 20 minutes on SXROM, 15 on MMC5).

@@ -421,6 +421,72 @@
       "width": 1024
     },
     {
+      "file": "docs/captures/readme/4x/gallery/imagine/cat-has-2-fish-tails.png",
+      "height": 960,
+      "png_sha256": "01af8f746062a092f207d8b73f712cec8a0f48cae20e4d61f853b8c9f9f5bdb7",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/cat-has-a-fish-tail.png",
+      "height": 960,
+      "png_sha256": "e255ca97f7301da6982d965170312a857e798f3cd6ab5df85221e28c37c9ff45",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/cat-with-bird-tail.png",
+      "height": 960,
+      "png_sha256": "7c6d10f3a69aaa9fe227c10730b7acda83db4c76ce4623a9a0f89f10bcd04704",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/cat-with-cat-tail.png",
+      "height": 960,
+      "png_sha256": "75eb29a9ea1ecfa727aa600f4923ed961df0b39d60eb11f4dc95da25e2539310",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/cat-with-fish-tail-light.png",
+      "height": 960,
+      "png_sha256": "a19a44babb274e757644ccae8e9935ce802c612c123da88876ab66148a36d3cd",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/cat-with-fish-tail.png",
+      "height": 960,
+      "png_sha256": "aca1099c8ea61e269f63b5772c525f9fe36f88ea8c92cc8178835d06f9199f10",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/cat-with-one-fish-tail.png",
+      "height": 960,
+      "png_sha256": "96cf7163ecf88806b9227b1978bf3fc49429b8ca73da85a0546c77750677cd47",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/cat-with-two-fish-tails.png",
+      "height": 960,
+      "png_sha256": "19a838645e96c3d8dc0c2d005d74fe5a62ef212789297f194a3e38f1769daffb",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/fish-with-cat-tail.png",
+      "height": 960,
+      "png_sha256": "b5376c78f7ee496610816df54314732210347746a846bca41a410d9cfa899dca",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/fish-with-fish-tail.png",
+      "height": 960,
+      "png_sha256": "1dc4c67cc1eef33dac141e936eba1062173e4eafe8404c7ccf2da8b8bf810178",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/fish-with-two-cat-tails.png",
+      "height": 960,
+      "png_sha256": "1ad6c47f163f45fea681ccd187513697df90f93cb7c6ba38cbaf6bbd51494d87",
+      "width": 1024
+    },
+    {
       "file": "docs/captures/readme/4x/gallery/imagine/four-green-frogs.png",
       "height": 960,
       "png_sha256": "61f2f0cf404deeba90da2f9a6b882a5f3dba6a8dff17fb44b46de7ee43bfbf23",
@@ -463,9 +529,39 @@
       "width": 1024
     },
     {
+      "file": "docs/captures/readme/4x/gallery/imagine/magic-0.png",
+      "height": 960,
+      "png_sha256": "623ec1d42baa2e5e079fbba3753962e149c962861b443175dbf810eb531337da",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/magic-1.png",
+      "height": 960,
+      "png_sha256": "4725b419fd4af57133bc859fa9ea74f2e8ad73e4ca44f3f87115364cb172cfe4",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/magic-2.png",
+      "height": 960,
+      "png_sha256": "6ce466eaf4d682b571a826ecc261337e204a393bcd5017038eae233231809b4f",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/magic-3.png",
+      "height": 960,
+      "png_sha256": "b50950afc33ed712615756c422de44882355ccefa7eb036466ff632b0d5cd7a2",
+      "width": 1024
+    },
+    {
       "file": "docs/captures/readme/4x/gallery/imagine/red-cat-next-to-blue-cat.png",
       "height": 960,
       "png_sha256": "87983472d588514e2964d9de6fa37b888c093072b5983e003ba67f69a8dce7e7",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/red-cat-with-fish-tail.png",
+      "height": 960,
+      "png_sha256": "05548919a6057a74d722ac599765890d627538412af65b4acaeee6b3300be13f",
       "width": 1024
     },
     {
@@ -477,7 +573,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/imagine/reunion.png",
       "height": 960,
-      "png_sha256": "49ac9e57b35c5fbc707c0fd81d5c20c8b43a190a3ba52879956b77e5cf4a07d2",
+      "png_sha256": "5cf712eb3b6b71593ccec1677400540654fa86875495a9d79a8b35c7feadb772",
       "width": 1024
     },
     {
@@ -1094,7 +1190,7 @@
       "png_sha256": "4e4bff8ef9bf57941f9ae3caf5619736ecf61bd4aa90f63070c0430e9db1a655",
       "receipt": "docs/imagine-pixels.json",
       "regenerated_by_ci_stage": "specialty",
-      "rom_sha256": "6dd2f3c421680412f8f4d0c4dd3c8a519db590c1686c020929e6a24d3bb1b673",
+      "rom_sha256": "c4cc76c4ab92c0ffc298c37fcb364f2889f7463479737e7ddc67af9d81de844f",
       "title": "Imagine drawing the typed prompt CAT",
       "zoom": {
         "file": "docs/captures/readme/4x/imagine/cat.png",

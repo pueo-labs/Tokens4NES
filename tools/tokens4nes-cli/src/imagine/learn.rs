@@ -308,6 +308,67 @@ fn subject(text: &str, counted: bool) -> (&str, Option<usize>) {
     (noun, ink)
 }
 
+fn tail_clause(text: &str) -> Option<(&str, u8)> {
+    let (body, suffix) = [" WITH ", " HAS "]
+        .into_iter()
+        .filter_map(|sep| text.rsplit_once(sep))
+        .max_by_key(|(body, _)| body.len())?;
+    if body.is_empty() {
+        return None;
+    }
+    let (part, count) = ["A ", "ONE ", "1 ", "TWO ", "2 "]
+        .into_iter()
+        .find_map(|prefix| {
+            suffix
+                .strip_prefix(prefix)
+                .map(|s| (s, matches!(prefix, "TWO " | "2 ")))
+        })
+        .unwrap_or((suffix, false));
+    let kind = match (part, count) {
+        ("CAT TAIL", false) => 10,
+        ("FISH TAIL", false) => 11,
+        ("CAT TAILS", true) => 12,
+        ("FISH TAILS", true) => 13,
+        _ => return None,
+    };
+    Some((body, kind))
+}
+
+fn attach_tail(canvas: &mut [u8; 1024], kind: u8) {
+    let Some(anchor) = (4..20).rev().find(|&x| canvas[15 * 32 + x] != 0) else {
+        return;
+    };
+    canvas[15 * 32 + anchor + 1..=15 * 32 + 20].fill(3);
+    let shape = if kind & 1 == 0 {
+        [
+            "....###.", "...##.##", "......##", "##....##", ".######.", "........", "........",
+            "........",
+        ]
+    } else {
+        [
+            "......##", "....####", "..#####.", "######..", "..####..", "...####.", "....####",
+            "......##",
+        ]
+    };
+    let tops: &[usize] = if kind < 12 {
+        &[12]
+    } else {
+        for y in 10..=20 {
+            canvas[y * 32 + 20] = 3;
+        }
+        &[7, 17]
+    };
+    for &top in tops {
+        for (dy, row) in shape.iter().enumerate() {
+            for (dx, ink) in row.bytes().enumerate() {
+                if ink == b'#' {
+                    canvas[(top + dy) * 32 + 21 + dx] = 3;
+                }
+            }
+        }
+    }
+}
+
 pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
     let text = text.to_ascii_uppercase();
     let relation = [
@@ -328,6 +389,8 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
     .min();
     let (first, second, kind) = if let Some((i, len, kind)) = relation {
         (&text[..i], Some(&text[i + len..]), kind)
+    } else if let Some((body, kind)) = tail_clause(&text) {
+        (body, None, kind)
     } else if let Some((rest, kind)) = [
         ("SMALL ", 1), ("LEFT ", 5), ("RIGHT ", 6),
         ("TWO ", 7), ("THREE ", 8), ("FOUR ", 9),
@@ -344,7 +407,7 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
     } else {
         (text.as_str(), None, 0)
     };
-    let (first, ink) = subject(first, kind >= 7);
+    let (first, ink) = subject(first, (7..=9).contains(&kind));
     let (raw, hue) = render(weights, first, seed);
     let mut p = Picture {
         pixels: [0; 1024],
@@ -362,6 +425,7 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
         3 | 8 => (8, 0),
         4 => (8, 16),
         9 => (0, 0),
+        10..=13 => (4, 8),
         _ => (16, 8),
     };
     let shrink = |out: &mut [u8; 1024], src: &[u8; 1024], (x0, y0): (usize, usize)| {
@@ -374,6 +438,10 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
         }
     };
     shrink(&mut p.pixels, &raw, origin);
+    if kind >= 10 {
+        attach_tail(&mut p.pixels, kind);
+        return p;
+    }
     if kind == 7 || kind == 9 {
         shrink(&mut p.pixels, &raw, (16, origin.1));
     }
@@ -501,6 +569,59 @@ mod layout_tests {
     use super::*;
 
     #[test]
+    fn tails_need_a_complete_suffix_and_an_anchor() {
+        for prompt in [
+            "CAT WITH FISH TAIL LIGHT",
+            "CAT WITH BIRD TAIL",
+            " WITH CAT TAIL",
+            "CAT WITH TWO CAT TAIL",
+            "FISH HAS A CAT TAILS",
+            "CAT HAS TAIL",
+        ] {
+            assert_eq!(tail_clause(prompt), None);
+        }
+        let mut blank = [0; 1024];
+        attach_tail(&mut blank, 13);
+        assert_eq!(blank, [0; 1024]);
+        for anchor in 4..20 {
+            for kind in 10..=13 {
+                let mut p = [0; 1024];
+                p[15 * 32 + anchor] = 1;
+                attach_tail(&mut p, kind);
+                assert_eq!(p[15 * 32 + anchor], 1);
+                assert!(
+                    p[15 * 32 + anchor + 1..=15 * 32 + 20]
+                        .iter()
+                        .all(|&v| v == 3)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tail_roles_preserve_the_original_collision_as_a_control() {
+        let prompts = ["CAT WITH FISH TAIL", "FISH WITH CAT TAIL"];
+        for seed in 0..4 {
+            let [a, b] = prompts.map(|p| {
+                let mut v = features(p, seed);
+                v.sort();
+                v
+            });
+            assert_eq!(a, b);
+        }
+        assert_eq!(tail_clause(prompts[0]), Some(("CAT", 11)));
+        assert_eq!(tail_clause(prompts[1]), Some(("FISH", 10)));
+        for alias in [
+            "CAT HAS A FISH TAIL",
+            "CAT WITH 1 FISH TAIL",
+            "CAT WITH ONE FISH TAIL",
+        ] {
+            assert_eq!(tail_clause(alias), tail_clause(prompts[0]));
+        }
+        assert_eq!(tail_clause("CAT HAS 2 FISH TAILS"), Some(("CAT", 13)));
+    }
+
+    #[test]
     fn modifiers_are_whole_words_and_leave_a_subject() {
         assert_eq!(subject("RED ", false), ("RED ", None));
         assert_eq!(subject("A BLUEBIRD", false), ("BLUEBIRD", None));
@@ -517,7 +638,7 @@ mod layout_tests {
         let mut weights = vec![0; BYTES];
         // Each bucket activates a different cell, so an extra feature is visible.
         for i in 0..129 {
-            weights[1024*i+i] = 70;
+            weights[1024 * i + i] = 70;
         }
         for seed in 0..4 {
             let plain = picture(&weights, "CAT", seed).pixels;

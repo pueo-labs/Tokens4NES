@@ -1833,6 +1833,7 @@ fn imagine(emu: &mut dyn Emu, case: &Case) -> Outcome {
         "example-night" => (&["select", "b"], "GOLD MOON OVER BLUE CAT"),
         "example-trio" => (&["select", "select", "b"], "THREE RED HOUSES"),
         "example-four" => (&["select", "select", "select", "b"], "FOUR GREEN FROGS"),
+        "book-magic" => (&["b"], "TWO BLUE CATS"),
         _ => return Err("unknown Imagine case".into()),
     };
     loop {
@@ -1847,11 +1848,21 @@ fn imagine(emu: &mut dyn Emu, case: &Case) -> Outcome {
         if draft != "CAT" && (117..120).contains(&frame) {
             mask = keys("start");
         }
+        let magic = case.mode == "book-magic";
+        if magic {
+            for (i, button) in ["down", "down", "down", "up", "up", "down"].iter().enumerate() {
+                let start = 220 + 100 * i as u32;
+                if (start..start + 3).contains(&frame) {
+                    mask = keys(button);
+                }
+            }
+        }
         emu.pad(mask)?;
         if frame == 115 && emu.bytes(Mem::Ppu, 0x2103, draft.len())? != draft.as_bytes() {
             return done(4, "incorrect visible draft");
         }
-        if frame == 240 {
+        let final_frame = if magic { 820 } else { 240 };
+        if frame == final_frame {
             if emu.cpu(0x10)? != 2 {
                 return done(4, "missing picture");
             }

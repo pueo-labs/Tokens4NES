@@ -1314,6 +1314,7 @@ pub fn run_imagine(root: &Path, binary: &Path, model: &Path) -> Result<(), Strin
         ("night", "example-night", "GOLD MOON OVER BLUE CAT", 1),
         ("trio", "example-trio", "THREE RED HOUSES", 2),
         ("four", "example-four", "FOUR GREEN FROGS", 3),
+        ("magic", "book-magic", "FISH WITH TWO CAT TAILS", 0),
     ] {
         let (code, reason) = if name == "wrong" { (3,"wrong visible tile") } else { (0,"256 exact visible tiles") };
         let p = crate::imagine::learn::picture(&weights, prompt, seed).pixels;
@@ -1328,7 +1329,7 @@ pub fn run_imagine(root: &Path, binary: &Path, model: &Path) -> Result<(), Strin
         if code != 0 { tiles[0] ^= 1; }
         fs::write(&expect,&tiles).map_err(|e| e.to_string())?;
         let run = run_mesen_case(binary,&rom,
-            Script::Imagine,mode,&expect,None,420,30,None,name,
+            Script::Imagine,mode,&expect,None,if mode=="book-magic" {960} else {420},30,None,name,
             &scratch.0.join(format!("{name}.receipt")))?;
         if run.exit_code != code || run.receipt.trim() != reason {
             return Err(format!("Imagine {name}: {} {}",run.exit_code,run.receipt));

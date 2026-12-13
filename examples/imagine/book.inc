@@ -4,6 +4,10 @@ book_page = $031A
 
 ; Carry set when this press turns the page. A wrong lead rejoins at the pond.
 book_turn:
+    lda magic
+    beq :+
+    jmp magic_turn
+:
     lda book_page
     beq @idle
     cmp #2
@@ -17,6 +21,14 @@ book_turn:
     inc book_page
     bne @next
 @down:
+    cmp #5
+    bne :+
+    lda edge
+    and #8
+    beq :+
+    lda #1
+    jmp magic_draw
+:
     lda edge
     and #4
     beq @idle
@@ -101,7 +113,7 @@ hide:   .byte "PIP AND ","DOT PLAY","HIDE AND"," SEEK!  ","D NEXT  ","B EDIT  "
 seek:   .byte "SPLASH! "," THEN A "," MEOW..."," WHERE? ","U TOWN  ","D POND  "
 doors:  .byte "3 HOUSES","NO DOT. ","WET PAW "," PRINTS!","D POND  ","B EDIT  "
 chorus: .byte "4 FROGS ","MEOW IN "," A ROW. ","...DOT? ","D NEXT  ","B EDIT  "
-found:  .byte "DOT SAYS","MY CLASS","CAN MEOW"," NOW!   ","D AGAIN ","B EDIT  "
+found:  .byte "DOT SAYS","MY CLASS","CAN MEOW"," NOW!   ","D AGAIN ","U MAGIC "
 .assert *-hide = 5*48, error, "book page size"
 
 ; Two short calls at the fork, a four-note roll call at the pond and
@@ -152,3 +164,57 @@ book_notes:
     .byte 213,213,213,0
     .byte 213,169,142,106
     .byte 106,142,169,213
+
+; After the reunion, let the player swap the two swimmers and
+; double their tails without retyping. Keep normal save and remix.
+magic = $031C
+magic_turn:
+    lda edge
+    and #12
+    beq @idle
+    cmp #8
+    beq @swap
+    lda magic
+    sec
+    sbc #1
+    eor #2
+    jmp @pick
+@swap:
+    lda magic
+    sec
+    sbc #1
+    eor #1
+@pick:
+    clc
+    adc #1
+    jmp magic_draw
+@idle:
+    clc
+    rts
+magic_draw:
+    sta magic
+    tax
+    lda #0
+    sta book_page
+    ldy magic_offsets-1,x
+    ldx #0
+@copy:
+    lda magic_text,y
+    beq @draw
+    sta txt,x
+    iny
+    inx
+    bne @copy
+@draw:
+    stx length
+    jsr editor
+    jsr im_begin
+    sec
+    rts
+magic_keys:.byte "U SWAP ","D COUNT"
+magic_offsets:.byte 0,swim-magic_text,fins-magic_text,curls-magic_text
+magic_text:.asciiz "CAT WITH FISH TAIL"
+swim:.asciiz "FISH WITH CAT TAIL"
+fins:.asciiz "CAT WITH TWO FISH TAILS"
+curls:.asciiz "FISH WITH TWO CAT TAILS"
+.assert *-curls <= 25 .and curls-fins <= 25 .and fins-swim <= 25 .and swim-magic_text <= 25, error, "magic prompt too long"
