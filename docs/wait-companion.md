@@ -18,6 +18,23 @@ Nib is 16 by 24 pixels, built from six body sprites, plus one prop and one effec
 | celebrating | a finished job (`DONE!`) | arms up, sparkles, a hop |
 | poke | the player pressed A while Nib works | a hop and an exclamation |
 
+<details>
+<summary>Open each captured routine at 4x</summary>
+
+| Routine | Midnight Desk on MMC1 | Midnight Desk on MMC5 | Imagine |
+| --- | --- | --- | --- |
+| Read | [MMC1](captures/readme/4x/gallery/companion/desk/desk-sxrom-read.png) | [MMC5](captures/readme/4x/gallery/companion/desk/desk-mmc5-read.png) | [Imagine](captures/readme/4x/gallery/companion/imagine/imagine-read.png) |
+| Think | [MMC1](captures/readme/4x/gallery/companion/desk/desk-sxrom-think.png) | [MMC5](captures/readme/4x/gallery/companion/desk/desk-mmc5-think.png) |  |
+| Sketch | [MMC1](captures/readme/4x/gallery/companion/desk/desk-sxrom-sketch.png) | [MMC5](captures/readme/4x/gallery/companion/desk/desk-mmc5-sketch.png) |  |
+| Magnify | [MMC1](captures/readme/4x/gallery/companion/desk/desk-sxrom-magnify.png) | [MMC5](captures/readme/4x/gallery/companion/desk/desk-mmc5-magnify.png) | [Imagine](captures/readme/4x/gallery/companion/imagine/imagine-magnify.png) |
+| Erase | [MMC1](captures/readme/4x/gallery/companion/desk/desk-sxrom-erase.png) | [MMC5](captures/readme/4x/gallery/companion/desk/desk-mmc5-erase.png) | [Imagine](captures/readme/4x/gallery/companion/imagine/imagine-erase.png) |
+| Hum | [MMC1](captures/readme/4x/gallery/companion/desk/desk-sxrom-hum.png) | [MMC5](captures/readme/4x/gallery/companion/desk/desk-mmc5-hum.png) |  |
+| Cheer | [MMC1](captures/readme/4x/gallery/companion/desk/desk-sxrom-cheer.png) | [MMC5](captures/readme/4x/gallery/companion/desk/desk-mmc5-cheer.png) | [Imagine](captures/readme/4x/gallery/companion/imagine/imagine-cheer.png) |
+| Poke | [MMC1](captures/readme/4x/gallery/companion/desk/desk-sxrom-poke.png) | [MMC5](captures/readme/4x/gallery/companion/desk/desk-mmc5-poke.png) | [Imagine](captures/readme/4x/gallery/companion/imagine/imagine-poke.png) |
+| Rummage |  |  | [Imagine](captures/readme/4x/gallery/companion/imagine/imagine-rummage.png) |
+
+</details>
+
 Final steps (`DONE!` and `STOPPED`) stay for 150 frames, then Nib hides.
 
 ## Real events, not a timer

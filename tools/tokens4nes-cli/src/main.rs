@@ -39,6 +39,7 @@ mod playtest;
 mod playtest_kit;
 mod player;
 mod stats;
+mod transfer;
 mod synth_geometry;
 mod shots;
 mod readme_captures;
@@ -134,6 +135,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   packed-head-check  Compare signed-byte and packed ternary fixture heads on both mappers
   research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
   eval-registry  Verify the frozen source hashes and print the evaluation registry
+  eval-transfer <drawings> <decoder> <CMUdict> <gallery>  Check new nouns and spelling families
   eval      Run full LLM evals (held-out PPL/BPB, 70-tok all-4-RAM-bank stress,
             decoding bake-off, on-ROM Top-4+RepPen parity, TTFT/TPS telemetry)
   eval-ablation [--model <path>] [--tokenizer <path>] [--tables <dir>] [--out <json>]
@@ -1292,6 +1294,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
             verify::verify_research_roms(&root, &root.join("tables"), caps)
         }
         "eval-registry" => holdout::check().map(|()| println!("{}",serde_json::to_string_pretty(&holdout::registry()).unwrap())),
+        "eval-transfer" => transfer::run(&args[1..]),
         "eval" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             let mut out_json: Option<PathBuf> = None;

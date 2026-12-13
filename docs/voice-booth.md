@@ -2,9 +2,13 @@
 
 Type up to 24 characters, press Start and watch Pip speak. The cartridge predicts English phones from the letters in context. An original 2A03 synthesizer plays the phones while a matching tile change moves the radio's mouth. The face, aerial, headphones and microphone are original two-bit graphics.
 
+The [separate spelling-family test](transfer.md#spelling-relatives-stay-together) compares two newly fitted pronunciation tables.
+
 | Ready | Teeth and lip | Open vowel | Rounded vowel |
 | --- | --- | --- | --- |
-| ![Radio booth and controller keyboard](captures/voice-booth/booth.png) | ![Radio showing the teeth and lip pose](captures/voice-booth/mouth-2.png) | ![Radio with open mouth](captures/voice-booth/mouth-3.png) | ![Radio with rounded mouth](captures/voice-booth/mouth-4.png) |
+| [![Radio booth and controller keyboard](captures/voice-booth/booth.png)](captures/readme/4x/gallery/voice-booth/booth.png) | [![Radio showing the teeth and lip pose](captures/voice-booth/mouth-2.png)](captures/readme/4x/gallery/voice-booth/mouth-2.png) | [![Radio with open mouth](captures/voice-booth/mouth-3.png)](captures/readme/4x/gallery/voice-booth/mouth-3.png) | [![Radio with rounded mouth](captures/voice-booth/mouth-4.png)](captures/readme/4x/gallery/voice-booth/mouth-4.png) |
+
+The [first pose](captures/readme/4x/gallery/voice-booth/mouth-1.png) and [fifth pose](captures/readme/4x/gallery/voice-booth/mouth-5.png) complete the captured sequence.
 
 The D-pad moves one key in the indicated direction. A appends a character, B erases, and Select recalls a sample line. Start speaks the visible line. B cuts audio and closes the mouth while keeping the draft. Try MOON BEAM to see the closed lips of M move into a rounded vowel. [Normal-speed session with native audio](captures/voice-booth-session.mp4) and [audio-only WAV](captures/voice-booth-session.wav).
 

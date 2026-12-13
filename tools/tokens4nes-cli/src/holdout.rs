@@ -68,6 +68,13 @@ pub const DRAWINGS: Set = Set {
     sha256: "db830e602a9b524c57a5f3e342749f2e8ee689c5eef3334522f5600ad41f179b",
     selector: "56..64 per subject, exclude cactus tent whale from fit and selection",
 };
+pub const NEW_PANEL: &str = "fb5630ca8fe03da38bcae18d5db52836af5ec1004775a009cef046e60a183f82";
+pub const FAMILY_WORDS: &str = "c0a49d35c1fb1a40ba6b0392db1fe5575475ccef2b87552a3d5227f936949274";
+pub const NEW_DRAWINGS: Set = Set {
+    path: "test/imagine/transfer.txt",
+    sha256: "2d8f63298511ed05572a02108ee9eb018b8917ad0244af95a0ad562aadba6833",
+    selector: "56..64 per new subject, exclude entire subjects from fit and selection",
+};
 pub const SPEECH: Set = Set {
     path: crate::ci::CMUDICT_URL,
     sha256: crate::voice_model::DIGEST,
@@ -82,6 +89,7 @@ pub const STROKES: Set = Set {
 pub fn registry() -> Value {
     json!({"plan_commit":PLAN,"sources":[LANGUAGE,SMOKE,SMALL,VILLAGE,TITLES,DRAWINGS,STROKES,SPEECH],
         "quick_draw_test_sha256":PANEL,"speech_test_sha256":WORDS,
+        "transfer":{"plan_commit":crate::transfer::PLAN,"source":NEW_DRAWINGS,"quick_draw_test_sha256":NEW_PANEL,"speech_test_sha256":FAMILY_WORDS,"speech_selector":"FNV-1a32 of smallest family spelling modulo 10 equals zero"},
         "tile_streams":TILE_STREAMS.map(|(name,hash)|json!({"path":format!("build/{name}_sxrom.nes"),"tile_stream_sha256":hash}))})
 }
 pub fn registry_hash() -> String {
@@ -95,18 +103,24 @@ fn verify(set: Set, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-const EMBEDDED: [(Set, &str); 7] = [
+const EMBEDDED: [(Set, &str); 8] = [
     (LANGUAGE, STORIES),
     (SMOKE, SHORT),
     (SMALL, PILOT),
     (VILLAGE, PLACES),
     (TITLES, crate::idea_forge::TITLES),
     (DRAWINGS, crate::imagine::learn::INDEX),
+    (NEW_DRAWINGS, crate::transfer::INDEX),
     (STROKES, crate::graphics_ceiling::INDEX),
 ];
 static SOURCES: LazyLock<Result<(), String>> = LazyLock::new(|| {
     for (set, source) in EMBEDDED {
         verify(set, source.as_bytes())?;
+    }
+    if sha256_hex(include_bytes!("../../../docs/eval-plan-2.md"))
+        != "3aeaaaab64ccd6509c591a86cedd3f50cefa2e679825d10291f361032303cf1a"
+    {
+        return Err("transfer plan changed, register a new plan".into());
     }
     if sha256_hex(include_bytes!("../../../docs/eval-plan.md"))
         != "4d581fda1841abbe3c498076168aacca6af1de2ae80a8ac5f9efe3a355265f46"

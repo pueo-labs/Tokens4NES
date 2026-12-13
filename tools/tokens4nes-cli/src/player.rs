@@ -358,7 +358,7 @@ fn visible_pilot(rom: &[u8], assisted: bool, start: u32) -> Result<(u32, Vec<(u3
     if start == 0
         && (finish != 227
             || actions != [(128, 128), (135, 4), (174, 128), (181, 4), (220, 128)]
-            || bytes != if assisted { 12_716 } else { 108_646 })
+            || bytes != if assisted { 12_704 } else { 138_142 })
     {
         return Err(format!(
             "cold observation receipt changed: {finish} {actions:?} {bytes}"
@@ -415,7 +415,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
         ("comet_dispatch",
             &[(131, 128), (143, 4), (181, 128), (193, 4), (231, 128)][..],
             293,
-            "d87a90eea04c3d844614d1de4b5fe92cbef3b99779cfc85ec320dbdced7fe5a6",
+            "c9593ee6a061725b2664f5531a77b7ec902d91ffd83ebedf57848cc4d6377f56",
         ),
     ] {
         let path = root.join("build").join(crate::kit_rom_name(cart));
@@ -480,7 +480,7 @@ pub fn verify(root: &Path) -> Result<(), String> {
         let expected_delays = if cart == "notice_board" {
             [3, 3, 3, 3, 3, 3, 3, 3]
         } else {
-            [2, 2, 2, 2, 2, 3, 3, 3]
+            [2, 2, 2, 2, 2, 2, 3, 3]
         };
         if delays != expected_delays {
             return Err(format!("{cart} changed visible response times: {delays:?}"));

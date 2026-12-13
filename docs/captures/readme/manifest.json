@@ -1,5 +1,26 @@
 {
   "check": "cargo t4n ci readme-captures",
+  "comet_gate": {
+    "file": "docs/captures/readme/pip.png",
+    "frame": 130,
+    "height": 240,
+    "png_sha256": "651489ad5221cf3f3224e8546bdf1464927d7a091cb68ef3cae4179087a8ae8d",
+    "rom": "comet_dispatch_sxrom.nes",
+    "rom_sha256": "5ee233c53531df0be9818cf4105bec4b9d14435d9d830d9279581abc2246d6c2",
+    "script": [
+      "wait 94",
+      "hold s 2",
+      "wait 34"
+    ],
+    "title": "Comet Dispatch: the catch cue appears over Pip",
+    "width": 256,
+    "zoom": {
+      "file": "docs/captures/readme/4x/pip.png",
+      "height": 960,
+      "png_sha256": "3655afca17b90ac2b3e24b5f47f646377751f9f67db8c99d050026c6923e7466",
+      "width": 1024
+    }
+  },
   "command": "cargo t4n captures readme",
   "emulator": "tokens4nes-cli Rust NES emulator, NTSC, native 256x240 RGB with separate integer 4x views",
   "gallery_zoom": [
@@ -28,9 +49,141 @@
       "width": 1024
     },
     {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-mmc5-cheer.png",
+      "height": 960,
+      "png_sha256": "48911edad4ff29be0ccf6c449a46b70e291dbf4bffe4f5cc3c5214f2c590387e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-mmc5-erase.png",
+      "height": 960,
+      "png_sha256": "3da534b98d7d04169d7e7a9c55c67c6cb499f9c91d35a673b9b3edb9f71025aa",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-mmc5-hum.png",
+      "height": 960,
+      "png_sha256": "e3ce4d9f2dc40e907c2e19c6082e9fdfd7445e2245a418ba7acb583482096e69",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-mmc5-magnify.png",
+      "height": 960,
+      "png_sha256": "af6f35f6f023fe842519b3c0210d1cced950aa1a0fc997b0ef0c4c681c6b99af",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-mmc5-poke.png",
+      "height": 960,
+      "png_sha256": "d0b76806317f5665119ad32308b270bd2e7adab8206d95e622ac45cb18dc82f0",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-mmc5-read.png",
+      "height": 960,
+      "png_sha256": "f4ea2de0307c9c8189fb5ff2890e2f90afef40924b8d164d3d056e829a2e830d",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-mmc5-sketch.png",
+      "height": 960,
+      "png_sha256": "cd0813e783bc418687dd1b43df795a7da7e1051d3e31a8cf1ce1ff838b582cfe",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-mmc5-think.png",
+      "height": 960,
+      "png_sha256": "fa8af1e7f88161cda31c4e5a3b096b2f274da034fecbcd165e4b298e080978ef",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-sxrom-cheer.png",
+      "height": 960,
+      "png_sha256": "48911edad4ff29be0ccf6c449a46b70e291dbf4bffe4f5cc3c5214f2c590387e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-sxrom-erase.png",
+      "height": 960,
+      "png_sha256": "3da534b98d7d04169d7e7a9c55c67c6cb499f9c91d35a673b9b3edb9f71025aa",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-sxrom-hum.png",
+      "height": 960,
+      "png_sha256": "e3ce4d9f2dc40e907c2e19c6082e9fdfd7445e2245a418ba7acb583482096e69",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-sxrom-magnify.png",
+      "height": 960,
+      "png_sha256": "1a2b7769af8c27483e4d46990c674f1881682c39de9fed8469bab203752bb3b0",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-sxrom-poke.png",
+      "height": 960,
+      "png_sha256": "135350c1854356046eacb37a068699ecef094ebac8cc543a1109c91a54f9bacf",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-sxrom-read.png",
+      "height": 960,
+      "png_sha256": "f4ea2de0307c9c8189fb5ff2890e2f90afef40924b8d164d3d056e829a2e830d",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-sxrom-sketch.png",
+      "height": 960,
+      "png_sha256": "bb2efaa25c3843242e2789e1d062f9c667731ea47e0ecb233269d3c5288786ab",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/desk/desk-sxrom-think.png",
+      "height": 960,
+      "png_sha256": "26e10691e9da1c3a20320a2d37673ff94dae39e536108273f6d3b5a89e31a5aa",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-cheer.png",
+      "height": 960,
+      "png_sha256": "9f0857d9f86a496002422d65e8045f92dd8d48eb687284cb30be46f53b9f6899",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-erase.png",
+      "height": 960,
+      "png_sha256": "e302a04bfc68e7993c83f3434a6bb1c8647e405df9cf3b497ee4af947c10bd44",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-magnify.png",
+      "height": 960,
+      "png_sha256": "60e63b17387b5a36162f42fb362c3682b0dad9b1fd5fb9271772858a830299bc",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-poke.png",
+      "height": 960,
+      "png_sha256": "d298e981d15ead28b0ccdd384c58f714bddb4065c3da8a5328bc2e50ef8e9d81",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-read.png",
+      "height": 960,
+      "png_sha256": "dc409d7a951bac492b34037d5834dfd579687b0c568c0ec9b0b1780a0d7af51c",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-rummage.png",
+      "height": 960,
+      "png_sha256": "a2ae1702d0bed9bbf2b6197eed245a535d2136711b290428fbdeeec1e677086b",
+      "width": 1024
+    },
+    {
       "file": "docs/captures/readme/4x/gallery/game-art/comet_dispatch_sxrom.png",
       "height": 960,
-      "png_sha256": "eb9ebdcc252bd1ed17718d99d49f1f31376a4faa6e33dd142af172aa73b4d11d",
+      "png_sha256": "d511b2a7e2a9b66b681fa29066e39373bdc7587f94cfee2b5276ebfae02c3617",
       "width": 1024
     },
     {
@@ -109,6 +262,168 @@
       "file": "docs/captures/readme/4x/gallery/game-art/turtle_sxrom.png",
       "height": 960,
       "png_sha256": "44e00d33b387982dbd20b970b72773e538b47c8a04b4cce4f373566360caffc6",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/game-components/field-cat.png",
+      "height": 960,
+      "png_sha256": "4b75909c1e96ced7238368a8cc1c9abaa5a196f4c0a7f97f685f66c2682241d4",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/game-components/field-pair.png",
+      "height": 960,
+      "png_sha256": "98656f6de085d30001bf20d9174688af5756453e6b75a74bd6f626301fb405e6",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/game-components/fog-horn.png",
+      "height": 960,
+      "png_sha256": "b3551efb2b3059aeb7d86247135b7fd59758d493ef2370c4ea3243d43186eb88",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/game-components/harbor-signal.png",
+      "height": 960,
+      "png_sha256": "fb4d4c90142485f395a6073a5ca37ddd1ccaaae065d051bccdae26eaea016dff",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/idea-forge/mmc5-card-5.png",
+      "height": 960,
+      "png_sha256": "29c8f71e26a274ed3be39ea1bf6cceb971a548f737b022cf61c037492c314970",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/idea-forge/sxrom-card-5.png",
+      "height": 960,
+      "png_sha256": "fe79f9b2631fc2e311dac0e33b2adf1afd01aa2d90d702fc8e1f6196ef371172",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/idea-forge/sxrom-chosen.png",
+      "height": 960,
+      "png_sha256": "a8b356748b981fa43cfd87a7e8c796c16a58e3c22ccbfc14d801d24d20c2993a",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/idea-forge/sxrom-drafting.png",
+      "height": 960,
+      "png_sha256": "388a6b1ac65bbe63417871950c6835a0b976b219442f7d1aa1b7d18019a5244e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/idea-forge/sxrom-gallery.png",
+      "height": 960,
+      "png_sha256": "d3d16aa3f75167d977d116defbc76b5623072ef11f4908a1c67689e63a896dd7",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/idea-forge/sxrom-keyboard.png",
+      "height": 960,
+      "png_sha256": "5f61f1f3bd2a458975f7d4595e04034af5b7a999e3baeac8d11cd6b4025c223f",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/idea-forge/sxrom-planned.png",
+      "height": 960,
+      "png_sha256": "d5b4e74443984777c6d42193fbb2daeb14858e445d3f91d15f6854cefc6cb4d3",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine-refinement/bicycle.png",
+      "height": 960,
+      "png_sha256": "c51395682c223c298eeabe3a30828e7cc023eab7cdb67401f0ef7e55c8294a75",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine-refinement/cat.png",
+      "height": 960,
+      "png_sha256": "fb5de002038b94c4312bb008a8e03af307fc21d4cc85083570ba01d602a67fcb",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine-refinement/whale.png",
+      "height": 960,
+      "png_sha256": "9a14834e6821949bb7ed34272788c8d79bbe12ddacf6fe9c4e4fe23a00f6c4bb",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/a-green-fox-under-a-moon.png",
+      "height": 960,
+      "png_sha256": "d4417a5fd39cda1b3f6c26d7d7d7dfc23c220202a749c741eac0f1421e80f784",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/bicycle.png",
+      "height": 960,
+      "png_sha256": "9ba5a04d7631f1947a05fc721367713e923e479cf5c101b9f5c515d3f4c12940",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/blue-cat.png",
+      "height": 960,
+      "png_sha256": "744dfeb4a2f44339f6834d8d9c45c57b7f13b063511b97a637b04689b1aecfb5",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/cactus.png",
+      "height": 960,
+      "png_sha256": "d2f5b3e9e13c35ec3ab5b07a5a2d8f9c8e6aaf8aa28b5b271762e98e627ec5f9",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/house.png",
+      "height": 960,
+      "png_sha256": "784a8a11aa24a81436aec4d75a447d8aea113e43f9e176a5a29e5582614e2837",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/keyboard.png",
+      "height": 960,
+      "png_sha256": "088cba39a4c2843e57aca69fca150ba11fbc73731ab398f5aa56714c26dde514",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/red-cat.png",
+      "height": 960,
+      "png_sha256": "84f76fa9c03c28daaa3afaa8c7f98be8e47c05a40d38870412263cf39adc4b9e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/small-house.png",
+      "height": 960,
+      "png_sha256": "85c675c273420c7c6741dd6ae69ca8a64a984d245b0a10b5380f076514b61d0c",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/sun-and-moon.png",
+      "height": 960,
+      "png_sha256": "4d74c4f631fa2d1b6addfa09ca9f3ae87ec73b9d81e782fa8188474ccfea10d4",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/sun-beside-moon.png",
+      "height": 960,
+      "png_sha256": "2ca9d5e4da648d2ad3c212369c60ec82b2c5d749c7fd7834983ccd537bb04c9c",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/tent.png",
+      "height": 960,
+      "png_sha256": "e08febd547314f478bc5fd3184dae8ac821ddb24b60d44866deed6c2a3eec18c",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/whale.png",
+      "height": 960,
+      "png_sha256": "55e0ff86a2baa9b92c30ae4028fca362ac64ec2f0d6cdfcaf4c06a7c30f51f57",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/zxq-vortex.png",
+      "height": 960,
+      "png_sha256": "4e3f0284741f4eaa4f395750f2a5614520454e7a7f23f1a36459be90c9c917ca",
       "width": 1024
     },
     {
@@ -288,7 +603,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/tile-study/second_shift-192.png",
       "height": 960,
-      "png_sha256": "3250f8efaf9ef4a8644dbb45bf5250ef77c8cc5db684593644334dce55861f47",
+      "png_sha256": "21c520a0ef06732e0781cff4d0fbcb378436e1316e8244893ca0d2e2dfd08b01",
       "width": 1024
     },
     {
@@ -300,7 +615,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/tile-study/tin_roof-192.png",
       "height": 960,
-      "png_sha256": "89f92236f2a9c06a0f90fdb8ea073fa755ee8a96371a6784775bd019915cfb9f",
+      "png_sha256": "ba2876853d628ac9aa880aaa0ee0ce180dede84ed2ec870b7a1a54cbc20c7c16",
       "width": 1024
     },
     {
@@ -312,7 +627,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/tile-study/turtle-192.png",
       "height": 960,
-      "png_sha256": "fb1dd91ab2f4c2931415648f2509a80e499bb85dcfab54bbeffec51aaaf73d58",
+      "png_sha256": "fc9f2857022b880b811c63ff87e86669fcb777cbf9cf8a689737e2cdd9a52c41",
       "width": 1024
     },
     {
@@ -322,9 +637,117 @@
       "width": 1024
     },
     {
+      "file": "docs/captures/readme/4x/gallery/transfer/ant.png",
+      "height": 960,
+      "png_sha256": "b87db988249f291c9415217f6348b4f2cf09bd45d0b4361ed88d4b1ab431c64e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/axe.png",
+      "height": 960,
+      "png_sha256": "b7a2e0a261758ee2a1286745783b09a38789284a89d3b6ce44300f5b3e5ee275",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/bridge.png",
+      "height": 960,
+      "png_sha256": "8bd488c0790881f87186ce127cb79a0bf07a36678f0dabcfa371a3ad002db1bb",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/bus.png",
+      "height": 960,
+      "png_sha256": "5b33956174a609b20f2c3b4c8cda4f847f4fc653e38e45033a6fac07446baa5c",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/castle.png",
+      "height": 960,
+      "png_sha256": "f0cec7698fcfb1ca2885fead29d5b8eecc24c3ae397bac473c97e42a5b37e86a",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/clock.png",
+      "height": 960,
+      "png_sha256": "48457ad79c72d3389c63e1d713bae4f2ca48cf4e87fb0b999f0fd28452c5cef1",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/dolphin.png",
+      "height": 960,
+      "png_sha256": "35ffcb0e60748437b306d2e572a3e7d9bfbd2be99df1cd681f882b029c0922ee",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/elephant.png",
+      "height": 960,
+      "png_sha256": "5f27c151da4ebfa82dd9cef1cfb49c3aeb09b0bc3071d556e84c148f34a2c848",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/ladder.png",
+      "height": 960,
+      "png_sha256": "f20bf82607d496c8138cf5608ef6079841ecd198956082c94d65a50ea0fd6d48",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/pencil.png",
+      "height": 960,
+      "png_sha256": "1f201b914eedd16b43d8ac21c3fd3d1efc70380cebd11e7812e46971063b90d6",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/snake.png",
+      "height": 960,
+      "png_sha256": "5a8e0825bf7db97c210ed2db082de02ac32445af19a82464abf134fbcb8f9463",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/transfer/train.png",
+      "height": 960,
+      "png_sha256": "58170581471701f1dd5056e211cc876dab52089efeb95cdbcb83d1aaa24427f5",
+      "width": 1024
+    },
+    {
       "file": "docs/captures/readme/4x/gallery/turtle_sxrom.png",
       "height": 960,
       "png_sha256": "7d618dab0d58dfc910146af7fceddbc372650555d0f33ad96a3228b5bf7f028b",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/voice-booth/booth.png",
+      "height": 960,
+      "png_sha256": "932c7ec6c5031111f1d287d70df0a49c5bb37620ad44d11e9fe04fa3329c6476",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/voice-booth/mouth-1.png",
+      "height": 960,
+      "png_sha256": "a57003da0ea2ffdad4c56c06ba5b8be9624068a80f075e74c3602291830265e0",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/voice-booth/mouth-2.png",
+      "height": 960,
+      "png_sha256": "dafb8a5da4b0fe71e169518c1ed82acc8713955e3fad1d2792a8b082274baf65",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/voice-booth/mouth-3.png",
+      "height": 960,
+      "png_sha256": "8ddf4a278e436506fea7f4d55863c7d513819cfe936b596c77b995132aeb0b37",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/voice-booth/mouth-4.png",
+      "height": 960,
+      "png_sha256": "a07187576282cea0389ec6b86a87e738abb9ca925587ff95d50ad389cd956048",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/voice-booth/mouth-5.png",
+      "height": 960,
+      "png_sha256": "b17ae467e15c6ca071c0449c255aaf766f9c49ab42abc6a1393d6698c04e36ab",
       "width": 1024
     }
   ],

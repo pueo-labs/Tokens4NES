@@ -32,6 +32,8 @@ ZP_CD_PTR       = $BE   ; 2-byte NMI scratch pointer ($BE-$BF)
 
 CD_MISSED       = $02C3 ; 0 for a perfect shift, else last missed lane 1..3
 CD_CLOSE        = $02C7 ; a comet was routed in the final gate column
+CD_ARMED        = $02C8 ; early tap in the two columns before the gate
+CD_BEDS         = $02C9 ; three tile offsets: empty, home or still in orbit
 CD_BAND         = $02C4 ; selected radio prompt for this shift
 CD_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
 CD_BOX_COL      = $02C0 ; intermission cursor col
@@ -108,7 +110,7 @@ reset_handler:
     lda cd_shapes,x
     sta PPUDATA
     inx
-    cpx #32
+    cpx #cd_shapes_end-cd_shapes
     bcc @comet_chr
 
     ; Clear NT0
@@ -144,7 +146,7 @@ reset_handler:
     lda #0
     sta ZP_TOP_K
     jsr cd_start_shift
-    lda #$17                        ; pal + hdr + lanes + status
+    lda #$37                        ; pal + hdr + lanes + status + bunks
     sta ZP_CD_DIRTY
 
     bit PPUSTATUS
@@ -170,7 +172,7 @@ cd_main:
 
     ; Consume real-time controller edges (zero latency!)
     lda ZP_CD_PAD_NEW
-    beq @step_comet
+    beq @queued
     pha
     lda #0
     sta ZP_CD_PAD_NEW
@@ -211,17 +213,35 @@ cd_main:
     sta ZP_CD_DIRTY
 
 @chk_fire:
-    ; A ($80): Route comet if player lane matches comet lane AND X in gate [14..21]
     txa
     and #$80
+    bne @tap
+@queued:
+    lda CD_ARMED
     beq @step_comet
+@tap:
     ldy ZP_CD_WAVE
     lda cd_wave_lane,y
     cmp ZP_CD_LANE
-    bne @step_comet
+    beq @aimed
+    lda #0                          ; steering away withdraws an early tap
+    sta CD_ARMED
+    beq @step_comet
+@aimed:
     lda ZP_CD_COMET_X
-    cmp #14
+    cmp #12
     bcc @step_comet
+    cmp #14
+    bcs @catch
+    lda #1
+    sta CD_ARMED
+    bne @step_comet
+@catch:
+    lda #$D6
+    sta CD_BEDS,y
+    lda cd_home_period,y
+    jsr cd_answer
+    lda ZP_CD_COMET_X
     cmp #21
     bne :+
     lda #1
@@ -265,6 +285,10 @@ cd_main:
     clc
     adc #1
     sta CD_MISSED
+    lda #$DA
+    sta CD_BEDS,y
+    lda #$FF
+    jsr cd_answer
     jmp cd_next_wave
 @draw_play:
     lda ZP_CD_DIRTY
@@ -272,8 +296,24 @@ cd_main:
     sta ZP_CD_DIRTY
     jmp cd_main
 
+; A short answer on the second pulse leaves the gate chime intact.
+cd_answer:
+    pha
+    lda #3
+    sta $4015
+    lda #$83
+    sta $4004
+    lda #0
+    sta $4005
+    pla
+    sta $4006
+    lda #$08
+    sta $4007
+    rts
+
 cd_next_wave:
     lda #0
+    sta CD_ARMED
     sta ZP_CD_COMET_X
     sta ZP_CD_TICK
     inc ZP_CD_WAVE
@@ -281,7 +321,7 @@ cd_next_wave:
     cmp #3
     bcs cd_enter_intermission
     lda ZP_CD_DIRTY
-    ora #$05                        ; header/score + lanes
+    ora #$25                        ; header/score + lanes + bunks
     sta ZP_CD_DIRTY
     jmp cd_main
 
@@ -294,7 +334,7 @@ cd_enter_intermission:
     sta ZP_CD_R_TAIL
     sta CD_BOX_COL
     lda ZP_CD_DIRTY
-    ora #$1D                        ; hdr + lanes + clr box + status
+    ora #$3D                        ; hdr + lanes + clr box + status + bunks
     sta ZP_CD_DIRTY
 
     ; Pick a proved shift fact before either narrator runs.
@@ -416,7 +456,7 @@ cd_intermission_loop:
     beq @back
     jsr cd_start_shift
     lda ZP_CD_DIRTY
-    ora #$1D
+    ora #$3D
     sta ZP_CD_DIRTY
 @back:
     jmp cd_main
@@ -467,7 +507,12 @@ cd_intermission_loop:
     jmp cd_main
 
 cd_start_shift:
+    lda #$D2
+    sta CD_BEDS
+    sta CD_BEDS+1
+    sta CD_BEDS+2
     lda #0
+    sta CD_ARMED
     sta ZP_CD_STATE
     sta ZP_CD_LANE
     sta ZP_CD_WAVE
@@ -677,7 +722,9 @@ nmi_handler:
 @chk_status:
     lda ZP_CD_DIRTY
     and #$10
-    beq @chk_lanes
+    bne :+
+    jmp @chk_lanes
+:
     lda ZP_CD_DIRTY
     and #$EF
     sta ZP_CD_DIRTY
@@ -729,15 +776,80 @@ nmi_handler:
     sta PPUADDR
     lda #$C2
     sta PPUADDR
+    lda ZP_CD_STATE
+    beq @hint
+    lda #<str_cd_retry
+    sta ZP_CD_PTR
+    lda #>str_cd_retry
+    bne @hint_done
+@hint:
     lda #<str_cd_ctrl
     sta ZP_CD_PTR
     lda #>str_cd_ctrl
+@hint_done:
     sta ZP_CD_PTR+1
     jsr cd_puts
     jmp @nmi_done
 
     ; Priority 5: Draw 1 orbital lane per NMI (24 bytes -> <= 1,100 cyc!)
 @chk_lanes:
+    lda ZP_CD_DIRTY
+    and #$20
+    beq @lanes
+    lda ZP_CD_DIRTY
+    and #$DF
+    sta ZP_CD_DIRTY
+    bit PPUSTATUS
+    ldx #2
+@bed:
+    lda #$23
+    sta PPUADDR
+    lda cd_bunk_col,x
+    sta PPUADDR
+    lda CD_BEDS,x
+    sta PPUDATA
+    clc
+    adc #1
+    sta PPUDATA
+    lda #$23
+    sta PPUADDR
+    lda cd_bunk_col,x
+    clc
+    adc #32
+    sta PPUADDR
+    lda CD_BEDS,x
+    clc
+    adc #2
+    sta PPUDATA
+    adc #1
+    sta PPUDATA
+    dex
+    bpl @bed
+    lda #$23
+    sta PPUADDR
+    lda #$62
+    sta PPUADDR
+    ldx #0
+    lda ZP_CD_STATE
+    beq @caption
+    inx
+    lda ZP_CD_SCORE
+    beq @caption
+    inx
+    cmp #20
+    bcc @caption
+    inx
+    cmp #30
+    bcc @caption
+    inx
+@caption:
+    lda cd_bed_lo,x
+    sta ZP_CD_PTR
+    lda cd_bed_hi,x
+    sta ZP_CD_PTR+1
+    jsr cd_puts
+    jmp @nmi_done
+@lanes:
     lda ZP_CD_DIRTY
     and #$04
     bne :+
@@ -797,6 +909,35 @@ nmi_handler:
     iny
     cpy #22
     bne @col_lp
+    lda #' '
+    sta PPUDATA
+    lda cd_name1,x
+    sta PPUDATA
+    lda cd_name2,x
+    sta PPUDATA
+    lda cd_name3,x
+    sta PPUDATA
+    ; Put the catch cue directly above the gate. It is independent of
+    ; sound and color. Keep the rail itself clear for the moving flare.
+    lda cd_cue_hi,x
+    sta PPUADDR
+    lda cd_cue_lo,x
+    sta PPUADDR
+    ldy #7
+    cpx ZP_CD_WAVE
+    bne @cue
+    lda ZP_CD_COMET_X
+    cmp #14
+    bcc @cue
+    ldy #15
+@cue:
+    lda cd_cue,y
+    sta PPUDATA
+    dey
+    tya
+    and #7
+    cmp #7
+    bne @cue
     inc CD_DRAW_LANE
     lda CD_DRAW_LANE
     cmp #3
@@ -904,10 +1045,39 @@ cd_pal:
 cd_wave_lane:    .byte 0, 1, 2              ; Deterministic 3-wave orbital sequence
 cd_lane_hi:      .byte $21, $21, $21
 cd_lane_lo:      .byte $02, $62, $C2
+cd_cue_hi:       .byte $20, $21, $21
+cd_cue_lo:       .byte $F2, $52, $B2
+cd_cue:          .byte "        < A PAT>"
+cd_home_period:  .byte $7F,$5C,$48
 
 cd_shapes:
     .byte $00,$80,$48,$3C,$1E,$0E,$04,$00,$00,$00,$00,$08,$0C,$04,$00,$00
     .byte $88,$50,$2C,$1E,$3F,$1E,$0C,$04,$00,$00,$08,$0C,$1E,$0C,$00,$00
+    ; Empty basket, a kitten tucked in, or a star on its next orbit.
+    .byte 0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0
+    .byte 0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0
+    .byte 0,0,$ff,$80,$40,$40,$3f,0, 0,0,0,$7f,$2a,$15,0,0
+    .byte 0,0,$ff,$01,$02,$02,$fc,0, 0,0,0,$fe,$aa,$54,0,0
+    .byte 0,$40,$60,$73,$7f,$7f,$ef,$ef, 0,$40,$60,$73,$7f,$7f,$ef,$ef
+    .byte 0,$02,$06,$ce,$fe,$fe,$f7,$f7, 0,$02,$06,$ce,$fe,$fe,$f7,$f7
+    .byte $fe,$7f,$ff,$80,$40,$40,$3f,0, $ff,$7f,0,$7f,$2a,$15,0,0
+    .byte $7f,$fe,$ff,$01,$02,$02,$fc,0, $ff,$fe,0,$fe,$aa,$54,0,0
+    .byte 0,0,0,0,0,0,0,0, 0,0,1,1,3,7,$3f,7
+    .byte 0,0,0,0,0,0,0,0, 0,0,0,0,$80,$c0,$f8,$c0
+    .byte 0,0,$ff,$80,$40,$40,$3f,0, 3,1,0,$7f,$2a,$15,0,0
+    .byte 0,0,$ff,$01,$02,$02,$fc,0, $80,0,0,$fe,$aa,$54,0,0
+cd_shapes_end:
+cd_bunk_col: .byte 5,15,25
+cd_name1: .byte "PDK"
+cd_name2: .byte "IOI"
+cd_name3: .byte "PTT"
+cd_bed_lo: .byte <cd_waiting,<cd_none,<cd_one_cat,<cd_pair,<cd_purr
+cd_bed_hi: .byte >cd_waiting,>cd_none,>cd_one_cat,>cd_pair,>cd_purr
+cd_waiting: .byte "  BRING THE KITTENS HOME!   ",0
+cd_none:    .byte " ALL THREE STILL IN ORBIT.  ",0
+cd_one_cat: .byte " ONE PURR. TWO STILL ABOVE. ",0
+cd_pair:    .byte " TWO HOME. ONE STAR TO GO.  ",0
+cd_purr:    .byte " ALL THREE ASLEEP BY DAWN.  ",0
 cd_warning_period: .byte $FE,$B8,$90
 cd_prompt_lo: .byte <cd_lost,<cd_mixed,<cd_clean,<cd_rescue
 cd_prompt_hi: .byte >cd_lost,>cd_mixed,>cd_clean,>cd_rescue
@@ -930,13 +1100,14 @@ cd_miss2: .byte "LOST MID. ",0
 cd_miss3: .byte "LOST LOW. ",0
 str_cd_fb: .byte "SHIFT LOGGED.",0
 
-str_cd_title:    .byte "COMET DISPATCH - ORBITAL    ", 0
+str_cd_title:    .byte "COMET DISPATCH   CAT RESCUE ", 0
 str_cd_score:    .byte "SCORE: ", 0
-str_cd_play_on:  .byte "ORBITAL DISPATCH  RADIO: ON ", 0
-str_cd_play_off: .byte "ORBITAL DISPATCH  RADIO: OFF", 0
-str_cd_int_live: .byte "ON AIR... B:SKIP START:FLY  ", 0
-str_cd_int_done: .byte "SHIFT LOGGED (START=NEXT)   ", 0
-str_cd_int_off:  .byte "SHIFT LOGGED (RADIO OFF)    ", 0
+str_cd_play_on:  .byte "A BETWEEN THE BARS  RADIO ON", 0
+str_cd_play_off: .byte "A BETWEEN THE BARS RADIO OFF", 0
+str_cd_int_live: .byte "BEDTIME RADIO      B:SKIP   ", 0
+str_cd_int_done: .byte "SHIFT LOGGED   BEDTIME RADIO", 0
+str_cd_int_off:  .byte "NIGHT LOG          RADIO OFF", 0
 str_cd_ctrl:     .byte "U/D:LANE A:CATCH SEL:RADIO  ", 0
+str_cd_retry:    .byte "START:FLY AGAIN    SEL:RADIO", 0
 
 .include "src/runtime/tokens4nes_rt_bundle.inc"

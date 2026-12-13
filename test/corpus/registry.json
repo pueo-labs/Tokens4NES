@@ -57,5 +57,16 @@
       "path": "build/second_shift_sxrom.nes",
       "tile_stream_sha256": "f10a0bd6c1eef2acef60bdbb0216d995523d542c5cda78e44c2b74c36d844b02"
     }
-  ]
+  ],
+  "transfer": {
+    "plan_commit": "4d5283d579c724e6a599c416c1110963485f925a",
+    "quick_draw_test_sha256": "fb5630ca8fe03da38bcae18d5db52836af5ec1004775a009cef046e60a183f82",
+    "source": {
+      "path": "test/imagine/transfer.txt",
+      "selector": "56..64 per new subject, exclude entire subjects from fit and selection",
+      "sha256": "2d8f63298511ed05572a02108ee9eb018b8917ad0244af95a0ad562aadba6833"
+    },
+    "speech_selector": "FNV-1a32 of smallest family spelling modulo 10 equals zero",
+    "speech_test_sha256": "c0a49d35c1fb1a40ba6b0392db1fe5575475ccef2b87552a3d5227f936949274"
+  }
 }

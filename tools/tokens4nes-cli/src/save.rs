@@ -404,12 +404,24 @@ pub fn png_decode(png: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
         return Err("not a PNG".into());
     }
     let (mut pos, mut w, mut h, mut channels, mut idat) = (8, 0, 0, 0, Vec::new());
-    while pos + 12 <= png.len() {
+    let mut ended = false;
+    while png.len() - pos >= 12 {
         let len = u32::from_be_bytes(png[pos..pos + 4].try_into().unwrap()) as usize;
         let tag = &png[pos + 4..pos + 8];
-        let body = png.get(pos + 8..pos + 8 + len).ok_or("truncated PNG chunk")?;
+        if len > png.len() - pos - 12 {
+            return Err("truncated PNG chunk".into());
+        }
+        let end = pos + 8 + len;
+        let body = &png[pos + 8..end];
+        if crate::nes_emu::crc32_ieee(&png[pos + 4..end]).to_be_bytes() != png[end..end + 4] {
+            return Err("PNG chunk checksum mismatch".into());
+        }
+        if pos == 8 && tag != b"IHDR" {
+            return Err("PNG must start with IHDR".into());
+        }
         match tag {
             b"IHDR" => {
+                if pos != 8 { return Err("duplicate PNG header".into()); }
                 if body.len() != 13 || body[8] != 8 || body[10] != 0 || body[11] != 0 || body[12] != 0 {
                     return Err("only non-interlaced 8-bit PNGs are supported".into());
                 }
@@ -425,13 +437,21 @@ pub fn png_decode(png: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
                 }
             }
             b"IDAT" => idat.extend_from_slice(body),
-            b"IEND" => break,
+            b"IEND" => {
+                if len != 0 || end + 4 != png.len() {
+                    return Err("invalid PNG end or trailing data".into());
+                }
+                ended = true;
+                break;
+            }
+            b"PLTE" => (),
+            _ if tag[0].is_ascii_uppercase() => return Err("unsupported critical PNG chunk".into()),
             _ => {}
         }
         pos += 12 + len;
     }
-    if channels == 0 {
-        return Err("PNG has no IHDR".into());
+    if !ended {
+        return Err("PNG has no IEND".into());
     }
     let stride = w * channels;
     let mut raw = Vec::new();
@@ -803,6 +823,25 @@ mod tests {
         let mut smudged = rgb.clone();
         smudged[3] ^= 0x40;
         assert!(back.set_pixels_from_rgb(&smudged).is_err());
+    }
+
+    #[test]
+    fn png_requires_checked_chunks_and_an_exact_end() {
+        let png = png_encode(1, 1, &[7, 8, 9]).unwrap();
+        for index in [16, 29, 41, png.len() - 1] {
+            let mut damaged = png.clone();
+            damaged[index] ^= 1;
+            assert!(png_decode(&damaged).is_err());
+        }
+        for end in 0..png.len() {
+            assert!(png_decode(&png[..end]).is_err());
+        }
+        let mut duplicate = png.clone();
+        duplicate.splice(33..33, png[8..33].iter().copied());
+        assert!(png_decode(&duplicate).is_err());
+        let mut extra = png;
+        extra.push(0);
+        assert!(png_decode(&extra).is_err());
     }
 
     #[test]

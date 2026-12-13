@@ -2,9 +2,11 @@
 
 Type up to 24 characters with the controller and press Start. The SXROM cartridge turns your words into a 32 by 32 drawing. Each logical pixel covers four by four screen pixels. The NES learns no weights during play. The host fits the weights to drawings and the console uses them to predict the picture.
 
+See [twelve unseen subjects](transfer.md) for the full gallery and the fixed-shape comparison.
+
 | Keyboard | CAT | HOUSE |
 | --- | --- | --- |
-| ![Imagine controller keyboard](captures/imagine/keyboard.png) | ![Gold cat with visible ears and whiskers](captures/imagine/cat.png) | ![Blue house outline](captures/imagine/house.png) |
+| [![Imagine controller keyboard](captures/imagine/keyboard.png)](captures/readme/4x/gallery/imagine/keyboard.png) | [![Gold cat with visible ears and whiskers](captures/imagine/cat.png)](captures/readme/4x/imagine/cat.png) | [![Blue house outline](captures/imagine/house.png)](captures/readme/4x/gallery/imagine/house.png) |
 
 Use the D-pad to select a letter, digit, space or punctuation. A types, B erases, Select cycles four styles and Start draws. B during inference returns to the draft. On the finished picture, A remixes, Start repeats the seed and B returns to editing. A repeated seed reproduces the pixels. Select saves the picture to the cartridge battery. Start with an empty description opens the newest saved picture, and Left and Right step through the others. A restored picture keeps its palette, caption and style, and Start redraws it so it can be remixed. [Save format and export to PNG](save-format.md).
 
@@ -18,13 +20,13 @@ The source is 64 bitmap drawings from each of 58 Quick Draw categories. Each dow
 
 | RED CAT | BLUE CAT | SMALL HOUSE |
 | --- | --- | --- |
-| ![Red variation of the cat](captures/imagine/red-cat.png) | ![Blue variation of the cat](captures/imagine/blue-cat.png) | ![House reduced and centered](captures/imagine/small-house.png) |
+| [![Red variation of the cat](captures/imagine/red-cat.png)](captures/readme/4x/gallery/imagine/red-cat.png) | [![Blue variation of the cat](captures/imagine/blue-cat.png)](captures/readme/4x/gallery/imagine/blue-cat.png) | [![House reduced and centered](captures/imagine/small-house.png)](captures/readme/4x/gallery/imagine/small-house.png) |
 | SUN AND MOON | A GREEN FOX UNDER A MOON | BICYCLE |
-| ![Two separate gold shapes](captures/imagine/sun-and-moon.png) | ![Green subject beneath a blue moon](captures/imagine/a-green-fox-under-a-moon.png) | ![Ambiguous bicycle output with a bright central mass](captures/imagine/bicycle.png) |
+| [![Two separate gold shapes](captures/imagine/sun-and-moon.png)](captures/readme/4x/gallery/imagine/sun-and-moon.png) | [![Green subject beneath a blue moon](captures/imagine/a-green-fox-under-a-moon.png)](captures/readme/4x/gallery/imagine/a-green-fox-under-a-moon.png) | [![Ambiguous bicycle output with a bright central mass](captures/imagine/bicycle.png)](captures/readme/4x/gallery/imagine/bicycle.png) |
 | CACTUS | TENT | WHALE |
-| ![Held-out cactus prompt](captures/imagine/cactus.png) | ![Held-out tent prompt](captures/imagine/tent.png) | ![Held-out whale prompt with a bright central mass](captures/imagine/whale.png) |
+| [![Held-out cactus prompt](captures/imagine/cactus.png)](captures/readme/4x/gallery/imagine/cactus.png) | [![Held-out tent prompt](captures/imagine/tent.png)](captures/readme/4x/gallery/imagine/tent.png) | [![Held-out whale prompt with a bright central mass](captures/imagine/whale.png)](captures/readme/4x/gallery/imagine/whale.png) |
 
-[SUN BESIDE MOON](captures/imagine/sun-beside-moon.png) gives the same pixels as SUN AND MOON, including the placement of both subjects. The [unseen spelling ZXQ VORTEX](captures/imagine/zxq-vortex.png) also produces pixels. Accepting free text is demonstrated. Recognizing arbitrary subjects remains an open model-quality problem. For example, the bicycle lacks two clear wheels, and the whale resembles the bicycle. The full fixed panel preserves both misses.
+[SUN BESIDE MOON](captures/readme/4x/gallery/imagine/sun-beside-moon.png) gives the same pixels as SUN AND MOON, including the placement of both subjects. The [unseen spelling ZXQ VORTEX](captures/readme/4x/gallery/imagine/zxq-vortex.png) also produces pixels. Accepting free text is demonstrated. Recognizing arbitrary subjects remains an open model-quality problem. For example, the bicycle lacks two clear wheels, and the whale resembles the bicycle. The full fixed panel preserves both misses.
 
 The seed-one CAT remix changed 57 of 1,024 logical pixels. The same seed reproduced the complete screen. Controller submission to a verified visible picture took 33 to 107 emulator frames on this panel, with native tile, palette and pattern parity passing.
 

@@ -565,7 +565,103 @@ pub fn check_harbor_edit(rom: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Check the teaching cue and every basket independently of radio text.
+fn check_baskets(rom: &Path) -> Result<(), String> {
+    let trace = run_nes_rom(
+        rom,
+        RunConfig {
+            max_frames: 180,
+            watch_ram: Some((0xb3, 0xb3)),
+            ..Default::default()
+        },
+    )?;
+    let crossing = |column| {
+        trace
+            .ram_writes
+            .iter()
+            .find(|&&(_, _, v)| v == column)
+            .map(|&(f, _, _)| f)
+            .ok_or("missing first approach")
+    };
+    let gate = crossing(14)?;
+    let before = crossing(12)?;
+    let cue = play(rom, &[], gate + 6, None)?;
+    if !cue.nametable[0xf2..].starts_with(b">TAP A <") || cue.cpu_ram[0xb5] != 0 {
+        return Err(format!("gate cue absent at frame {}", gate + 6));
+    }
+    for (label, presses, score) in [
+        ("buffer", vec![(before + 1, 128)], 10),
+        ("too early", vec![(before - 4, 128)], 0),
+        ("withdraw", vec![(before + 1, 128), (before + 4, 4)], 0),
+        ("wrong lane", vec![(before - 4, 4), (before + 1, 128)], 0),
+    ] {
+        let r = play(rom, &presses, gate + 7, None)?;
+        if r.cpu_ram[0xb5] != score || r.cpu_ram[0x2c8] != 0 {
+            return Err(format!(
+                "Comet {label} scored {} at {gate}",
+                r.cpu_ram[0xb5]
+            ));
+        }
+    }
+    for bits in 0..8u8 {
+        let mut route = vec![(95, 32)];
+        let mut next = gate;
+        for lane in 0..3 {
+            if bits & (1 << lane) != 0 {
+                route.push((next + 7, 128));
+                next += 49;
+            } else {
+                next += 66;
+            }
+            if lane < 2 {
+                route.push((next - 32, 4));
+            }
+        }
+        let r = play(rom, &route, 330, None)?;
+        let score = bits.count_ones() as usize;
+        let caption = [
+            "ALL THREE STILL IN ORBIT.",
+            "ONE PURR. TWO STILL ABOVE.",
+            "TWO HOME. ONE STAR TO GO.",
+            "ALL THREE ASLEEP BY DAWN.",
+        ][score];
+        if !r.tokens.is_empty()
+            || r.cpu_ram[0xb5] as usize != score * 10
+            || !String::from_utf8_lossy(&r.nametable[0x362..0x37e]).contains(caption)
+            || r.max_nmi_cyc > 1700
+        {
+            return Err(format!(
+                "Comet outcome {bits:03b} failed at {gate} with {route:?}, score {}, peak {}, {:?}",
+                r.cpu_ram[0xb5],
+                r.max_nmi_cyc,
+                String::from_utf8_lossy(&r.nametable[0x362..0x37e])
+            ));
+        }
+        for lane in 0..3 {
+            let pos = 0x305 + 10 * lane;
+            let tile = if bits & (1 << lane) != 0 { 0xd6 } else { 0xda };
+            if r.nametable[pos..pos + 2] != [tile, tile + 1]
+                || r.nametable[pos + 32..pos + 34] != [tile + 2, tile + 3]
+            {
+                return Err(format!("wrong bed for lane {lane}, outcome {bits:03b}"));
+            }
+        }
+        route.push((340, 16));
+        let fresh = play(rom, &route, 362, None)?;
+        if fresh.cpu_ram[0xb5] != 0
+            || fresh.cpu_ram[0x2c8] != 0
+            || !(0..3).all(|i| fresh.nametable[0x305 + 10 * i] == 0xd2)
+            || !String::from_utf8_lossy(&fresh.nametable[0x362..0x37e])
+                .contains("BRING THE KITTENS HOME!")
+        {
+            return Err(format!("stale basket or score after {bits:03b}"));
+        }
+    }
+    println!("Comet gate cue, early input, withdrawal, eight outcomes and clean retries passed");
+    Ok(())
+}
 pub fn check_comet_rescue(rom: &Path, reference: &mut IntTransformer) -> Result<(), String> {
+    check_baskets(rom)?;
     // The launch frames come from the cartridge's own gate crossing.
     let fast = [(132, 128), (140, 4), (182, 128), (190, 4), (232, 128)];
     let mut near = fast[..4].to_vec();
