@@ -171,6 +171,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   imagine fetch <directory> | train <directory> <new-model> | grade <directory> <model> | refine <directory> <new-model>
   graphics-ceiling <drawing-directory> <out-directory>
             Fetch pinned Quick Draw strokes and score oracle encodings per NES format (E1, #77)
+  raster-controls <drawing-directory>   Compare E2 training sketches and fixed controls
   raster-bench <drawing-directory> [--out report.json] [--work-dir dir] [--limit n]
             Time the 6502 stroke rasterizer on held-out drawings with pixel parity (E2, #77)
   voice-study <CMUdict>
@@ -1158,6 +1159,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
             [dir, out] => graphics_ceiling::run(Path::new(dir), Path::new(out)),
             _ => Err("graphics-ceiling <drawing-directory> <out-directory>".into()),
         },
+        "raster-controls" => raster_bench::controls::run(&args[1..]),
         "raster-bench" => raster_bench::run(&args[1..]),
         "console-bench" => console_bench::run(Path::new("."), &args[1..]),
         "player-check" => player::verify(Path::new(".")),

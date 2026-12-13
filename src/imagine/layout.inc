@@ -1,5 +1,5 @@
 ; Interpret placement words independently from the learned pixel decoder.
-; layout 0 full, 1 small, 2 beside, 3 above, 4 under, 5 left, 6 right.
+; layout 0 full, 1 small, 2 beside, 3 above, 4 under, 5 left, 6 right, 7 pair, 8 trio, 9 quartet.
 prepare_layout:
     lda #0
     sta layout
@@ -29,7 +29,7 @@ prepare_layout:
     bcs @split
     ldy opidx
     iny
-    cpy #4
+    cpy #7
     bne @op
 @next:
     inx
@@ -58,7 +58,7 @@ prepare_layout:
     bcs @unary
     ldy opidx
     iny
-    cpy #3
+    cpy #9
     bne @prefix
     rts
 @unary:
@@ -92,6 +92,11 @@ match_word:
     rts
 
 compose:
+    lda opidx
+    cmp #4
+    bcs :+
+    sta hue
+:
     lda part
     bne :+
     lda hue
@@ -188,6 +193,11 @@ compose:
 :
     dec row
     bne @shrink_row
+    lda layout
+    cmp #7
+    bcc :+
+    jsr repeat_patch
+:
     lda second_start
     beq @ready
     lda part
@@ -206,14 +216,129 @@ relation_and:.asciiz " AND "
 relation_beside:.asciiz " BESIDE "
 relation_above:.asciiz " ABOVE "
 relation_under:.asciiz " UNDER "
-rel_lo:.byte <relation_and,<relation_beside,<relation_above,<relation_under
-rel_hi:.byte >relation_and,>relation_beside,>relation_above,>relation_under
-relations:.byte 2,2,3,4
+relation_next:.asciiz " NEXT TO "
+relation_over:.asciiz " OVER "
+relation_below:.asciiz " BELOW "
+rel_lo:.byte <relation_and,<relation_beside,<relation_above,<relation_under,<relation_next,<relation_over,<relation_below
+rel_hi:.byte >relation_and,>relation_beside,>relation_above,>relation_under,>relation_next,>relation_over,>relation_below
+relations:.byte 2,2,3,4,2,3,4
+.assert rel_hi-rel_lo = 7 .and relations-rel_hi = 7 .and *-relations = 7, error, "relation tables disagree"
 small_word:.asciiz "SMALL "
 left_word:.asciiz "LEFT "
 right_word:.asciiz "RIGHT "
-unary_lo:.byte <small_word,<left_word,<right_word
-unary_hi:.byte >small_word,>left_word,>right_word
-unary_mode:.byte 1,5,6
-mini_x:.byte 0,0,8,8,0,16,8,8,8,8,0,0,16,16
-mini_y:.byte 0,0,8,8,8,8,0,16,16,0,8,8,8,8
+two_word:.asciiz "TWO "
+three_word:.asciiz "THREE "
+four_word:.asciiz "FOUR "
+two_digit:.asciiz "2 "
+three_digit:.asciiz "3 "
+four_digit:.asciiz "4 "
+unary_lo:.byte <small_word,<left_word,<right_word,<two_word,<three_word,<four_word,<two_digit,<three_digit,<four_digit
+unary_hi:.byte >small_word,>left_word,>right_word,>two_word,>three_word,>four_word,>two_digit,>three_digit,>four_digit
+unary_mode:.byte 1,5,6,7,8,9,7,8,9
+.assert unary_hi-unary_lo = 9 .and unary_mode-unary_hi = 9 .and *-unary_mode = 9, error, "prefix tables disagree"
+mini_x:.byte 0,0,8,8,0,16,8,8,8,8,0,0,16,16,0,0,8,0,0,0
+mini_y:.byte 0,0,8,8,8,8,0,16,16,0,8,8,8,8,8,0,0,0,0,0
+
+; Look only inside this clause. An ink word with no subject remains text.
+; opidx is free once the placement instruction has been decoded.
+prepare_subject:
+    ldx first_start
+    lda txt,x
+    cmp #'A'
+    bne @inks
+    inx
+    cpx limit
+    bcs @inks
+    lda txt,x
+    cmp #' '
+    bne @inks
+    inx
+    cpx limit
+    bcs @inks
+    stx first_start
+@inks:
+    ldy #0
+@try:
+    sty opidx
+    lda color_lo,y
+    sta layout_ptr
+    lda color_hi,y
+    sta layout_ptr+1
+    ldx first_start
+    jsr match_word
+    bcc @next
+    cpx limit
+    bcs @next
+    stx first_start
+    jmp @plural
+@next:
+    ldy opidx
+    iny
+    cpy #4
+    bne @try
+    sty opidx                       ; 4 means use the learned ink
+@plural:
+    lda layout
+    cmp #7
+    bcc @done
+    lda limit
+    sec
+    sbc first_start
+    cmp #4
+    bcc @done
+    ldx limit
+    lda txt-1,x
+    cmp #'S'
+    bne @done
+    lda txt-2,x
+    cmp #'S'
+    beq @done
+    cmp #'U'
+    beq @done
+    dec limit
+@done:
+    rts
+red_word:.asciiz "RED "
+gold_word:.asciiz "GOLD "
+green_word:.asciiz "GREEN "
+blue_word:.asciiz "BLUE "
+color_lo:.byte <red_word,<gold_word,<green_word,<blue_word
+color_hi:.byte >red_word,>gold_word,>green_word,>blue_word
+
+; Copy an already reduced patch. Each 8-row half spans exactly one page.
+; All origins fall on a palette quadrant boundary.
+.macro copy_patch source, dest
+    .local rows, cols
+    ldx #0
+rows:
+    ldy #16
+cols:
+    lda final_pixels+source,x
+    sta final_pixels+dest,x
+    lda final_pixels+source+256,x
+    sta final_pixels+dest+256,x
+    inx
+    dey
+    bne cols
+    txa
+    clc
+    adc #16
+    tax
+    bne rows
+.endmacro
+repeat_patch:
+    cmp #8
+    bcs repeat_more
+    copy_patch 256,272
+    rts
+repeat_more:
+    bne repeat_four
+    copy_patch 8,512
+    jmp repeat_last
+repeat_four:
+    copy_patch 0,16
+    copy_patch 0,512
+repeat_last:
+    copy_patch 512,528
+    rts
+.delmacro copy_patch

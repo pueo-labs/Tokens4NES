@@ -1827,7 +1827,14 @@ fn imagine(emu: &mut dyn Emu, case: &Case) -> Outcome {
     if pixels.len() != 256 {
         return Err("imagine fixture must hold 256 tiles".into());
     }
-    let buttons = ["right", "right", "a", "left", "left", "a", "down", "down", "right", "right", "right", "a", "start"];
+    let (buttons, draft): (&[&str], &str) = match case.mode.as_str() {
+        "imagine" => (&["right", "right", "a", "left", "left", "a", "down", "down", "right", "right", "right", "a", "start"], "CAT"),
+        "example-pair" => (&["b"], "TWO BLUE CATS"),
+        "example-night" => (&["select", "b"], "GOLD MOON OVER BLUE CAT"),
+        "example-trio" => (&["select", "select", "b"], "THREE RED HOUSES"),
+        "example-four" => (&["select", "select", "select", "b"], "FOUR GREEN FROGS"),
+        _ => return Err("unknown Imagine case".into()),
+    };
     loop {
         emu.advance(1)?;
         let frame = emu.frame();
@@ -1837,8 +1844,11 @@ fn imagine(emu: &mut dyn Emu, case: &Case) -> Outcome {
         {
             mask = keys(k);
         }
+        if draft != "CAT" && (117..120).contains(&frame) {
+            mask = keys("start");
+        }
         emu.pad(mask)?;
-        if frame == 115 && emu.bytes(Mem::Ppu, 0x2103, 3)? != b"CAT" {
+        if frame == 115 && emu.bytes(Mem::Ppu, 0x2103, draft.len())? != draft.as_bytes() {
             return done(4, "incorrect visible draft");
         }
         if frame == 240 {

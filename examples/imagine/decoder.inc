@@ -31,6 +31,7 @@ game_boot:
     jsr editor
 main:
     jsr im_companion
+    jsr book_sound
     jsr im_ram_idle
     jsr vblank
     jsr im_ram_on
@@ -51,6 +52,8 @@ main:
     lda edge
     and #$40
     beq @busy
+    lda #0
+    sta book_page
     jsr editor
     jmp @show
 @busy:
@@ -69,9 +72,15 @@ main:
     jsr hexprint
     jmp @show
 @view:
+    jsr book_turn
+    bcc :+
+    jmp @show
+:
     lda edge
     and #$40
     beq :+
+    lda #0
+    sta book_page
     jsr editor
     jmp @show
 :
@@ -148,6 +157,7 @@ editor:
     label_at $2283,keys_help
     label_at $22A3,send_help
     label_at $2303,view_help
+    label_at $2323,sample_help
     ldx #0
 @row:
     txa
@@ -232,7 +242,16 @@ edit_input:
     and #$40
     beq :+
     lda length
-    beq :+
+    bne @erase
+    jsr load_example
+    lda seed
+    clc
+    adc #1
+    sta book_page
+    jmp @draw
+@erase:
+    lda #0
+    sta book_page
     dec length
 :
     lda edge
@@ -253,6 +272,8 @@ edit_input:
     lda #' '
 :
     sta txt,x
+    lda #0
+    sta book_page
     inc length
 @draw:
     lda edge
@@ -540,6 +561,10 @@ gallery:
 @attrs_done:
     lda #0
     sta row
+    lda book_page
+    beq :+
+    jmp book_caption
+:
     ldx #0
     lda #25
     sta ypos
@@ -717,6 +742,7 @@ title:.asciiz "IMAGINE / PIXEL STUDIO"
 caption_label:.asciiz "DESCRIPTION / 24 CHAR MAX"
 keys_help:.asciiz "A TYPE   B ERASE   _ SPACE"
 send_help:.asciiz "START DRAW   SELECT STYLE"
+sample_help:.asciiz "BLANK: B STORY  START LOAD"
 view_help:.asciiz "PICTURE: B EDIT  A REMIX"
 ink_label:.asciiz "INK PASS "
 legend:.byte "A REMIX","B EDIT "
@@ -758,3 +784,30 @@ atlas:
     .endrepeat
   .endrepeat
 .endrepeat
+
+; Empty draft only. Select changes the style and its example. Samples use
+; the ordinary caption buffer, so every letter can be edited before drawing.
+load_example:
+    ldx seed
+    lda example_lo,x
+    sta ptr
+    lda example_hi,x
+    sta ptr+1
+    ldy #0
+@letter:
+    lda (ptr),y
+    beq @done
+    sta txt,y
+    iny
+    cpy #24
+    bne @letter
+@done:
+    sty length
+    rts
+example_lo:.byte <twins,<night,<town,<pond
+example_hi:.byte >twins,>night,>town,>pond
+twins:.asciiz "TWO BLUE CATS"
+night:.asciiz "GOLD MOON OVER BLUE CAT"
+town:.asciiz "THREE RED HOUSES"
+pond:.asciiz "FOUR GREEN FROGS"
+.include "examples/imagine/book.inc"

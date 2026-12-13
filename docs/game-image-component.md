@@ -37,6 +37,8 @@ Follow the [example cartridge entry point](../examples/game_image/rom.s) to link
 | `image::first_hue`, `image::hue` | Values from 0 through 3 select ink ramps for the first and last subject. For a single subject they match. The game chooses palette entries for each ramp. |
 | `jsr image::cancel` | Stops further decoding and sets mode to zero. The game owns the last published display and can discard a partially uploaded replacement. |
 
+The shared [layout parser](imagine.md#placement-and-color) handles counts, changes in word order and explicit inks. Counted subjects use a single decoder pass. The final step copies the reduced shape into up to four positions. The picture book and its sound cues live only in the Imagine example.
+
 Treat A, X, Y and flags as scratch across calls except for the documented carry result. Start and step both do foreground computation. Keep input polling and VRAM writes in game code and schedule PPU transfers during vblank. The [example caller](../examples/game_image/field_notes.inc) packs each 4 by 4 block into an 8 by 8 NES tile by doubling its samples on both axes. It prepares each tile during display and transfers 16 bytes per vblank to an unreferenced CHR page. After all 64 tiles are ready it publishes the nametable and palette in one vblank.
 
 ## Memory and mapper contract

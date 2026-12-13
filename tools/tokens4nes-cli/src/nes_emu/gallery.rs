@@ -641,6 +641,32 @@ pub fn check_imagine(root: &Path, shots: Option<&Path>) -> Result<(), String> {
     if empty.ram[0x10] != 0 {
         return Err("empty gallery left the editor".into());
     }
+    // A story page saves the editable drawing. A restored slot should never
+    // intercept the player's directional input as a story choice.
+    let mut story = boot(&rom, None, false)?;
+    step(&mut story, 0, 40)?;
+    tap(&mut story, 64)?;
+    tap(&mut story, 16)?;
+    wait(&mut story)?;
+    tap(&mut story, 4)?;
+    wait(&mut story)?;
+    let moon = picture_crop(&story);
+    tap(&mut story, 32)?;
+    wait_note(&mut story, "SAVED 01")?;
+    let mut restored = boot(&rom, Some(&story.prg_ram), false)?;
+    step(&mut restored, 0, 40)?;
+    tap(&mut restored, 16)?;
+    wait(&mut restored)?;
+    wait_note(&mut restored, "SLOT 01")?;
+    tap(&mut restored, 4)?;
+    if restored.ram[0x10] != 2 || picture_crop(&restored) != moon {
+        return Err("saved moon scene changed on Down".into());
+    }
+    tap(&mut restored, 64)?;
+    step(&mut restored, 0, 10)?;
+    if !restored.nametable[0x103..].starts_with(b"GOLD MOON OVER BLUE CAT ") {
+        return Err("restored story page lost its editable caption".into());
+    }
     let cycles = a.cycles / CYCLES_PER_FRAME;
     println!(
         "save check imagine: CAT and its remix saved to slots 01 and 02, exported PNGs equal both displayed pictures pixel for pixel, a power-cycled console redrew both, repeated CAT and browsed back to the newest, a damaged slot 02 was refused (BAD 02) with CAT kept on screen, empty gallery reported ({cycles} frames in the first session)"

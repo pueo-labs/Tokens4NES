@@ -157,11 +157,11 @@ Controls: Title: Select picks the learned or rules partner, Start plays. Left/Ri
 Try: Play a match with each partner.
 
 ### Imagine (`imagine_sxrom`)
-Type a short description and the cartridge draws it.
+Draw a picture or help Pip find Dot in a game of hide-and-seek.
 
-Controls: A types, B erases, Select changes style, Start draws. While it draws, A pokes Nib at the bottom right. On the picture, A remixes, B edits the text and Select saves it to the battery. Start with an empty description opens the newest saved picture; Left and Right step through the others.
+Controls: On an empty draft B loads the story. Start draws. A types, B erases and Select changes style. While it draws, A pokes Nib at the bottom right. On the picture, A remixes, B edits the text and Select saves it to the battery. Start with an empty description opens the newest saved picture; Left and Right step through the others.
 
-Try: Watch Nib show the step while it draws. Save a few pictures, power off and on, then check the pictures are still there.
+Try: From power on, tap B then Start. Press Down on the first page. Listen and look for a clue. Choose Up for town or Down for the pond. To make your own version, press B on a picture, change the caption and draw it again.
 
 ### Idea Forge (`idea_forge_sxrom`, `_mmc5`)
 Ten game idea cards from a seed; a small model drafts each title (about 20 minutes on SXROM, 15 on MMC5).

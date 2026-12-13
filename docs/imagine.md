@@ -10,9 +10,49 @@ See [twelve unseen subjects](transfer.md) for the full gallery and the fixed-sha
 
 Use the D-pad to select a letter, digit, space or punctuation. A types, B erases, Select cycles four styles and Start draws. B during inference returns to the draft. On the finished picture, A remixes, Start repeats the seed and B returns to editing. A repeated seed reproduces the pixels. Select saves the picture to the cartridge battery. Start with an empty description opens the newest saved picture, and Left and Right step through the others. A restored picture keeps its palette, caption and style, and Start redraws it so it can be remixed. [Save format and export to PNG](save-format.md).
 
+## Pip and Dot
+
+Pip and Dot are playing hide-and-seek. Pip hears a splash, then a meow. Which way would you go?
+
+From power on, tap **B** on the empty keyboard, then **Start**. Press **Down** to turn the page. At the fork, **Up** searches town and **Down** heads straight for the pond. The words carry the clue even with the sound off. On the last page, Down starts another round.
+
+| Hide and seek | Which way? |
+| --- | --- |
+| [![Two blue cats play hide-and-seek](captures/imagine/sample-1.png)](captures/readme/4x/gallery/imagine/sample-1.png) | [![Pip under the moon, deciding between town and pond](captures/imagine/sample-2.png)](captures/readme/4x/gallery/imagine/sample-2.png) |
+
+<details>
+<summary>See where both paths lead</summary>
+
+| Town | Pond | Reunion |
+| --- | --- | --- |
+| [![Wet paw prints at the three houses](captures/imagine/sample-3.png)](captures/readme/4x/gallery/imagine/sample-3.png) | [![Four green frogs meow in a row](captures/imagine/sample-4.png)](captures/readme/4x/gallery/imagine/sample-4.png) | [![Dot has taught the class to meow](captures/imagine/reunion.png)](captures/readme/4x/gallery/imagine/reunion.png) |
+
+The detour supplies a second clue. The four notes at the pond come back in reverse at the reunion. Both routes end on the same picture. The controller replay reads the words from sprite memory, checks the note commands and counts the sprites on each scanline through the restart.
+
+</details>
+
+**Make it yours.** Press B on any page to edit its prompt. Change TWO BLUE CATS to TWO BLUE CARS, or draw a moon over a house. Select on a finished picture saves its drawing, style and editable prompt. Opening a saved picture returns to the ordinary gallery. Select on a blank keyboard before B previews another chapter.
+
+The five pages, choices, short tunes and captions are written into the cartridge. The pixel decoder draws the subjects. The story still makes sense when the drawing is ambiguous.
+
+## Placement and color
+
+Try these paired descriptions. The first pair swaps the inks while keeping both cat outlines. The second pair describes the same scene in two different orders.
+
+| First description | Second description |
+| --- | --- |
+| [![Red cat next to blue cat](captures/imagine/red-cat-next-to-blue-cat.png)](captures/readme/4x/gallery/imagine/red-cat-next-to-blue-cat.png) | [![Blue cat beside red cat](captures/imagine/blue-cat-beside-red-cat.png)](captures/readme/4x/gallery/imagine/blue-cat-beside-red-cat.png) |
+| [![Gold moon above blue cat](captures/imagine/gold-moon-above-blue-cat.png)](captures/readme/4x/gallery/imagine/gold-moon-above-blue-cat.png) | [![Blue cat below gold moon](captures/imagine/blue-cat-below-gold-moon.png)](captures/readme/4x/gallery/imagine/blue-cat-below-gold-moon.png) |
+
+- Start a single subject with TWO, THREE, FOUR or the corresponding digit. The cart draws one reduced subject, then copies it into a pair, triangle or square. SMALL, LEFT and RIGHT place a single reduced subject.
+- For two subjects use AND, BESIDE, NEXT TO, ABOVE, OVER, UNDER or BELOW. Each side can have its own RED, GOLD, GREEN or BLUE ink. A leading article A is optional.
+- Use one placement instruction. Binary relations take precedence over counts. For counted words of at least four characters the cart drops a final S unless the word ends in SS or US. Try singular nouns for irregular plurals.
+
+The 31 typed prompts include difficult results. [Three birds](captures/readme/4x/gallery/imagine/three-red-birds.png) and [four trees](captures/readme/4x/gallery/imagine/four-green-trees.png) have the intended count, yet their outlines are hard to read. We chose houses and frogs for the book after looking at the frames. Those are curated examples. The [stroke controls](stroke-controls.md) test a different representation.
+
 ## What the model learned
 
-The training utility fits a shared set of signed coefficients for 1,024 intensity predictions and four ink scores. It hashes whole words and adjacent characters, so the keyboard accepts novel spellings and combinations. A typed word can change every pixel. A small layout routine recognizes SMALL, LEFT, RIGHT, AND, BESIDE, ABOVE and UNDER. A two-subject prompt runs the learned decoder independently for each clause, then the cartridge places both results. The scaler, layout rules and NES palette ramps are authored. The pixel decoder is trained for this cartridge.
+The training utility fits a shared set of signed coefficients for 1,024 intensity predictions and four ink scores. It hashes whole words and adjacent characters, so the keyboard accepts novel spellings and combinations. A typed word can change every pixel. A small layout routine separates explicit ink and placement instructions from subject features. A two-subject prompt runs the learned decoder independently for each clause, then the cartridge places both results. The scaler, layout rules and NES palette ramps are authored. The pixel decoder is trained for this cartridge.
 
 The source is 64 bitmap drawings from each of 58 Quick Draw categories. Each downloaded prefix is pinned by object generation, length and SHA-256. Training uses the first 48 drawings of 55 categories. Cactus, tent and whale are excluded entirely from training. A contour representative and the class average give the training target its outline and shading. Host augmentation supplies labeled colors and four pen styles. Drawing data is by Quick Draw participants, collected by Google and made available under CC BY 4.0. [Dataset, attribution and license](https://github.com/googlecreativelab/quickdraw-dataset) and [pinned source index](../test/imagine/sources.txt).
 
@@ -28,7 +68,7 @@ The source is 64 bitmap drawings from each of 58 Quick Draw categories. Each dow
 
 [SUN BESIDE MOON](captures/readme/4x/gallery/imagine/sun-beside-moon.png) gives the same pixels as SUN AND MOON, including the placement of both subjects. The [unseen spelling ZXQ VORTEX](captures/readme/4x/gallery/imagine/zxq-vortex.png) also produces pixels. Accepting free text is demonstrated. Recognizing arbitrary subjects remains an open model-quality problem. For example, the bicycle lacks two clear wheels, and the whale resembles the bicycle. The full fixed panel preserves both misses.
 
-The seed-one CAT remix changed 57 of 1,024 logical pixels. The same seed reproduced the complete screen. Controller submission to a verified visible picture took 33 to 107 emulator frames on this panel, with native tile, palette and pattern parity passing.
+The seed-one CAT remix changed 57 of 1,024 logical pixels. The same seed reproduced the complete screen. Controller submission to a verified visible picture took 33 to 67 emulator frames on this panel, with native tile, palette and pattern parity passing.
 
 The quality bench scores silhouette intersection over union against the last eight drawings of each subject. A score of 1 means identical foreground pixels. Each reference drawing is resampled to 26 by 26 and centered. Drawing ink starts at level 40 of 255. Any nonzero decoder pixel counts as foreground. The fixed control uses the same silhouette for every prompt, keeping positions inked in at least one quarter of training images. The retrieval control compares caption features and selects a single central training drawing from the closest class. All three use the same test images.
 
@@ -56,6 +96,6 @@ cli imagine grade "$work/drawings" "$work/decoder"
 cli mesen-imagine "$work/decoder" --mesen /path/to/Mesen
 ```
 
-Open `build/imagine_sxrom.nes` to play. Only the fetch step needs the drawing server. The emulator bench types each prompt from cold boot, checks every visible tile, palette quadrant and CHR atlas bitplane, and exercises repeat, remix and cancel. MesenCE independently types CAT, reads the displayed tiles and rejects a wrong expected tile. CI rebuilds the decoder and compares the full panel, grade and screenshot directory to the checked-in versions. [Per-prompt timing and pixel, screen, model and ROM hashes](imagine-pixels.json) and [cartridge math](math.md#imagine-pixel-decoder).
+Open `build/imagine_sxrom.nes` to play. Only the fetch step needs the drawing server. The emulator bench types each prompt from cold boot, checks every visible tile, palette quadrant and CHR atlas bitplane, and exercises repeat, remix and cancel. MesenCE independently types CAT, opens four story examples, checks each canvas and rejects a wrong expected tile. CI rebuilds the decoder and compares the full panel, grade and screenshot directory to the checked-in versions. [Per-prompt timing and pixel, screen, model and ROM hashes](imagine-pixels.json) and [cartridge math](math.md#imagine-pixel-decoder).
 
 The [follow-up training comparison](imagine-refinement.md) reuses these weights, input drawings and gallery as its baseline.

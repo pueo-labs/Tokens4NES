@@ -1302,26 +1302,33 @@ fn native_fixture(root: &Path, name: &str, model: &[u8], work: &Path) -> Result<
     Ok(path)
 }
 
-/// Compare the independent emulator's displayed CAT canvas with the integer decoder.
+/// Compare a typed canvas and all four controller examples in MesenCE.
 pub fn run_imagine(root: &Path, binary: &Path, model: &Path) -> Result<(), String> {
     let weights = crate::imagine::load(model)?;
-    let img = crate::imagine::learn::picture(&weights, "CAT", 0);
-    let mut tiles = Vec::with_capacity(256);
-    for y in 0..16 {
-        for x in 0..16 {
-            let i = y * 64 + x * 2;
-            let p = &img.pixels;
-            tiles.push(p[i] | p[i+1]<<2 | p[i+32]<<4 | p[i+33]<<6);
-        }
-    }
     let scratch = RunDirectory::create(&root.join("build"))?;
     let rom=native_fixture(root,"imagine_sxrom.nes",&weights,&scratch.0)?;
-    for (name, code, reason) in [("cat",0,"256 exact visible tiles"),("wrong",3,"wrong visible tile")] {
+    for (name, mode, prompt, seed) in [
+        ("cat", "imagine", "CAT", 0),
+        ("wrong", "imagine", "CAT", 0),
+        ("pair", "example-pair", "TWO BLUE CATS", 0),
+        ("night", "example-night", "GOLD MOON OVER BLUE CAT", 1),
+        ("trio", "example-trio", "THREE RED HOUSES", 2),
+        ("four", "example-four", "FOUR GREEN FROGS", 3),
+    ] {
+        let (code, reason) = if name == "wrong" { (3,"wrong visible tile") } else { (0,"256 exact visible tiles") };
+        let p = crate::imagine::learn::picture(&weights, prompt, seed).pixels;
+        let mut tiles = Vec::with_capacity(256);
+        for y in 0..16 {
+            for x in 0..16 {
+                let i = y * 64 + x * 2;
+                tiles.push(p[i] | p[i+1]<<2 | p[i+32]<<4 | p[i+33]<<6);
+            }
+        }
         let expect = scratch.0.join(format!("{name}.pixels"));
         if code != 0 { tiles[0] ^= 1; }
         fs::write(&expect,&tiles).map_err(|e| e.to_string())?;
         let run = run_mesen_case(binary,&rom,
-            Script::Imagine,"imagine",&expect,None,420,30,None,name,
+            Script::Imagine,mode,&expect,None,420,30,None,name,
             &scratch.0.join(format!("{name}.receipt")))?;
         if run.exit_code != code || run.receipt.trim() != reason {
             return Err(format!("Imagine {name}: {} {}",run.exit_code,run.receipt));

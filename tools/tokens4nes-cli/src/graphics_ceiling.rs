@@ -569,7 +569,7 @@ fn breaks(reference: &[u8], output: &[u8]) -> (usize, usize) {
     (broken, total)
 }
 
-fn score(reference: &[u8], output: &[u8]) -> [f64; 6] {
+pub(crate) fn score(reference: &[u8], output: &[u8]) -> [f64; 6] {
     let (mut both, mut either, mut ref_ink, mut ref_hit, mut out_ink, mut out_hit) =
         (0, 0, 0, 0, 0, 0);
     for y in 0..SIDE {

@@ -134,6 +134,8 @@ pub fn verify(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), Stri
         .map(crate::run_directory::RunDirectory::create)
         .transpose()?;
     let mut cases = Vec::new();
+    let examples = examples(&rom, &bytes, staged.as_ref().map(|s| s.0.as_path()))?;
+    let routes = book_routes(&rom, &bytes, staged.as_ref().map(|s| s.0.as_path()))?;
     let mut remix_distance = 0;
     let mut pair_pixels = None;
     for prompt in include_str!("../../../../test/imagine/panel.txt").lines() {
@@ -151,6 +153,7 @@ pub fn verify(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), Stri
         tap(&mut n, 16)?;
         wait(&mut n)?;
         let mut painting = imagine::learn::picture(&bytes, prompt, 0);
+        check_scene(&bytes, prompt, 0, &painting)?;
         let pixels = painting.pixels;
         if prompt == "SUN AND MOON" {
             pair_pixels = Some(pixels);
@@ -215,7 +218,7 @@ pub fn verify(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), Stri
     }
     println!(
         "{}",
-        json!({"schema":1,"rom_sha256":sha256_hex(&rom),"model_sha256":sha256_hex(&bytes),"width":32,"height":32,"cat_remix_changed_pixels":remix_distance,"cases":cases})
+        json!({"schema":2,"story_routes":routes,"examples":examples,"rom_sha256":sha256_hex(&rom),"model_sha256":sha256_hex(&bytes),"width":32,"height":32,"cat_remix_changed_pixels":remix_distance,"cases":cases})
     );
     Ok(())
 }
@@ -230,4 +233,240 @@ pub(crate) fn transfer_frame(
     wait(&mut n)?;
     check_picture(&n, expected)?;
     super::png_rgb24::<1>(&n.render_rgb24())
+}
+// Independent scene targets. Compose each from the bare noun response,
+// without calling the caption parser or the production shrink routine.
+fn check_scene(
+    weights: &[u8],
+    prompt: &str,
+    seed: u8,
+    p: &imagine::learn::Picture,
+) -> Result<(), String> {
+    let mut target = [0u8; 1024];
+    let mut add = |noun: &str, left: usize, top: usize| -> Result<(), String> {
+        let raw = imagine::learn::render(weights, noun, seed).0;
+        let mut mass = [0u8; 256];
+        for (i, pixel) in raw.into_iter().enumerate() {
+            mass[(i / 64) * 16 + (i % 32) / 2] += pixel;
+        }
+        if !mass.iter().any(|&n| n >= 2) {
+            return Err(format!("{noun} disappeared during reduction"));
+        }
+        for (i, v) in mass.into_iter().enumerate() {
+            target[(top + i / 16) * 32 + left + i % 16] = (v + 2) >> 2;
+        }
+        Ok(())
+    };
+    let inks = match prompt {
+        "TWO BLUE CATS" | "2 BLUE CATS" => {
+            add("CAT", 0, 8)?;
+            add("CAT", 16, 8)?;
+            (3, None)
+        }
+        "THREE RED BIRDS" | "3 RED BIRDS" | "THREE RED HOUSES" | "3 RED HOUSES" => {
+            let noun = if prompt.ends_with("HOUSES") { "HOUSE" } else { "BIRD" };
+            add(noun, 8, 0)?;
+            add(noun, 0, 16)?;
+            add(noun, 16, 16)?;
+            (0, None)
+        }
+        "FOUR GREEN TREES" | "4 GREEN TREES" | "FOUR GREEN FROGS" | "4 GREEN FROGS" => {
+            let noun = if prompt.ends_with("FROGS") { "FROG" } else { "TREE" };
+            for y in [0, 16] {
+                for x in [0, 16] {
+                    add(noun, x, y)?;
+                }
+            }
+            (2, None)
+        }
+        "GOLD MOON OVER BLUE CAT"
+        | "GOLD MOON ABOVE BLUE CAT"
+        | "BLUE CAT BELOW GOLD MOON"
+        | "BLUE CAT UNDER GOLD MOON" => {
+            add("MOON", 8, 0)?;
+            add("CAT", 8, 16)?;
+            if prompt.starts_with("GOLD") {
+                (1, Some(3))
+            } else {
+                (3, Some(1))
+            }
+        }
+        "RED CAT NEXT TO BLUE CAT" | "BLUE CAT BESIDE RED CAT" => {
+            add("CAT", 0, 8)?;
+            add("CAT", 16, 8)?;
+            if prompt.starts_with("RED") {
+                (0, Some(3))
+            } else {
+                (3, Some(0))
+            }
+        }
+        "LEFT CAT" | "RIGHT CAT" => {
+            add("CAT", if prompt.starts_with("LEFT") { 0 } else { 16 }, 8)?;
+            (imagine::learn::render(weights, "CAT", seed).1, None)
+        }
+        "RED CAT" | "BLUE CAT" => {
+            target = imagine::learn::render(weights, "CAT", seed).0;
+            (if prompt.starts_with("RED") { 0 } else { 3 }, None)
+        }
+        _ => return Ok(()),
+    };
+    if p.pixels != target || (p.first, p.second) != inks {
+        return Err(format!("wrong shape, placement or ink for {prompt}"));
+    }
+    if let Some(second) = inks.1 {
+        for y in (0..32).step_by(4) {
+            for x in (0..32).step_by(4) {
+                let expected = if prompt.contains("MOON") {
+                    if y < 16 { 1 } else { 3 }
+                } else if x < 16 {
+                    inks.0
+                } else {
+                    second
+                };
+                let actual = if p.palette(x, y, 0) < 2 {
+                    p.first
+                } else {
+                    second
+                };
+                if actual != expected {
+                    return Err(format!("wrong color binding at {x},{y} for {prompt}"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn examples(
+    rom: &[u8],
+    weights: &[u8],
+    dest: Option<&Path>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let mut results = Vec::new();
+    for (seed, prompt) in SAMPLES.into_iter().enumerate() {
+        let mut n = NesState::from_bytes(rom, RunConfig::default())?;
+        step(&mut n, 0, 40)?;
+        for _ in 0..seed {
+            tap(&mut n, 32)?;
+        }
+        tap(&mut n, 64)?;
+        if &n.nametable[0x103..0x103 + prompt.len()] != prompt.as_bytes() {
+            return Err(format!("missing example {prompt}"));
+        }
+        tap(&mut n, 16)?;
+        wait(&mut n)?;
+        let img = imagine::learn::picture(weights, prompt, seed as u8);
+        check_scene(weights, prompt, seed as u8, &img)?;
+        check_picture(&n, &img)?;
+        let frame = n.render_rgb24();
+        if let Some(d) = dest {
+            write_png_rgb24(&d.join(format!("sample-{}.png", seed + 1)), &frame)?;
+        }
+        results.push(json!({"prompt":prompt,"seed":seed,"rgb_sha256":sha256_hex(&frame)}));
+        tap(&mut n, 64)?;
+        step(&mut n, 0, 10)?;
+        tap(&mut n, 64)?;
+        if n.ram[0x13] as usize != prompt.len() - 1 || n.nametable[0x102 + prompt.len()] != b' ' {
+            return Err("example did not allow editing".into());
+        }
+    }
+    Ok(results)
+}
+
+const SAMPLES: [&str; 4] = [
+    "TWO BLUE CATS",
+    "GOLD MOON OVER BLUE CAT",
+    "THREE RED HOUSES",
+    "FOUR GREEN FROGS",
+];
+
+fn book_routes(
+    rom: &[u8],
+    weights: &[u8],
+    dest: Option<&Path>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let expected = [
+        ("PIPANDDOTPLAYHIDEANDSEEK!DNEXTBEDIT", &[213, 169][..]),
+        ("SPLASH!THENAMEOW...WHERE?UTOWNDPOND", &[142, 169][..]),
+        ("3HOUSESNODOT.WETPAWPRINTS!DPONDBEDIT", &[213, 213, 213][..]),
+        (
+            "4FROGSMEOWINAROW....DOT?DNEXTBEDIT",
+            &[213, 169, 142, 106][..],
+        ),
+        (
+            "DOTSAYSMYCLASSCANMEOWNOW!DAGAINBEDIT",
+            &[106, 142, 169, 213][..],
+        ),
+    ];
+    let mut routes = Vec::new();
+    for (name, route) in [
+        ("town", &[0usize, 1, 2, 3, 4, 0][..]),
+        ("pond", &[0usize, 1, 3, 4, 0][..]),
+    ] {
+        let mut n = NesState::from_bytes(
+            rom,
+            RunConfig {
+                record_apu: true,
+                ..Default::default()
+            },
+        )?;
+        step(&mut n, 0, 40)?;
+        tap(&mut n, 64)?;
+        let mut ending = None;
+        for (i, &page) in route.iter().enumerate() {
+            n.apu_writes.clear();
+            tap(
+                &mut n,
+                if i == 0 {
+                    16
+                } else if page == 2 {
+                    8
+                } else {
+                    4
+                },
+            )?;
+            wait(&mut n)?;
+            let seed = page % 4;
+            let img = imagine::learn::picture(weights, SAMPLES[seed], seed as u8);
+            check_picture(&n, &img)?;
+            step(&mut n, 0, 40)?;
+            let caption: Vec<u8> = n.oam[..38 * 4]
+                .as_chunks::<4>().0.iter()
+                .filter(|s| s[0] != 255)
+                .map(|s| s[1])
+                .collect();
+            let notes: Vec<_> = n
+                .apu_writes
+                .iter()
+                .filter_map(|&(_, a, v)| (a == 0x4002).then_some(v))
+                .collect();
+            if caption != expected[page].0.as_bytes() || notes != expected[page].1 {
+                return Err(format!(
+                    "{name} page {page}: {:?} notes {notes:?}",
+                    String::from_utf8_lossy(&caption)
+                ));
+            }
+            for line in 0..240 {
+                if n.oam
+                    .as_chunks::<4>().0.iter()
+                    .filter(|s| (i32::from(s[0]) + 1..=i32::from(s[0]) + 8).contains(&line))
+                    .count()
+                    > 8
+                {
+                    return Err(format!("story sprite overflow at row {line}"));
+                }
+            }
+            if page == 4 {
+                let frame = n.render_rgb24();
+                ending = Some(sha256_hex(&frame));
+                if name == "town"
+                    && let Some(d) = dest
+                {
+                    write_png_rgb24(&d.join("reunion.png"), &frame)?;
+                }
+            }
+        }
+        routes.push(json!({"choice":name,"pages":route,"ending_sha256":ending}));
+    }
+    Ok(routes)
 }

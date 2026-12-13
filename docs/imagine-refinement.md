@@ -30,4 +30,4 @@ cli console-bench imagine "$work/refined" "$work/refined-gallery"
 cli mesen-imagine "$work/refined" --mesen /path/to/Mesen
 ```
 
-The full 13-prompt controller replay checks each tile and palette quadrant against the host decoder. MesenCE independently types CAT and checks all 256 displayed tiles, with a wrong tile as a negative control. [Native results and per-prompt hashes](imagine-refined-pixels.json).
+The expanded 31-prompt controller replay checks each tile and palette quadrant against the host decoder. MesenCE independently types CAT and opens the four [story examples](imagine.md#pip-and-dot). It checks all 256 displayed tiles per case and rejects a wrong tile. [Native results and per-prompt hashes](imagine-refined-pixels.json).

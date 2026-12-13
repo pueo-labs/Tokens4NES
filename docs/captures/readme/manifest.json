@@ -153,31 +153,31 @@
     {
       "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-erase.png",
       "height": 960,
-      "png_sha256": "e302a04bfc68e7993c83f3434a6bb1c8647e405df9cf3b497ee4af947c10bd44",
+      "png_sha256": "a771a91c6008631b81cc1d1d1c983dd7093afde295f68d2ecdab2685bff053ad",
       "width": 1024
     },
     {
       "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-magnify.png",
       "height": 960,
-      "png_sha256": "60e63b17387b5a36162f42fb362c3682b0dad9b1fd5fb9271772858a830299bc",
+      "png_sha256": "60d9b3fd7e3acd577a65b8e917a15f5183c93661cb476015b95383e4c547eaf9",
       "width": 1024
     },
     {
       "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-poke.png",
       "height": 960,
-      "png_sha256": "d298e981d15ead28b0ccdd384c58f714bddb4065c3da8a5328bc2e50ef8e9d81",
+      "png_sha256": "09ca2ae1040ffbaad64e2b4f7729f9936ae6a0a3e303edc0a12d1390c4fdcf8e",
       "width": 1024
     },
     {
       "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-read.png",
       "height": 960,
-      "png_sha256": "dc409d7a951bac492b34037d5834dfd579687b0c568c0ec9b0b1780a0d7af51c",
+      "png_sha256": "e5e496d90219ca9929adaaf4850437429a3d88116c3d91700ebca5a5ea4cf743",
       "width": 1024
     },
     {
       "file": "docs/captures/readme/4x/gallery/companion/imagine/imagine-rummage.png",
       "height": 960,
-      "png_sha256": "a2ae1702d0bed9bbf2b6197eed245a535d2136711b290428fbdeeec1e677086b",
+      "png_sha256": "f8c9637932bde644465e4bb7566a0dc92552052420aa10122a3c9429ea099e68",
       "width": 1024
     },
     {
@@ -349,9 +349,39 @@
       "width": 1024
     },
     {
+      "file": "docs/captures/readme/4x/gallery/imagine/2-blue-cats.png",
+      "height": 960,
+      "png_sha256": "871cd328abc41dfd67ee74584f40e310b5a26ecad3130e57b4c55c21aa6d1398",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/3-red-birds.png",
+      "height": 960,
+      "png_sha256": "e53fa91405df40362ff1f971950ec6784f0fb8b30a3cabfdc9b9896007219e6b",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/3-red-houses.png",
+      "height": 960,
+      "png_sha256": "1883ce4bcfa4c630113bf9e369cff6a66a17ed782967f837bee32f4c00139d2e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/4-green-frogs.png",
+      "height": 960,
+      "png_sha256": "9c5521a3105b697a4c7bac6f1b4cd381a4b66bf79b9e53b8ee563264695ecb83",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/4-green-trees.png",
+      "height": 960,
+      "png_sha256": "813971808af8d4a2fabda73d261bacbff2bfa6c1a775eb895568a3a997f5a7c8",
+      "width": 1024
+    },
+    {
       "file": "docs/captures/readme/4x/gallery/imagine/a-green-fox-under-a-moon.png",
       "height": 960,
-      "png_sha256": "d4417a5fd39cda1b3f6c26d7d7d7dfc23c220202a749c741eac0f1421e80f784",
+      "png_sha256": "7de2d8b2b631bbb03a52dd98519c03f90d71f237f0972900cf7bf72f42865ea7",
       "width": 1024
     },
     {
@@ -361,15 +391,57 @@
       "width": 1024
     },
     {
+      "file": "docs/captures/readme/4x/gallery/imagine/blue-cat-below-gold-moon.png",
+      "height": 960,
+      "png_sha256": "508964c04091ac4cc238c67e62d619da5331824d4b0b507675cc48362cf12627",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/blue-cat-beside-red-cat.png",
+      "height": 960,
+      "png_sha256": "8d97e6a9228f04826f83f2b384360097ef5fab8d311ddf03354820caefe1b361",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/blue-cat-under-gold-moon.png",
+      "height": 960,
+      "png_sha256": "f23175f6c917ae808df402f3fb7329b92904494a4ce1352d40af6da44772f1ae",
+      "width": 1024
+    },
+    {
       "file": "docs/captures/readme/4x/gallery/imagine/blue-cat.png",
       "height": 960,
-      "png_sha256": "744dfeb4a2f44339f6834d8d9c45c57b7f13b063511b97a637b04689b1aecfb5",
+      "png_sha256": "21f3df98fb4437cf339ca12f0896c1b72cb965bd96edd16fede2a3a922df5eb5",
       "width": 1024
     },
     {
       "file": "docs/captures/readme/4x/gallery/imagine/cactus.png",
       "height": 960,
       "png_sha256": "d2f5b3e9e13c35ec3ab5b07a5a2d8f9c8e6aaf8aa28b5b271762e98e627ec5f9",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/four-green-frogs.png",
+      "height": 960,
+      "png_sha256": "61f2f0cf404deeba90da2f9a6b882a5f3dba6a8dff17fb44b46de7ee43bfbf23",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/four-green-trees.png",
+      "height": 960,
+      "png_sha256": "41a3133c3a8c2dd39ab1044e5fc7a68e9648a026fe7943547c52a4bb52befee3",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/gold-moon-above-blue-cat.png",
+      "height": 960,
+      "png_sha256": "fd8713a99a4c25f1e019cbfe10ed00e113195978bd2219b03788ec9b80be64f7",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/gold-moon-over-blue-cat.png",
+      "height": 960,
+      "png_sha256": "f72045f85f3e1df5b71786073c0d464acb77580e5e8b79a2d59d69ab82055c1a",
       "width": 1024
     },
     {
@@ -381,13 +453,61 @@
     {
       "file": "docs/captures/readme/4x/gallery/imagine/keyboard.png",
       "height": 960,
-      "png_sha256": "088cba39a4c2843e57aca69fca150ba11fbc73731ab398f5aa56714c26dde514",
+      "png_sha256": "d020f2b72fb953a3a9d398a8577c07ae8655e99d7803ddd44d1f2bae14368335",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/left-cat.png",
+      "height": 960,
+      "png_sha256": "99f1d8df6ee33140afdb4a1532dfc34398115a0b02650990b9168eddce5efdd3",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/red-cat-next-to-blue-cat.png",
+      "height": 960,
+      "png_sha256": "87983472d588514e2964d9de6fa37b888c093072b5983e003ba67f69a8dce7e7",
       "width": 1024
     },
     {
       "file": "docs/captures/readme/4x/gallery/imagine/red-cat.png",
       "height": 960,
-      "png_sha256": "84f76fa9c03c28daaa3afaa8c7f98be8e47c05a40d38870412263cf39adc4b9e",
+      "png_sha256": "ce70d5e142bcca9ee0a49d826648a350e5e4ddb47cec718b6f8e4348ef6de60e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/reunion.png",
+      "height": 960,
+      "png_sha256": "49ac9e57b35c5fbc707c0fd81d5c20c8b43a190a3ba52879956b77e5cf4a07d2",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/right-cat.png",
+      "height": 960,
+      "png_sha256": "9cd51488c85173c48736d0d2e005f3156e3c226f7efdefa19b20b1d2fb4a0f02",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/sample-1.png",
+      "height": 960,
+      "png_sha256": "25d3edb83925757bb47c4401ae4820fd75f74af3bacf77c4090e6c6d244403ae",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/sample-2.png",
+      "height": 960,
+      "png_sha256": "2684e4831cafd18cb1d2c09eaa917a283cd547f22a475d4f884023b5473b3cf1",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/sample-3.png",
+      "height": 960,
+      "png_sha256": "fdedd6c15b8abed7ab037e3fcd75ca7bc9445a1c9ef2b932c0f8ca70f419d03b",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/sample-4.png",
+      "height": 960,
+      "png_sha256": "a36bebbce268752b1769d1130c97cce079cb24b679deedc0d8e77fc4672560c5",
       "width": 1024
     },
     {
@@ -412,6 +532,24 @@
       "file": "docs/captures/readme/4x/gallery/imagine/tent.png",
       "height": 960,
       "png_sha256": "e08febd547314f478bc5fd3184dae8ac821ddb24b60d44866deed6c2a3eec18c",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/three-red-birds.png",
+      "height": 960,
+      "png_sha256": "b8f5ed4bee180f05d8d88cb1199c8717acef39bd43adc9eb8fb7af5a6a605bff",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/three-red-houses.png",
+      "height": 960,
+      "png_sha256": "db460535aea5d0e9128410659212c54fe7540f65c86e4706324519568b9534e9",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/imagine/two-blue-cats.png",
+      "height": 960,
+      "png_sha256": "5c0240fc30eba8b79bc0c2b2a504ce8a6d794dd33ea2787e6ca88976b324d72f",
       "width": 1024
     },
     {
@@ -956,7 +1094,7 @@
       "png_sha256": "4e4bff8ef9bf57941f9ae3caf5619736ecf61bd4aa90f63070c0430e9db1a655",
       "receipt": "docs/imagine-pixels.json",
       "regenerated_by_ci_stage": "specialty",
-      "rom_sha256": "1c1a33aaa4dc273012c2726ea3ba9ddfd0cf1a37df885ebcaadf6ce092e1a1ca",
+      "rom_sha256": "6dd2f3c421680412f8f4d0c4dd3c8a519db590c1686c020929e6a24d3bb1b673",
       "title": "Imagine drawing the typed prompt CAT",
       "zoom": {
         "file": "docs/captures/readme/4x/imagine/cat.png",
