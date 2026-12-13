@@ -20,7 +20,7 @@ The [gallery](captures.md) shows the games at controller frames. A replay can ca
 | Cartridge | What to look for | Next test |
 | --- | --- | --- |
 | Midnight Signal | The old recording puts a real boat at risk. The two decisions change who takes the risk. | Compare both clues in either order. Check whether a player can explain the three taps and predict the consequence of each call. |
-| Low Water | The keeper warns about salt. The choice has more weight if you can see who needs the water. | Before the gate opens, show what the dock stands to lose. Afterward revisit both places and match the reactions to the water level. |
+| Low Water | The ferry carries children home, but salt water ruins the winter crop. Listen to both neighbors before deciding. | Try moving the lamp after the gate changes. Can a player work out how to help the other shore? |
 | Turtle | The moonlit shore invites exploration. The first goal competes with inference counters and button labels. | Show a destination on the shore. Check that a first hop reveals a new landmark even during a slow reply. |
 | Tin Roof Rally | The scoreboard and moving ball promise a rematch. Aim and wind both affect the shot. | Replay the same serve at different aim settings. Look for a readable reason for each miss before the next rally. |
 | Second Shift | A playable beat is immediate. The producer needs to hear exactly which edit changed it. | Pin the hook, undo an edit, then compare the downbeats and the restored phrase across a full section. |
@@ -39,3 +39,20 @@ Press Start to compare the marks you have found. The curator can offer a caption
 Press Right to name the empty stand. Read the discovery at the bottom before pressing B for the next night. If you leave, the journal remembers completed nights. Inspect all three stands on the last night for an extra detail in the ending.
 
 [![The Museum on night one with three stands to inspect](captures/game-art/museum_sxrom.png)](captures/readme/4x/gallery/game-art/museum_sxrom.png)
+
+## Low Water Village
+
+The ferryman needs a high channel to reach his children across the bay. The keeper needs the salt water kept out of the winter seed beds. You have one gate and one storm lamp.
+
+Walk with Left or Right. Press A at the dock and the beds to hear both requests before you reach the gate. At the gate, A opens the channel and B protects the beds. Walk back to either neighbor and press B to leave the lamp. You can move it again. At the inn, A asks for gossip and Select switches between live and written rumors. The village remembers the gate, the lamp and who spoke to you before the tide changed.
+
+<details>
+<summary>Two ways to help the other shore</summary>
+
+| Open the channel, then light the beds | Protect the beds, then light the dock |
+| --- | --- |
+| [![The children help find a dry seed jar](captures/readme/seed-jar.png)](captures/readme/4x/seed-jar.png) | [![The keeper leads the children home on foot](captures/readme/footpath.png)](captures/readme/4x/footpath.png) |
+
+Both endings depend on hearing both neighbors first. To try again from the beginning, press Start twice to erase the village.
+
+</details>

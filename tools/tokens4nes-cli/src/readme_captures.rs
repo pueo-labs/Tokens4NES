@@ -163,6 +163,28 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
     let (png, mut guide) = render(root, &choice)?;
     fs::write(out.join(choice.file), &png).map_err(|e| e.to_string())?;
     guide["zoom"] = zoom(out, choice.file, &png)?;
+    let mut endings = Vec::new();
+    for scene in [
+        Scene {
+            file: "seed-jar.png",
+            title: "Low Water: a last jar of dry seed",
+            rom: "low_water_sxrom.nes",
+            script: &["wait 220", "tap A", "tap R", "tap A", "tap R", "tap A",
+                      "tap L", "tap B", "wait 20"],
+        },
+        Scene {
+            file: "footpath.png",
+            title: "Low Water: the keeper leads the children home",
+            rom: "low_water_mmc5.nes",
+            script: &["wait 220", "tap A", "tap R", "tap A", "tap R", "tap B",
+                      "tap L", "tap L", "tap B", "wait 20"],
+        },
+    ] {
+        let (png, mut entry) = render(root, &scene)?;
+        fs::write(out.join(scene.file), &png).map_err(|e| e.to_string())?;
+        entry["zoom"] = zoom(out, scene.file, &png)?;
+        endings.push(entry);
+    }
     let mut external = elsewhere(root)?;
     for entry in &mut external {
         let file = entry["file"].as_str().ok_or("missing external image")?;
@@ -190,6 +212,7 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
         "emulator": "tokens4nes-cli Rust NES emulator, NTSC, native 256x240 RGB with separate integer 4x views",
         "images": images,
         "player_guide": guide,
+        "village_endings": endings,
         "verified_elsewhere": external,
         "gallery_zoom": gallery,
     });

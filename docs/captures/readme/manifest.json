@@ -42,7 +42,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/game-art/low_water_sxrom.png",
       "height": 960,
-      "png_sha256": "450809963e0894a725a03dc54fe85da4dbd2ed2a1ff5450ad9d03d9f73e3605e",
+      "png_sha256": "2f8a1462c3dd4ef447b8ca5cfb72dd11208125e48c4726ff0cd0d699ad44b6c7",
       "width": 1024
     },
     {
@@ -120,7 +120,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/low_water_sxrom.png",
       "height": 960,
-      "png_sha256": "3dea1256f019937e00dc66baf879caf02a8f18dd3963ce9b4b9750cf325d1943",
+      "png_sha256": "fe17911f5982f1332958ea5ed6d5e1a103c98957478688d9fea309d1d6b4921b",
       "width": 1024
     },
     {
@@ -288,7 +288,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/tile-study/second_shift-192.png",
       "height": 960,
-      "png_sha256": "0e773e042519b91ed06659599f278afd39f1c52eeffe093b68471f3fb3372a5a",
+      "png_sha256": "3250f8efaf9ef4a8644dbb45bf5250ef77c8cc5db684593644334dce55861f47",
       "width": 1024
     },
     {
@@ -312,7 +312,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/tile-study/turtle-192.png",
       "height": 960,
-      "png_sha256": "97c17d1e030c24c73c67b32c5ebe5490c471256447f8b625c3081a07555d8d52",
+      "png_sha256": "fb1dd91ab2f4c2931415648f2509a80e499bb85dcfab54bbeffec51aaaf73d58",
       "width": 1024
     },
     {
@@ -457,9 +457,9 @@
       "file": "docs/captures/readme/low-water.png",
       "frame": 260,
       "height": 240,
-      "png_sha256": "040928953aa4a7594fc9624d64358657cab8bd206b7bb2ced63b36605743c710",
+      "png_sha256": "0f58f82049b48be70bba8f38f42cf0cfdc49d28e05d1293e22ef8bcb6b010c45",
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "0b83f1f2ca10abe65d8a36605ba9d1380a63502ca4452a771dba685303160363",
+      "rom_sha256": "973207514353690b34b83429687d8a5d92c4db76835aae9a740be18aa0a5dfda",
       "script": [
         "wait 220",
         "hold R 2",
@@ -470,7 +470,7 @@
       "zoom": {
         "file": "docs/captures/readme/4x/low-water.png",
         "height": 960,
-        "png_sha256": "450809963e0894a725a03dc54fe85da4dbd2ed2a1ff5450ad9d03d9f73e3605e",
+        "png_sha256": "2f8a1462c3dd4ef447b8ca5cfb72dd11208125e48c4726ff0cd0d699ad44b6c7",
         "width": 1024
       }
     },
@@ -539,6 +539,63 @@
         "file": "docs/captures/readme/4x/imagine/cat.png",
         "height": 960,
         "png_sha256": "9f0857d9f86a496002422d65e8045f92dd8d48eb687284cb30be46f53b9f6899",
+        "width": 1024
+      }
+    }
+  ],
+  "village_endings": [
+    {
+      "file": "docs/captures/readme/seed-jar.png",
+      "frame": 310,
+      "height": 240,
+      "png_sha256": "8762d99e059962fe556661c8091ff0d60c88fa665ec83bcd0d0d1d5a558f6702",
+      "rom": "low_water_sxrom.nes",
+      "rom_sha256": "973207514353690b34b83429687d8a5d92c4db76835aae9a740be18aa0a5dfda",
+      "script": [
+        "wait 220",
+        "tap A",
+        "tap R",
+        "tap A",
+        "tap R",
+        "tap A",
+        "tap L",
+        "tap B",
+        "wait 20"
+      ],
+      "title": "Low Water: a last jar of dry seed",
+      "width": 256,
+      "zoom": {
+        "file": "docs/captures/readme/4x/seed-jar.png",
+        "height": 960,
+        "png_sha256": "92a572bc3f53c806ed37f57bfe039ca9708f0517b792e58be1d674c5b8e87b85",
+        "width": 1024
+      }
+    },
+    {
+      "file": "docs/captures/readme/footpath.png",
+      "frame": 320,
+      "height": 240,
+      "png_sha256": "9a13a619e5cc9d5d694a5b5172b8fd4ecc24bd4f3ea11fb08e6693b403f77e35",
+      "rom": "low_water_mmc5.nes",
+      "rom_sha256": "12faa8d2e65cffd84a8711b95be3ea2fd282acdd316c6f632c2242b4d1c7cb43",
+      "script": [
+        "wait 220",
+        "tap A",
+        "tap R",
+        "tap A",
+        "tap R",
+        "tap B",
+        "tap L",
+        "tap L",
+        "tap B",
+        "wait 20"
+      ],
+      "title": "Low Water: the keeper leads the children home",
+      "width": 256,
+      "zoom": {
+        "file": "docs/captures/readme/4x/footpath.png",
+        "height": 960,
+        "png_sha256": "0b9e254becf48b5c0520eee886eec75276b18860db92e8ab31512722fa6afe43",
         "width": 1024
       }
     }

@@ -1124,6 +1124,9 @@ nmi_handler:
     lda lw_dlg_hi,x
     sta ZP_LW_PTR+1
 @put_dlg:
+    lda ZP_LW_DIRTY
+    ora #$40
+    sta ZP_LW_DIRTY
     jsr lw_puts
     jmp @done
 
@@ -1131,7 +1134,7 @@ nmi_handler:
 @p5:
     lda ZP_LW_DIRTY
     and #$10
-    beq @drain
+    beq @story
     lda ZP_LW_DIRTY
     and #$EF
     sta ZP_LW_DIRTY
@@ -1168,6 +1171,79 @@ nmi_handler:
 :
     sta ZP_LW_PTR
     stx ZP_LW_PTR+1
+    jsr lw_puts
+    jmp @done
+
+    ; A separate vblank pays for two rows of consequences. The story is
+    ; derived entirely from the saved gate, lamp and two conversations.
+@story:
+    lda ZP_LW_DIRTY
+    and #$40
+    bne :+
+    jmp @drain
+:
+    lda ZP_LW_DIRTY
+    and #$BF
+    sta ZP_LW_DIRTY
+    lda ZP_LW_SPOKE
+    and #3
+    tax
+    lda ZP_LW_DECISION
+    beq @ending
+    clc
+    adc #3
+    tay
+    lda ZP_LW_SPOKE
+    and #$C0
+    beq @ordinary
+    bmi @garden_lamp
+    cpy #5
+    bne @lit_dock
+    cpx #3
+    bne @lit_dock
+    ldx #11
+    bne @ending
+@lit_dock:
+    iny
+    iny
+    bne @ordinary
+@garden_lamp:
+    cpy #4
+    bne @lit_beds
+    cpx #3
+    bne @lit_beds
+    ldx #10
+    bne @ending
+@lit_beds:
+    iny
+    iny
+    iny
+    iny
+@ordinary:
+    tya
+    tax
+@ending:
+    lda lw_story_lo,x
+    sta ZP_LW_PTR
+    lda lw_story_hi,x
+    sta ZP_LW_PTR+1
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    jsr lw_puts
+    clc
+    lda ZP_LW_PTR
+    adc #29
+    sta ZP_LW_PTR
+    bcc :+
+    inc ZP_LW_PTR+1
+:
+    lda #$22
+    sta PPUADDR
+    lda #$22
+    sta PPUADDR
     jsr lw_puts
     jmp @done
 
@@ -1299,6 +1375,45 @@ lw_pal:
     .byte $0F,$02,$21,$32
     .byte $0F,$07,$17,$38
     .byte $0F,$0C,$2A,$39
+lw_story_lo: .byte <lw_story_0,<lw_story_1,<lw_story_2,<lw_story_3,<lw_story_4,<lw_story_5,<lw_story_6,<lw_story_7,<lw_story_8,<lw_story_9,<lw_story_10,<lw_story_11
+lw_story_hi: .byte >lw_story_0,>lw_story_1,>lw_story_2,>lw_story_3,>lw_story_4,>lw_story_5,>lw_story_6,>lw_story_7,>lw_story_8,>lw_story_9,>lw_story_10,>lw_story_11
+lw_story_0:
+    .byte "KIDS WAIT ACROSS THE BAY.   ",0
+    .byte "A: HEAR BOTH BEFORE THE GATE",0
+lw_story_1:
+    .byte "FERRYMAN: BRING MY KIDS HOME",0
+    .byte "TALK TO THE KEEPER AT BEDS. ",0
+lw_story_2:
+    .byte "KEEPER: OUR WINTER FOOD!    ",0
+    .byte "TALK TO FERRYMAN AT DOCK.   ",0
+lw_story_3:
+    .byte "ONE TIDE. TWO PROMISES.     ",0
+    .byte "THEN LIGHT THE LOSING SIDE. ",0
+lw_story_4:
+    .byte "THE FERRY BRINGS KIDS HOME. ",0
+    .byte "SET LAMP WITH B AT THE BEDS.",0
+lw_story_5:
+    .byte "THE SEEDS WILL FEED US.     ",0
+    .byte "SET LAMP WITH B AT THE DOCK.",0
+lw_story_6:
+    .byte "THE KIDS LAND BY LAMPLIGHT. ",0
+    .byte "SALT CLAIMS THE WINTER CROP.",0
+lw_story_7:
+    .byte "THE BOAT SITS IN THE MUD.   ",0
+    .byte "A LIT PATH LEADS INLAND.    ",0
+lw_story_8:
+    .byte "THE KIDS LAND IN MOONLIGHT. ",0
+    .byte "WE SEARCH THE SALT FOR SEED.",0
+lw_story_9:
+    .byte "THE KIDS WAIT ACROSS THE BAY",0
+    .byte "WE PLANT UNTIL MIDNIGHT.    ",0
+lw_story_10:
+    .byte "THE KIDS HELP DIG BY LAMP.  ",0
+    .byte "WE FIND ONE DRY SEED JAR!   ",0
+lw_story_11:
+    .byte "KEEPER: I KNOW A FOOTPATH!  ",0
+    .byte "BY LAMP WE WALK THEM HOME.  ",0
+.assert * - lw_story_0 = 12 * 58, error, "each village scene needs two 28-column lines"
 lw_worker_site: .byte 2,0,1 ; gate hand waits at the gate, then works at the chosen site
 lw_lamp_col: .byte $A7,$AD
 lw_lamp_offset: .byte 5,11
@@ -1318,12 +1433,12 @@ jam_moon: .byte "MOONLIGHT ON THIRSTY ROWS.  ",0
 jam_quay: .byte "I WAIT ON THE DARK QUAY.    ",0
 jam_rows: .byte "MY LAMP WATCHES DRY ROWS.   ",0
 lw_return_0: .byte "BACK! OUR FERRY HAS A LIGHT.",0
-lw_return_1: .byte "BACK? THESE ROWS WAIT, DARK.",0
+lw_return_1: .byte "KEEPER: TOO DARK TO DIG.    ",0
 lw_return_2: .byte "BACK! WE SAIL BY MOONLIGHT. ",0
-lw_return_3: .byte "BACK? LIT ROWS STILL WAIT.  ",0
-lw_return_4: .byte "BACK? MY LAMP SHOWS MUD.    ",0
+lw_return_3: .byte "KEEPER: TRY THE HIGH ROW!   ",0
+lw_return_4: .byte "FERRYMAN: NO WAY ACROSS!    ",0
 lw_return_5: .byte "BACK! WE SOW BY MOONLIGHT.  ",0
-lw_return_6: .byte "BACK? MY QUAY IS DARK.      ",0
+lw_return_6: .byte "FERRYMAN: NO LIGHT TO STEER.",0
 lw_return_7: .byte "BACK! OUR LIT ROWS DRINK.   ",0
 lw_return_lo: .byte <lw_return_0,<lw_return_1,<lw_return_2,<lw_return_3,<lw_return_4,<lw_return_5,<lw_return_6,<lw_return_7
 lw_return_hi: .byte >lw_return_0,>lw_return_1,>lw_return_2,>lw_return_3,>lw_return_4,>lw_return_5,>lw_return_6,>lw_return_7
@@ -1394,7 +1509,7 @@ lw_dlg_hi:
     .byte >d_gt0, >d_gt1, >d_gt2
     .byte >d_in0, >d_in1, >d_in2
 
-d_dk0:     .byte "FERRYMAN: GATE JAMMED!      ", 0
+d_dk0:     .byte "FERRYMAN: THE TIDE IS LOW.  ", 0
 d_dk1:     .byte "FERRYMAN: YOU SAVED MY RUN! ", 0
 d_dk1_wit: .byte "FERRYMAN: YOU KEPT YOUR WORD", 0
 d_dk2:     .byte "FERRYMAN: BOAT STUCK IN MUD.", 0
@@ -1428,7 +1543,7 @@ lw_rm3: .byte "[AUTH] FERRY BY LAMPLIGHT.",0
 lw_px3: .byte "DOCK LIT: One",0
 lw_p3: .word 1,385
 lw_rm4: .byte "[AUTH] DOCK LIT, BEDS SAFE",0
-lw_px4: .byte "DOCK SAFE: Tim",0
+lw_px4: .byte "DOCK LIT: Tim",0
 lw_p4: .word 1,326
 lw_rm5: .byte "[AUTH] FERRY UP. BEDS LIT.",0
 lw_px5: .byte "BEDS LIT: Once",0
