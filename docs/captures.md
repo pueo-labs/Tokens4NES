@@ -194,3 +194,11 @@ The pond can be left running with its fireflies and two-note idle motif. During 
 ### Call the pond firefly
 
 A small firefly crosses the open water as the pond runs. During a live journal entry tap Select. Listen for its answering note, then watch it approach the turtle, hover and drift away. The wing poses and flight use the NES background tiles. Both work with Reed Hop on or off. [Watch the normal-speed visit](captures/pond-firefly-ccb980b9c67456a7b3dd13c02fc0a16eda303f410de8e48b84243eefb18da760.mp4).
+
+## Comet Dispatch rescue
+
+Watch for the call over the upper gate. Each catch fills one basket. [Controls and challenge](playtest-guide.md#comet-dispatch-comet_dispatch_sxrom).
+
+| Pip at the gate | All aboard |
+| --- | --- |
+| [![Tap A over the high lane](captures/readme/pip.png)](captures/readme/4x/pip.png) | [![Three kittens tucked in](captures/game-art/comet_dispatch_sxrom.png)](captures/readme/4x/gallery/game-art/comet_dispatch_sxrom.png) |

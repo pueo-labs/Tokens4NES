@@ -68,13 +68,9 @@ Try: Inspect all three stands before accusing one. Follow the story at the botto
 ### Comet Dispatch (`comet_dispatch_sxrom`)
 Pip, Dot and Kit drifted off in a shower of comets. Three empty baskets are waiting on the night ferry. Bring the kittens aboard before dawn.
 
-Follow the bright tail. Move the beacon with Up and Down. When **TAP A** appears over the two bars, press A. The chime marks the same gate. A tap up to two columns early counts when the comet arrives, unless you change lanes first. Each catch tucks a kitten in. A star means the kitten is still in orbit.
+Controls: Follow the bright tail. Move the beacon with Up and Down. When **TAP A** appears over the two bars, press A. The chime marks the same gate. A tap up to two columns early counts when the comet arrives, unless you change lanes first. Each catch tucks a kitten in. A star means the kitten is still in orbit.
 
-Can you fill all three beds? For a closer call, wait for the last bar to earn **LAST GATE!**. Select changes the radio setting. B skips the bedtime fragment and Start flies again. The baskets and ending always follow your catches.
-
-| Pip at the gate | All aboard |
-| --- | --- |
-| [![Tap A over the high lane](captures/readme/pip.png)](captures/readme/4x/pip.png) | [![Three kittens tucked in](captures/game-art/comet_dispatch_sxrom.png)](captures/readme/4x/gallery/game-art/comet_dispatch_sxrom.png) |
+Try: Can you fill all three beds? For a closer call, wait for the last bar to earn **LAST GATE!**. Select changes the radio setting. B skips the bedtime fragment and Start flies again. The baskets and ending always follow your catches.
 
 ### Midnight Desk (`signal_chat_sxrom`, `_mmc5`)
 Ask the night host Mara a question.
