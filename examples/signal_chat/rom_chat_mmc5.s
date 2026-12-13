@@ -73,3 +73,9 @@ mmc5_boot_stub:
     .include "src/font_chr.inc"
     .include "src/ui/companion_chr.inc"   ; Nib at $1000, the sprite table
     .res 4096-CP_CHR_BYTES,0
+
+.ifdef BAKED_PREFIX
+.segment "BANK23"
+    .assert * = $8000, lderror, "fixed prompt bank already in use"
+    .incbin "tables/prefix.bin"
+.endif

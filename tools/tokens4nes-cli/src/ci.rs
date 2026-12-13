@@ -309,6 +309,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
         }
         "kit" => {
             verb(&["kit"])?;
+            verb(&["prefix-check"])?;
             verb(&["save", "check", "pulse-deck"])?;
             let run = RunDirectory::create(&std::env::temp_dir())?;
             let gallery = run.0.join("companion");

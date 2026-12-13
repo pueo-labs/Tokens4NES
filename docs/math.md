@@ -437,3 +437,28 @@ Letters select one of 26 pages in the first half of the 13,312-byte model. The o
 ## Stroke-program rasterizer (E2 test harness)
 
 A strokes-5bit-cap64 program is one count byte N in 1..64 and N 11-bit points (pen, x, y), at most 89 bytes. A coordinate q in 0..31 maps to pixel (8q + 4) x 104 / 256 in 1..102, and centering by the maxima keeps every pixel in 0..127. Each line uses an unsigned error byte v = err + m with start value M, a minor step when v < floor(M/2) + m + 1, and an update of v + M - m or v - m. Here M is the major length and m the minor length, both at most 103. So v stays in 0..154 and never borrows. A host model checks the rule against the reference line for every (dx, dy) in -127..127. Tile numbers are bytes: at most 255 drawing tiles, and an overflow flag rather than a wrap. [Method, bounds and measured cycles](stroke-raster.md).
+
+## Fixed prompt replay
+
+For the stock model, a causal attention row depends only on its own token
+and the preceding tokens. Midnight Desk shares IDs `[1,338,336]` and Low
+Water shares `[1]`. The host runs the same integer forward pass from an
+empty cache for these IDs. The game still runs the final, variable token
+to produce logits. No activation, attention or rounding rule changes.
+
+For each position `p`, serialize layers `l = 0..4` from reference index
+`84*l+p`. For K then V, write 32 signed bytes in two's complement, one
+mantissa byte and one exponent byte. This gives 5 x 2 x 34 = 340 bytes per
+position, in cart order at `$7000+340*p` in RAM bank zero. A prefix of 1
+through 12 positions takes at most 4080 bytes, ending at `$7FEF`. It must
+leave at least one prompt token for the regular 84-position runtime.
+
+The assembly checks the table master CRC at build time and compares both
+bytes of each token ID at run time. It starts at position zero, copies
+the rows, checks CRC-16/CCITT (initial `$FFFF`, polynomial `$1021`) and
+only then advances the position. A checksum failure leaves position zero.
+Normal causal prefill replaces each row before consuming it. An early
+cancel leaves the request cancelled. The token checksum starts fresh in
+either case. CRC detects accidental damage and provides no authentication.
+
+[Bank costs and controller measurements](architecture.md#fixed-prompt-builds)

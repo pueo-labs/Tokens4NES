@@ -16,7 +16,7 @@ Tokens4NES is a reference platform for machine learning on the NES, with example
 
 - Console-native graphics with a fast mode and a quality mode ([#77](https://github.com/pueo-labs/Tokens4NES/issues/77)) and language models shaped for the console ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)), both on hardware-sized training.
 - Idea Forge phase 2: build one of its cards into a new example cartridge with the game maker ([#82](https://github.com/pueo-labs/Tokens4NES/issues/82)).
-- Power-on hardening ([#107](https://github.com/pueo-labs/Tokens4NES/issues/107)), baked scene prefixes ([#106](https://github.com/pueo-labs/Tokens4NES/issues/106)), evaluation rigor ([#86](https://github.com/pueo-labs/Tokens4NES/issues/86)), APU speech ([#85](https://github.com/pueo-labs/Tokens4NES/issues/85)), region qualification ([#79](https://github.com/pueo-labs/Tokens4NES/issues/79)) and wider playtest coverage ([#50](https://github.com/pueo-labs/Tokens4NES/issues/50)).
+- Power-on hardening ([#107](https://github.com/pueo-labs/Tokens4NES/issues/107)), evaluation rigor ([#86](https://github.com/pueo-labs/Tokens4NES/issues/86)), APU speech ([#85](https://github.com/pueo-labs/Tokens4NES/issues/85)), region qualification ([#79](https://github.com/pueo-labs/Tokens4NES/issues/79)) and wider playtest coverage ([#50](https://github.com/pueo-labs/Tokens4NES/issues/50)).
 
 **Deferred.**
 
@@ -32,7 +32,7 @@ Use this queue for new work. The earlier tables below preserve the original desi
 | --- | --- |
 | 89 | Boot controls and kit integrity (#107, #50). Compare held and fresh presses across the full kit under dirty memory. Check flash copies against a trusted local manifest. Interrupt saves in Imagine and Pulse Deck and reset Pulse Deck during inference and playback. |
 | 90 | Finish reset and save recovery (#107). Run the existing routes under multiple seeds, verify valid battery fixtures and extend the reset checks to remaining paths. Check recovery of the previous complete record or documented defaults. Include cancel on the token commit frame. |
-| 91 | Fixed prompts (#106). Inventory banks per target, bake integer KV rows, bind them to model and prompt, reject damaged prefixes, compare cache bytes and following tokens on both mappers. Measure first reply on Midnight Desk and one kit game. |
+| 91 | [Fixed prompts](docs/architecture.md#fixed-prompt-builds) (#106). Optional stock builds for Desk and Low Water, checked against live prefill and the integer reference on both mappers. |
 | 92 | Evaluation baseline (#86, #1). Separate gate and estimate, resample by family, freeze splits, preregister comparisons and publish the value ladder. Start automated controls before training. Keep human preference claims pending consented trials. |
 | 93 | Graphics (#77). Trace missing parts from caption through plan to NES tiles. Run paired count and paraphrase tests, compare the E2 stroke renderer against silhouettes, then test fast and refined modes on unseen subjects. |
 | 94 | Speech (#85). Test the formant score with known phones before fitting pronunciation, timing and units. Compare word families, both emulators and blind transcription separately. |

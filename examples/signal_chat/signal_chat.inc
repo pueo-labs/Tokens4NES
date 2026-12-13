@@ -543,15 +543,29 @@ sc_submit_intent:
     jsr rt_begin_job
     bcs @authored_reply
     sta ZP_SC_REQ_ID
+.ifdef BAKED_PREFIX
+    ; Poll B as a cancellation even on the first vblank of the ROM copy.
+    lda #1
+    sta ZP_SC_LIVE
+.endif
     ; rt_begin_job has validated the full descriptor and reset per-turn state.
     ; Earlier KV positions are immutable during forward passes at later positions.
     lda SC_PREFIX_READY
-    beq :+
+.ifdef BAKED_PREFIX
+    bne @resident
+    jsr prefix_restore
+    jmp @ready
+@resident:
+.else
+    beq @ready
+.endif
     lda #SC_PREFIX_LEN
     sta ZP_POS
-:
+@ready:
+.ifndef BAKED_PREFIX
     lda #1
     sta ZP_SC_LIVE
+.endif
     rts
 
 @authored_reply:
@@ -1314,3 +1328,7 @@ str_f3:         .byte "[AUTH] NO EXTERNAL FEED.  ", 0
 
 .include "src/runtime/tokens4nes_rt_bundle.inc"
 .include "examples/signal_chat/companion.inc"
+
+.ifdef BAKED_PREFIX
+.include "src/runtime/prefix.inc"
+.endif

@@ -430,6 +430,9 @@ lw_start_inn_rumor:
     sta ZP_LW_REQ_ID
     lda #1
     sta ZP_LW_LIVE
+.ifdef BAKED_PREFIX
+    jsr prefix_restore
+.endif
     rts
 
 @auth_rumor:
@@ -1441,3 +1444,7 @@ str_lw_ctrl:     .byte "L/R:WALK A:TALK B:LAMP/GATE ", 0
 str_lw_erase:    .byte "START AGAIN = ERASE VILLAGE ", 0
 
 .include "src/runtime/tokens4nes_rt_bundle.inc"
+
+.ifdef BAKED_PREFIX
+.include "src/runtime/prefix.inc"
+.endif

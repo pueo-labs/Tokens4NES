@@ -73,6 +73,8 @@ cargo t4n ci local --no-mesen
 
 Every build target, with TURTLE, Low Water, Prompt Painter, Signal Voice, Intermission Club and Nowhere AM: [platform overview](docs/overview.md#every-cartridge-build).
 
+For a faster first reply in Midnight Desk or Low Water, try a [fixed prompt build](docs/architecture.md#fixed-prompt-builds).
+
 ## How it works
 
 The Rust converter quantizes a checkpoint into 16 KiB PRG banks under the integer rules in [docs/math.md](docs/math.md). On the cartridge, ca65 kernels run the transformer with quarter-square multiplication on MMC1 (SXROM) or the MMC5 multiplier on EWROM, keep the KV cache in 32 KiB of PRG-RAM, and hand tokens to the game between frames while the NMI keeps display, audio and input on time. Games give the model a bounded job and validate every action before it changes game state. [Architecture](docs/architecture.md), [cycle cost model](docs/cost-model.md) and [kit guide](docs/kit-guide.md).
