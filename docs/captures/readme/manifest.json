@@ -6,7 +6,7 @@
     "height": 240,
     "png_sha256": "651489ad5221cf3f3224e8546bdf1464927d7a091cb68ef3cae4179087a8ae8d",
     "rom": "comet_dispatch_sxrom.nes",
-    "rom_sha256": "5ee233c53531df0be9818cf4105bec4b9d14435d9d830d9279581abc2246d6c2",
+    "rom_sha256": "9575f2cfa02989b5d4a091a661f442064dda5753fa8069975142763764c5060a",
     "script": [
       "wait 94",
       "hold s 2",

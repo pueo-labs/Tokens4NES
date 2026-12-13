@@ -150,6 +150,10 @@ reset_handler:
     sta ZP_CD_DIRTY
 
     bit PPUSTATUS
+    ; Start rendering only on a fresh vblank after CHR and map upload.
+@display_ready:
+    bit PPUSTATUS
+    bpl @display_ready
     lda #$80
     sta PPUCTRL
     lda #$0A
@@ -351,37 +355,13 @@ cd_enter_intermission:
     ldx #3
 :
     stx CD_BAND
-    ldx CD_MISSED
-    lda cd_fact_lo,x
-    sta ZP_XPTR
-    lda cd_fact_hi,x
-    sta ZP_XPTR+1
-    ldy #0
-@fact:
-    lda (ZP_XPTR),y
-    beq @fact_done
-    jsr cd_ring_push
-    iny
-    bne @fact
-@fact_done:
-    lda CD_CLOSE
-    beq @start_radio
-    ldy #0
-@close_line:
-    lda cd_close_line,y
-    beq @start_radio
-    jsr cd_ring_push
-    iny
-    bne @close_line
-@start_radio:
-    lda #10
-    jsr cd_ring_push
+    jsr cd_queue_fact
     ; Serial intermission sign-off: live 4-token burst if MODEL=ON, else authored!
     lda ZP_CD_MODEL_ON
-    beq @authored_signoff
+    beq cd_written
     lda ZP_SELFTEST
     cmp #1
-    bne @authored_signoff
+    bne cd_written
 
     ; Push prefix "Once"
     ldx CD_BAND
@@ -407,13 +387,13 @@ cd_enter_intermission:
     lda #4
     sta ZP_RT_MAX_GEN
     jsr rt_begin_job
-    bcs @authored_signoff
+    bcs cd_written
     sta ZP_CD_REQ_ID
     lda #1
     sta ZP_CD_LIVE
     jmp cd_main
 
-@authored_signoff:
+cd_written:
     lda #<str_cd_fb
     sta ZP_XPTR
     lda #>str_cd_fb
@@ -504,7 +484,10 @@ cd_intermission_loop:
     lda ZP_CD_DIRTY
     ora #$18
     sta ZP_CD_DIRTY
-    jmp cd_main
+    ; Discard only the fragment. Preserve the actual rescue record,
+    ; even when Select changed the radio setting during inference.
+    jsr cd_queue_fact
+    jmp cd_written
 
 cd_start_shift:
     lda #$D2
@@ -527,6 +510,32 @@ cd_start_shift:
     sta CD_BOX_COL
     rts
 
+cd_queue_fact:
+    ldx CD_MISSED
+    lda cd_fact_lo,x
+    sta ZP_XPTR
+    lda cd_fact_hi,x
+    sta ZP_XPTR+1
+    ldy #0
+@fact:
+    lda (ZP_XPTR),y
+    beq @fact_done
+    jsr cd_ring_push
+    iny
+    bne @fact
+@fact_done:
+    lda CD_CLOSE
+    beq @start_radio
+    ldy #0
+@close_line:
+    lda cd_close_line,y
+    beq @start_radio
+    jsr cd_ring_push
+    iny
+    bne @close_line
+@start_radio:
+    lda #10
+    jmp cd_ring_push
 cd_emit_tok:
     sta ZP_T0
     ldy #0

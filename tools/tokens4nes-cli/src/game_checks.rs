@@ -657,6 +657,15 @@ fn check_baskets(rom: &Path) -> Result<(), String> {
             return Err(format!("stale basket or score after {bits:03b}"));
         }
     }
+    // B stops only the fragment. A pending radio toggle must not erase the rescue log.
+    let canceled = play(rom, &[(132, 128), (140, 4), (182, 128), (190, 4), (232, 128), (378, 32), (413, 64)], 853, None)?;
+    let screen = String::from_utf8_lossy(&canceled.nametable[..960]);
+    if !canceled.saw_busy || !canceled.saw_cancel || !canceled.tokens.is_empty()
+        || !["ALL HOME.", "SHIFT LOGGED.", "RADIO OFF", "ALL THREE ASLEEP BY DAWN."]
+            .iter().all(|line| screen.contains(line))
+    {
+        return Err("lost rescue record after radio toggle and cancel".into());
+    }
     println!("Comet gate cue, early input, withdrawal, eight outcomes and clean retries passed");
     Ok(())
 }

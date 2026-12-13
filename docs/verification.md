@@ -483,6 +483,10 @@ Before replacing a valid primary the cart copies it to `$6F90`. Each destination
 
 ### Comet Dispatch rescue outcomes
 
-[Play the rescue](playtest-guide.md#comet-dispatch-comet_dispatch_sxrom) or run `cargo t4n edit-check`. The first gate lights up over Pip. A press in either of the two preceding columns arms a catch. Steering away cancels the request. Earlier and wrong-lane presses score nothing. The Rust replay checks the visible cue and all eight subsets of Pip, Dot and Kit with the radio off, including each two-by-two basket, ending, score and a clean retry. The two live routes catch the last comet at frames 232 and 246 respectively. Both give four of four exact T2 tokens with a measured peak of 1,371 NMI cycles on those routes. The shift fact and the three baskets come from play. The model only starts a bedtime story.
+[Play the rescue](playtest-guide.md#comet-dispatch-comet_dispatch_sxrom) or run `cargo t4n edit-check`. The first gate lights up over Pip. A press in either of the two preceding columns arms a catch. Steering away cancels the request. Earlier and wrong-lane presses score nothing. The Rust replay checks the visible cue and all eight subsets of Pip, Dot and Kit with the radio off, including each two-by-two basket, ending, score and a clean retry. The two live routes catch the last comet at frames 232 and 246 respectively. Both give four of four exact T2 tokens with a measured peak of 1,372 NMI cycles on those routes. Skipping the radio restores the shift fact and written log even if Select was pressed during the call. The shift fact and the three baskets come from play. The model only starts a bedtime story.
 
 The independent MesenCE route checks the ending against the score for perfect and missed catches, with a separate last-column check. Dropping Down still fails at frame 144. The fixed controller input file ends at frame 223 and the cold pixel pilot reaches the goal at 227. These routes exercise different input timings. Neither measures how quickly a new player learns the gate.
+
+| Pip at the gate | All aboard |
+| --- | --- |
+| [![Tap A over the high lane](captures/readme/pip.png)](captures/readme/4x/pip.png) | [![Three kittens tucked in](captures/game-art/comet_dispatch_sxrom.png)](captures/readme/4x/gallery/game-art/comet_dispatch_sxrom.png) |
