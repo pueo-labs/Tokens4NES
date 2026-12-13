@@ -30,8 +30,8 @@ Use this queue for new work. The earlier tables below preserve the original desi
 
 | Wave | Work and exit evidence |
 | --- | --- |
-| 89 | Boot controls and kit integrity (#107, #50). Compare held and fresh presses across the full kit under dirty memory. Check flash copies against a trusted local manifest. |
-| 90 | Finish reset and save recovery (#107). Run the existing routes under multiple seeds, verify valid battery fixtures and interrupt inference, music and save writes. Check recovery of the previous complete record or documented defaults. Include cancel on the token commit frame. |
+| 89 | Boot controls and kit integrity (#107, #50). Compare held and fresh presses across the full kit under dirty memory. Check flash copies against a trusted local manifest. Interrupt saves in Imagine and Pulse Deck and reset Pulse Deck during inference and playback. |
+| 90 | Finish reset and save recovery (#107). Run the existing routes under multiple seeds, verify valid battery fixtures and extend the reset checks to remaining paths. Check recovery of the previous complete record or documented defaults. Include cancel on the token commit frame. |
 | 91 | Fixed prompts (#106). Inventory banks per target, bake integer KV rows, bind them to model and prompt, reject damaged prefixes, compare cache bytes and following tokens on both mappers. Measure first reply on Midnight Desk and one kit game. |
 | 92 | Evaluation baseline (#86, #1). Separate gate and estimate, resample by family, freeze splits, preregister comparisons and publish the value ladder. Start automated controls before training. Keep human preference claims pending consented trials. |
 | 93 | Graphics (#77). Trace missing parts from caption through plan to NES tiles. Run paired count and paraphrase tests, compare the E2 stroke renderer against silhouettes, then test fast and refined modes on unseen subjects. |

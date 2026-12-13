@@ -44,6 +44,94 @@ const PD_SV_CUR: usize = 0x2EC;
 const SAVE_CHORD: u8 = 0x22; // SELECT + LEFT
 const LOAD_CHORD: u8 = 0x60; // SELECT + B
 const NOTE_ROW: usize = 0x2A2; // row 21, column 2
+/// NTSC front-loader reset at an instruction boundary. Keep the current memory,
+/// mapper, and video phase. The emulator only logs APU writes, so this tests
+/// the cartridge's recovery, not the analog output at the instant of reset.
+fn soft_reset(n: &mut NesState) {
+    n.sp = n.sp.wrapping_sub(3);
+    n.p |= super::F_I;
+    n.ppuctrl = 0;
+    n.ppumask = 0;
+    n.ppu_latch = 0;
+    n.ppu_buf = 0;
+    n.in_nmi = false;
+    n.nmi_pending = false;
+    n.nmi_delayed = false;
+    n.nmi_edge_dot = None;
+    n.instr_bus = 0;
+    n.pc = n.read16(0xfffc);
+    n.cycles += super::RESET_CYCLES;
+    n.ppu_tick(super::RESET_CYCLES);
+}
+
+/// Begin a real second save. Stop immediately after the cartridge has
+/// written evidence of a partial payload, before it can publish the commit byte.
+fn interrupt_second_save(
+    n: &mut NesState,
+    gallery: &save::Gallery,
+    buttons: u8,
+) -> Result<(), String> {
+    let second = gallery.offset(1);
+    let part = second + save::HEADER..second + save::HEADER + 16;
+    let original = n.prg_ram[part.clone()].to_vec();
+    let previous = n.prg_ram[gallery.offset(0)..second].to_vec();
+    let start = n.frame_count;
+    while n.frame_count < start + 120 && !n.done {
+        n.pad_state = if n.frame_count < start + 2 {
+            buttons
+        } else {
+            0
+        };
+        n.step_cpu();
+        if n.prg_ram[part.clone()] != original {
+            if n.prg_ram[second] != 0
+                || save::newest(&n.prg_ram, gallery) != Some((0, 1))
+            {
+                return Err(format!("{}: partial save visible", gallery.name));
+            }
+            soft_reset(n);
+            step(n, 0, 200)?;
+            if n.prg_ram[gallery.offset(0)..second] != previous
+                || save::newest(&n.prg_ram, gallery) != Some((0, 1))
+            {
+                return Err(format!("{}: reset lost previous slot", gallery.name));
+            }
+            return Ok(());
+        }
+    }
+    Err(format!(
+        "{}: never observed second save payload",
+        gallery.name
+    ))
+}
+
+fn pulse_resets(rom: &[u8], sav: &[u8], payload: &[u8]) -> Result<(), String> {
+    let mut n = boot(rom, Some(sav), true)?;
+    step(&mut n, 0, 200)?;
+    if n.ram[0xb5] != 1 || n.apu_writes.is_empty() {
+        return Err("Pulse Deck did not start live generation and music".into());
+    }
+    soft_reset(&mut n);
+    step(&mut n, 0, 200)?;
+    if nt_text(&n, NOTE_ROW, 22) != "SEL+L:SAVE  SEL+B:LOAD" || n.ram[0xb5] != 1 {
+        return Err("Pulse Deck did not restart after generation reset".into());
+    }
+    record_load(&mut n, 0, 1)?;
+    soft_reset(&mut n);
+    step(&mut n, 0, 200)?;
+    record_load(&mut n, 0, 1)?;
+    tap(&mut n, 0x04)?;
+    if song_ram(&n) == payload {
+        return Err("tempo edit before reset did not apply".into());
+    }
+    interrupt_second_save(&mut n, &PULSE_DECK, SAVE_CHORD)?;
+    let song = record_load(&mut n, 0, 1)?;
+    if song_ram(&n) != payload || song.frames.is_empty() {
+        return Err("Pulse Deck could not play previous song after interrupted save".into());
+    }
+    println!("Pulse Deck: reset during live generation, playback and save recovered song 01");
+    Ok(())
+}
 
 /// Playback of one saved song, from the frame its load finished.
 pub struct SongRun {
@@ -179,6 +267,7 @@ pub fn check_pulse_deck(root: &Path, shots: Option<&Path>) -> Result<(), String>
         return Err("PRG-RAM stayed enabled while Pulse Deck was idle".into());
     }
     // 2. Reload in the same session: the reference stream.
+    pulse_resets(&rom, &sav, &payload)?;
     let here = record_load(&mut a, 0, 2)?;
     // 3. Power cycle: a fresh console with only the battery image.
     let mut b = boot(&rom, Some(&sav), true)?;
@@ -313,6 +402,14 @@ pub fn check_imagine(root: &Path, shots: Option<&Path>) -> Result<(), String> {
     if remix == cat {
         return Err("remix did not change the picture".into());
     }
+    let before_cut = a.snapshot()?;
+    interrupt_second_save(&mut a, &IMAGINE, 0x20)?;
+    tap(&mut a, 0x10)?;
+    wait(&mut a)?;
+    wait_note(&mut a, "SLOT 01")?;
+    if picture_crop(&a) != cat { return Err("Imagine lost CAT after interrupted remix save".into()); }
+    println!("Imagine: reset during save recovered CAT from slot 01");
+    a.restore(&before_cut)?;
     tap(&mut a, 0x20)?;
     wait_note(&mut a, "SAVED 02")?;
     step(&mut a, 0, 3)?;
