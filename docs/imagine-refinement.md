@@ -4,8 +4,8 @@ The first model often drew the bicycle and the unseen whale as similar bright sh
 
 | | Bicycle | Cat | Whale |
 | --- | --- | --- | --- |
-| Original model | ![Original bicycle](captures/imagine/bicycle.png) | ![Original cat](captures/imagine/cat.png) | ![Original whale](captures/imagine/whale.png) |
-| Selected experiment | ![Experimental bicycle with bright center](captures/imagine-refinement/bicycle.png) | ![Experimental gold cat](captures/imagine-refinement/cat.png) | ![Experimental red whale-like pattern](captures/imagine-refinement/whale.png) |
+| Original model | [![Original bicycle](captures/imagine/bicycle.png)](captures/readme/4x/gallery/imagine/bicycle.png) | [![Original cat](captures/imagine/cat.png)](captures/readme/4x/imagine/cat.png) | [![Original whale](captures/imagine/whale.png)](captures/readme/4x/gallery/imagine/whale.png) |
+| Selected experiment | [![Experimental bicycle with bright center](captures/imagine-refinement/bicycle.png)](captures/readme/4x/gallery/imagine-refinement/bicycle.png) | [![Experimental gold cat](captures/imagine-refinement/cat.png)](captures/readme/4x/gallery/imagine-refinement/cat.png) | [![Experimental red whale-like pattern](captures/imagine-refinement/whale.png)](captures/readme/4x/gallery/imagine-refinement/whale.png) |
 
 The experiment assigns training examples with plain noun captions eight or 32 times their usual weight. Two recipes also reduce the target pen intensity to three quarters. The original recipe is a fifth candidate. Each uses the same first 48 drawings of the same 55 training subjects. The next eight per subject are reserved for development. The last eight are reserved for testing. Cactus, tent and whale appear only in the test comparison. The model receives no phone, network or host assistance during play.
 

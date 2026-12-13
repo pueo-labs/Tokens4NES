@@ -66,11 +66,11 @@ Controls: Up/Down picks an exhibit, A looks at it, Right accuses it of losing it
 Try: Inspect all three stands before accusing one. Follow the story at the bottom of the screen after each solve. Turn the console off after night one and check that you return on night two. Look for a different final line if you finish the last night with fewer clues.
 
 ### Comet Dispatch (`comet_dispatch_sxrom`)
-An action game.
+Pip, Dot and Kit drifted off in a shower of comets. Three empty baskets are waiting on the night ferry. Bring the kittens aboard before dawn.
 
-Controls: Up/Down moves the beacon between lanes and A catches a comet in the gate. Select turns the radio sign-off on or off. Between shifts Start flies the next shift.
+Controls: Follow the bright tail. Move the beacon with Up and Down. When **TAP A** appears over the two bars, press A. The chime marks the same gate. A tap up to two columns early counts when the comet arrives, unless you change lanes first. Each catch tucks a kitten in. A star means the kitten is still in orbit.
 
-Try: The score should reach 30/30 whether or not the radio is on.
+Try: Can you fill all three beds? For a closer call, wait for the last bar to earn **LAST GATE!**. Select changes the radio setting. B skips the bedtime fragment and Start flies again. The baskets and ending always follow your catches.
 
 ### Midnight Desk (`signal_chat_sxrom`, `_mmc5`)
 Ask the night host Mara a question.

@@ -34,15 +34,21 @@ pub fn features(text: &str, seed: u8) -> Vec<usize> {
     active
 }
 pub(crate) fn rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
-    INDEX.lines().map(|l| {
+    rows_of(INDEX)
+}
+pub(crate) fn rows_of(index: &'static str) -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    index.lines().map(|l| {
         let mut p = l.split_whitespace();
         (p.next().unwrap(), p.next().unwrap(), p.next().unwrap())
     })
 }
 pub fn fetch(dir: &Path) -> Result<(), String> {
+    fetch_index(dir, INDEX)
+}
+pub(crate) fn fetch_index(dir: &Path, index: &'static str) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let tmp = crate::run_directory::RunDirectory::create(dir)?;
-    for (word, generation, sha) in rows() {
+    for (word, generation, sha) in rows_of(index) {
         let name = format!("{word}.npy");
         let path = dir.join(&name);
         if path.exists() {
@@ -358,26 +364,27 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
     p
 }
 
+pub(crate) fn silhouette(image: &[u8]) -> [bool; 1024] {
+    std::array::from_fn(|i| {
+        let (x, y) = (i % 32, i / 32);
+        (3..29).contains(&x)
+            && (3..29).contains(&y)
+            && image[((y - 3) * 28 / 26) * 28 + (x - 3) * 28 / 26] >= 40
+    })
+}
+pub(crate) fn iou(a: &[bool; 1024], b: &[bool; 1024]) -> f64 {
+    let (mut overlap, mut union) = (0, 0);
+    for (&x, &y) in a.iter().zip(b) {
+        overlap += usize::from(x && y);
+        union += usize::from(x || y);
+    }
+    overlap as f64 / union.max(1) as f64
+}
+
 /// Score aligned silhouettes against drawings never used to fit the decoder.
 /// Each baseline sees training classes and their first 48 drawings only.
 pub fn grade(dir: &Path, weights: &[u8]) -> Result<serde_json::Value, String> {
     use serde_json::json;
-    fn silhouette(image: &[u8]) -> [bool; 1024] {
-        std::array::from_fn(|i| {
-            let (x, y) = (i % 32, i / 32);
-            (3..29).contains(&x)
-                && (3..29).contains(&y)
-                && image[((y - 3) * 28 / 26) * 28 + (x - 3) * 28 / 26] >= 40
-        })
-    }
-    fn iou(a: &[bool; 1024], b: &[bool; 1024]) -> f64 {
-        let (mut overlap, mut union) = (0, 0);
-        for (&x, &y) in a.iter().zip(b) {
-            overlap += usize::from(x && y);
-            union += usize::from(x || y);
-        }
-        overlap as f64 / union.max(1) as f64
-    }
     crate::holdout::check()?;
     let mut held_bytes = Vec::new();
     let mut library = Vec::new();

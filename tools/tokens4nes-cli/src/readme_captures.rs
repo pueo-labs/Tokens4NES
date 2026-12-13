@@ -163,6 +163,15 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
     let (png, mut guide) = render(root, &choice)?;
     fs::write(out.join(choice.file), &png).map_err(|e| e.to_string())?;
     guide["zoom"] = zoom(out, choice.file, &png)?;
+    let rescue = Scene {
+        file: "pip.png",
+        title: "Comet Dispatch: the catch cue appears over Pip",
+        rom: "comet_dispatch_sxrom.nes",
+        script: &["wait 94", "hold s 2", "wait 34"],
+    };
+    let (png, mut gate) = render(root, &rescue)?;
+    fs::write(out.join(rescue.file), &png).map_err(|e| e.to_string())?;
+    gate["zoom"] = zoom(out, rescue.file, &png)?;
     let mut endings = Vec::new();
     for scene in [
         Scene {
@@ -193,13 +202,18 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
         entry["zoom"] = zoom(out, name, &png)?;
     }
     let mut gallery = Vec::new();
-    for folder in ["", "game-art", "tile-study"] {
+    for folder in ["", "game-art", "tile-study", "transfer", "voice-booth", "idea-forge", "imagine",
+                   "imagine-refinement", "game-components", "companion/desk", "companion/imagine"] {
         let base = root.join("docs/captures").join(folder);
         for item in fs::read_dir(base).map_err(|e| e.to_string())? {
             let item = item.map_err(|e| e.to_string())?;
             let name = item.file_name().into_string().map_err(|_| "invalid gallery filename")?;
             if !name.ends_with(".png") || !item.file_type().map_err(|e| e.to_string())?.is_file() { continue; }
             let name = if folder.is_empty() { name } else { format!("{folder}/{name}") };
+            // Images shared with the README already have a checked zoom.
+            if ELSEWHERE.iter().any(|(file, ..)| file.strip_prefix("docs/captures/") == Some(&name)) {
+                continue;
+            }
             let png = fs::read(item.path()).map_err(|e| e.to_string())?;
             gallery.push(zoom(out, &format!("gallery/{name}"), &png)?);
         }
@@ -212,6 +226,7 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
         "emulator": "tokens4nes-cli Rust NES emulator, NTSC, native 256x240 RGB with separate integer 4x views",
         "images": images,
         "player_guide": guide,
+        "comet_gate": gate,
         "village_endings": endings,
         "verified_elsewhere": external,
         "gallery_zoom": gallery,
@@ -297,6 +312,28 @@ pub fn check_committed(root: &Path) -> Result<(), String> {
         }
     }
     let local = embedded.iter().filter(|t| !t.starts_with("https://")).count();
+    for file in fs::read_dir(root.join("docs")).map_err(|e| e.to_string())? {
+        let path = file.map_err(|e| e.to_string())?.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("md") { continue; }
+        let page = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        for line in page.lines() {
+            for image in image_targets(line) {
+                let Some(name) = image.strip_prefix("captures/") else { continue };
+                if !name.ends_with(".png") || name.starts_with("graphics-ceiling/") { continue; }
+                let zoom = if let Some(file) = name.strip_prefix("readme/") {
+                    file.to_string()
+                } else if ELSEWHERE.iter().any(|(file,..)| file.strip_prefix("docs/captures/") == Some(name)) {
+                    name.to_string()
+                } else {
+                    format!("gallery/{name}")
+                };
+                let target = format!("captures/readme/4x/{zoom}");
+                if !line.contains(&format!("]({image})]({target})")) || !root.join("docs").join(&target).is_file() {
+                    return Err(format!("{}: {image} must open {target}", path.display()));
+                }
+            }
+        }
+    }
     println!("README.md embeds {local} screenshots, all listed in {DIR}/manifest.json with their ROM digests, and {} status badges", embedded.len() - local);
     Ok(())
 }

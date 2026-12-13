@@ -844,6 +844,10 @@ fn specialty(mesen: Option<&str>) -> Result<(), String> {
     same_tree(Path::new("docs/captures/companion/imagine"), &run.0.join("companion"))?;
     verb(&["save", "check", "imagine"])?;
     replay(&["mesen-imagine", &decoder])?;
+    fetch_pinned(CMUDICT_URL, Path::new(&dict), CMUDICT_BYTES, crate::voice_model::DIGEST, 90)?;
+    capture(&["eval-transfer", &drawings, &decoder, &dict, &w("transfer-gallery")], &run.0.join("transfer.json"))?;
+    same_json("docs/transfer.json", &run.0.join("transfer.json"))?;
+    same_tree(Path::new("docs/captures/transfer"), &run.0.join("transfer-gallery"))?;
     capture(&["imagine", "refine", &drawings, &refined], &run.0.join("refinement.json"))?;
     same_json("docs/imagine-refinement.json", &run.0.join("refinement.json"))?;
     verb(&["build", "--target", "imagine", "--image-model", &refined, "--out-dir", "build", "--force"])?;
@@ -857,7 +861,6 @@ fn specialty(mesen: Option<&str>) -> Result<(), String> {
     }
     replay(&["mesen-imagine", &refined])?;
 
-    fetch_pinned(CMUDICT_URL, Path::new(&dict), CMUDICT_BYTES, crate::voice_model::DIGEST, 90)?;
     capture(&["voice-study", &dict], &run.0.join("study.json"))?;
     same_json("docs/voice-study.json", &run.0.join("study.json"))?;
     verb(&["build", "--target", "voice-booth", "--voice-dictionary", &dict, "--out-dir", "build", "--force"])?;

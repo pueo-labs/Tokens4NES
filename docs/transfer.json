@@ -1,0 +1,168 @@
+{
+  "pictures": {
+    "beats_control_at_005": false,
+    "cases": [
+      {
+        "decoder": 0.3510474649969245,
+        "fixed": 0.3431565347723843,
+        "png_sha256": "97f1f50eada1a74709d76c1bfab43a33cc8903ce2fde1d412fd8753c0f8f5485",
+        "subject": "ant"
+      },
+      {
+        "decoder": 0.20478836066439618,
+        "fixed": 0.25983732515241925,
+        "png_sha256": "0369186e1181beebaf9b12d740861398a09c9b3cf3b78c3823fbbedbb52e9f08",
+        "subject": "axe"
+      },
+      {
+        "decoder": 0.1472001517769599,
+        "fixed": 0.2746868985294235,
+        "png_sha256": "d8991f7aa144bc74d0fdcaed78c36c032a1ef55c96eb1b73dcf0c0b2441ff2b7",
+        "subject": "bridge"
+      },
+      {
+        "decoder": 0.29546314631912657,
+        "fixed": 0.39908286089874206,
+        "png_sha256": "88fcab1514941149cdd4997c9c94a9188113445daa3f006d04e97e707c18367b",
+        "subject": "bus"
+      },
+      {
+        "decoder": 0.2748178941262975,
+        "fixed": 0.3241468322196463,
+        "png_sha256": "d5ca04facd3fed5c35dbb0cd73cd01ccee6332fdd9bab50b90cc56726455c319",
+        "subject": "castle"
+      },
+      {
+        "decoder": 0.27197308640335477,
+        "fixed": 0.3071564672356538,
+        "png_sha256": "ad5a6608b753046e9cba758b7074e4ce38258e71684590deaf67926723be7c1c",
+        "subject": "clock"
+      },
+      {
+        "decoder": 0.24203167266250517,
+        "fixed": 0.30776842262230186,
+        "png_sha256": "0625bc2c32e82b51e2c5a2388ef112ff9d8bce0dc60306448994f56f388a3fec",
+        "subject": "dolphin"
+      },
+      {
+        "decoder": 0.24096366069114883,
+        "fixed": 0.3505796480551641,
+        "png_sha256": "fae4d194b363cdcdaaf4116b3f00b677dda925b04f41bfa0626b093182d8bf5e",
+        "subject": "elephant"
+      },
+      {
+        "decoder": 0.2560300475308884,
+        "fixed": 0.32895516810454845,
+        "png_sha256": "01b1345c2eb17596238514ee7276c7ba16d8b1862000ed2e957d7e6bd4510d6d",
+        "subject": "ladder"
+      },
+      {
+        "decoder": 0.17432255899670024,
+        "fixed": 0.22277281831132462,
+        "png_sha256": "388965562de0501ddb37dd27383b0d1a12c47d30a67c3bdfaa32e55f24f1639c",
+        "subject": "pencil"
+      },
+      {
+        "decoder": 0.18352024405313713,
+        "fixed": 0.2163201587767416,
+        "png_sha256": "9708a19ff6e3ab03bb36178934956aaf805f23fdd1254c7b4fa6aa0a7e5b9e65",
+        "subject": "snake"
+      },
+      {
+        "decoder": 0.35606707655856185,
+        "fixed": 0.43263660195133646,
+        "png_sha256": "4a730e5073d69957a495bbdec88f22b46f28f66269f25fd6f3038ef423baaf9c",
+        "subject": "train"
+      }
+    ],
+    "decoder_iou": 0.24985211373166671,
+    "decoder_minus_fixed_ci95": [
+      -0.084529,
+      -0.043898
+    ],
+    "fixed_iou": 0.3139249780524738,
+    "holm_p": 0.999755859375,
+    "model_sha256": "3824b3ce7827e5799504553c3ca92eda04fe94a32b0de6aead3be01cfeaec209",
+    "rom_sha256": "1c1a33aaa4dc273012c2726ea3ba9ddfd0cf1a37df885ebcaadf6ce092e1a1ca",
+    "signs": {
+      "losses": 11,
+      "p_floor_1e_15": 0.999755859375,
+      "ties": 0,
+      "wins": 1
+    },
+    "source": {
+      "path": "test/imagine/transfer.txt",
+      "selector": "56..64 per new subject, exclude entire subjects from fit and selection",
+      "sha256": "2d8f63298511ed05572a02108ee9eb018b8917ad0244af95a0ad562aadba6833"
+    },
+    "test_sha256": "fb5630ca8fe03da38bcae18d5db52836af5ec1004775a009cef046e60a183f82"
+  },
+  "plan_commit": "4d5283d579c724e6a599c416c1110963485f925a",
+  "schema": 1,
+  "speech": {
+    "beats_control_at_005": true,
+    "bytes": 13312,
+    "context_model": {
+      "exact_words": 2771,
+      "phone_edits": 15264,
+      "phone_error_rate": 0.21190287784765316,
+      "reference_phones": 72033
+    },
+    "control_sha256": "bdb2c4da1fe713ca14c6c63943428b54602ee78c17eff515c9f03e1968196270",
+    "dictionary_sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22",
+    "excluded_legacy_test_words": 2896,
+    "family_ci95": {
+      "context_exact_rate": [
+        0.23167181296868108,
+        0.2517030266448219
+      ],
+      "context_minus_letter_exact_rate": [
+        0.207324429125377,
+        0.22763453884755147
+      ],
+      "context_minus_letter_phone_error": [
+        -0.21867315116295044,
+        -0.20855607548008165
+      ],
+      "context_phone_error": [
+        0.20819817571876126,
+        0.21566398669254228
+      ],
+      "groups": 8577,
+      "letter_exact_rate": [
+        0.02138852953859422,
+        0.027283196031535124
+      ],
+      "letter_phone_error": [
+        0.42094406870036205,
+        0.43015251154330486
+      ],
+      "unit": "connected spelling family"
+    },
+    "holm_p": 2e-15,
+    "letter_baseline": {
+      "exact_words": 278,
+      "phone_edits": 30653,
+      "phone_error_rate": 0.4255410714533617,
+      "reference_phones": 72033
+    },
+    "model_sha256": "235d0becfd7a50c973d8172611e92cc67f327713eaa1cc0c98b88e5d70e4d44d",
+    "plan_commit": "4d5283d579c724e6a599c416c1110963485f925a",
+    "schema": 2,
+    "signs": {
+      "losses": 660,
+      "p_floor_1e_15": 1e-15,
+      "ties": 1684,
+      "wins": 6233
+    },
+    "source": {
+      "path": "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict",
+      "selector": "FNV-1a32 of smallest family spelling modulo 10 equals zero",
+      "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22"
+    },
+    "test_sha256": "c0a49d35c1fb1a40ba6b0392db1fe5575475ccef2b87552a3d5227f936949274",
+    "test_words": 11466,
+    "training_families": 79385,
+    "training_words": 103107
+  }
+}

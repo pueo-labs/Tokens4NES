@@ -65,20 +65,20 @@
           "scores": {
             "all": {
               "cells": 960,
-              "exact_tiles": 833,
-              "matching_pixels": 59386,
+              "exact_tiles": 838,
+              "matching_pixels": 59423,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 215,
-              "exact_tiles": 88,
-              "matching_pixels": 11706,
+              "exact_tiles": 93,
+              "matching_pixels": 11743,
               "total_pixels": 13760
             },
             "unseen_nonuniform": {
               "cells": 65,
               "exact_tiles": 0,
-              "matching_pixels": 2612,
+              "matching_pixels": 2615,
               "total_pixels": 4160
             }
           },
@@ -95,13 +95,13 @@
             "all": {
               "cells": 960,
               "exact_tiles": 850,
-              "matching_pixels": 59606,
+              "matching_pixels": 59605,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 215,
               "exact_tiles": 105,
-              "matching_pixels": 11926,
+              "matching_pixels": 11925,
               "total_pixels": 13760
             },
             "unseen_nonuniform": {
@@ -202,20 +202,20 @@
           "scores": {
             "all": {
               "cells": 960,
-              "exact_tiles": 678,
-              "matching_pixels": 57784,
+              "exact_tiles": 679,
+              "matching_pixels": 57792,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 316,
-              "exact_tiles": 34,
-              "matching_pixels": 16568,
+              "exact_tiles": 35,
+              "matching_pixels": 16576,
               "total_pixels": 20224
             },
             "unseen_nonuniform": {
               "cells": 241,
               "exact_tiles": 0,
-              "matching_pixels": 11987,
+              "matching_pixels": 11985,
               "total_pixels": 15424
             }
           },
@@ -223,7 +223,7 @@
             "column": 4,
             "incorrect_pixels": 36,
             "row": 13,
-            "token": 108
+            "token": 113
           }
         },
         {
@@ -232,19 +232,19 @@
             "all": {
               "cells": 960,
               "exact_tiles": 691,
-              "matching_pixels": 57887,
+              "matching_pixels": 57896,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 316,
               "exact_tiles": 47,
-              "matching_pixels": 16671,
+              "matching_pixels": 16680,
               "total_pixels": 20224
             },
             "unseen_nonuniform": {
               "cells": 241,
               "exact_tiles": 0,
-              "matching_pixels": 11989,
+              "matching_pixels": 11998,
               "total_pixels": 15424
             }
           },
@@ -252,7 +252,7 @@
             "column": 4,
             "incorrect_pixels": 36,
             "row": 13,
-            "token": 108
+            "token": 113
           }
         }
       ],
@@ -336,13 +336,13 @@
             "all": {
               "cells": 960,
               "exact_tiles": 801,
-              "matching_pixels": 58830,
+              "matching_pixels": 58818,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 222,
               "exact_tiles": 63,
-              "matching_pixels": 11598,
+              "matching_pixels": 11586,
               "total_pixels": 14208
             },
             "unseen_nonuniform": {
@@ -365,19 +365,19 @@
             "all": {
               "cells": 960,
               "exact_tiles": 818,
-              "matching_pixels": 58998,
+              "matching_pixels": 58997,
               "total_pixels": 61440
             },
             "nonuniform": {
               "cells": 222,
               "exact_tiles": 80,
-              "matching_pixels": 11766,
+              "matching_pixels": 11765,
               "total_pixels": 14208
             },
             "unseen_nonuniform": {
               "cells": 89,
               "exact_tiles": 0,
-              "matching_pixels": 3505,
+              "matching_pixels": 3504,
               "total_pixels": 5696
             }
           },
@@ -456,24 +456,24 @@
       "scores": {
         "all": {
           "cells": 2880,
-          "exact_tiles": 2312,
-          "matching_pixels": 176000,
+          "exact_tiles": 2318,
+          "matching_pixels": 176033,
           "total_pixels": 184320
         },
         "nonuniform": {
           "cells": 753,
-          "exact_tiles": 185,
-          "matching_pixels": 39872,
+          "exact_tiles": 191,
+          "matching_pixels": 39905,
           "total_pixels": 48192
         },
         "unseen_nonuniform": {
           "cells": 395,
           "exact_tiles": 0,
-          "matching_pixels": 18055,
+          "matching_pixels": 18056,
           "total_pixels": 25280
         }
       },
-      "vocabulary_sha256": "22074a7e8591a850d1b16103f8e6f304544a7040d0efff4817c742d814274651"
+      "vocabulary_sha256": "cd75ec7563a12eb0de895c82dca6b00a2d361cef4e9e407002a9cbb597dd155e"
     },
     {
       "entries": 192,
@@ -482,23 +482,23 @@
         "all": {
           "cells": 2880,
           "exact_tiles": 2359,
-          "matching_pixels": 176491,
+          "matching_pixels": 176498,
           "total_pixels": 184320
         },
         "nonuniform": {
           "cells": 753,
           "exact_tiles": 232,
-          "matching_pixels": 40363,
+          "matching_pixels": 40370,
           "total_pixels": 48192
         },
         "unseen_nonuniform": {
           "cells": 395,
           "exact_tiles": 0,
-          "matching_pixels": 18147,
+          "matching_pixels": 18155,
           "total_pixels": 25280
         }
       },
-      "vocabulary_sha256": "810300ec0fc976c9ecbb3bc9a5c3af5f949a8c6d40f2e4e9c5e7c9a5c20ac791"
+      "vocabulary_sha256": "494775d0c55551ec8ed549d1584aa248535ca6fa7b6724c65d187b4e6f927bef"
     }
   ],
   "schema": 1,
@@ -525,11 +525,11 @@
       ]
     },
     {
-      "background_sha256": "995545f67eaacee402b9f5b4bc19088ae607a4f3b7f51ba1c2662aaa49c5f87f",
+      "background_sha256": "354da1c36255bfa26dea2d8b42609d638ac41d5aaf515ed35c40e36e4d575b95",
       "frame": 293,
       "rom": "comet_dispatch_sxrom.nes",
-      "rom_sha256": "6e3eb4dc91e243ae2877282eeaa5ba0da2a14a4d047564ebeee37f3cebf17b18",
-      "tile_stream_sha256": "19ee7ade59c8ad0716fd029678920a8634365b23522401c7b56c2ab54ce0c5e3",
+      "rom_sha256": "9575f2cfa02989b5d4a091a661f442064dda5753fa8069975142763764c5060a",
+      "tile_stream_sha256": "4b9165f2105897b14d16851e673a28b4896a8a78b6493d22b9195f8c9a2f03e2",
       "two_frame_taps": [
         [
           131,
@@ -610,5 +610,5 @@
       ]
     }
   ],
-  "training_unique_patterns": 153
+  "training_unique_patterns": 157
 }

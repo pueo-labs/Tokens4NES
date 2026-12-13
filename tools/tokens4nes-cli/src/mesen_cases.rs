@@ -1265,6 +1265,10 @@ fn comet(emu: &mut dyn Emu, case: &Case) -> Outcome {
         let shown = emu.ppu_text(0x2000, 960)?;
         let fact = if missed { "LOST LOW." } else { "ALL HOME." };
         if contains(&shown, fact) && contains(&shown, "LAST GATE!") == rescue && emits == if off { 0 } else { 4 } {
+            let ending = if missed { "TWO HOME. ONE STAR TO GO." } else { "ALL THREE ASLEEP BY DAWN." };
+            if !contains(&shown, ending) {
+                return done(5, "basket ending does not match the score");
+            }
             return done(0, "all gameplay edges and shift fact verified");
         }
         if frame > 6500 {

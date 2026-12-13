@@ -4,8 +4,8 @@ In *Harbor Signal*, transmitting a call speaks a line and lights a beacon. In *D
 
 | Harbor Signal | Dusk Field Notes |
 | --- | --- |
-| ![Harbor Signal after delivering the lantern call](captures/game-components/harbor-signal.png) | ![Dusk Field Notes showing the developed alley cat print](captures/game-components/field-cat.png) |
-| ![Delivered fog horn call on the harbor radio](captures/game-components/fog-horn.png) | ![Twilight sky print after collecting the second sighting](captures/game-components/field-pair.png) |
+| [![Harbor Signal after delivering the lantern call](captures/game-components/harbor-signal.png)](captures/readme/4x/gallery/game-components/harbor-signal.png) | [![Dusk Field Notes showing the developed alley cat print](captures/game-components/field-cat.png)](captures/readme/4x/gallery/game-components/field-cat.png) |
+| [![Delivered fog horn call on the harbor radio](captures/game-components/fog-horn.png)](captures/readme/4x/gallery/game-components/fog-horn.png) | [![Twilight sky print after collecting the second sighting](captures/game-components/field-pair.png)](captures/readme/4x/gallery/game-components/field-pair.png) |
 
 ## What to budget
 

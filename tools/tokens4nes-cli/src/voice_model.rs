@@ -1,5 +1,6 @@
 //! Fit a word-context pronunciation table in one MMC1 bank.
 //! Training and held-out scoring run on the host. The cart uses byte lookups.
+mod family;
 use crate::{imagine::bounded_file, nes2::sha256_hex};
 use serde_json::json;
 use std::{collections::BTreeMap, path::Path};
@@ -142,7 +143,28 @@ pub fn train(path: &Path) -> Result<(Vec<u8>, serde_json::Value), String> {
     score(path, false)
 }
 
+/// Hold out whole spelling families for the second plan. The production
+/// model remains the historical word-split control.
+pub fn family_score(path: &Path) -> Result<serde_json::Value, String> {
+    score_split(path, true, true).map(|(_, report)| report)
+}
+fn test_fold(word: &[u8]) -> bool {
+    word.iter()
+        .fold(2166136261u32, |h, b| {
+            (h ^ u32::from(*b)).wrapping_mul(16777619)
+        })
+        .is_multiple_of(10)
+}
+
 pub fn score(path: &Path, intervals: bool) -> Result<(Vec<u8>, serde_json::Value), String> {
+    score_split(path, intervals, false)
+}
+
+fn score_split(
+    path: &Path,
+    intervals: bool,
+    disjoint: bool,
+) -> Result<(Vec<u8>, serde_json::Value), String> {
     crate::holdout::check()?;
     let file = bounded_file(path, 3618488)?;
     if sha256_hex(&file) != DIGEST {
@@ -153,8 +175,9 @@ pub fn score(path: &Path, intervals: bool) -> Result<(Vec<u8>, serde_json::Value
     let mut contexts = vec![BTreeMap::<Pair, u32>::new(); CELLS];
     let mut letters = vec![BTreeMap::<Pair, u32>::new(); 26];
     let mut held = Vec::new();
-    let mut fixture=Vec::new();
+    let mut fixture = Vec::new();
     let mut fitted = 0;
+    let mut eligible = Vec::new();
     for line in data.lines() {
         let mut parts = line.split('#').next().unwrap_or("").split_whitespace();
         let Some(word) = parts.next() else { continue };
@@ -174,17 +197,28 @@ pub fn score(path: &Path, intervals: bool) -> Result<(Vec<u8>, serde_json::Value
         if pron.is_empty() || pron.len() > word.len() * 2 {
             continue;
         }
+        eligible.push((word, pron));
+    }
+    let groups = disjoint.then(|| family::keys(eligible.iter().map(|(word, _)| *word)));
+    let mut excluded = 0;
+    let mut train_keys = std::collections::BTreeSet::new();
+    for (word, pron) in eligible {
         let w = word.as_bytes();
-        let fold = w.iter().fold(2166136261u32, |h, b| {
-            (h ^ u32::from(*b)).wrapping_mul(16777619)
-        }) % 10;
-        if fold == 0 {
+        let key = groups.as_ref().map_or(w, |g| g[word].as_bytes());
+        if test_fold(key) {
             fixture.push(w.len() as u8);
             fixture.extend_from_slice(w);
             fixture.push(pron.len() as u8);
             fixture.extend_from_slice(&pron);
-            held.push((w, pron));
+            held.push((w, pron, key));
             continue;
+        }
+        if disjoint && test_fold(w) {
+            excluded += 1;
+            continue;
+        }
+        if disjoint {
+            train_keys.insert(key);
         }
         fitted += 1;
         for (i, pair) in align(w, &pron, &names).into_iter().enumerate() {
@@ -192,7 +226,15 @@ pub fn score(path: &Path, intervals: bool) -> Result<(Vec<u8>, serde_json::Value
             *contexts[cell(w, i)].entry(pair).or_default() += 1;
         }
     }
-    if sha256_hex(&fixture)!=crate::holdout::WORDS {return Err("speech test fold changed".into());}
+    if disjoint && sha256_hex(&fixture) != crate::holdout::FAMILY_WORDS {
+        return Err(format!(
+            "speech family test fold changed: {}",
+            sha256_hex(&fixture)
+        ));
+    }
+    if !disjoint && sha256_hex(&fixture) != crate::holdout::WORDS {
+        return Err("speech test fold changed".into());
+    }
     let mut model = vec![0; CELLS * 2];
     let mut base = vec![0; CELLS * 2];
     for i in 0..CELLS {
@@ -211,7 +253,7 @@ pub fn score(path: &Path, intervals: bool) -> Result<(Vec<u8>, serde_json::Value
         let mut edits = 0;
         let mut phones = 0;
         let mut exact = 0;
-        for (word, want) in &held {
+        for (word, want, _) in &held {
             let got = pronounce(m, word);
             edits += distance(&got, want);
             phones += want.len();
@@ -222,26 +264,51 @@ pub fn score(path: &Path, intervals: bool) -> Result<(Vec<u8>, serde_json::Value
     let mut report = json!({"schema":2,"source":crate::holdout::SPEECH,"plan_commit":crate::holdout::PLAN,"dictionary_sha256":DIGEST,"model_sha256":sha256_hex(&model),"bytes":model.len(),
         "training_words":fitted,"test_words":held.len(),"letter_baseline":evaluate(&base),"context_model":evaluate(&model)});
     if intervals {
-        // Preserve the legacy split. Group spelling relatives for inference
+        // On the legacy split, group spelling relatives for inference
         // only. A shared prefix is an imperfect proxy for a word family.
-        let mut families=BTreeMap::<&[u8],[f64;6]>::new();
-        for (word,want) in &held {
-            let family=families.entry(&word[..word.len().min(4)]).or_default();
-            family[0]+=1.;
-            family[1]+=want.len() as f64;
-            for (i,table) in [&base,&model].into_iter().enumerate(){
-                let got=pronounce(table,word);
-                family[2+i]+=f64::from(got==*want);
-                family[4+i]+=distance(&got,want) as f64;
+        let mut families = BTreeMap::<&[u8], [f64; 6]>::new();
+        for (word, want, key) in &held {
+            let unit = if disjoint {
+                *key
+            } else {
+                &word[..word.len().min(4)]
+            };
+            let family = families.entry(unit).or_default();
+            family[0] += 1.;
+            family[1] += want.len() as f64;
+            for (i, table) in [&base, &model].into_iter().enumerate() {
+                let got = pronounce(table, word);
+                family[2 + i] += f64::from(got == *want);
+                family[4 + i] += distance(&got, want) as f64;
             }
         }
-        let ci=|num:usize,sub:Option<usize>,den:usize|{
-            crate::stats::interval(families.values().map(|r| (r[num]-sub.map_or(0.,|i|r[i]),r[den])))
+        let ci = |num: usize, sub: Option<usize>, den: usize| {
+            crate::stats::interval(
+                families
+                    .values()
+                    .map(|r| (r[num] - sub.map_or(0., |i| r[i]), r[den])),
+            )
         };
-        report["test_sha256"]=json!(crate::holdout::WORDS);
-        report["family_ci95"]=json!({"unit":"first four letters, shorter words intact","groups":families.len(),
+        report["test_sha256"] = json!(sha256_hex(&fixture));
+        report["family_ci95"] = json!({"unit":"first four letters, shorter words intact","groups":families.len(),
             "letter_exact_rate":ci(2,None,0),"context_exact_rate":ci(3,None,0),"context_minus_letter_exact_rate":ci(3,Some(2),0),
             "letter_phone_error":ci(4,None,1),"context_phone_error":ci(5,None,1),"context_minus_letter_phone_error":ci(5,Some(4),1)});
+        if disjoint {
+            if families.is_empty()
+                || train_keys.is_empty()
+                || families.keys().any(|k| train_keys.contains(k))
+            {
+                return Err("speech folds overlap or are empty".into());
+            }
+            report["plan_commit"] = json!(crate::transfer::PLAN);
+            report["source"]["selector"] =
+                json!("FNV-1a32 of smallest family spelling modulo 10 equals zero");
+            report["family_ci95"]["unit"] = json!("connected spelling family");
+            report["excluded_legacy_test_words"] = json!(excluded);
+            report["training_families"] = json!(train_keys.len());
+            report["control_sha256"] = json!(sha256_hex(&base));
+            report["signs"] = crate::transfer::signs(families.values().map(|row| row[4] - row[5]));
+        }
     }
     Ok((model, report))
 }

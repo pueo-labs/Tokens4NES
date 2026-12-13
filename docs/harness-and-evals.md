@@ -196,3 +196,5 @@ The [replay plan](eval-plan.md) was committed before rerunning the existing meas
 | Do the words change the game? | The [player guide](player-notes.md) describes how two early conversations change Low Water's ending. The story replays check both branches on both mappers. | These consequences are authored. The live rumor is separate. Whether players enjoy the story is unmeasured. |
 
 The speech interval groups the 11,637 evaluation words by their first four letters, keeping shorter words intact. This gives 6,847 groups. It approximates spelling families and can merge unrelated words or separate relatives. The historical split assigns individual words to folds, so relatives can still appear in training. For pictures, all eight test drawings for one subject travel together. See [interval calculations](math.md#intervals-for-the-frozen-evaluations) and the [data checks](../test/corpus/README.md#training-exclusions).
+
+The [second comparison](transfer.md) holds out complete spelling families and twelve more drawing subjects. Both controls and the two primary tests were specified in [plan 2](eval-plan-2.md).

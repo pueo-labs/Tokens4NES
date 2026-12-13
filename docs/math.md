@@ -481,3 +481,9 @@ integer to the quantile times 9999. Top-one and top-five rates stay in
 error can exceed one because edits include insertions. A point interval
 for a perfect sample describes those observed units only. Cartridge number
 formats, kernels and parity tolerances are unchanged.
+
+### Transfer comparisons
+
+The [second plan](eval-plan-2.md) freezes two one-sided sign tests. For each, discard tied groups. Of the remaining n, let w favor the model. Sum the fair binomial probabilities for w through n. The empty comparison has probability one. To avoid starting with an underflowed probability at zero, start at the mode with unit mass. Step upward from k with multiplier (n-k)/(k+1) or downward with k/(n-k+1). Divide the tail by the sum of all masses. No step increases the mass above one. The total is at most n+1 and at least one. Report probabilities below 1e-15 as 1e-15 before adjustment. For ordered probabilities a <= b, Holm gives min(1,2a) and min(1,max(2a,b)). Compare each adjusted result with 0.05.
+
+Use one paired resample per subject or spelling family, pooling numerators and denominators within the draw. Each picture contributes an intersection over union between zero and one. Eight drawings have equal weight within each subject. The speech numerator is the difference in edit counts and its denominator is a positive reference phone count. Words have at most 24 letters and both phone strings have at most 48 entries. A resample of at most 135,166 groups with up to 135,166 words per group sums fewer than 2^40 edits, within exact integer range for binary64. The [report](transfer.md) separates these estimates from the equal-weight sign tests. These calculations run on the host.

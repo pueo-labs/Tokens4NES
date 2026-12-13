@@ -219,3 +219,15 @@ pub fn verify(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), Stri
     );
     Ok(())
 }
+
+pub(crate) fn transfer_frame(
+    rom: &[u8], prompt: &str, expected: &imagine::learn::Picture,
+) -> Result<Vec<u8>, String> {
+    let mut n = NesState::from_bytes(rom, RunConfig::default())?;
+    step(&mut n, 0, 40)?;
+    type_text(&mut n, prompt)?;
+    tap(&mut n, 16)?;
+    wait(&mut n)?;
+    check_picture(&n, expected)?;
+    super::png_rgb24::<1>(&n.render_rgb24())
+}

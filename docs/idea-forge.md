@@ -6,11 +6,11 @@ This page is phase 1 of [#82](https://github.com/pueo-labs/Tokens4NES/issues/82)
 
 | Typed words, card 5 of 10 (SXROM) | Card opened full screen and saved |
 | :---: | :---: |
-| ![Idea card MOON MEND: a life sim where a curious otter fixes broken machines on a quiet moon base](captures/idea-forge/sxrom-card-5.png) | ![Card LAMP PATH chosen and saved to slot 1](captures/idea-forge/sxrom-chosen.png) |
+| [![Idea card MOON MEND: a life sim where a curious otter fixes broken machines on a quiet moon base](captures/idea-forge/sxrom-card-5.png)](captures/readme/4x/gallery/idea-forge/sxrom-card-5.png) | [![Card LAMP PATH chosen and saved to slot 1](captures/idea-forge/sxrom-chosen.png)](captures/readme/4x/gallery/idea-forge/sxrom-chosen.png) |
 | Controller keyboard | Gallery after a power cycle |
-| ![Keyboard with the words MOON OTTER BAKES typed](captures/idea-forge/sxrom-keyboard.png) | ![The saved card read back from battery RAM](captures/idea-forge/sxrom-gallery.png) |
+| [![Keyboard with the words MOON OTTER BAKES typed](captures/idea-forge/sxrom-keyboard.png)](captures/readme/4x/gallery/idea-forge/sxrom-keyboard.png) | [![The saved card read back from battery RAM](captures/idea-forge/sxrom-gallery.png)](captures/readme/4x/gallery/idea-forge/sxrom-gallery.png) |
 
-Native 256x240 frames from the Rust NES emulator, written by `idea-forge check --captures DIR`. More frames: [planned cards before any title job](captures/idea-forge/sxrom-planned.png), [drafting the first title](captures/idea-forge/sxrom-drafting.png) and [the MMC5 edition on card 5](captures/idea-forge/mmc5-card-5.png). The palette is Idea Forge's own: pale yellow header, amber labels, warm white values and a green status line on black.
+Native 256x240 frames from the Rust NES emulator, written by `idea-forge check --captures DIR`. More frames: [planned cards before any title job](captures/readme/4x/gallery/idea-forge/sxrom-planned.png), [drafting the first title](captures/readme/4x/gallery/idea-forge/sxrom-drafting.png) and [the MMC5 edition on card 5](captures/readme/4x/gallery/idea-forge/mmc5-card-5.png). The palette is Idea Forge's own: pale yellow header, amber labels, warm white values and a green status line on black.
 
 ## Controls
 
