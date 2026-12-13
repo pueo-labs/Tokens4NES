@@ -45,9 +45,9 @@ Crashes or freezes, with the last thing you pressed:
 Common to the model cartridges: B cancels a reply in progress. Buttons are read once per press; holding does not repeat. Each section below is copied into the kit's `MANIFEST.md`, so keep one `Controls:` line and one `Try:` line per cartridge.
 
 ### Midnight Signal (`midnight_signal_sxrom`, `_mmc5`, `_ja_sxrom`)
-A two-act radio mystery with two endings.
+A two-act radio mystery. In English, a ferry is about to follow an old all-clear into a wreck.
 
-Controls: Title: A or Start plays, Up/Down turns the radio model on or off, Left/Right picks the channel, B switches night and amber colors, Select opens the model inspector at any time. Act screens: Up/Down picks, A confirms, Left/Right toggles sound, B goes back. During a live reply B stops listening.
+Controls: Title: A or Start plays, Up/Down turns the radio model on or off, Left/Right picks the channel, B switches night and amber colors, Select opens the model inspector at any time. Up or Down picks a lead and A confirms. In Act 1, Left or Right toggles sound and B goes back. During a live reply B stops listening. In Act 2, B compares the clues and A commits the choice.
 
 Try: Play both Act 2 choices to see both endings, then check that the title counts `2/2` after a power cycle. Compare the Japanese edition's layout with the English one.
 

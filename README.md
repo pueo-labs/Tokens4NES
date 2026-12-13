@@ -60,7 +60,7 @@ cargo t4n ci local --no-mesen
 
 | Game | Build target | The model's job | More |
 | --- | --- | --- | --- |
-| Midnight Signal | `midnight-sxrom`, `midnight-mmc5`, `midnight-ja` | Adds a live transmission to a two-act radio mystery in English and Japanese | [Playthroughs](docs/captures.md#station-witness-and-continuous-dance-floor) |
+| Midnight Signal | `midnight-sxrom`, `midnight-mmc5`, `midnight-ja` | Investigate a false all-clear before the ferry reaches a wreck. [How to play](docs/player-notes.md) | [Playthroughs](docs/captures.md#station-witness-and-continuous-dance-floor) |
 | Imagine | `imagine` | Draws a typed description with native tiles; keeps 24 pictures | [Imagine](docs/imagine.md) |
 | Pip's Radio Booth | `voice-booth` | Speaks a typed line through the 2A03 with a moving mouth | [Voice booth](docs/voice-booth.md) |
 | Pulse Deck and Second Shift | `pulse-deck`, `second-shift` | Edits the harmony of a live dance loop | [Music replay](docs/music-replay.md) |

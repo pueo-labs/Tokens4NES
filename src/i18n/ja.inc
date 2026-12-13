@@ -187,7 +187,7 @@ ms_witness:
     .byte KA_MI,KA_RA,": ",KA_KI,KA_TA," ",KA_NO," ",KA_KO,KA_E," ",KA_HA," ",KA_WA,KA_TA,KA_SI,KA_MAR
     PAD28 ms_witness
 ms_a2_hint:
-    .byte "U/D:PICK  A:OK     SEL:INSP"
+    .byte "U/D:PICK A:OK B:CHECK BOTH"
     PAD28 ms_a2_hint
 
 ms_e0_hdr:

@@ -118,6 +118,8 @@ insp_row_lo: .byte $C2, $02, $42, $82
 ;   +16     : write-last commit byte ($A5 = committed; cleared to $00 before write)
 ; Migrates legacy "MS01" at $6F80 into Slot B first without overwriting $6F80.
 ; -----------------------------------------------------------------------------
+MS_CUE = $9E ; Countdown in foreground frames, never delays input.
+MS_COMPARE = $9F ; Act 2 only. Never count a second look as a completed call.
 MS_CALL_CHANNEL = $9D ; 0 unknown, otherwise 1..4
 MS_LAST_CALL = $9C ; Completed transmission: 0 unknown, 1 timestamp, 2 cadence
 ms_sound_on:  .byte "RECEIVER: SOUND ON          "
@@ -1239,6 +1241,21 @@ render_current_screen:
     ldx #$02
     jsr ppu_write_str28
 
+    lda MS_COMPARE
+    beq @single
+    ldx ZP_GAME_TWIST
+    lda @other_lo,x
+    sta ZP_PLO
+    lda @other_hi,x
+    sta ZP_PLO+1
+    lda #$20
+    ldx #$C2
+    jsr ppu_write_str28
+    jmp @single
+@other_lo: .byte <ms_a2_clue1,<ms_a2_clue0
+@other_hi: .byte >ms_a2_clue1,>ms_a2_clue0
+@single:
+
     lda #$21
     ldx #$42
     jsr ppu_write_world_info
@@ -1486,7 +1503,7 @@ nmi_handler:
     stx PPUADDR
     lda ZP_GAME_CURSOR
     bne @cw_sp0
-    lda #'>'
+    lda #$1E
     jmp @cw_p0
 @cw_sp0:
     lda #' '
@@ -1498,7 +1515,7 @@ nmi_handler:
     sty PPUADDR
     lda ZP_GAME_CURSOR
     beq @cw_sp1
-    lda #'>'
+    lda #$1E
     jmp @cw_p1
 @cw_sp1:
     lda #' '
@@ -1903,6 +1920,7 @@ main_loop:
     jsr render_current_screen
 @no_redraw:
     jsr wait_frame
+    jsr ms_story_sound
     jsr poll_latched_pad
     sta ZP_T2
     beq main_loop
@@ -2216,6 +2234,7 @@ ms_on_ls:
     lda #GS_ACT2_CHOICE
     sta ZP_GAME_STATE
     lda #0
+    sta MS_COMPARE
     sta ZP_GAME_CURSOR
     lda #1
     sta ZP_GAME_REDRAW
@@ -2223,7 +2242,61 @@ ms_on_ls:
     jmp main_loop
 
 ; --- STATE 3: ACT 2 DECISION ---
+; Let players hear the replay code and the ferry's reply. All clues are
+; readable when muted. Leaving either screen cuts off pending notes.
+ms_story_sound:
+    lda MS_CUE
+    beq @return
+    dec MS_CUE
+    ldx ZP_AUDIO_EN
+    beq @return
+    ldx ZP_GAME_STATE
+    cpx #GS_ACT2_CHOICE
+    bne @reply
+    cmp #21
+    beq @tap
+    cmp #11
+    beq @tap
+    cmp #1
+    bne @return
+@tap:
+    lda #1
+    sta ZP_SFX_REQ
+    rts
+@reply:
+    cpx #GS_ENDING
+    bne @return
+    cmp #25
+    beq @horn
+    cmp #1
+    bne @return
+@horn:
+    lda #$86
+    sta APU_SQ1_VOL
+    lda #0
+    sta APU_SQ1_SWP
+    lda #$C0
+    sta APU_SQ1_LO
+    lda #$1A
+    sta APU_SQ1_HI
+@return:
+    rts
+
 ms_on_a2:
+    lda ZP_T2
+    and #BTN_B
+    beq @pick
+    lda MS_COMPARE
+    eor #1
+    sta MS_COMPARE
+    beq :+
+    lda #21
+:
+    sta MS_CUE
+    lda #1
+    sta ZP_GAME_REDRAW
+    jmp main_loop
+@pick:
     lda ZP_T2
     and #(BTN_UP | BTN_DOWN)
     beq @a2_no_ud
@@ -2260,6 +2333,14 @@ ms_on_a2:
     jsr ms_sram_save
     lda #GS_ENDING
     sta ZP_GAME_STATE
+    lda ZP_GAME_ENDING
+    bne :+
+    lda #25
+    bne @set_cue
+:
+    lda #0
+@set_cue:
+    sta MS_CUE
     lda #1
     sta ZP_GAME_REDRAW
     ; Emit game-ending milestone marker ($FE -> $004F) for replay verification
@@ -2270,6 +2351,11 @@ ms_on_a2:
 
 ; --- STATE 4: ENDING ---
 ms_on_end:
+    lda ZP_T2
+    and #(BTN_A | BTN_B | BTN_START)
+    beq @e_done
+    lda #0
+    sta MS_CUE
     lda ZP_T2
     and #BTN_A
     beq @e_no_a
