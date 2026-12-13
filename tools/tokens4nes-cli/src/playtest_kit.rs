@@ -59,10 +59,13 @@ struct Section {
 }
 
 fn usage() -> String {
-    "usage: tokens4nes-cli playtest-kit <out-dir> [--force]\n  fetch the pinned inputs, build every cartridge, run rom-check on each and copy\n  the ROMs with MANIFEST.md, manifest.json and SHA256SUMS into <out-dir>".into()
+    "usage: tokens4nes-cli playtest-kit <out-dir> [--force]\n       tokens4nes-cli playtest-kit --verify <original-kit> <copied-kit>\n  fetch the pinned inputs, build every cartridge, run rom-check on each and copy\n  the ROMs with MANIFEST.md, manifest.json and SHA256SUMS into <out-dir>".into()
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
+    if let [flag, original, copy] = args && flag == "--verify" {
+        return verify_copy(Path::new(original), Path::new(copy));
+    }
     let mut out = None;
     let mut force = false;
     for a in args {
@@ -122,6 +125,9 @@ fn build_kit(out: &Path, force: bool) -> Result<Manifest, String> {
         verb(&["build", "--target", t, "--voice-dictionary", &dict.display().to_string(), "--out-dir", "build", "--force"])?;
     }
 
+    let stage = RunDirectory::create(inputs)?;
+    let destination = out;
+    let out = &stage.0;
     let mut roms = Vec::new();
     for (target, rom) in &targets {
         let path = Path::new("build").join(rom);
@@ -163,7 +169,12 @@ fn build_kit(out: &Path, force: bool) -> Result<Manifest, String> {
     fs::write(out.join("MANIFEST.md"), markdown(&manifest)).map_err(|e| e.to_string())?;
     let sums: String = manifest.roms.iter().map(|e| format!("{}  {}\n", e.sha256, e.rom)).collect();
     fs::write(out.join("SHA256SUMS"), sums).map_err(|e| e.to_string())?;
-    println!("playtest kit: {} ROMs, MANIFEST.md, manifest.json and SHA256SUMS in {}", manifest.roms.len(), out.display());
+    let files: Vec<_> = targets.iter().map(|(_, rom)| *rom)
+        .chain(["manifest.json", "MANIFEST.md", "SHA256SUMS"])
+        .map(|name| (out.join(name), destination.join(name))).collect();
+    let pairs: Vec<_> = files.iter().map(|(a,b)| (a.as_path(), b.as_path())).collect();
+    crate::run_directory::publish(&pairs, force, None)?;
+    println!("playtest kit: {} ROMs, MANIFEST.md, manifest.json and SHA256SUMS in {}", manifest.roms.len(), destination.display());
     Ok(manifest)
 }
 
@@ -306,6 +317,8 @@ pub(crate) fn ci_check() -> Result<(), String> {
             return Err(format!("{rom}: kit SHA-256 {} differs from build-all {sha}", entry.sha256));
         }
     }
+    let copy = run.0.join("copy");
+    fs::create_dir(&copy).map_err(|e| e.to_string())?;
     let mut sums = String::new();
     for e in &manifest.roms {
         let got = sha256_hex(&fs::read(out.join(&e.rom)).map_err(|err| err.to_string())?);
@@ -315,8 +328,11 @@ pub(crate) fn ci_check() -> Result<(), String> {
         if e.title.is_empty() || e.controls.is_empty() || e.try_this.is_empty() {
             return Err(format!("{}: incomplete manifest entry", e.rom));
         }
+        fs::copy(out.join(&e.rom), copy.join(&e.rom)).map_err(|err| err.to_string())?;
+        boot_check(&copy.join(&e.rom), e)?;
         sums.push_str(&format!("{}  {}\n", e.sha256, e.rom));
     }
+    verify_copy(&out, &copy)?;
     if fs::read_to_string(out.join("SHA256SUMS")).map_err(|e| e.to_string())? != sums {
         return Err("SHA256SUMS disagrees with manifest.json".into());
     }
@@ -328,6 +344,97 @@ pub(crate) fn ci_check() -> Result<(), String> {
     Ok(())
 }
 
+/// Trust the local build manifest only. A flash card needs just the ROMs.
+/// Never resolve a path supplied by JSON or execute a copied image here.
+fn verify_copy(original: &Path, copy: &Path) -> Result<(), String> {
+    let manifest: Manifest = serde_json::from_slice(
+        &fs::read(original.join("manifest.json")).map_err(|e| format!("original manifest: {e}"))?,
+    )
+    .map_err(|e| format!("original manifest: {e}"))?;
+    let targets = kit_targets()?;
+    if manifest.schema != "tokens4nes-playtest-kit-1" || manifest.roms.len() != targets.len() {
+        return Err("unexpected kit schema or cartridge count".into());
+    }
+    for (target, rom) in targets {
+        let entry = manifest
+            .roms
+            .iter()
+            .find(|e| e.rom == rom && e.target == target)
+            .ok_or_else(|| format!("original manifest missing {target} ({rom})"))?;
+        let path = copy.join(rom);
+        let meta = path
+            .symlink_metadata()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if !meta.is_file() || meta.len() != entry.bytes || meta.len() > 1024 * 1024 {
+            return Err(format!(
+                "{rom}: expected a regular file of {} bytes",
+                entry.bytes
+            ));
+        }
+        let data = fs::read(&path).map_err(|e| format!("{rom}: {e}"))?;
+        if sha256_hex(&data) != entry.sha256 {
+            return Err(format!("{rom}: SHA-256 differs from original kit"));
+        }
+        crate::nes2::verify_nes2_bytes(rom, &data)?;
+    }
+    println!("{} copied ROMs match the original kit", manifest.roms.len());
+    Ok(())
+}
+
+/// Only exercise freshly assembled CI images. Compare the entire visible frame
+/// after release and after a second press, including palette and sprite output.
+fn boot_check(path: &Path, entry: &Entry) -> Result<(), String> {
+    use crate::nes_emu::{RunConfig, power_fill, run_nes_image};
+    let data = fs::read(path).map_err(|e| e.to_string())?;
+    let target = entry.target.as_str();
+    let key = match target {
+        "stock-sxrom" | "stock-mmc5" | "signal-voice" => 0x20, // Select
+        "comet-dispatch" => 4,                                 // Down
+        "game-image" => 1,                                     // Right
+        _ => 0x10,                                             // Start
+    };
+    let boot = |power_seed: Option<u64>, pad_events| -> Result<Vec<u8>, String> {
+        let sram_in = power_seed.filter(|_| entry.battery).map(|seed| {
+            let mut save = vec![0; 32768];
+            power_fill(&mut (seed ^ 0xa55a), &mut save);
+            save
+        });
+        let result = run_nes_image(
+            &data,
+            RunConfig {
+                power_seed,
+                pad_events,
+                sram_in,
+                max_frames: 300,
+                capture_frame_at: Some(300),
+                ..Default::default()
+            },
+        )
+        .map_err(|e| format!("{target} seed {power_seed:?}: {e}"))?;
+        result
+            .captured_fb
+            .ok_or_else(|| format!("{target} missing frame"))
+    };
+    let idle = boot(None, vec![])?;
+    let fresh = boot(None, vec![(270, key), (275, 0)])?;
+    if idle == fresh {
+        return Err(format!("{target}: fresh press had no visible effect"));
+    }
+    for seed in [0, 42, 0xdeadbeef] {
+        if boot(Some(seed), vec![(1, key), (250, 0)])? != idle {
+            return Err(format!(
+                "{target} seed {seed}: held key or dirty RAM changed idle frame"
+            ));
+        }
+        if boot(Some(seed), vec![(1, key), (250, 0), (270, key), (275, 0)])? != fresh {
+            return Err(format!(
+                "{target} seed {seed}: press after release differs from clean boot"
+            ));
+        }
+    }
+    println!("{target}: held, release and fresh press matched on three seeds");
+    Ok(())
+}
 #[cfg(test)]
 mod tests {
     use super::*;

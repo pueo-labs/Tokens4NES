@@ -111,19 +111,20 @@ pub fn run_6502_audit(repo_root: &Path) -> Result<(), String> {
         git_files.len()
     );
 
-    // 5 planted-violation self-tests
-    println!("Running 5 planted-violation self-tests under sim65...");
+    // 6 planted-violation self-tests
+    println!("Running 6 planted-violation self-tests under sim65...");
     let tmp_dir = build_dir.join("audit_selftest");
     if tmp_dir.exists() {
         let _ = fs::remove_dir_all(&tmp_dir);
     }
     fs::create_dir_all(&tmp_dir).map_err(|e| format!("mkdir audit_selftest failed: {}", e))?;
 
-    let cases: [(&str, &str, &str, &str, &str); 5] = [
+    let cases: [(&str, &str, &str, &str, &str); 6] = [
         ("R1_non_asm", "evil.c", "int main() { return 0; }\n", "SRC {path}\n", "[R1]"),
         ("R2_cc65_runtime", "bad_rt.s", ".import pushax\nlda #0\nrts\n", "SRC {path}\n", "[R2]"),
         ("R3_bad_incbin", "bad_inc.s", ".incbin \"thirdparty/stolen_kernel.bin\"\n", "SRC {path}\n", "[R3]"),
         ("R4_fpga_reg", "bad_hw.s", "; comment mentioning $5500 is fine\nlda $5500\nrts\n", "SRC {path}\n", "[R4]"),
+        ("R4_reserved_mmc5", "reserved.s", "sta $5016\nrts\n", "SRC {path}\n", "[R4]"),
         ("R5_tracked_bin", "dummy.s", "lda #0\n", "GIT models/stories260K.bin\n", "[R5]"),
     ];
 
@@ -164,7 +165,7 @@ pub fn run_6502_audit(repo_root: &Path) -> Result<(), String> {
     if let Some(e) = selftest_err {
         return Err(e);
     }
-    println!("All 5 planted-violation self-tests PASSED.");
+    println!("All 6 planted-violation self-tests PASSED.");
     Ok(())
 }
 

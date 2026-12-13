@@ -16,6 +16,10 @@ It fetches the pinned stories260K checkpoint and tokenizer, Quick, Draw! drawing
 
 Copy the `.nes` files to the flash cart and keep `MANIFEST.md` with your notes so each comment points at an exact image. The ROM files stay local. See the [homebrew release policy](homebrew-release-policy.md) before giving one to anyone else.
 
+After copying, run `cargo t4n playtest-kit --verify build/playtest-kit /path/to/copied-roms`. Keep the original build directory on your computer. Verification reads its manifest and checks the size, SHA-256 and NES header of each expected ROM on the card. It leaves other files, including saves, alone.
+
+At power-on, release any held buttons before choosing an action. A button already down at the first poll should not start a game, change a setting or count toward an erase sequence.
+
 Every cartridge needs mapper 1 (SXROM: 512 KiB PRG, 32 KiB battery PRG-RAM, 8 KiB CHR-RAM) or mapper 5 (EWROM: 512 KiB PRG, 32 KiB PRG-RAM, 8 KiB CHR-ROM). The file name ends in `_sxrom` or `_mmc5`.
 
 ## What to note on every cartridge

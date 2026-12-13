@@ -24,6 +24,29 @@ Tokens4NES is a reference platform for machine learning on the NES, with example
 - Speedrun and route tools on games a user supplies: the last stage on this roadmap. Phase 1 groundwork exists (completion from a cold start on this repository's cartridges, [speedrun toolset](docs/speedrun-toolset.md), [#83](https://github.com/pueo-labs/Tokens4NES/issues/83)); more mappers and route optimization come later.
 - The physical NTSC board proof ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)). It gates only real-hardware claims; emulator work continues meanwhile.
 
+## Delivery order after Wave 88
+
+Use this queue for new work. The earlier tables below preserve the original design and results. Each wave ends with the full local checks, automated regression review, both GitHub jobs green on main and a handoff listing any remaining acceptance criteria. Recheck the actual controller frames, cue contrast, sound, cancel, corrupt inputs and save recovery whenever a player path changes.
+
+| Wave | Work and exit evidence |
+| --- | --- |
+| 89 | Boot controls and kit integrity (#107, #50). Compare held and fresh presses across the full kit under dirty memory. Check flash copies against a trusted local manifest. |
+| 90 | Finish reset and save recovery (#107). Run the existing routes under multiple seeds, verify valid battery fixtures and interrupt inference, music and save writes. Check recovery of the previous complete record or documented defaults. Include cancel on the token commit frame. |
+| 91 | Fixed prompts (#106). Inventory banks per target, bake integer KV rows, bind them to model and prompt, reject damaged prefixes, compare cache bytes and following tokens on both mappers. Measure first reply on Midnight Desk and one kit game. |
+| 92 | Evaluation baseline (#86, #1). Separate gate and estimate, resample by family, freeze splits, preregister comparisons and publish the value ladder. Start automated controls before training. Keep human preference claims pending consented trials. |
+| 93 | Graphics (#77). Trace missing parts from caption through plan to NES tiles. Run paired count and paraphrase tests, compare the E2 stroke renderer against silhouettes, then test fast and refined modes on unseen subjects. |
+| 94 | Speech (#85). Test the formant score with known phones before fitting pronunciation, timing and units. Compare word families, both emulators and blind transcription separately. |
+| 95 | Playability (#50, #62, #1). Expand authored, live, cancel and recovery routes to every kit game. Fuzz edges and chords. Check Story Lab onboarding and Second Shift continuity against an on-time rules mix. |
+| 96 | Idea Forge phase 2 (#82). Round-trip the card and QR payload, build a selected game through the maker and replay a full authored and live route. |
+| 97 | Region and language (#79). Qualify timing independently of text. Include PAL elapsed time, music pitch, OAM deadlines and Japanese input. Publish only tested combinations. |
+| 98 | Console students (#78, #1). Generalize packing and tokenizer tests on CPU. Compare game jobs at equal board cost against stock and authored controls. Keep the reference checkpoint intact. |
+| 99 | Deferred model studies (#112, #109, #108). Seal and reject held-out data before larger experiments. Compare equal-cost designs, then test longer context against truncation. Require two cache wraps on both boards before adopting a ring. |
+| 100 | Deferred routing (#83). Start with owned fixtures, verify cold replays independently and keep ROMs local. Separate completion, optimization and tool-assisted records. |
+
+Physical proof (#3, #1) is a separate release gate once a candidate is stable. Record board, chip, image digest and controller observations. Flash-cart and emulator receipts stay separate.
+
+The [SNES kit work](https://github.com/pueo-labs/tokens4snes/commit/5fc97ba) informs Wave 89. Its [prefix implementation](https://github.com/pueo-labs/tokens4snes/blob/9ed3fc8/tools/tokens4snes-cli/src/prefix.rs) reruns the final prompt token for logits. Check that boundary explicitly on NES and budget 6502 copies and mapper switches. The [SNES picture planner](https://github.com/pueo-labs/tokens4snes/pull/114) gives Wave 93 a way to score scene layout separately from rendering.
+
 ## Original direction
 
 

@@ -22,7 +22,7 @@
       "height": 240,
       "png_sha256": "2b42843120602a1e88462b87557983d7cbfc028348f64be560c083c11b4ba9a4",
       "rom": "signal_chat_sxrom.nes",
-      "rom_sha256": "3ec2c51ccd093e1a1b8940a79e8fedb80de3ef6090f3e8f408c3b34ea4602735",
+      "rom_sha256": "cc5ed5940dd0c096570ca094b959ee15b0cb900ccfb5eca8fcd7542e7cb29ecb",
       "script": [
         "wait 220",
         "hold A 2",
@@ -63,9 +63,9 @@
       "file": "docs/captures/readme/tin-roof-rally.png",
       "frame": 640,
       "height": 240,
-      "png_sha256": "d19e8900f4ebf77230ef0a683228884c0f5da38dd59d8d7b222e701f6ae18462",
+      "png_sha256": "426a8ef0c9ddf447adcbd5a88e43de1b1c42c9872b2c69da917b59934215a0be",
       "rom": "tin_roof_sxrom.nes",
-      "rom_sha256": "cd6e2d2eed27864529fc1dafc4eea0b643392a810ee3c3bf729cba26895a0938",
+      "rom_sha256": "3e74e801260ef9fc0cbaac50944a843c9bde03cf86d9f1400c5996b990a86d65",
       "script": [
         "wait 30",
         "tap S",
@@ -80,7 +80,7 @@
       "height": 240,
       "png_sha256": "1212247615f1caaf8a14b9886408518b8560d5d767898a9ab4aca9523930ba01",
       "rom": "turtle_sxrom.nes",
-      "rom_sha256": "e3a7c4f156d008e13df1b94cd0c2e92c4fa3655bf19d245ca86c7b8310d9b259",
+      "rom_sha256": "d4d9a0c8d23903534bb73edb43b54b756edfc6d0a18f5a6261d2b93c45382b22",
       "script": [
         "wait 120",
         "hold A 2",
@@ -97,7 +97,7 @@
       "height": 240,
       "png_sha256": "040928953aa4a7594fc9624d64358657cab8bd206b7bb2ced63b36605743c710",
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "f0f0efe1f6204df4fe2762701656cc4204de4371281ece60bc1266246b736e39",
+      "rom_sha256": "0b83f1f2ca10abe65d8a36605ba9d1380a63502ca4452a771dba685303160363",
       "script": [
         "wait 220",
         "hold R 2",
@@ -110,9 +110,9 @@
       "file": "docs/captures/readme/idea-forge.png",
       "frame": 10630,
       "height": 240,
-      "png_sha256": "d2bb3c966dc0014da464facb00c7244686671b95b9f7adf97cc7212c332915e3",
+      "png_sha256": "8412e4e7c62f45040f8c8b9c9b938e9cddf976ea72a81d6c4d8dc159cdc0f90d",
       "rom": "idea_forge_sxrom.nes",
-      "rom_sha256": "c99cf12530f4ba527f9141ad6ef4caec2d84ac7843735fee17d572b46d7ee127",
+      "rom_sha256": "a5d3e40feae19401c224a7e6c6280f66213938d5aeb95ca2d5b8d29db892ac77",
       "script": [
         "wait 120",
         "tap S",

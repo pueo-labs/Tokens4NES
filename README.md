@@ -14,7 +14,7 @@ Tokens4NES is a reference platform for putting models on a stock NTSC NES cartri
 | **Pulse Deck** | **Second Shift** | **Tin Roof Rally** |
 | ![Pulse Deck, a 2A03 dance groovebox with save and load chords](docs/captures/readme/pulse-deck.png) | ![Second Shift's dance floor and sequencer](docs/captures/readme/second-shift.png) | ![Doubles rally on a rooftop court at sunset](docs/captures/readme/tin-roof-rally.png) |
 | **TURTLE** | **Low Water Village** | **Idea Forge** |
-| ![Moonlit pond where the turtle ponders while the narrator thinks](docs/captures/readme/turtle.png) | ![Waterfront homes and a ferry landing](docs/captures/readme/low-water.png) | ![Idea card MILL FIX, a shooter about a nervous owl, while Nib drafts the next title](docs/captures/readme/idea-forge.png) |
+| ![Moonlit pond where the turtle ponders while the narrator thinks](docs/captures/readme/turtle.png) | ![Waterfront homes and a ferry landing](docs/captures/readme/low-water.png) | ![Idea card FAIR RALLY, a race through an old mine, while Nib drafts the next title](docs/captures/readme/idea-forge.png) |
 
 Native 256x240 frames from the current cartridges in the Rust NES emulator, each with its game's own palette. `cargo t4n captures readme` regenerates them and [their manifest](docs/captures/readme/manifest.json) records the controller script, frame and ROM SHA-256 of each; CI fails if a committed frame no longer matches. More in the [capture gallery](docs/captures.md).
 

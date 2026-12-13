@@ -113,6 +113,8 @@ pub struct RunConfig {
     pub expect: Vec<(usize, u16, u16)>,
     pub capture_pngs: Vec<(u32, PathBuf)>,
     pub capture_frame_at: Option<u32>,
+    /// Deterministic cold boot stress. Battery bytes come from sram_in.
+    pub power_seed: Option<u64>,
     pub sram_in: Option<Vec<u8>>,
     pub record_t1: bool,
     pub record_apu: bool,
@@ -486,6 +488,17 @@ impl NesState {
             chr_mem[..copy_len].copy_from_slice(&raw[16 + prg_size..16 + prg_size + copy_len]);
         }
         let mut prg_ram = vec![0u8; 32768];
+        let mut ram = [0; 2048];
+        let mut oam = [0; 256];
+        let mut exram = [0; 1024];
+        if let Some(mut seed) = cfg.power_seed {
+            power_fill(&mut seed, &mut ram);
+            power_fill(&mut seed, &mut oam);
+            power_fill(&mut seed, &mut exram);
+            if raw[6] & 2 == 0 {
+                power_fill(&mut seed, &mut prg_ram);
+            }
+        }
         if let Some(ref sram) = cfg.sram_in {
             let n = sram.len().min(32768);
             prg_ram[..n].copy_from_slice(&sram[..n]);
@@ -502,13 +515,13 @@ impl NesState {
             cycles: 0,
             saw_busy: false,
             saw_cancel: false,
-            ram: [0; 2048],
-            oam: [0; 256],
+            ram,
+            oam,
             prg_rom,
             chr_mem,
             chr_is_rom,
             prg_ram,
-            exram: [0; 1024],
+            exram,
             mapper,
             nt_vertical: mapper == 0 && raw[6] & 1 != 0,
             mmc1_sr: 0x10,
@@ -1824,6 +1837,29 @@ mod sprite_tests {
 
 #[cfg(test)]
 mod prg_ram_tests {
+    #[test]
+    fn seeded_power_varies_volatile_memory_and_preserves_battery() {
+        let load = |flags, power_seed, sram_in| {
+            let mut rom = vec![0; 16 + 32768];
+            rom[..6].copy_from_slice(b"NES\x1a\x02\x00");
+            rom[6] = flags;
+            NesState::from_bytes(&rom, RunConfig { power_seed, sram_in, ..Default::default() }).unwrap()
+        };
+        let zero = load(0x10, None, None);
+        let a = load(0x10, Some(0), None);
+        let b = load(0x10, Some(0), None);
+        let other = load(0x10, Some(1), None);
+        assert_eq!(a.ram, b.ram);
+        assert_eq!(a.oam, b.oam);
+        assert_eq!(a.prg_ram, b.prg_ram);
+        assert_ne!(a.ram, other.ram);
+        assert_ne!(a.oam, other.oam);
+        assert_ne!(a.prg_ram, other.prg_ram);
+        assert_eq!(zero.ram, [0; 2048]);
+        assert_eq!(load(0x12, Some(1), None).prg_ram, vec![0; 32768]);
+        let save = vec![0xa5; 32768];
+        assert_eq!(load(0x12, Some(1), Some(save.clone())).prg_ram, save);
+    }
     use super::*;
 
     #[test]
@@ -1993,5 +2029,13 @@ mod ppu_timing_tests {
         assert_eq!(s.cycles, RESET_CYCLES);
         assert_eq!(s.dot_clock, 3 * RESET_CYCLES);
         assert_eq!(s.frame_dot, POWER_ON_DOT + 3 * RESET_CYCLES);
+    }
+}
+
+/// High byte of a wrapping LCG. Seed zero is a valid nonconstant stream.
+pub(crate) fn power_fill(seed: &mut u64, bytes: &mut [u8]) {
+    for byte in bytes {
+        *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        *byte = (*seed >> 56) as u8;
     }
 }

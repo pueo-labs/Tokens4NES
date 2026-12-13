@@ -459,6 +459,7 @@ check_rule3_incbin:
 ; Rule 4: Scan low_buf for 4-hex-digit addresses "$XXXX" in forbidden ranges
 ; Forbidden ranges (non-period FPGA/coprocessor/FDS/expansion registers):
 ;   $4100 - $4FFF
+;   $5000 - $50FF except MMC5 $5010 and $5015
 ;   $5131 - $51FF
 ;   $5207 - $5BFF
 ; -----------------------------------------------------------------------------
@@ -528,6 +529,15 @@ check_rule4_hwregs:
     bcc @next                       ; < $4100 allowed
     cmp #$50
     bcc @viol                       ; $4100-$4FFF forbidden
+    bne @control
+    ; Only the documented MMC5 PCM control and pulse enable ports are used.
+    lda hex_lo
+    cmp #$10
+    beq @next
+    cmp #$15
+    bne @viol
+    beq @next
+@control:
     cmp #$51
     bne @chk_52
     ; $51xx: allow $5100-$5130 (MMC5 control/bank regs), forbid $5131-$51FF

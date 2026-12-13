@@ -24,7 +24,14 @@ pub(crate) fn prepare_disposable_cfg(cfg: &Path, source: &Path) -> Result<(), St
     // The driver blocks inside frame callbacks while Rust judges the frame. MesenCE aborts a
     // callback after ScriptTimeout seconds (default 1), which a loaded host can exceed, so the
     // limit is raised; the --timeout wall clock still bounds every run.
-    let settings = r#"{"Debug":{"ScriptWindow":{"AllowIoOsAccess":true,"ScriptTimeout":3600}},"Nes":{"Port1":{"Type":"NesController"}}}"#;
+    write_settings(cfg, "AllZeros")
+}
+
+fn write_settings(cfg: &Path, ram: &str) -> Result<(), String> {
+    let settings = serde_json::json!({
+        "Debug":{"ScriptWindow":{"AllowIoOsAccess":true,"ScriptTimeout":3600}},
+        "Nes":{"Port1":{"Type":"NesController"},"RamPowerOnState":ram}
+    }).to_string();
     fs::write(cfg.join("settings.json"), settings).map_err(|e| e.to_string())
 }
 
@@ -733,6 +740,7 @@ pub fn run_mesen_midnight_suite(
 
     let cold_cfg = work.join("cfg_pref_control");
     prepare_disposable_cfg(&cold_cfg, mesen_bin)?;
+    write_settings(&cold_cfg, "Random")?;
     let cold = run_midnight_mesen_case(
         &cold_cfg, &sx_en, &pad_idle, -1, 0, 0, "RADIO AI: ON", false, false,
         240, 30, None, "ms_pref_cold", &work.join("cold.json"),
