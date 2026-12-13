@@ -336,6 +336,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             }
             println!("rom-check passed on {} ROMs", roms.len());
             verb(&["playtest"])?;
+            verb(&["player-check"])?;
             verb(&["speedrun", "--budget", "16"])?;
             verb(&["route", "smoke"])
         }
