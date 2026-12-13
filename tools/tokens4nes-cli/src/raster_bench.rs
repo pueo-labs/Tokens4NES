@@ -13,6 +13,8 @@ use crate::nes_emu::{NTSC_CLOCK_HZ, RunConfig, RunResult, run_nes_image};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, path::Path, path::PathBuf, process::Command};
 
+pub(crate) mod controls;
+
 const BITS: u32 = 5;
 const CAP: usize = 64;
 const INK: u8 = 3;
@@ -371,17 +373,23 @@ pub fn run(args: &[String]) -> Result<(), String> {
         i += 2;
     }
     let dir = dir.ok_or("raster-bench <drawing-directory> [--out report.json] [--work-dir dir] [--limit n]")?;
+    if limit == Some(0) {
+        return Err("--limit must be positive".into());
+    }
     let out = out.unwrap_or_else(|| repo.join("build/raster-bench/report.json"));
     let work = work.unwrap_or_else(|| repo.join("build/raster-bench"));
     let items = items(&dir, limit)?;
-    let harnesses = [link(&repo, &work, "sxrom", "SXROM", true)?, link(&repo, &work, "mmc5", "MMC5", false)?];
+    fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+    let scratch = crate::run_directory::RunDirectory::create(&work)?;
+    let harnesses = [link(&repo, &scratch.0, "sxrom", "SXROM", true)?, link(&repo, &scratch.0, "mmc5", "MMC5", false)?];
 
     // Calibrate the upload batch on the first drawing: NMI cost with 1 and 2 units.
     let (one, _) = harnesses[0].run(&items[0].program, 1)?;
     let (two, _) = harnesses[0].run(&items[0].program, 2)?;
-    let unit = two.max_nmi - one.max_nmi;
-    let fixed = one.max_nmi - unit;
-    let k = ((NMI_PLAN - fixed) / unit).min(255) as u8;
+    let unit = two.max_nmi.checked_sub(one.max_nmi).filter(|&v| v > 0).ok_or("invalid upload calibration")?;
+    let fixed = one.max_nmi.checked_sub(unit).ok_or("invalid fixed NMI cost")?;
+    let k = (NMI_PLAN.saturating_sub(fixed) / unit).min(255) as u8;
+    if k == 0 { return Err("no room for a single upload unit".into()); }
     println!("raster-bench: NMI fixed {fixed} cycles, {unit} cycles per 16-byte unit, batch {k} units ({} B) per vblank", 16 * u64::from(k));
 
     let mut mappers = Vec::new();
@@ -469,10 +477,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         },
         "mappers": mappers,
     });
-    if let Some(parent) = out.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    fs::write(&out, serde_json::to_string_pretty(&report).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
+    let staged = scratch.0.join("report.json");
+    fs::write(&staged, serde_json::to_string_pretty(&report).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
+    crate::run_directory::publish(&[(&staged, &out)], true, Some(&dir))?;
     println!("raster-bench: wrote {}", out.display());
     Ok(())
 }
@@ -480,6 +487,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zero_limit_is_rejected_before_fetching_or_calibrating() {
+        assert_eq!(run(&["unused".into(), "--limit".into(), "0".into()]).unwrap_err(), "--limit must be positive");
+    }
 
     #[test]
     fn line_model_matches_reference_for_every_delta() {

@@ -291,6 +291,23 @@ impl Picture {
         u8::from(second) * 2 + density / 2
     }
 }
+// Keep color and quantity out of the shape features. Only consume a
+// modifier if it leaves a nonempty subject for the decoder.
+fn subject(text: &str, counted: bool) -> (&str, Option<usize>) {
+    let text = text.strip_prefix("A ").filter(|s| !s.is_empty()).unwrap_or(text);
+    let (mut noun, ink) = ["RED ", "GOLD ", "GREEN ", "BLUE "]
+        .into_iter().enumerate()
+        .find_map(|(i, color)| text.strip_prefix(color)
+            .filter(|s| !s.is_empty()).map(|s| (s, Some(i))))
+        .unwrap_or((text, None));
+    if counted && noun.len() >= 4 && let Some(stem) = noun.strip_suffix('S')
+        && !stem.ends_with(['U', 'S'])
+    {
+        noun = stem;
+    }
+    (noun, ink)
+}
+
 pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
     let text = text.to_ascii_uppercase();
     let relation = [
@@ -298,6 +315,9 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
         (" BESIDE ", 2),
         (" ABOVE ", 3),
         (" UNDER ", 4),
+        (" NEXT TO ", 2),
+        (" OVER ", 3),
+        (" BELOW ", 4),
     ]
     .into_iter()
     .filter_map(|(word, kind)| {
@@ -308,7 +328,11 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
     .min();
     let (first, second, kind) = if let Some((i, len, kind)) = relation {
         (&text[..i], Some(&text[i + len..]), kind)
-    } else if let Some((rest, kind)) = [("SMALL ", 1), ("LEFT ", 5), ("RIGHT ", 6)]
+    } else if let Some((rest, kind)) = [
+        ("SMALL ", 1), ("LEFT ", 5), ("RIGHT ", 6),
+        ("TWO ", 7), ("THREE ", 8), ("FOUR ", 9),
+        ("2 ", 7), ("3 ", 8), ("4 ", 9),
+    ]
         .into_iter()
         .find_map(|(word, kind)| {
             text.strip_prefix(word)
@@ -320,10 +344,11 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
     } else {
         (text.as_str(), None, 0)
     };
+    let (first, ink) = subject(first, kind >= 7);
     let (raw, hue) = render(weights, first, seed);
     let mut p = Picture {
         pixels: [0; 1024],
-        first: hue,
+        first: ink.unwrap_or(hue),
         second: None,
         direction: kind,
     };
@@ -333,9 +358,10 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
     }
     let origin = match kind {
         1 => (8, 8),
-        2 | 5 => (0, 8),
-        3 => (8, 0),
+        2 | 5 | 7 => (0, 8),
+        3 | 8 => (8, 0),
         4 => (8, 16),
+        9 => (0, 0),
         _ => (16, 8),
     };
     let shrink = |out: &mut [u8; 1024], src: &[u8; 1024], (x0, y0): (usize, usize)| {
@@ -348,9 +374,17 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
         }
     };
     shrink(&mut p.pixels, &raw, origin);
+    if kind == 7 || kind == 9 {
+        shrink(&mut p.pixels, &raw, (16, origin.1));
+    }
+    if kind >= 8 {
+        shrink(&mut p.pixels, &raw, (0, 16));
+        shrink(&mut p.pixels, &raw, (16, 16));
+    }
     if let Some(rest) = second {
+        let (rest, ink) = subject(rest, false);
         let (raw, hue) = render(weights, rest, seed);
-        p.second = Some(hue);
+        p.second = Some(ink.unwrap_or(hue));
         shrink(
             &mut p.pixels,
             &raw,
@@ -460,4 +494,38 @@ pub fn grade(dir: &Path, weights: &[u8]) -> Result<serde_json::Value, String> {
         json!({"source":crate::holdout::DRAWINGS,"plan_commit":crate::holdout::PLAN,"test_sha256":crate::holdout::PANEL,"metric":"mean silhouette intersection over union","model_sha256":sha256_hex(weights),
         "training_drawings":total,"seen_subjects":score(0),"unseen_subjects":score(1)}),
     )
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn modifiers_are_whole_words_and_leave_a_subject() {
+        assert_eq!(subject("RED ", false), ("RED ", None));
+        assert_eq!(subject("A BLUEBIRD", false), ("BLUEBIRD", None));
+        assert_eq!(subject("A GREEN CAT", false), ("CAT", Some(2)));
+        assert_eq!(subject("GOLD CATS", true), ("CAT", Some(1)));
+        for noun in ["GLASS", "CACTUS", "BUS", "S"] {
+            assert_eq!(subject(noun, true), (noun, None));
+        }
+        assert_eq!(subject("CATS", false), ("CATS", None));
+    }
+
+    #[test]
+    fn changing_color_preserves_shape_for_every_style() {
+        let mut weights = vec![0; BYTES];
+        // Each bucket activates a different cell, so an extra feature is visible.
+        for i in 0..129 {
+            weights[1024*i+i] = 70;
+        }
+        for seed in 0..4 {
+            let plain = picture(&weights, "CAT", seed).pixels;
+            for (i, ink) in ["RED", "GOLD", "GREEN", "BLUE"].into_iter().enumerate() {
+                let named = picture(&weights, &format!("{ink} CAT"), seed);
+                assert_eq!(named.first, i);
+                assert_eq!(named.pixels, plain);
+            }
+        }
+    }
 }

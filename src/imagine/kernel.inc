@@ -10,6 +10,7 @@ begin:
     inx
     bne @clear_final
 setup_part:
+    jsr prepare_subject
     lda #1
     sta mode
     lda #0

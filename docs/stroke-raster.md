@@ -92,6 +92,8 @@ The MMC5 harness runs the same code under the other linker config. Mean `rs_draw
 - **Quality mode (about 5 min).** A full redraw costs about 0.06 s of CPU, so redraws are cheap: an agent loop could redraw hundreds of times. Upload limits how often the screen can show each candidate, at 11 frames per full picture in vblank. A refinement loop should upload only the tiles that changed, or draw candidates off screen and show only accepted ones.
 - **Board choice.** Only the SXROM path can show rasterized tiles in this repository's hardware configuration. On EWROM (CHR-ROM), stroke programs would need a fixed tile vocabulary. This affects #77's plan for MMC5 cartridges.
 
+See the [fixed controls](stroke-controls.md) for a separate check of how well a training sketch represents another drawing in its category.
+
 ## Limitations
 
 - The rasterizer is a test harness. The cycle counts are for this code at these addresses, and moving it into `src/` will shift them slightly.

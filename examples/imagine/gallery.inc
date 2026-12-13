@@ -407,6 +407,8 @@ im_show:
     inx
     bne @text
 @draw:
+    lda #0
+    sta book_page
     lda #1
     sta im_restored
     jsr gallery

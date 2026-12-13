@@ -61,7 +61,7 @@ cargo t4n ci local --no-mesen
 | Game | Build target | The model's job | More |
 | --- | --- | --- | --- |
 | Midnight Signal | `midnight-sxrom`, `midnight-mmc5`, `midnight-ja` | Investigate a false all-clear before the ferry reaches a wreck. [How to play](docs/player-notes.md) | [Playthroughs](docs/captures.md#station-witness-and-continuous-dance-floor) |
-| Imagine | `imagine` | Draws a typed description with native tiles; keeps 24 pictures | [Imagine](docs/imagine.md) |
+| Imagine | `imagine` | Draws editable scenes for a picture book and keeps 24 pictures | [Play hide-and-seek](docs/imagine.md#pip-and-dot) |
 | Pip's Radio Booth | `voice-booth` | Speaks a typed line through the 2A03 with a moving mouth | [Voice booth](docs/voice-booth.md) |
 | Pulse Deck and Second Shift | `pulse-deck`, `second-shift` | Edits the harmony of a live dance loop | [Music replay](docs/music-replay.md) |
 | Tin Roof Rally | `tin-roof` | Plays your doubles partner | [Tin Roof Rally](docs/tin-roof-rally.md) |

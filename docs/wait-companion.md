@@ -74,13 +74,13 @@ The component only writes RAM and its eight OAM entries. It rewrites them only w
 | `signal_chat_sxrom` | CPU cycles from A to the fourth word | 156,366,232 | 157,491,135 | +0.719% |
 | `signal_chat_mmc5` | CPU cycles from A to the fourth word | 114,577,145 | 115,411,478 | +0.728% |
 | `imagine_sxrom`, CAT | frames to the picture | 32 | 32 | 0 |
-| `imagine_sxrom`, CAT | CPU cycles in the job, without vblank polling | 448,160 | 457,101 | +2.00% |
+| `imagine_sxrom`, CAT | CPU cycles in the job, without vblank polling | 454,515 | 463,548 | +1.99% |
 | `imagine_sxrom`, SUN AND MOON | frames to the picture | 66 | 66 | 0 |
-| `imagine_sxrom`, SUN AND MOON | CPU cycles in the job, without vblank polling | 887,724 | 906,940 | +2.16% |
+| `imagine_sxrom`, SUN AND MOON | CPU cycles in the job, without vblank polling | 900,028 | 919,496 | +2.16% |
 
 All rows are T2 exact: tokens, cartridge RAM, APU writes, screens and pictures match with Nib on and off. Imagine draws one step per frame and waits for vblank, so Nib's cycles come out of idle polling and the picture arrives on the same frame.
 
-The worst NMI on Midnight Desk is 1,796 cycles on SXROM and 1,794 on MMC5, under the 2,273-cycle NTSC vblank budget. Before this change the worst was 1,777. It is the same with Nib off, because the worst frame prints a word, not Nib. Imagine has no NMI. Its last PPU write ends 1,207 cycles into vblank with Nib on, against 1,088 with Nib off. Nib adds no PPU write outside vblank.
+The worst NMI on Midnight Desk is 1,796 cycles on SXROM and 1,794 on MMC5, under the 2,273-cycle NTSC vblank budget. Before this change the worst was 1,777. It is the same with Nib off, because the worst frame prints a word, not Nib. Imagine has no NMI. Its last PPU write ends 1,213 cycles into vblank with Nib on, against 1,090 with Nib off. Nib adds no PPU write outside vblank.
 
 ## Parity checks
 

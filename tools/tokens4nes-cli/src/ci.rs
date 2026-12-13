@@ -838,6 +838,8 @@ fn specialty(mesen: Option<&str>) -> Result<(), String> {
     capture(&["imagine", "grade", &drawings, &decoder], &run.0.join("grade.json"))?;
     same_json("docs/imagine-pixels.json", &run.0.join("pixels.json"))?;
     same_json("docs/imagine-grade.json", &run.0.join("grade.json"))?;
+    capture(&["raster-controls", &drawings], &run.0.join("stroke-controls.json"))?;
+    same_json("docs/stroke-controls.json", &run.0.join("stroke-controls.json"))?;
     same_tree(Path::new("docs/captures/imagine"), &run.0.join("gallery"))?;
     capture(&["console-bench", "companion-imagine", &decoder, &w("companion")], &run.0.join("companion.json"))?;
     same_json("docs/companion-imagine.json", &run.0.join("companion.json"))?;

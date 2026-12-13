@@ -83,7 +83,7 @@
     "fixed_iou": 0.3139249780524738,
     "holm_p": 0.999755859375,
     "model_sha256": "3824b3ce7827e5799504553c3ca92eda04fe94a32b0de6aead3be01cfeaec209",
-    "rom_sha256": "1c1a33aaa4dc273012c2726ea3ba9ddfd0cf1a37df885ebcaadf6ce092e1a1ca",
+    "rom_sha256": "6dd2f3c421680412f8f4d0c4dd3c8a519db590c1686c020929e6a24d3bb1b673",
     "signs": {
       "losses": 11,
       "p_floor_1e_15": 0.999755859375,
