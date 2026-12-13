@@ -1181,8 +1181,18 @@ fn museum(emu: &mut dyn Emu, case: &Case) -> Outcome {
                 }
             }
             MuseumCheck::HintCancel => (emu.cpu(0xB6)? == 0, "hint cancellation"),
-            MuseumCheck::Solved { case } => (emu.cpu(0xB3)? == 1 && u32::from(emu.cpu(0x6F84)?) == (1u32 << case) - 1
-                && contains(&line(emu, 0x21A2)?, "SOLVED!"), "verdict"),
+            MuseumCheck::Solved { case } => {
+                let mask = (1u8 << case) - 1;
+                let reveal = [
+                    "THE OWL WAITS BY THE VAULT.", "THE KEY TURNS. A FAINT PEEP.",
+                    "THE DIAL POINTS TO A HATCH.", "THE KEY FITS THE HATCH!",
+                    "THE DIAL PROPS IT OPEN.", "MAMA OWL AND CHICK FLY HOME.",
+                ][case - 1];
+                (emu.cpu(0xB3)? == 1 && emu.cpu(0x6F84)? == mask
+                    && emu.cpu(0x6F85)? == (mask ^ 0x5a)
+                    && contains(&line(emu, 0x21A2)?, "SOLVED!")
+                    && contains(&line(emu, 0x2302)?, reveal), "verdict")
+            }
             MuseumCheck::Reset { case } => (usize::from(emu.cpu(0xB0)?) == case % 6 && emu.cpu(0x200)? == 0
                 && contains(&line(emu, 0x21A2)?, "WHICH CASE LOST ITS OBJECT?"), "case reset"),
         })

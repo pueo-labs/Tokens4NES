@@ -167,9 +167,9 @@ The Japanese SXROM build reserves pattern slots $00 through $7F for the common f
 
 `starter-check` builds the documented Mill Square edit in two fresh directories. On the original build the authored notice and M1 read DAWN. On the edited build both read NOON. Both live rumor routes emitted the same four expected token IDs and CRCs. The harbor strip is drawn before rendering starts, with a single water tile updated on idle display frames. The in-game guide and the authored posting still share their opening time.
 
-`playtest` uses the transitions in `test/emu/kit-routes.txt` for twelve SXROM cartridges and the MMC5 editions of Desk and Club. It holds B during boot, varies pad edges and hold durations, and tests Select during inference followed by B on each cancel route. A passing cancel requires a runtime BUSY followed by CANCEL and zero generated tokens. An authored path must remain outside BUSY. The independent Mesen suite runs the unmodified controller routes as a separate control.
+`playtest` uses the transitions in `test/emu/kit-routes.txt` for the 19 kit builds with controller scripts. It holds B during boot, varies pad edges and hold durations, and tests Select during inference followed by B on each cancel route. A passing cancel requires a runtime BUSY followed by CANCEL and zero generated tokens. An authored path must remain outside BUSY. The independent Mesen suite runs the unmodified controller routes as a separate control.
 
-| Cartridge | Timing variations | Worst NMI cycles in these replays |
+| Cartridge (historical sample) | Timing variations | Worst NMI cycles in these replays |
 | --- | ---: | ---: |
 | Comet Dispatch | 7 | 1363 |
 | Intermission Club | 7 | 1385 |
@@ -184,7 +184,7 @@ The Japanese SXROM build reserves pattern slots $00 through $7F for the common f
 | Signal Voice | 7 | 1838 |
 | TURTLE | 7 | 1791 |
 
-Agent Studio and PULSE DECK cover live and cancelled inference. The remaining ten carts also expose authored routes in this matrix. A held B at PULSE DECK boot formerly toggled Auto-Jam. The first sampled pad level now establishes the edge detector's baseline.
+In that sample Agent Studio and PULSE DECK covered live and cancelled inference. The remaining ten carts also exposed authored routes in this matrix. A held B at PULSE DECK boot formerly toggled Auto-Jam. The first sampled pad level now establishes the edge detector's baseline.
 
 ## Wave 39 scene and arithmetic baselines
 
@@ -226,7 +226,7 @@ On identical Mill and Harbor controller inputs, the three-action SXROM classifie
 
 Run `tokens4nes-cli kit`, `research` and `mesen-kit --mesen /path/to/Mesen`. The independent kit report identifies each accepted image by its full SHA-256. The [controller recordings](captures.md#controller-recordings-at-original-ntsc-pace) play at original NTSC pace.
 
-- **Museum.** Inspecting a stand stores a mark beside its silhouette. START compares only already inspected marks and conditions the live curator voice on the last inspected exhibit. Six authored clue tables determine the verdict. MesenCE checks all eighteen clue strings, the retained marks, a wrong accusation, the correct solution, and case wrap with the curator on and off in different inspection orders. A planted wrong clue fails. The linker map places each fixed mirror at `$C000..$EDFF` (11,776 bytes). Three additional consumer RAM bytes hold inspected exhibits, last inspection and the hint's evidence mask. Three original tiles use 48 CHR bytes.
+- **Museum.** Inspecting a stand stores a mark beside its silhouette. START compares only already inspected marks and conditions the live curator voice on the last inspected exhibit. Six authored clue tables determine the verdict. MesenCE checks all eighteen clue strings, the retained marks, a wrong accusation, the correct solution, and case wrap with the curator on and off in different inspection orders. A planted wrong clue fails. The linker map places each fixed mirror at `$C000..$F1D9` (12,762 bytes). Four consumer RAM bytes hold inspected exhibits, last inspection, the hint evidence mask and the validated journal mask. Three original tiles use 48 CHR bytes.
 - **Comet Dispatch.** The real-time routing loop owns the gates, lane warning, score and last missed lane. The radio records the actual shift fact before choosing one of three sign-off prompts. B skips and START requests the next flight during the sign-off. MesenCE observes the expected lane and score after each critical pad edge. The same perfect run scores 30 with radio on and off. Missing the last catch scores 20 and displays LOST LOW. Removing the first lane change fails at frame 244.
 - **Midnight Desk.** The persona prefix encodes “She said” as `1,338,336`. Every supported live turn adds one intent token. The cart reuses completed KV positions 0 through 2 in place and starts the new request at position 3. Cold boots clear the readiness byte. Cancelling a partially computed prefix retries it from zero. The P field displays reusable prefix positions separately from REQ. B cycles the listener's callsign, and left/right changes the current motif. Explicit Remember saves the listener, motif and palette. Rewind, alternate intent after cancellation and both mappers are covered by T2. To reproduce the host comparison, use `run --prompt "She said" --save-prefix persona.rkv --max-tokens 1`, then `run --load-prefix persona.rkv --prompt Once --max-tokens 4`. Both fresh and warm turns emit 407, 261, 378, 432 with final CRC `74E0`.
 - **Prompt Painter.** The model supplies a bounded scene modifier. The grammar draws every tile. B cycles final, changed and before views. B+Right selects a slot, Select+A saves the latest finished postcard, and Select+B recalls it. The three eight-byte record slots retain the subject, weather, seed, modifier, format version and integrity byte. Changing the draft after painting preserves the finished recipe. At most six canvas cells differ from the matched grammar control. Previews preserve the 240-byte finished canvas. Cold reload, all three slots, interrupted or damaged records, and checksummed invalid subject, weather and seed are exercised. MesenCE compares the visible 240-cell CRC on each of nine live subject/weather combinations with the Rust NES emulator. A changed expected CRC fails. The 320 uploaded CHR bytes also match the original Painter atlas. This catches a misplaced atlas even when all 240 tile IDs are correct.
@@ -461,4 +461,18 @@ The Imagine and Pulse Deck save checks interrupt a real second save at the first
 
 `cargo t4n midnight` covers both English mappers and the Japanese edition. It compares the decision screen before and after B, checks that the extra evidence never awards a completed call, and verifies the pulse register sequence with sound enabled and muted. It resets a valid game during a live call and after writing the second ending mask while the commit byte is clear. Both must return to the title with only ending one unlocked. Pressing B on and just before the first token frame checks the CPU write order. Once the request is observed there must be no further token publication.
 
-These are emulator checks. The matrix does not cover every valid battery format or every reset point on every cartridge.
+For all 17 live kit routes, `playtest` also resets during the first inference. It requires an active runtime job and no tokens at the cut. The comparison console starts with the exact battery contents from that moment. Three consecutive RGB frames and the two runtime state bytes must agree with one continuous sequence from that console. The alignment allows a one-frame difference in either direction at boot. Neither machine may emit a token during the restart window.
+
+The valid battery replays use the same three seeds. Stock settings, Midnight Signal, Midnight Desk, Low Water, Prompt Painter, Nowhere AM, TURTLE, PI-6502, Comet and Idea Forge compare the clean and randomized screens, token traces and reserved save bytes. Comet keeps its receipt but starts the new shift at zero. The picture and song galleries separately reload the latest remix and compare a saved song with the original APU stream. Second Shift resets during a take and during a model request. The playback test aligns to the first downbeat and compares every subsequent APU write through the final mute.
+
+These are emulator checks at selected points. They cannot establish behavior during a physical brownout or cover every write in every game.
+
+### Museum journal and recovery
+
+The six nights form one investigation. Each solve reveals another step in the owl's search. On night six, inspecting all three exhibits reveals who was behind the hatch. The short route can still solve a night. The separate completion category requires every exhibit on every night.
+
+Museum keeps the six-byte MM01 record in PRG-RAM bank zero at `$6F80`. The four magic bytes precede a solved mask and its XOR with `$5A`. Valid progress fills the low six bits in order. Blank, damaged and impossible records grant no nights. A valid mask of 63 keeps all six solves and lets the player replay from night one. The check byte detects damage but cannot authenticate the player.
+
+Before replacing a valid primary the cart copies it to `$6F90`. Each destination loses its first magic byte before any other byte changes and gets it back last. If the primary fails validation, boot tries the shadow. Retrying a torn save preserves that shadow until a new primary is committed.
+
+`cargo t4n kit` interrupts the actual second solve after each of 14 writes, checks the restored night, retries the final incomplete save, and resets while the curator is speaking. The independent Museum route checks the reveal and XOR byte on every solve. The [player guide](player-notes.md#museum-of-missing-things) describes the controller path.

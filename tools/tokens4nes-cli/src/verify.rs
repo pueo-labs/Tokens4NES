@@ -211,7 +211,7 @@ fn verify_dry_settings(tok: &Tokenizer, oracle: &mut IntTransformer, roms: &[(&s
             header[7] = saved;
             let crc = crc16_ccitt(&header[..14], 0xffff);
             header[14..].copy_from_slice(&crc.to_le_bytes());
-            let result = run_nes_rom(rom, RunConfig { max_frames: 220, sram_in: Some(ram), ..Default::default() })?;
+            let result = crate::game_checks::saved_boot(rom, &ram, vec![], 220)?;
             if result.cpu_ram[0x4a] != restored {
                 return Err(format!("{mapper} saved penalty {saved} failed to restore as {restored}"));
             }
@@ -819,6 +819,7 @@ pub fn verify_kit_games(
 
     // 2. Museum of Missing Things (#13)
     let mm_rom = repo_root.join("build/museum_sxrom.nes");
+    crate::nes_emu::museum::check(&mm_rom)?;
     let mut mm_caps = Vec::new();
     if save_captures {
         mm_caps.push((6200, cap_dir.join("museum_sxrom.png")));
@@ -902,11 +903,15 @@ pub fn verify_kit_games(
     )?;
     let cd_s_on = &r_cd_on.prg_ram[0x0F80..0x0F86];
     let cd_s_off = &r_cd_off.prg_ram[0x0F80..0x0F86];
-    if &cd_s_on[0..4] != b"CD01" || cd_s_on[4] != 30 || cd_s_on != cd_s_off {
+    if &cd_s_on[0..4] != b"CD01" || cd_s_on[4] != 30 || cd_s_on[5] != (30 ^ 0xa5) || cd_s_on != cd_s_off {
         return Err(format!("Comet Dispatch score mismatch ON={:?} OFF={:?}", cd_s_on, cd_s_off));
     }
     if !r_cd_off.tokens.is_empty() || r_cd_on.max_nmi_cyc > NTSC_VBLANK_BUDGET {
         return Err("Comet Dispatch MODEL OFF or NMI check failed".to_string());
+    }
+    let restarted = crate::game_checks::saved_boot(&cd_rom, &r_cd_on.prg_ram, vec![], 110)?;
+    if restarted.cpu_ram[0xb5] != 0 || &restarted.prg_ram[0xf80..0xf86] != cd_s_on {
+        return Err("Comet lost the previous receipt or credited it to a new shift".into());
     }
     println!(
         "  [PASS] Comet Dispatch: identical 30/30 60Hz score ON/OFF (CD01) + 4/4 radio sign-off (worst_nmi={} cyc)",
@@ -1734,6 +1739,7 @@ pub fn verify_research_roms(
         if save_captures {
             caps_tr.push((6150, cap_dir.join("turtle_sxrom.png")));
         }
+        crate::game_checks::saved_boot(&tr_rom, &r_day1.prg_ram, vec![], 240)?;
         let r_day2 = run_nes_rom(
             &tr_rom,
             RunConfig {
@@ -1900,15 +1906,8 @@ pub fn verify_research_roms(
         if &r_ag.prg_ram[0x0F80..0x0F84] != b"PI01" || r_ag.prg_ram[0x0F84] != 1 {
             return Err("PI-6502 AGENT preset PI01 SRAM persistence failed".to_string());
         }
-        let r_ag_reload = run_nes_rom(
-            &pi_rom,
-            RunConfig {
-                max_frames: 260,
-                sram_in: Some(r_ag.prg_ram.clone()),
-                pad_events: vec![(215, 0x20), (217, 0x00)], // SELECT -> AGENT tab (must show SCOUT!)
-                ..Default::default()
-            },
-        )?;
+        let r_ag_reload = crate::game_checks::saved_boot(
+            &pi_rom, &r_ag.prg_ram, vec![(215, 0x20), (217, 0x00)], 260)?;
         if !String::from_utf8_lossy(&r_ag_reload.nametable[0..960]).contains("SCOUT") {
             return Err("PI-6502 PI01 SRAM cold reload did not restore SCOUT System Prompt".to_string());
         }

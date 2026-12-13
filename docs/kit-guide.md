@@ -97,7 +97,7 @@ Run `tokens4nes-cli starter-check` after `build-all` to repeat the edit in an is
 
 ## 5. Additional Reference Games Using the Same Kit
 
-- **Museum of Missing Things** ([examples/museum/museum.inc](../examples/museum/museum.inc), Issue #13): 3-exhibit authored logic mystery where the model is strictly an optional live tour-guide caption (`MODEL: ON / OFF`) and has zero authority over clues or puzzle solutions.
+- **Museum of Missing Things** ([examples/museum/museum.inc](../examples/museum/museum.inc), Issue #13): [six connected nights](player-notes.md#museum-of-missing-things) with a persistent journal. The curator can caption the last inspected stand. Authored evidence determines which exhibit disappeared.
 - **Comet Dispatch** ([examples/comet_dispatch/comet_dispatch.inc](../examples/comet_dispatch/comet_dispatch.inc), Issue #14): 60 Hz real-time orbital routing action game that runs pure deterministic 6502 gameplay at full speed and invokes `tokens4nes_rt.inc` strictly in a serial intermission sign-off (cancelable with `B`, skip/off via `SELECT`).
 - **Midnight Desk** ([examples/signal_chat/signal_chat.inc](../examples/signal_chat/signal_chat.inc), Issues #10 & #26): original-character chat desk with player Motif conditioning (`BELL`/`BOAT`/`STAR`), explicit `REQ:08/84` budget, and safe `B`-cancel.
 - **Intermission Club** ([examples/intermission_club/intermission_club.inc](../examples/intermission_club/intermission_club.inc), Issue #27): 2-room comedy showcase (`ALL-AGES` vs `AFTER HOURS`) with room-switch stage isolation and callback loop.

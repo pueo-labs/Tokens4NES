@@ -27,3 +27,15 @@ The [gallery](captures.md) shows the games at controller frames. A replay can ca
 | Idea Forge | A legal card can still feel disjointed. In seed 0022 the courier races through a mine, but typed speech has no clear purpose in the race. | Have a spotter call the next bend. Require a connection between the special ability, a button and the win condition before building the card. |
 
 For a new story, play the shortest route first with the model off. Name the person affected, the immediate choice and the consequence visible on the next screen. Then play with live text, cancel it midway, change one decision and restart from a save. Check that the same world facts hold and the changed decision matters.
+
+## Museum of Missing Things
+
+Every morning the missing exhibit comes back. Nobody has seen it leave. You have six nights to follow the trail.
+
+Move with Up and Down. Press A at a stand to look closely. A wired latch or an intact wax seal means nobody opened that case. An outline in dust means something moved. The marks beside the exhibits stay visible as you walk.
+
+Press Start to compare the marks you have found. The curator can offer a caption about the last stand you inspected. Select switches between live and written captions. You can solve the case with either setting.
+
+Press Right to name the empty stand. Read the discovery at the bottom before pressing B for the next night. If you leave, the journal remembers completed nights. Inspect all three stands on the last night for an extra detail in the ending.
+
+[![The Museum on night one with three stands to inspect](captures/game-art/museum_sxrom.png)](captures/readme/4x/gallery/game-art/museum_sxrom.png)

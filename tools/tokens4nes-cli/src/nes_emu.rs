@@ -4,6 +4,7 @@
 pub(crate) mod companion;
 pub(crate) mod components;
 pub(crate) mod gallery;
+pub(crate) mod museum;
 pub(crate) mod pictures;
 pub(crate) mod roof;
 pub(crate) mod terminal;

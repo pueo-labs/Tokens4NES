@@ -47,7 +47,7 @@ const NOTE_ROW: usize = 0x2A2; // row 21, column 2
 /// NTSC front-loader reset at an instruction boundary. Keep the current memory,
 /// mapper, and video phase. The emulator only logs APU writes, so this tests
 /// the cartridge's recovery, not the analog output at the instant of reset.
-fn soft_reset(n: &mut NesState) {
+pub(super) fn soft_reset(n: &mut NesState) {
     n.sp = n.sp.wrapping_sub(3);
     n.p |= super::F_I;
     n.ppuctrl = 0;
@@ -62,6 +62,76 @@ fn soft_reset(n: &mut NesState) {
     n.pc = n.read16(0xfffc);
     n.cycles += super::RESET_CYCLES;
     n.ppu_tick(super::RESET_CYCLES);
+}
+
+/// Start the ordinary kit route. Interrupt an active job and compare with
+/// a fresh console powered on with exactly the same battery contents.
+pub(crate) fn live_reset(path: &Path, taps: &[(u32, u8)]) -> Result<(), String> {
+    let rom = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut n = boot(&rom, None, false)?;
+    let limit = taps.last().ok_or("missing live controls")?.0 + 500;
+    while n.frame_count < limit && !n.saw_busy {
+        let frame = n.frame_count;
+        let mask = taps.iter().find(|(f,_)| (*f..*f+2).contains(&frame)).map_or(0, |t| t.1);
+        step(&mut n, mask, 1)?;
+    }
+    step(&mut n, 0, 25)?;
+    if !n.saw_busy || n.ram[0xa0] != 2 || n.ram[0x4b] != 1 || !n.tokens.is_empty() {
+        return Err("did not reach active inference before token one".into());
+    }
+    let mut cold = boot(&rom, Some(&n.prg_ram), false)?;
+    soft_reset(&mut n);
+    // The first vblank can fall on either side of the reset handler's
+    // initial PPUSTATUS read. Allow one frame of phase, never per-frame drift.
+    let observe = |state: &mut NesState, start: u32, count: usize| {
+        step(state, 0, start)?;
+        let mut frames = Vec::new();
+        for _ in 0..count {
+            step(state, 0, 1)?;
+            frames.push((state.render_rgb24(), state.ram[0xa0], state.ram[0x4b]));
+        }
+        Ok::<_, String>(frames)
+    };
+    let expected = observe(&mut cold, 208, 5)?;
+    let resumed = observe(&mut n, 209, 3)?;
+    if !expected.windows(3).any(|window| window == resumed)
+        || !n.tokens.is_empty() || !cold.tokens.is_empty()
+        || n.max_nmi_cyc > super::NTSC_VBLANK_BUDGET
+    {
+        return Err(format!("reset differs from battery boot, runtime states {}/{} (cold {}/{})",
+            n.ram[0xa0], n.ram[0x4b], cold.ram[0xa0], cold.ram[0x4b]));
+    }
+    Ok(())
+}
+
+/// Align to the first downbeat so reset phase cannot mask a shifted note.
+/// Compare every APU write through the mute at the end of the new take.
+pub(crate) fn second_shift_reset(path: &Path, reference: &super::RunResult) -> Result<(), String> {
+    let rom = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut n = NesState::from_bytes(&rom, RunConfig {
+        record_apu: true, watch_ram: Some((0x264, 0x265)), ..Default::default()
+    })?;
+    step(&mut n, 0, 600)?;
+    if !(1..=16).contains(&n.ram[0x264]) || n.ram[0x265] != 0 || n.apu_writes.is_empty() {
+        return Err("Second Shift not playing before reset".into());
+    }
+    soft_reset(&mut n);
+    n.apu_writes.clear();
+    n.ram_writes.clear();
+    step(&mut n, 0, 2400)?;
+    let take = |clock: &[(u32, u16, u8)], audio: &[(u32, u16, u8)]| {
+        let first = clock.iter().find(|&&(_, a, v)| a == 0x264 && v == 1)
+            .ok_or("missing Second Shift downbeat")?.0;
+        Ok::<Vec<_>, String>(audio.iter().filter(|e| e.0 >= first)
+            .map(|&(f, a, v)| (f - first, a, v)).collect())
+    };
+    if take(&n.ram_writes, &n.apu_writes)? != take(&reference.ram_writes, &reference.apu_writes)?
+        || n.ram[0x265] != 1 || n.max_nmi_cyc > super::NTSC_VBLANK_BUDGET
+        || !n.tokens.is_empty()
+    {
+        return Err("Second Shift failed to restart a clean take during playback".into());
+    }
+    live_reset(path, &[(230, 1)])
 }
 
 /// Start from the real first ending, with the receiver set to authored mode.
@@ -338,6 +408,17 @@ pub fn check_pulse_deck(root: &Path, shots: Option<&Path>) -> Result<(), String>
     let mut b = boot(&rom, Some(&sav), true)?;
     step(&mut b, 0, 200)?;
     let cold = record_load(&mut b, 0, 2)?;
+    for seed in [0, 42, 0xdeadbeef] {
+        let mut dirty = NesState::from_bytes(&rom, RunConfig {
+            power_seed: Some(seed), sram_in: Some(sav.clone()), record_apu: true,
+            ..Default::default()
+        })?;
+        step(&mut dirty, 0, 200)?;
+        let loaded = record_load(&mut dirty, 0, 2)?;
+        if loaded.frames != cold.frames || song_ram(&dirty) != payload {
+            return Err(format!("Pulse Deck: different song after boot with seed {seed}"));
+        }
+    }
     shot(&b, "pulse-loaded.png")?;
     if song_ram(&b) != payload || nt_text(&b, NOTE_ROW, 14) != "LOADED SONG 01" {
         return Err("cold load restored a different pattern or note".into());
@@ -501,6 +582,18 @@ pub fn check_imagine(root: &Path, shots: Option<&Path>) -> Result<(), String> {
     tap(&mut b, 0x10)?;
     wait(&mut b)?;
     wait_note(&mut b, "SLOT 02")?;
+    for seed in [0, 42, 0xdeadbeef] {
+        let mut dirty = NesState::from_bytes(&rom, RunConfig {
+            power_seed: Some(seed), sram_in: Some(sav.clone()), ..Default::default()
+        })?;
+        step(&mut dirty, 0, 40)?;
+        tap(&mut dirty, 0x10)?;
+        wait(&mut dirty)?;
+        wait_note(&mut dirty, "SLOT 02")?;
+        if picture_crop(&dirty) != remix {
+            return Err(format!("Imagine: different picture after boot with seed {seed}"));
+        }
+    }
     shot(&b, "imagine-gallery.png")?;
     if picture_crop(&b) != remix {
         return Err("cold gallery picture 02 differs from its PNG".into());
