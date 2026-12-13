@@ -68,3 +68,9 @@ LOW_WATER_ATLAS = 1
     .word fixed_b::nmi_handler
     .word fixed_b::reset_handler
     .word fixed_b::irq_handler
+
+.ifdef BAKED_PREFIX
+.segment "BANK23"
+    .assert * = $8000, lderror, "fixed prompt bank already in use"
+    .incbin "tables/prefix.bin"
+.endif

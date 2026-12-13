@@ -120,3 +120,42 @@ Tokens4NES is designed as a complete, inspectable inference terminal rather than
 - **T1 (emulator layer parity):** After each transformer layer (and final logits), the ROM writes a compact layer digest (CRC-16 of the 64-element Q4.11 residual plus raw bytes in PRG-RAM diagnostic buffer `$6F00-$6FFF`) and increments a layer-ready handshake byte at `$004F`. Headless emulator runners (`tools/tokens4nes-cli/src/nes_emu.rs`, and the MesenCE cases in `tools/tokens4nes-cli/src/mesen_cases.rs` through the generic `test/emu/mesen_driver.lua`) trap writes to `$004F` and compare every byte against `IntTransformer`.
 - **T2 (token parity):** On every generated token, the ROM updates the running CRC-16 and writes the emitted token ID to `$004E`. The emulator runner verifies every token ID and final receipt CRC against `IntTransformer`.
 - **T3 (model fidelity):** `tokens4nes-cli t3` (`tools/tokens4nes-cli/src/ref_model.rs`) runs `IntTransformer` against `FloatTransformer` (matching llama2.c `run.c`) over the fixed receipt prompt corpus, reporting top-1 agreement, max logit diff, mean/max KL divergence, and residual saturation count.
+
+## Fixed prompt builds
+
+To try the first live reply with the shared part of the prompt already
+computed, build a separate stock cartridge from the repository root.
+
+```sh
+cargo t4n build --target signal-chat --bake-prefix --model models/stories260K.bin --tokenizer models/tok512.bin
+```
+
+The result goes in `build/baked/` unless you specify `--out-dir`. The same
+flag works for `signal-chat-mmc5`, `low-water` and `low-water-mmc5`.
+Student manifests are excluded. The ordinary builds remain the controls.
+
+On these four targets, bank 23 starts the cache at CPU address `$8000`
+(file offset `$5C010` including the header). The linker asserts the start
+address and the builder compares the linked bytes before publishing. Desk
+uses 1020 of 16384 bytes and Low Water uses 340. This leaves bank 21
+available for the SXROM graphics already there. The additional fixed code
+and constants occupy 122 and 94 bytes respectively per SXROM mirror,
+128 and 97 bytes on MMC5. The ROM size stays the same.
+
+Run `cargo t4n prefix-check` after `cargo t4n build-all`. These are NTSC
+emulator frames from A to the first emitted token on a fresh boot, for
+Desk's story starter and the inn before repairing the gate in Low Water.
+Each cartridge replays the final token (403 here) on the NES. Desk still
+reuses its resident cache on subsequent turns.
+
+| Game | Mapper | Standard | Baked | T1 cache vs integer reference and normal cart | T2 following IDs and CRCs |
+| --- | --- | ---: | ---: | --- | --- |
+| Midnight Desk | MMC1 | 2861 | 799 | 1020/1020 bytes exact | 4/4 exact |
+| Midnight Desk | MMC5 | 2097 | 585 | 1020/1020 bytes exact | 4/4 exact |
+| Low Water | MMC1 | 1420 | 766 | 340/340 bytes exact | 4/4 exact |
+| Low Water | MMC5 | 1040 | 561 | 340/340 bytes exact | 4/4 exact |
+
+The test also presses B during startup, retries with A and flips the
+last cache byte in a separate run. The damaged copy must fail the host
+check and give the original live answer through normal prefill on cart.
+See [row order and bounds](math.md#fixed-prompt-replay).

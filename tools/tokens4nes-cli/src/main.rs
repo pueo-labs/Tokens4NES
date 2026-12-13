@@ -30,6 +30,7 @@ mod mesen;
 mod mesen_cases;
 mod mesen_link;
 mod run_directory;
+mod prefix;
 mod save;
 mod nes2;
 mod nes_emu;
@@ -78,12 +79,13 @@ DEVELOPER VERBS:
   convert   --model <stories260K.bin> --tokenizer <tok512.bin> --out-dir <dir>
             [--check-repro] [--allow-custom-hashes] [--dry-run] [--json]
   build     --target <TARGET> --model <path> --tokenizer <path> [--out-dir <dir>]
-            [--repo-root <dir>] [--student-manifest <file>] [--dry-run] [--force] [--json]
+            [--repo-root <dir>] [--student-manifest <file>] [--bake-prefix] [--dry-run] [--force] [--json]
             Targets: voice-booth or game-speech (--voice-dictionary <CMUdict>) | imagine or game-image (--image-model <decoder>) | tin-roof | stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
                      midnight-ja | notice-board | museum | comet-dispatch |
                      signal-chat | signal-chat-mmc5 | prompt-painter | signal-voice |
                      intermission-club | intermission-club-mmc5 | low-water | low-water-mmc5 | nowhere-am | turtle |
                      pulse-deck | second-shift | pi-harness
+  prefix-check  Verify stock and baked signal-chat and low-water after build-all
   foundry   prepare | smoke-export | eval | train-check
             train --corpus <jsonl> --out <new-dir> [--warm-start <stock>] [--seed N]
                   [--updates N] [--batch N] [--stop-after N] [--resume <step-dir>]
@@ -616,13 +618,14 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
 }
 
 fn cmd_build(args: &[String]) -> Result<(), String> {
+    let mut bake = false;
     let mut target = "midnight-sxrom".to_string();
     let mut model: Option<PathBuf> = None;
     let mut tok: Option<PathBuf> = None;
     let mut student_manifest = None;
     let mut image_model = None;
     let mut voice_dictionary = None;
-    let mut out_dir = PathBuf::from("build");
+    let mut out_dir = None;
     let mut repo_root = env::current_dir().map_err(|e| format!("cwd error: {}", e))?;
     let mut dry_run = false;
     let mut force = false;
@@ -649,7 +652,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
                 i += 1;
             }
             "--out-dir" | "--out" if i + 1 < args.len() => {
-                out_dir = PathBuf::from(&args[i + 1]);
+                out_dir = Some(PathBuf::from(&args[i + 1]));
                 i += 1;
             }
             "--repo-root" if i + 1 < args.len() => {
@@ -657,6 +660,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
                 i += 1;
             }
             "--dry-run" => dry_run = true,
+            "--bake-prefix" => bake = true,
             "--force" => force = true,
             "--json" => json = true,
             "-h" | "--help" => {
@@ -670,6 +674,10 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
 
     let repo_root = repo_root.canonicalize().map_err(|e|format!("repository root: {e}"))?;
     let (src_rel, cfg_rel, rom_name) = target_spec(&target)?;
+    if bake && (student_manifest.is_some() || prefix::prompt(&target).is_none()) {
+        return Err("--bake-prefix requires stock signal-chat or low-water on either mapper".into());
+    }
+    let out_dir = out_dir.unwrap_or_else(|| PathBuf::from(if bake { "build/baked" } else { "build" }));
     let abs_out_dir = if out_dir.is_absolute() {
         out_dir.clone()
     } else {
@@ -774,6 +782,10 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             .map_err(|e| format!("failed to create staging dir {}: {}", stage_dir.display(), e))?;
 
         let mut assembler = Command::new("ca65");
+        let baked = if bake {
+            assembler.args(["-D", "BAKED_PREFIX=1"]);
+            Some(prefix::stage(&target, &stage_tables, master_crc16)?)
+        } else { None };
         if expected.is_some() && matches!(target.as_str(), "low-water" | "low-water-mmc5") {
             assembler.args(["-D","FOUNDRY_STUDENT=1"]);
         }
@@ -818,6 +830,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         // Validate staged ROM (NES 2.0 + deep preflight) BEFORE touching destination!
         let rep = nes2::verify_nes2_file(&stage_rom)?;
         let rom_bytes=fs::read(&stage_rom).map_err(|e|e.to_string())?;
+        if let Some(bytes) = baked { prefix::verify_link(&rom_bytes, &bytes)?; }
         if native {
             if rom_bytes.get(16..16 + native_model.len()) != Some(native_model.as_slice()) {
                 return Err("linked native model differs from the selected payload".into());
@@ -1224,6 +1237,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         }
         "pack" => cmd_pack(&args[1..]),
         "convert" => cmd_convert(&args[1..]),
+        "prefix-check" => prefix::check(),
         "build" => cmd_build(&args[1..]),
         "foundry" => cmd_foundry(&args[1..]),
         "audit" => {
