@@ -199,7 +199,7 @@ pub(crate) fn png_rgb24<const SCALE: usize>(fb: &[u8]) -> Result<Vec<u8>, String
             fb.len()
         ));
     }
-    // Crisp 3x nearest-neighbor integer upscale (256x240 -> 768x720, zero blur)
+    // Integer nearest-neighbor scaling from the original NES pixels.
     let out_w = 256 * SCALE;
     let out_h = 240 * SCALE;
     let mut scanlines = Vec::with_capacity(out_h * (1 + out_w * 3));

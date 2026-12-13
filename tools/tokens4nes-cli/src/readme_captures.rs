@@ -109,24 +109,77 @@ fn elsewhere(root: &Path) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
+/// Preserve the original frame for replay checks. Older gallery shots already
+/// have 3x pixels. Recover a native pixel only if the entire block agrees.
+fn enlarged(source: &[u8]) -> Result<Vec<u8>, String> {
+    let (w, h, pixels) = crate::save::png_decode(source)?;
+    let scale = match (w, h) {
+        (256, 240) => 1,
+        (768, 720) => 3,
+        _ => return Err(format!("unexpected NES screenshot dimensions {w}x{h}")),
+    };
+    let mut native = Vec::with_capacity(256 * 240 * 3);
+    for y in (0..h).step_by(scale) {
+        for x in (0..w).step_by(scale) {
+            let i = (y * w + x) * 3;
+            native.extend_from_slice(&pixels[i..i + 3]);
+        }
+    }
+    if scale > 1 && crate::save::upscale(256, 240, &native, scale) != pixels {
+        return Err("source pixels do not match the NES grid".into());
+    }
+    crate::nes_emu::png_rgb24::<4>(&native)
+}
+
+fn zoom(out: &Path, name: &str, png: &[u8]) -> Result<Value, String> {
+    let bytes = enlarged(png).map_err(|e| format!("{name}: {e}"))?;
+    let file = format!("4x/{name}");
+    let path = out.join(&file);
+    fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(json!({"file":format!("{DIR}/{file}"),"width":1024,"height":960,"png_sha256":sha256_hex(&bytes)}))
+}
+
 /// Write every README frame and `manifest.json` into `out`.
 pub fn write(root: &Path, out: &Path) -> Result<(), String> {
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut images = Vec::new();
     for scene in SCENES {
-        let (png, entry) = render(root, scene)?;
+        let (png, mut entry) = render(root, scene)?;
         let path = out.join(scene.file);
         fs::write(&path, &png).map_err(|e| format!("{}: {e}", path.display()))?;
         println!("{} frame {} from {} ({})", path.display(), entry["frame"], scene.rom, entry["rom_sha256"].as_str().unwrap_or(""));
+        entry["zoom"] = zoom(out, scene.file, &png)?;
         images.push(entry);
     }
+    let mut external = elsewhere(root)?;
+    for entry in &mut external {
+        let file = entry["file"].as_str().ok_or("missing external image")?;
+        let name = file.strip_prefix("docs/captures/").ok_or("unexpected capture path")?;
+        let png = fs::read(root.join(file)).map_err(|e| e.to_string())?;
+        entry["zoom"] = zoom(out, name, &png)?;
+    }
+    let mut gallery = Vec::new();
+    for folder in ["", "game-art"] {
+        let base = root.join("docs/captures").join(folder);
+        for item in fs::read_dir(base).map_err(|e| e.to_string())? {
+            let item = item.map_err(|e| e.to_string())?;
+            let name = item.file_name().into_string().map_err(|_| "invalid gallery filename")?;
+            if !name.ends_with(".png") || !item.file_type().map_err(|e| e.to_string())?.is_file() { continue; }
+            let name = if folder.is_empty() { name } else { format!("{folder}/{name}") };
+            let png = fs::read(item.path()).map_err(|e| e.to_string())?;
+            gallery.push(zoom(out, &format!("gallery/{name}"), &png)?);
+        }
+    }
+    gallery.sort_by(|a,b| a["file"].as_str().cmp(&b["file"].as_str()));
     let manifest = json!({
-        "schema": 1,
+        "schema": 2,
         "command": "cargo t4n captures readme",
         "check": "cargo t4n ci readme-captures",
-        "emulator": "tokens4nes-cli Rust NES emulator, NTSC, native 256x240 RGB, no scaling",
+        "emulator": "tokens4nes-cli Rust NES emulator, NTSC, native 256x240 RGB with separate integer 4x views",
         "images": images,
-        "verified_elsewhere": elsewhere(root)?,
+        "verified_elsewhere": external,
+        "gallery_zoom": gallery,
     });
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())? + "\n";
     fs::write(out.join("manifest.json"), text).map_err(|e| e.to_string())
@@ -184,6 +237,15 @@ pub fn check_committed(root: &Path) -> Result<(), String> {
         listed.push(entry["file"].as_str().ok_or("entry without file")?.to_string());
     }
     let readme = fs::read_to_string(root.join("README.md")).map_err(|e| format!("README.md: {e}"))?;
+    for kind in ["images", "verified_elsewhere"] {
+        for entry in manifest[kind].as_array().ok_or("missing image list")? {
+            let file = entry["file"].as_str().ok_or("missing thumbnail")?;
+            let zoom = entry["zoom"]["file"].as_str().ok_or("missing enlarged view")?;
+            if !readme.contains(&format!("]({file})]({zoom})")) {
+                return Err(format!("README screenshot {file} must open {zoom}"));
+            }
+        }
+    }
     let embedded = image_targets(&readme);
     if embedded.is_empty() {
         return Err("README.md embeds no images".into());
@@ -215,6 +277,20 @@ pub fn cmd(root: &Path, args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fourfold_views_preserve_each_native_pixel() {
+        let rgb: Vec<_> = (0..256 * 240 * 3).map(|i| (i * 13) as u8).collect();
+        let native = crate::nes_emu::png_rgb24::<1>(&rgb).unwrap();
+        let triple = crate::nes_emu::png_rgb24::<3>(&rgb).unwrap();
+        let large = enlarged(&native).unwrap();
+        assert_eq!(enlarged(&triple).unwrap(), large);
+        let (width, height, pixels) = crate::save::png_decode(&large).unwrap();
+        assert_eq!((width, height), (1024, 960));
+        assert_eq!(pixels, crate::save::upscale(256, 240, &rgb, 4));
+        let mut blurred = crate::save::upscale(256, 240, &rgb, 3);
+        blurred[4] ^= 1;
+        assert!(enlarged(&crate::save::png_encode(768, 720, &blurred).unwrap()).is_err());
+    }
 
     #[test]
     fn finds_markdown_and_html_images() {

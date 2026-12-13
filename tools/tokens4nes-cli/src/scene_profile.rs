@@ -154,7 +154,7 @@ fn game_gallery(root: &Path) -> Result<(), String> {
             sha256_hex(&rom)
         );
         let name = format!("{cart}.png");
-        gallery_rows.push(format!("| [{cart}](captures/game-art/{name}) | {end} | {used} | `{}` |",sha256_hex(&rom)));
+        gallery_rows.push(format!("| [{cart}](captures/readme/4x/gallery/game-art/{name}) | {end} | {used} | `{}` |",sha256_hex(&rom)));
         fs::write(output.join(&name), &screen).map_err(|e| e.to_string())?;
         let published = fs::read(root.join("docs/captures/game-art").join(&name))
             .map_err(|e| format!("cannot read published {name}: {e}"))?;
@@ -163,7 +163,7 @@ fn game_gallery(root: &Path) -> Result<(), String> {
         }
     }
     let gallery = fs::read_to_string(root.join("docs/captures.md")).map_err(|e| e.to_string())?;
-    let rows: Vec<_> = gallery.lines().filter(|l| l.starts_with("| [") && l.contains("](captures/game-art/")).collect();
+    let rows: Vec<_> = gallery.lines().filter(|l| l.starts_with("| [") && l.contains("](captures/readme/4x/gallery/game-art/")).collect();
     if rows != gallery_rows {
         return Err(format!("game art provenance differs from the measured gallery:\n{}",gallery_rows.join("\n")));
     }
