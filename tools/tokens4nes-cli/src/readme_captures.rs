@@ -152,6 +152,17 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
         entry["zoom"] = zoom(out, scene.file, &png)?;
         images.push(entry);
     }
+    // The player guide shows a decision, with the second clue opened by B.
+    let choice = Scene {
+        file: "ferry.png",
+        title: "Midnight Signal: comparing the recording date and the test code",
+        rom: "midnight_signal_sxrom.nes",
+        script: &["wait 210", "tap U", "tap A", "wait 22", "tap D", "tap A",
+                  "wait 22", "tap A", "wait 22", "tap B", "wait 22"],
+    };
+    let (png, mut guide) = render(root, &choice)?;
+    fs::write(out.join(choice.file), &png).map_err(|e| e.to_string())?;
+    guide["zoom"] = zoom(out, choice.file, &png)?;
     let mut external = elsewhere(root)?;
     for entry in &mut external {
         let file = entry["file"].as_str().ok_or("missing external image")?;
@@ -178,6 +189,7 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
         "check": "cargo t4n ci readme-captures",
         "emulator": "tokens4nes-cli Rust NES emulator, NTSC, native 256x240 RGB with separate integer 4x views",
         "images": images,
+        "player_guide": guide,
         "verified_elsewhere": external,
         "gallery_zoom": gallery,
     });

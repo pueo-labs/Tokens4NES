@@ -57,35 +57,177 @@ fn spans_to_events(spans: &[PadSpan]) -> (Vec<(u32, u8)>, u32) {
     (ev, f)
 }
 
-fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
+/// The same script is replayed in MesenCE and under seeded cold boots.
+/// Keep the original tap times for parity, independent of fuzzer mutations.
+struct KitRoute<'a> {
+    cart: &'a str,
+    route: &'a str,
+    frames: u32,
+    prompt: &'a str,
+    taps: Vec<(u32, u8)>,
+    screen: &'a str,
+}
+
+impl<'a> KitRoute<'a> {
+    fn parse(row: &'a str) -> Result<Self, String> {
+        let fields: Vec<_> = row.split('|').collect();
+        let [cart, route, frames, prompt, controls, screen] = fields.as_slice() else {
+            return Err(format!("invalid kit route {row}"));
+        };
+        let frames: u32 = frames
+            .parse()
+            .map_err(|_| format!("invalid frame bound: {row}"))?;
+        if !matches!(*route, "live" | "cancel" | "authored")
+            || cart.is_empty()
+            || screen.trim().is_empty()
+            || controls.trim().is_empty()
+            || frames > 100_000
+            || prompt.is_empty()
+            || (*route == "live") == (*prompt == "-")
+        {
+            return Err(format!("incomplete kit route: {row}"));
+        }
+        let mut taps = Vec::new();
+        let mut release = 0;
+        for tap in controls.split_whitespace() {
+            let (frame, mask) = tap.split_once(':').ok_or("missing input separator")?;
+            let frame: u32 = frame.parse().map_err(|_| "invalid input frame")?;
+            let mask = u8::from_str_radix(mask, 16).map_err(|_| "invalid input mask")?;
+            if frame <= release
+                || frame >= frames.saturating_sub(2)
+                || mask == 0
+                || mask & 3 == 3
+                || mask & 12 == 12
+            {
+                return Err(format!("unplayable kit tap {tap} in {row}"));
+            }
+            release = frame + 2;
+            taps.push((frame, mask));
+        }
+        if *route == "cancel" && release < 35 {
+            return Err(format!("missing cancellation window in {row}"));
+        }
+        Ok(Self {
+            cart,
+            route,
+            frames,
+            prompt,
+            taps,
+            screen,
+        })
+    }
+
+    fn expected(
+        &self,
+        reference: &mut crate::ref_model::IntTransformer,
+    ) -> Result<Vec<(usize, u16, u16)>, String> {
+        if self.route != "live" {
+            return Ok(vec![]);
+        }
+        if self.cart.starts_with("idea_forge") {
+            return crate::idea_forge::cart::live_tokens(self.prompt);
+        }
+        let mut ids = vec![1];
+        for id in self.prompt.split(',') {
+            let id: usize = id.parse().map_err(|_| "invalid prompt")?;
+            if id >= 512 || ids.len() >= 64 {
+                return Err(format!("prompt out of range for {}", self.cart));
+            }
+            ids.push(id);
+        }
+        Ok(reference.expected_tuples(&ids, 4))
+    }
+
+    fn seeded(
+        &self,
+        rom: &Path,
+        reference: &mut crate::ref_model::IntTransformer,
+    ) -> Result<(), String> {
+        let expected = self.expected(reference)?;
+        let events: Vec<_> = self
+            .taps
+            .iter()
+            .flat_map(|&(f, m)| [(f, m), (f + 2, 0)])
+            .collect();
+        let mut clean = None;
+        let frames = self.frames;
+        let image = fs::read(rom).map_err(|e| format!("{}: {e}", rom.display()))?;
+        for seed in [None, Some(0), Some(42), Some(0xdeadbeef)] {
+            let sram_in = seed.filter(|_| image.get(6).is_some_and(|flags| flags & 2 != 0)).map(|s| {
+                let mut bytes = vec![0; crate::save::SAV_BYTES];
+                crate::nes_emu::power_fill(&mut (s ^ 0xa55a), &mut bytes);
+                bytes
+            });
+            let label = format!("{} {} seed {seed:?}", self.cart, self.route);
+            let result = crate::nes_emu::run_nes_image(
+                &image,
+                RunConfig {
+                    power_seed: seed,
+                    sram_in,
+                    pad_events: events.clone(),
+                    max_frames: frames,
+                    capture_frame_at: Some(frames),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| format!("{label}: {e}"))?;
+            let got: Vec<_> = result.tokens.iter().map(|t| (t.pos, t.id, t.crc)).collect();
+            if got != expected {
+                return Err(format!("{label}: tuples {got:?} differ from {expected:?}"));
+            }
+            let lifecycle = match self.route {
+                "cancel" => result.saw_busy && result.saw_cancel,
+                "live" => !got.is_empty(),
+                _ => !result.saw_busy,
+            };
+            if !lifecycle
+                || result.max_nmi_cyc > NTSC_VBLANK_BUDGET
+                || !String::from_utf8_lossy(&result.nametable[..960]).contains(self.screen)
+            {
+                return Err(format!(
+                    "{label}: expected {}, lifecycle {lifecycle}, NMI {}",
+                    self.screen, result.max_nmi_cyc
+                ));
+            }
+            let pixels = result
+                .captured_fb
+                .ok_or_else(|| format!("{label}: missing frame {frames}"))?;
+            if let Some(ref original) = clean {
+                if original != &pixels {
+                    return Err(format!(
+                        "{label}: pixels differ from clean boot at frame {frames}"
+                    ));
+                }
+            } else {
+                clean = Some(pixels);
+            }
+        }
+        Ok(())
+    }
+}
+fn fuzz_kit_routes(root: &Path, json: bool) -> Result<(usize, usize), String> {
     use std::collections::BTreeMap;
+    let mut reference = crate::ref_model::IntTransformer::load(&root.join("tables"))?;
+    let mut seen = std::collections::BTreeSet::new();
     let mut totals = BTreeMap::new();
     let mut failed = Vec::new();
     for row in include_str!("../../../test/emu/kit-routes.txt")
         .lines()
         .filter(|row| !row.is_empty() && !row.starts_with('#'))
     {
-        let fields: Vec<_> = row.split('|').collect();
-        let [cart, route, frames, _, controls, screen] = fields.as_slice() else {
-            return Err(format!("invalid kit route {row}"));
-        };
+        let case = KitRoute::parse(row)?;
+        if !seen.insert((case.cart, case.route)) {
+            return Err(format!("duplicate kit route {row}"));
+        }
+        let rom = root.join("build").join(crate::kit_rom_name(case.cart));
+        case.seeded(&rom, &mut reference)?;
+        if !json {
+            println!("  [PASS] {} {}: clean and three seeded controller replays", case.cart, case.route);
+        }
+        let KitRoute { ref cart, ref route, frames, taps, screen, .. } = case;
         if *route == "live" {
             continue;
-        } // Exact live paths have independent Mesen receipts.
-        let rom = root.join("build").join(crate::kit_rom_name(cart));
-        let frames: u32 = frames
-            .parse()
-            .map_err(|_| format!("invalid frame limit {frames}"))?;
-        let taps: Vec<(u32, u8)> = controls
-            .split_whitespace()
-            .map(|tap| {
-                let (frame, mask) = tap.split_once(':').ok_or("missing input separator")?;
-                Ok((
-                    frame.parse().map_err(|_| "invalid input frame")?,
-                    u8::from_str_radix(mask, 16).map_err(|_| "invalid input mask")?,
-                ))
-            })
-            .collect::<Result<_, String>>()?;
+        }
         let mut rng = XorShift64::new(row.bytes().fold(5381u64, |h, b| h.wrapping_mul(33) ^ u64::from(b)));
         for phase in (0..3).chain((*route == "cancel").then_some(3)).chain(4..8) {
             let mut events = vec![(1, 0x40), (196, 0)];
@@ -137,6 +279,18 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
     if !failed.is_empty() {
         return Err(failed.join("\n"));
     }
+    for cart in totals.keys() {
+        let required: &[&str] = match *cart {
+            "tin_roof" | "second_shift" => &["authored"],
+            "pulse_deck" | "pi_harness" => &["live", "cancel"],
+            _ => &["live", "cancel", "authored"],
+        };
+        for route in required {
+            if !seen.contains(&(*cart, *route)) {
+                return Err(format!("missing {cart} {route} controller replay"));
+            }
+        }
+    }
     let mut expected = std::collections::BTreeSet::new();
     for target in crate::ALL_TARGETS {
         let (source,_,rom) = crate::target_spec(target)?;
@@ -151,7 +305,7 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<usize, String> {
             println!("  [PASS] {name}: {cases} controller variations, worst NMI {nmi} cycles");
         }
     }
-    Ok(totals.values().map(|(cases, _)| *cases).sum())
+    Ok((totals.values().map(|(cases, _)| *cases).sum(), seen.len()))
 }
 
 pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
@@ -272,7 +426,7 @@ pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
     if nt_p.contains("CORRECTION FILED") || nt_p.contains("RAW ENTRY KEPT") {
         return Err("Planted missed-confirm control unexpectedly reached an ending!".to_string());
     }
-    let kit_cases = fuzz_kit_routes(repo_root, json)?;
+    let (kit_cases, kit_routes) = fuzz_kit_routes(repo_root, json)?;
     if !json {
         println!("  [PASS] Planted-Failure Control (omitted Act-2 confirm): accurately rejected as incomplete");
         println!(
@@ -281,7 +435,7 @@ pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
         );
     } else {
         println!(
-            "{{\"schema_version\":\"1.0\",\"command\":\"playtest\",\"status\":\"pass\",\"rom_sha256\":\"{}\",\"routes_verified\":4,\"kit_pad_variations\":{kit_cases},\"tap_phases_verified\":{},\"dropped_edges\":0,\"planted_failure_caught\":true,\"worst_nmi_cyc\":{},\"host_sec\":{:.3}}}",
+            "{{\"schema_version\":\"1.0\",\"command\":\"playtest\",\"status\":\"pass\",\"rom_sha256\":\"{}\",\"routes_verified\":4,\"kit_pad_variations\":{kit_cases},\"kit_routes_checked_with_three_seeds\":{kit_routes},\"tap_phases_verified\":{},\"dropped_edges\":0,\"planted_failure_caught\":true,\"worst_nmi_cyc\":{},\"host_sec\":{:.3}}}",
             rom_sha,
             taps_ok,
             worst_nmi,
@@ -511,4 +665,23 @@ pub fn run_speedrun_bench(repo_root: &Path, seed: u64, budget: usize, json: bool
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod kit_route_tests {
+    use super::KitRoute;
+
+    #[test]
+    fn reject_scripts_that_could_pass_without_a_real_press() {
+        for row in [
+            "game|authored|100|-|1:00|READY",
+            "game|authored|100|-|10:80 11:40|READY",
+            "game|authored|100|-|99:80|READY",
+            "game|cancel|100|-|1:40|READY",
+            "game|live|100|-|1:80|READY",
+            "game|live|100|385|1:80|",
+        ] {
+            assert!(KitRoute::parse(row).is_err(), "{row}");
+        }
+    }
 }

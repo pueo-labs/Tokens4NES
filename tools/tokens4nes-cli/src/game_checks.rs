@@ -104,7 +104,99 @@ pub fn check_desk_places(rom: &Path, model: &mut IntTransformer) -> Result<(), S
     Ok(())
 }
 
+fn check_comparison(rom: &Path, japanese: bool) -> Result<(), String> {
+    for trace in [false, true] {
+        for muted in [false, true] {
+            let mut route = vec![(210, 4), (230, 128)];
+            if muted {
+                route.push((245, 1));
+            }
+            if trace {
+                route.push((260, 4));
+            }
+            route.extend([(280, 128), (315, 128)]);
+            if trace {
+                route.push((330, 4));
+            }
+            let single = play(rom, &route, 350, None)?;
+            route.push((355, 64));
+            let both = play(rom, &route, 400, None)?;
+            let main = 0x102..0x11e;
+            let extra = 0xc2..0xde;
+            let text = String::from_utf8_lossy(&both.nametable[..960]);
+            if both.cpu_ram[0xb0..=0xb2] != [3, trace as u8, trace as u8]
+                || single.nametable[extra.clone()] != [32; 28]
+                || both.nametable[main.clone()] != single.nametable[main.clone()]
+                || both.nametable[extra.clone()] == [32; 28]
+                || both.nametable[extra] == both.nametable[main]
+                || both.nametable[0x2c2..0x2de] != [32; 28]
+                || both.prg_ram != single.prg_ram
+                || !both.tokens.is_empty()
+                || (!japanese
+                    && !(text.contains("1984. BEFORE THE WRECK.")
+                        && text.contains("3 TAPS START A TAPE LOOP.")))
+            {
+                return Err(format!(
+                    "{}: comparison changed evidence or history",
+                    rom.display()
+                ));
+            }
+            route.push((405, 64));
+            let closed = play(rom, &route, 435, None)?;
+            if closed.nametable[..960] != single.nametable[..960] {
+                return Err("comparison left stale text or moved the cursor".into());
+            }
+            route.push((450, 128));
+            let end = run_nes_rom(
+                rom,
+                RunConfig {
+                    record_apu: true,
+                    max_frames: 515,
+                    pad_events: route
+                        .into_iter()
+                        .flat_map(|(f, k)| [(f, k), (f + 2, 0)])
+                        .collect(),
+                    ..Default::default()
+                },
+            )?;
+            let notes: Vec<_> = end
+                .apu_writes
+                .iter()
+                .filter(|&&(f, a, _)| f >= 355 && a == 0x4002)
+                .map(|&(_, _, v)| v)
+                .collect();
+            let expected: &[u8] = if muted {
+                &[]
+            } else if trace {
+                &[0x45; 3]
+            } else {
+                &[0x45, 0x45, 0x45, 0xc0, 0xc0]
+            };
+            let payoff = if trace {
+                "HER LAMP LEADS THEM SOUTH."
+            } else {
+                "TWO LOW NOTES IN THE FOG."
+            };
+            if notes != expected
+                || end.cpu_ram[0xb0] != 4
+                || end.cpu_ram[0xb3] != trace as u8
+                || end.cpu_ram[0x9c] != 1 + trace as u8
+                || !end.tokens.is_empty()
+                || end.max_nmi_cyc > NTSC_VBLANK_BUDGET
+                || (!japanese && !String::from_utf8_lossy(&end.nametable[..960]).contains(payoff))
+            {
+                return Err(format!(
+                    "{}: wrong outcome or sound, trace={trace} muted={muted} {notes:?}",
+                    rom.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn check_transmission(rom: &Path, japanese: bool) -> Result<(), String> {
+    check_comparison(rom, japanese)?;
     let mut scenes = Vec::new();
     for trace in [false, true] {
         let mut taps = vec![(210, 4), (230, 128)];
@@ -124,6 +216,9 @@ pub fn check_transmission(rom: &Path, japanese: bool) -> Result<(), String> {
                 ..Default::default()
             },
         )?;
+        if !trace {
+            crate::nes_emu::gallery::midnight_resets(rom, &finished.prg_ram)?;
+        }
         let note = if trace { 0xd5 } else { 0x45 };
         if !finished
             .apu_writes
@@ -196,6 +291,33 @@ pub fn check_transmission(rom: &Path, japanese: bool) -> Result<(), String> {
             live.tokens.last().unwrap().frame,
             live.max_nmi_cyc
         );
+        if !trace {
+            // On the commit frame, the CPU can publish before the NMI polls B.
+            // Reject publication after the poll, even within that same frame.
+            let first = live.tokens[0].frame;
+            for pressed in [first - 1, first] {
+                let mut route = revisit.clone();
+                route.push((pressed, 64));
+                let interrupted = run_nes_rom(rom, RunConfig {
+                    max_frames: first + 400,
+                    sram_in: Some(finished.prg_ram.clone()),
+                    watch_ram: Some((0x4f, 0xa2)),
+                    pad_events: route.into_iter().flat_map(|(f,k)| [(f,k),(f+2,0)]).collect(),
+                    ..Default::default()
+                })?;
+                let cancel = interrupted.ram_writes.iter()
+                    .position(|&(f,a,v)| f >= pressed && a == 0xa2 && v == 1)
+                    .ok_or("Midnight never sampled cancel")?;
+                if interrupted.ram_writes[cancel..].iter().any(|&(_,a,v)| a == 0x4f && v == 128)
+                    || (pressed < first && !interrupted.tokens.is_empty())
+                    || interrupted.cpu_ram[0xb9] != 1
+                    || interrupted.cpu_ram[0xb0] != 2
+                    || interrupted.max_nmi_cyc > NTSC_VBLANK_BUDGET
+                {
+                    return Err(format!("{}: stale token or lost log after B at {pressed}",rom.display()));
+                }
+            }
+        }
         if !trace && !japanese {
             for channels in [1u32, 4] {
                 let mut buttons: Vec<_> = (0..channels).map(|i| (210 + i * 20, 1)).collect();

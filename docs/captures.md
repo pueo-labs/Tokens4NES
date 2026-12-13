@@ -23,8 +23,8 @@ These native 256x240 frames come from ordinary controller sessions in the Rust N
 
 | Game | Frame | Visible colors¹ | Cartridge SHA-256 |
 | --- | ---: | ---: | --- |
-| [midnight_signal_sxrom](captures/readme/4x/gallery/game-art/midnight_signal_sxrom.png) | 210 | 10 | `c80ced1154982b2290188c5e506ec8973769ad9ba9a89a6d17e941c1b859265b` |
-| [midnight_signal_ja_sxrom](captures/readme/4x/gallery/game-art/midnight_signal_ja_sxrom.png) | 210 | 6 | `05b48f4dcade9178e173358735e258045ffbb20277398bfee41ff4c18689a742` |
+| [midnight_signal_sxrom](captures/readme/4x/gallery/game-art/midnight_signal_sxrom.png) | 210 | 10 | `1039435f1d71cdf908b33527b8cfcf73ee3794e162f87dc26d3f6fc77bdbd942` |
+| [midnight_signal_ja_sxrom](captures/readme/4x/gallery/game-art/midnight_signal_ja_sxrom.png) | 210 | 6 | `08599e8bc6641f7a6651f1eb472801f4ad783f3ff13937cb2304f5197517780d` |
 | [turtle_sxrom](captures/readme/4x/gallery/game-art/turtle_sxrom.png) | 650 | 11 | `d4d9a0c8d23903534bb73edb43b54b756edfc6d0a18f5a6261d2b93c45382b22` |
 | [low_water_sxrom](captures/readme/4x/gallery/game-art/low_water_sxrom.png) | 260 | 11 | `0b83f1f2ca10abe65d8a36605ba9d1380a63502ca4452a771dba685303160363` |
 | [notice_board_sxrom](captures/readme/4x/gallery/game-art/notice_board_sxrom.png) | 148 | 11 | `29a4272b16e9c369ed9501ff41e7f59feeb8e95ac0ba63ab787d5d3d79df6b4c` |
@@ -53,6 +53,10 @@ Captured directly from official headless **MesenCE 2.2.1** via `tokens4nes-cli m
 | [![MesenCE SXROM Terminal](captures/mesen_sxrom_terminal.png)](captures/readme/4x/gallery/mesen_sxrom_terminal.png) | [![MesenCE SXROM Inspector](captures/mesen_sxrom_inspector.png)](captures/readme/4x/gallery/mesen_sxrom_inspector.png) | [![MesenCE MMC5 Terminal](captures/mesen_mmc5_terminal.png)](captures/readme/4x/gallery/mesen_mmc5_terminal.png) | [![MesenCE MMC5 Inspector](captures/mesen_mmc5_inspector.png)](captures/readme/4x/gallery/mesen_mmc5_inspector.png) |
 
 ## 2. Flagship Adventure & Cozy Slow-LLM Cartridges (Internal Rust Emulator)
+
+In [the ferry investigation](player-notes.md) you can compare the clues before making the call. The earlier playthrough movies below preserve the versions named by their ROM digests.
+
+[![The recording date and test code together on the radio log](captures/readme/ferry.png)](captures/readme/4x/ferry.png)
 
 | Midnight Signal EN (SXROM Title) | Midnight Signal EN (Live 4-Tok Burst) | Midnight Signal EN (Model Inspector) | Midnight Signal JA (Kana-First UI) |
 | :---: | :---: | :---: | :---: |

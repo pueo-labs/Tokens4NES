@@ -64,6 +64,71 @@ fn soft_reset(n: &mut NesState) {
     n.ppu_tick(super::RESET_CYCLES);
 }
 
+/// Start from the real first ending, with the receiver set to authored mode.
+/// Reset during live inference, then again in the middle of saving ending two.
+pub(crate) fn midnight_resets(path: &Path, saved: &[u8]) -> Result<(), String> {
+    let rom = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut n = NesState::from_bytes(&rom, RunConfig {
+        power_seed: Some(42),
+        sram_in: Some(saved.to_vec()),
+        ..Default::default()
+    })?;
+    let press = |n: &mut NesState, button| {
+        tap(n, button)?;
+        step(n, 0, 20)
+    };
+    let title = |n: &NesState, model| {
+        n.ram[0xb0] == 0 && n.ram[0xb5] == 1 && n.ram[0x9c] == 1
+            && n.ram[0xa9] == model && n.ram[0x4b] == 0
+    };
+    step(&mut n, 0, 210)?;
+    if !title(&n, 0) {
+        return Err("Midnight lost the first ending on cold boot".into());
+    }
+    for button in [4, 128, 128] {
+        press(&mut n, button)?;
+    }
+    if n.ram[0x4b] != 1 || n.ram[0xb0] != 2 {
+        return Err("Midnight did not reach live reception".into());
+    }
+    soft_reset(&mut n);
+    step(&mut n, 0, 210)?;
+    if !title(&n, 1) {
+        return Err("Midnight lost history or stayed busy after reset".into());
+    }
+    for button in [4, 128, 4, 128, 128, 4] {
+        press(&mut n, button)?;
+    }
+    if n.ram[0xb0..=0xb2] != [3, 1, 1] {
+        return Err("Midnight did not reach the second choice".into());
+    }
+    let before = n.prg_ram.clone();
+    let start = n.frame_count;
+    while n.frame_count < start + 30 && !n.done {
+        n.pad_state = if n.frame_count < start + 2 { 128 } else { 0 };
+        n.step_cpu();
+        for base in [0xf80, 0xfc0] {
+            if n.prg_ram[base + 8] == before[base + 8] {
+                continue;
+            }
+            let other = base ^ 0x40;
+            let previous = other..other + 17;
+            if n.prg_ram[base + 16] != 0 || n.prg_ram[base + 8] != 11
+                || before[other + 16] != 0xa5
+            {
+                return Err("Midnight published an incomplete ending".into());
+            }
+            soft_reset(&mut n);
+            step(&mut n, 0, 210)?;
+            if !title(&n, 0) || n.prg_ram[previous.clone()] != before[previous] {
+                return Err("Midnight lost the previous record after interrupted save".into());
+            }
+            return Ok(());
+        }
+    }
+    Err("Midnight never wrote the second ending".into())
+}
+
 /// Begin a real second save. Stop immediately after the cartridge has
 /// written evidence of a partial payload, before it can publish the commit byte.
 fn interrupt_second_save(

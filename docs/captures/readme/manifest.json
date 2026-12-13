@@ -138,7 +138,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/mesen_ms_e1_ending.png",
       "height": 960,
-      "png_sha256": "45faef9e78ddf0db5f0b892843aff615b95120d009b0baa13f20ab3ac2bec435",
+      "png_sha256": "04698f533097f1b6b08c5003bb2ac511e5473b8bc1332b59542c2d258b7d0683",
       "width": 1024
     },
     {
@@ -150,7 +150,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/mesen_ms_e2_ending.png",
       "height": 960,
-      "png_sha256": "399635ccecf978aa1e0dee2a9671cbb670479fdf3622a5594fe95c46c5bb1f54",
+      "png_sha256": "f73e6594d47a3fcc65a0a36b85b7d1af1edea5936af5609a1ac6fc3dbc0d7772",
       "width": 1024
     },
     {
@@ -168,7 +168,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/midnight_signal_act1_en.png",
       "height": 960,
-      "png_sha256": "0401686d0927b38a2f64ea7996d7491f9128244ad7ef9d3a8653c5b3966031d9",
+      "png_sha256": "ea551dfa21cfcf34ea81571a1c41baa4f0cb1fff6ff3c9b538e71166b4e730e2",
       "width": 1024
     },
     {
@@ -180,7 +180,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/midnight_signal_ending1_en.png",
       "height": 960,
-      "png_sha256": "d2c869eff50b87b11f6ebf2325f4a22cd8a62d9a6ced46b0a168668e1863fe52",
+      "png_sha256": "a7a7ff0b1d213ca029f266a1ab8f94932cc73e5b45d3c819eb537be1c6393553",
       "width": 1024
     },
     {
@@ -192,7 +192,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/midnight_signal_live_burst_en.png",
       "height": 960,
-      "png_sha256": "3cf04c6b3f484d7712b68e7d5fa7758f96de34e3aac54e37827b8c644af28a6f",
+      "png_sha256": "909deb8c4ebd5981dbaa83190160f80b6f7be508fa87d3a8ad50ef24b29a8942",
       "width": 1024
     },
     {
@@ -299,7 +299,7 @@
       "height": 240,
       "png_sha256": "531b300b81030d2096db36720b81a624b82f6de37c370c92b36c94ab055da86b",
       "rom": "midnight_signal_sxrom.nes",
-      "rom_sha256": "c80ced1154982b2290188c5e506ec8973769ad9ba9a89a6d17e941c1b859265b",
+      "rom_sha256": "1039435f1d71cdf908b33527b8cfcf73ee3794e162f87dc26d3f6fc77bdbd942",
       "script": [
         "wait 210"
       ],
@@ -460,6 +460,35 @@
       }
     }
   ],
+  "player_guide": {
+    "file": "docs/captures/readme/ferry.png",
+    "frame": 358,
+    "height": 240,
+    "png_sha256": "e2bf065507ec95c065769afb24ee8fa57af70371ca8227c5ae394913dae5ec39",
+    "rom": "midnight_signal_sxrom.nes",
+    "rom_sha256": "1039435f1d71cdf908b33527b8cfcf73ee3794e162f87dc26d3f6fc77bdbd942",
+    "script": [
+      "wait 210",
+      "tap U",
+      "tap A",
+      "wait 22",
+      "tap D",
+      "tap A",
+      "wait 22",
+      "tap A",
+      "wait 22",
+      "tap B",
+      "wait 22"
+    ],
+    "title": "Midnight Signal: comparing the recording date and the test code",
+    "width": 256,
+    "zoom": {
+      "file": "docs/captures/readme/4x/ferry.png",
+      "height": 960,
+      "png_sha256": "dc3e2522390366d6f8dc4a597d739cfdb4f79a1c7b1b8042338b02d39d87c757",
+      "width": 1024
+    }
+  },
   "schema": 2,
   "verified_elsewhere": [
     {
