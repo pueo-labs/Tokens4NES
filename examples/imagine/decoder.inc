@@ -54,6 +54,7 @@ main:
     beq @busy
     lda #0
     sta book_page
+    sta magic
     jsr editor
     jmp @show
 @busy:
@@ -81,6 +82,7 @@ main:
     beq :+
     lda #0
     sta book_page
+    sta magic
     jsr editor
     jmp @show
 :
@@ -252,6 +254,7 @@ edit_input:
 @erase:
     lda #0
     sta book_page
+    sta magic
     dec length
 :
     lda edge
@@ -274,6 +277,7 @@ edit_input:
     sta txt,x
     lda #0
     sta book_page
+    sta magic
     inc length
 @draw:
     lda edge
@@ -637,7 +641,13 @@ gallery:
     lda #216
 :
     sta ypos
+    lda magic
+    beq :+
+    lda magic_keys,x
+    jmp :++
+:
     lda legend,x
+:
     jsr glyph
     inx
     bne @legend

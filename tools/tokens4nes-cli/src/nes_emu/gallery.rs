@@ -667,6 +667,38 @@ pub fn check_imagine(root: &Path, shots: Option<&Path>) -> Result<(), String> {
     if !restored.nametable[0x103..].starts_with(b"GOLD MOON OVER BLUE CAT ") {
         return Err("restored story page lost its editable caption".into());
     }
+    // Continue from the fork. A hybrid is a normal picture after a load,
+    // even when opened directly from the bonus screen in the same session.
+    for button in [4, 4, 8, 4] {
+        tap(&mut story, button)?;
+        wait(&mut story)?;
+    }
+    let fins = picture_crop(&story);
+    tap(&mut story, 32)?;
+    wait_note(&mut story, "SAVED 02")?;
+    tap(&mut story, 8)?;
+    wait(&mut story)?;
+    if picture_crop(&story) == fins {
+        return Err("swap after save had no effect".into());
+    }
+    tap(&mut story, 1)?;
+    wait_note(&mut story, "SLOT 02")?;
+    tap(&mut story, 8)?;
+    if story.ram[0x10] != 2 || picture_crop(&story) != fins {
+        return Err("gallery inherited bonus controls".into());
+    }
+    let mut loaded = boot(&rom, Some(&story.prg_ram), false)?;
+    step(&mut loaded, 0, 40)?;
+    tap(&mut loaded, 16)?;
+    wait_note(&mut loaded, "SLOT 02")?;
+    if picture_crop(&loaded) != fins {
+        return Err("hybrid lost on power cycle".into());
+    }
+    tap(&mut loaded, 64)?;
+    step(&mut loaded, 0, 10)?;
+    if !loaded.nametable[0x103..].starts_with(b"CAT WITH TWO FISH TAILS ") {
+        return Err("saved hybrid lost its caption".into());
+    }
     let cycles = a.cycles / CYCLES_PER_FRAME;
     println!(
         "save check imagine: CAT and its remix saved to slots 01 and 02, exported PNGs equal both displayed pictures pixel for pixel, a power-cycled console redrew both, repeated CAT and browsed back to the newest, a damaged slot 02 was refused (BAD 02) with CAT kept on screen, empty gallery reported ({cycles} frames in the first session)"

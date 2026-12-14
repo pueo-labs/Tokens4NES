@@ -46,6 +46,10 @@ prepare_layout:
     sta layout
     rts
 @single:
+    jsr tail_clause
+    bcc :+
+    rts
+:
     ldy #0
 @prefix:
     ldx #0
@@ -194,6 +198,12 @@ compose:
     dec row
     bne @shrink_row
     lda layout
+    cmp #10
+    bcc :+
+    jsr attach_tail
+    jmp @ready
+:
+    lda layout
     cmp #7
     bcc :+
     jsr repeat_patch
@@ -236,8 +246,8 @@ unary_lo:.byte <small_word,<left_word,<right_word,<two_word,<three_word,<four_wo
 unary_hi:.byte >small_word,>left_word,>right_word,>two_word,>three_word,>four_word,>two_digit,>three_digit,>four_digit
 unary_mode:.byte 1,5,6,7,8,9,7,8,9
 .assert unary_hi-unary_lo = 9 .and unary_mode-unary_hi = 9 .and *-unary_mode = 9, error, "prefix tables disagree"
-mini_x:.byte 0,0,8,8,0,16,8,8,8,8,0,0,16,16,0,0,8,0,0,0
-mini_y:.byte 0,0,8,8,8,8,0,16,16,0,8,8,8,8,8,0,0,0,0,0
+mini_x:.byte 0,0,8,8,0,16,8,8,8,8,0,0,16,16,0,0,8,0,0,0,4,4,4,4,4,4,4,4
+mini_y:.byte 0,0,8,8,8,8,0,16,16,0,8,8,8,8,8,0,0,0,0,0,8,8,8,8,8,8,8,8
 
 ; Look only inside this clause. An ink word with no subject remains text.
 ; opidx is free once the placement instruction has been decoded.
@@ -278,6 +288,9 @@ prepare_subject:
     bne @try
     sty opidx                       ; 4 means use the learned ink
 @plural:
+    lda layout
+    cmp #10
+    bcs @done
     lda layout
     cmp #7
     bcc @done
@@ -342,3 +355,5 @@ repeat_last:
     copy_patch 512,528
     rts
 .delmacro copy_patch
+
+.include "src/imagine/tails.inc"

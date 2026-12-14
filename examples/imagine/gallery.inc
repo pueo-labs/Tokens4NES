@@ -409,6 +409,7 @@ im_show:
 @draw:
     lda #0
     sta book_page
+    sta magic
     lda #1
     sta im_restored
     jsr gallery

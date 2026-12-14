@@ -14,7 +14,7 @@ Use the D-pad to select a letter, digit, space or punctuation. A types, B erases
 
 Pip and Dot are playing hide-and-seek. Pip hears a splash, then a meow. Which way would you go?
 
-From power on, tap **B** on the empty keyboard, then **Start**. Press **Down** to turn the page. At the fork, **Up** searches town and **Down** heads straight for the pond. The words carry the clue even with the sound off. On the last page, Down starts another round.
+From power on, tap **B** on the empty keyboard, then **Start**. Press **Down** to turn the page. At the fork, **Up** searches town and **Down** heads straight for the pond. The words carry the clue even with the sound off. On the last page, Down starts another round and Up opens [Magic](#magic-at-the-pond).
 
 | Hide and seek | Which way? |
 | --- | --- |
@@ -33,6 +33,23 @@ The detour supplies a second clue. The four notes at the pond come back in rever
 
 **Make it yours.** Press B on any page to edit its prompt. Change TWO BLUE CATS to TWO BLUE CARS, or draw a moon over a house. Select on a finished picture saves its drawing, style and editable prompt. Opening a saved picture returns to the ordinary gallery. Select on a blank keyboard before B previews another chapter.
 
+## Magic at the pond
+
+Dot taught the frogs to meow. Now can you give a fish two cat tails?
+
+At the reunion, press **Up**. Start with a cat wearing a fish tail. **Up** swaps the animals and **Down** switches between one and two tails. Try them in either order. **A** changes the pen style. **Select** saves the picture. **B** takes the current description back to the keyboard. You can also press B while a swap is drawing to edit the new description.
+
+| | One tail | Two tails |
+| --- | --- | --- |
+| Cat | [![Cat with a fin](captures/imagine/magic-0.png)](captures/readme/4x/gallery/imagine/magic-0.png) | [![Cat with two fins](captures/imagine/magic-3.png)](captures/readme/4x/gallery/imagine/magic-3.png) |
+| Fish | [![Fish with a curled tail](captures/imagine/magic-1.png)](captures/readme/4x/gallery/imagine/magic-1.png) | [![Fish with two curled tails](captures/imagine/magic-2.png)](captures/readme/4x/gallery/imagine/magic-2.png) |
+
+**Try your own.** Type `RED CAT WITH FISH TAIL` or `FROG HAS 2 CAT TAILS`. Use WITH or HAS, then CAT TAIL or FISH TAIL. A, ONE and 1 are optional. Use TWO or 2 with the plural TAILS. Keep the whole description within 24 characters. Opening a saved picture restores the drawing and caption with normal gallery controls.
+
+The learned decoder receives the body description. The [6502 compositor](../src/imagine/tails.inc) draws one of two hand-designed tails where the middle row of the reduced body ends. If the row is empty, the attachment is missing. Unsupported tails stay in the free-text input. A binary placement such as BESIDE takes precedence over the bonus rule.
+
+**Why separate the words?** CAT WITH FISH TAIL and FISH WITH CAT TAIL activate identical word features when decoded as a single phrase. In the bonus, swapping those roles changes the body as well as the tail. The [original](imagine-pixels.json) and [refined](imagine-refined-pixels.json) cartridge replays check both animals at all four styles. They compare the body to its bare noun, verify the tail shapes and counts, and read back the displayed tiles. This demonstrates a specific composition rule. The model still has no general understanding of body parts.
+
 The five pages, choices, short tunes and captions are written into the cartridge. The pixel decoder draws the subjects. The story still makes sense when the drawing is ambiguous.
 
 ## Placement and color
@@ -48,7 +65,7 @@ Try these paired descriptions. The first pair swaps the inks while keeping both 
 - For two subjects use AND, BESIDE, NEXT TO, ABOVE, OVER, UNDER or BELOW. Each side can have its own RED, GOLD, GREEN or BLUE ink. A leading article A is optional.
 - Use one placement instruction. Binary relations take precedence over counts. For counted words of at least four characters the cart drops a final S unless the word ends in SS or US. Try singular nouns for irregular plurals.
 
-The 31 typed prompts include difficult results. [Three birds](captures/readme/4x/gallery/imagine/three-red-birds.png) and [four trees](captures/readme/4x/gallery/imagine/four-green-trees.png) have the intended count, yet their outlines are hard to read. We chose houses and frogs for the book after looking at the frames. Those are curated examples. The [stroke controls](stroke-controls.md) test a different representation.
+The 43 typed prompts include difficult results. [Three birds](captures/readme/4x/gallery/imagine/three-red-birds.png) and [four trees](captures/readme/4x/gallery/imagine/four-green-trees.png) have the intended count, yet their outlines are hard to read. We chose houses and frogs for the book after looking at the frames. Those are curated examples. The [stroke controls](stroke-controls.md) test a different representation.
 
 ## What the model learned
 
@@ -68,7 +85,7 @@ The source is 64 bitmap drawings from each of 58 Quick Draw categories. Each dow
 
 [SUN BESIDE MOON](captures/readme/4x/gallery/imagine/sun-beside-moon.png) gives the same pixels as SUN AND MOON, including the placement of both subjects. The [unseen spelling ZXQ VORTEX](captures/readme/4x/gallery/imagine/zxq-vortex.png) also produces pixels. Accepting free text is demonstrated. Recognizing arbitrary subjects remains an open model-quality problem. For example, the bicycle lacks two clear wheels, and the whale resembles the bicycle. The full fixed panel preserves both misses.
 
-The seed-one CAT remix changed 57 of 1,024 logical pixels. The same seed reproduced the complete screen. Controller submission to a verified visible picture took 33 to 67 emulator frames on this panel, with native tile, palette and pattern parity passing.
+The seed-one CAT remix changed 57 of 1,024 logical pixels. The same seed reproduced the complete screen. Controller submission to a verified visible picture took 33 to 117 emulator frames on this panel, with native tile, palette and pattern parity passing.
 
 The quality bench scores silhouette intersection over union against the last eight drawings of each subject. A score of 1 means identical foreground pixels. Each reference drawing is resampled to 26 by 26 and centered. Drawing ink starts at level 40 of 255. Any nonzero decoder pixel counts as foreground. The fixed control uses the same silhouette for every prompt, keeping positions inked in at least one quarter of training images. The retrieval control compares caption features and selects a single central training drawing from the closest class. All three use the same test images.
 

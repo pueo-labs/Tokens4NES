@@ -136,6 +136,7 @@ pub fn verify(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), Stri
     let mut cases = Vec::new();
     let examples = examples(&rom, &bytes, staged.as_ref().map(|s| s.0.as_path()))?;
     let routes = book_routes(&rom, &bytes, staged.as_ref().map(|s| s.0.as_path()))?;
+    let magic = magic_route(&rom, &bytes, staged.as_ref().map(|s| s.0.as_path()))?;
     let mut remix_distance = 0;
     let mut pair_pixels = None;
     for prompt in include_str!("../../../../test/imagine/panel.txt").lines() {
@@ -218,7 +219,7 @@ pub fn verify(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), Stri
     }
     println!(
         "{}",
-        json!({"schema":2,"story_routes":routes,"examples":examples,"rom_sha256":sha256_hex(&rom),"model_sha256":sha256_hex(&bytes),"width":32,"height":32,"cat_remix_changed_pixels":remix_distance,"cases":cases})
+        json!({"schema":3,"magic":magic,"story_routes":routes,"examples":examples,"rom_sha256":sha256_hex(&rom),"model_sha256":sha256_hex(&bytes),"width":32,"height":32,"cat_remix_changed_pixels":remix_distance,"cases":cases})
     );
     Ok(())
 }
@@ -394,7 +395,7 @@ fn book_routes(
             &[213, 169, 142, 106][..],
         ),
         (
-            "DOTSAYSMYCLASSCANMEOWNOW!DAGAINBEDIT",
+            "DOTSAYSMYCLASSCANMEOWNOW!DAGAINUMAGIC",
             &[106, 142, 169, 213][..],
         ),
     ];
@@ -469,4 +470,134 @@ fn book_routes(
         routes.push(json!({"choice":name,"pages":route,"ending_sha256":ending}));
     }
     Ok(routes)
+}
+
+// Enter the bonus scene through the pond ending. Check body and part
+// separately so a changed caption, hue or unrelated pixel cannot pass.
+fn magic_route(
+    rom: &[u8],
+    weights: &[u8],
+    dest: Option<&Path>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let mut n = NesState::from_bytes(rom, RunConfig::default())?;
+    step(&mut n, 0, 40)?;
+    tap(&mut n, 64)?;
+    for key in [16, 4, 4, 4, 8] {
+        tap(&mut n, key)?;
+        wait(&mut n)?;
+    }
+    let mut result = Vec::new();
+    for seed in 0..4 {
+        if seed != 0 {
+            tap(&mut n, 128)?;
+            wait(&mut n)?;
+        }
+        let mut bodies = Vec::new();
+        for (i, (key, prompt, noun, tail, count)) in [
+            (0, "CAT WITH FISH TAIL", "CAT", "FISH", 1),
+            (8, "FISH WITH CAT TAIL", "FISH", "CAT", 1),
+            (4, "FISH WITH TWO CAT TAILS", "FISH", "CAT", 2),
+            (8, "CAT WITH TWO FISH TAILS", "CAT", "FISH", 2),
+            (4, "CAT WITH FISH TAIL", "CAT", "FISH", 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if key != 0 {
+                tap(&mut n, key)?;
+                wait(&mut n)?;
+            }
+            let p = imagine::learn::picture(weights, prompt, seed);
+            check_picture(&n, &p)?;
+            let raw = imagine::learn::render(weights, noun, seed);
+            if p.first != raw.1 || p.second.is_some() {
+                return Err(format!("wrong body ink for {prompt}"));
+            }
+            let mut body = [0u8; 256];
+            for (j, v) in raw.0.into_iter().enumerate() {
+                body[j / 64 * 16 + j % 32 / 2] += v;
+            }
+            for v in &mut body {
+                *v = (*v + 2) / 4;
+            }
+            let anchor = (0..16)
+                .rev()
+                .find(|x| body[112 + x] != 0)
+                .ok_or("no attachment point")?;
+            for (j, &v) in body.iter().enumerate() {
+                let want = if j / 16 == 7 && j % 16 > anchor { 3 } else { v };
+                if p.pixels[(8 + j / 16) * 32 + 4 + j % 16] != want {
+                    return Err(format!("body changed at {j} for {prompt}"));
+                }
+            }
+            let shape = |top| {
+                (top..top + 8)
+                    .map(|y: usize| {
+                        p.pixels[y * 32 + 21..y * 32 + 29]
+                            .iter()
+                            .filter(|&&v| v != 0)
+                            .count()
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let profile = if tail == "CAT" {
+                [3, 4, 2, 4, 6, 0, 0, 0]
+            } else {
+                [2, 4, 5, 6, 4, 4, 4, 2]
+            };
+            if (count == 1 && shape(12) != profile)
+                || (count == 2 && (shape(7) != profile || shape(17) != profile))
+            {
+                return Err(format!("wrong tail for {prompt}"));
+            }
+            let caption: Vec<_> = n.oam[..38 * 4]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|s| s[0] != 255)
+                .map(|s| s[1])
+                .collect();
+            let shown: Vec<_> = caption.into_iter().filter(|&b| b != b' ').collect();
+            if shown != format!("{}USWAPDCOUNT", prompt.replace(' ', "")).as_bytes() {
+                return Err(format!(
+                    "bad controls for {prompt}: {}",
+                    String::from_utf8_lossy(&shown)
+                ));
+            }
+            bodies.push(body);
+            let frame = n.render_rgb24();
+            if i < 4 {
+                result.push(json!({"seed":seed,"prompt":prompt,"body_sha256":sha256_hex(&body),"pixels_sha256":sha256_hex(&p.pixels),"rgb_sha256":sha256_hex(&frame)}));
+                if seed == 0
+                    && let Some(d) = dest
+                {
+                    write_png_rgb24(&d.join(format!("magic-{i}.png")), &frame)?;
+                }
+            }
+        }
+        if bodies[0] == bodies[1]
+            || bodies[1] != bodies[2]
+            || bodies[0] != bodies[3]
+            || bodies[0] != bodies[4]
+        {
+            return Err("magic body swap or count isolation failed".into());
+        }
+    }
+    tap(&mut n, 8)?;
+    tap(&mut n, 64)?;
+    step(&mut n, 0, 12)?;
+    if n.ram[0x10] != 0 || !n.nametable[0x103..].starts_with(b"FISH WITH CAT TAIL ") {
+        return Err("cancel lost the magic draft".into());
+    }
+    tap(&mut n, 16)?;
+    wait(&mut n)?;
+    tap(&mut n, 4)?;
+    check_picture(
+        &n,
+        &imagine::learn::picture(weights, "FISH WITH CAT TAIL", 3),
+    )?;
+    if n.ram[0x10] != 2 {
+        return Err("bonus controls leaked into free draw".into());
+    }
+    Ok(result)
 }
