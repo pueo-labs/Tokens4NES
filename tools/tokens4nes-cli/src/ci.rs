@@ -265,6 +265,83 @@ fn capture(args: &[&str], out: &Path) -> Result<(), String> {
     Ok(())
 }
 
+// Launch the installed binary from a creator's directory, with no checkout in cwd.
+fn external_starter(parent: &Path) -> Result<(), String> {
+    let cwd = parent.join("first game");
+    fs::create_dir(&cwd).map_err(|e| e.to_string())?;
+    let kit = std::env::current_dir().map_err(|e| e.to_string())?;
+    let cli = std::env::current_exe().map_err(|e| e.to_string())?;
+    let run = |args: &[&str], success: bool| {
+        let result = Command::new(&cli)
+            .current_dir(&cwd)
+            .arg("game-maker")
+            .args(args)
+            .arg("--repo-root")
+            .arg(&kit)
+            .arg("--json")
+            .output()
+            .map_err(|e| e.to_string())?;
+        if result.status.success() != success {
+            return Err(format!("external maker {args:?}: {result:?}"));
+        }
+        Ok(result.stdout)
+    };
+    run(
+        &["scaffold", "--name", "clock", "--tokenizer", "absent.bin"],
+        false,
+    )?;
+    let json = |output: Vec<u8>| {
+        serde_json::from_slice::<serde_json::Value>(&output).map_err(|e| e.to_string())
+    };
+    let spec = json(run(
+        &[
+            "scaffold", "--name", "clock", "--genre", "cozy", "--out", "clock",
+        ],
+        true,
+    )?)?;
+    let source = cwd.join("clock/clock.inc");
+    let before = fs::read_to_string(&source).map_err(|e| e.to_string())?;
+    let edit = before.replace("A GREEN SPARK AT DUSK.", "TWO FIREFLIES RETURN. ");
+    if edit == before || spec["status"] != "pass" {
+        return Err("cozy starter has no editable dusk line".into());
+    }
+    fs::write(&source, &edit).map_err(|e| e.to_string())?;
+    let args = [
+        "verify",
+        "--source",
+        "clock",
+        "--out",
+        "out",
+        "--capture",
+        "preview.png",
+    ];
+    let report = json(run(&args, true)?)?;
+    let read = |name| fs::read(cwd.join(name)).map_err(|e| e.to_string());
+    let artifacts = || {
+        Ok::<_, String>((
+            read("out/rom_clock_sxrom.nes")?,
+            read("out/rom_clock_sxrom.map")?,
+            read("preview.png")?,
+        ))
+    };
+    let good = artifacts()?;
+    let (width, height, _) = crate::save::png_decode(&good.2)?;
+    if report["rom_sha256"] != sha256_hex(&good.0)
+        || report["live_tokens"] != 4
+        || !good.0.windows(21).any(|w| w == b"TWO FIREFLIES RETURN.")
+        || (width, height) != (1024, 960)
+    {
+        return Err(format!(
+            "external starter receipt or edited scene mismatch: {report}"
+        ));
+    }
+    fs::write(source, format!("{edit}\n.error \"broken scene\"\n")).map_err(|e| e.to_string())?;
+    let failed = json(run(&args, false)?)?;
+    if failed["ok"] != false || artifacts()? != good {
+        return Err("broken external starter replaced a verified build".into());
+    }
+    Ok(())
+}
 fn tool(program: &str, args: &[&str]) -> Result<(), String> {
     println!("-- {program} {}", args.join(" "));
     let status = Command::new(program)
@@ -319,6 +396,21 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             same_tree(Path::new("docs/captures/companion/desk"), &gallery)
         }
         "idea-forge" => {
+            let scratch = RunDirectory::create(&std::env::temp_dir())?;
+            for target in ["idea-forge", "idea-forge-mmc5"] {
+                let dest = scratch.0.join(target);
+                let out = dest.to_str().ok_or("invalid build path")?;
+                let args = ["build", "--target", target, "--out-dir", out];
+                verb(&[&args[..], &["--dry-run", "--json"]].concat())?;
+                if verb(&[&args[..], &["--model", MODEL]].concat()).is_ok() || dest.exists() {
+                    return Err("Idea Forge accepted an override or wrote output during planning".into());
+                }
+                let (_, _, file) = crate::target_spec(target)?;
+                for extra in [&[][..], &["--force"]] {
+                    verb(&[&args[..], extra].concat())?;
+                    same_file(&Path::new("build").join(file), &dest.join(file))?;
+                }
+            }
             verb(&["idea-forge", "evidence"])?;
             verb(&["idea-forge", "check"])
         }
@@ -358,6 +450,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             verb(&["eval", "--out", receipt.to_str().ok_or("invalid evaluation path")?])?;
             same_json("docs/eval-receipts.json", &receipt)?;
             verb(&["game-maker", "create", "--idea", "Starlight Harbor", "--name", "ci_gm_smoke", "--genre", "cozy", "--voice", "--sram", "--provider", "mock", "--out", "build/ci_gm_smoke", "--force"])?;
+            external_starter(&scratch.0)?;
             verb(&["scene-check"])?;
             verb(&["starter-check"])?;
             fs::remove_dir_all("build/ci_gm_smoke").map_err(|e| format!("remove build/ci_gm_smoke: {e}"))

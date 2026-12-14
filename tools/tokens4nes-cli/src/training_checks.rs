@@ -180,6 +180,7 @@ pub fn check(root: &Path, stock: &Path, tok: &Path) -> Result<(), String> {
     {
         return Err("resume accepted changed seed".into());
     }
+    crate::trainer::controls(&uninterrupted, &interrupted, &corpus, tok)?;
     let final_dir = uninterrupted.join("step-000080");
     for name in ["student.bin", "resume.bin", "manifest.json"] {
         let read = |path| fs::read(path).map_err(|e| e.to_string());

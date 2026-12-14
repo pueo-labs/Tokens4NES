@@ -95,7 +95,7 @@ fn checkpoint(
     let digest = sha256_hex(&payload);
     payload.extend(digest.as_bytes());
     let binary = model(&state.w);
-    let manifest = serde_json::json!({"kind":"tokens4nes_custom_student","schema_version":"1.0","model_sha256":sha256_hex(&binary),"tokenizer_sha256":EXPECTED_TOK_SHA256,"training_identity":id,"training_config":config,"update":state.step,"seen_targets":state.targets,"seen_inputs":state.inputs,"checkpoint_payload_sha256":digest,"parameters":COUNT});
+    let manifest = manifest(state, id, config, &digest, &binary);
     fs::write(staged.join("resume.bin"), payload)
         .and_then(|_| fs::write(staged.join("student.bin"), binary))
         .and_then(|_| fs::write(staged.join("manifest.json"), manifest.to_string()))
@@ -105,7 +105,9 @@ fn checkpoint(
     Ok(dest)
 }
 fn restore(path: &Path, id: &str) -> Result<State, String> {
-    let data = fs::read(path.join("resume.bin")).map_err(|e| e.to_string())?;
+    decode(&audit::read(&path.join("resume.bin"), 164 + COUNT * 12)?, id)
+}
+fn decode(data: &[u8], id: &str) -> Result<State, String> {
     let end = 100 + COUNT * 12;
     if data.len() != end + 64
         || &data[..4] != b"RFT1"
@@ -186,55 +188,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err("training requires the published cartridge tokenizer".into());
     }
     let raw = fs::read_to_string(&corpus).map_err(|e| e.to_string())?;
-    let records = parse_corpus_jsonl(&raw)?;
-    let splits = explicit_splits(&records)?;
-    let tokenizer = Tokenizer::from_bytes(&tokenizer_bytes)?;
-    let corpus_hash = sha256_hex(raw.as_bytes());
-    prepare_records(
-        &records,
-        &tokenizer,
-        Provenance { corpus_sha: &corpus_hash, tok_sha: &tok_sha, teacher_id: "local-original", terms_note: "local corpus" },
-        &out.join("intake.json"),
-        seed,
-        true,
-    )?;
-    let mut train = Vec::new();
-    let mut dev = Vec::new();
-    for r in &records {
-        let mut ids = tokenizer.encode(&r.prompt, true, false);
-        let boundary = ids.len();
-        let targets = tokenizer.continuation(&r.completion);
-        if boundary > 8
-            || !(4..=8).contains(&(targets.len() - 1))
-            || !r.completion.bytes().all(|b| (32..=126).contains(&b))
-        {
-            return Err(format!(
-                "family {} outside 8-token prompt or 4..8 visible-token reaction envelope",
-                r.family
-            ));
-        }
-        ids.extend(targets);
-        let e = Example { ids, boundary };
-        match splits[&r.family].as_str() {
-            "train" => train.push(e),
-            "dev" => dev.push(e),
-            _ => {}
-        }
-    }
-    let kind = if warm.is_some() { "stock" } else { "scratch" };
-    let config = serde_json::json!({"evaluation_registry":crate::holdout::registry_hash(),"recipe":"full-adamw-v1","corpus_sha256":corpus_hash,
-        "tokenizer_sha256":tok_sha,"initialization":kind,
-        "initial_model_sha256":warm.as_ref().map(|_|EXPECTED_MODEL_SHA256),
-        "seed":seed,"updates":total,"batch":batch,"prompt_cap_including_bos":8,"completion_cap_excluding_eos":8,
-        "warmup_updates":total.div_ceil(20),"peak_lr":if warm.is_some(){1e-4}else{3e-4},
-        "final_lr_fraction":0.1,"beta1":0.9,"beta2":0.95,"epsilon":1e-8,"matrix_decay":0.01,"clip_norm":1.0});
-    let id = sha256_hex(
-        format!(
-            "full-adamw-v1 {} {tok_sha} {kind} {seed} {total} {batch}",
-            sha256_hex(raw.as_bytes())
-        )
-        .as_bytes(),
-    );
+    let (train, dev) = examples(&raw, &tokenizer_bytes, seed)?;
+    let (config, id) = recipe(&raw, warm.is_some(), seed, total, batch);
     let mut state = if let Some(path) = resume {
         restore(&path, &id)?
     } else {
@@ -331,7 +286,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             }
             let dev_loss = evaluate(&dev, &state.w)?;
             let path = checkpoint(&state, &id, &config, &out)?;
-            println!(
+            eprintln!(
                 "update {t}/{total} targets {} inputs {} batch CE {:.5} development CE {:.5} elapsed {:.2}s {}",
                 state.targets,
                 state.inputs,
@@ -343,4 +298,72 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+mod audit;
+pub use audit::verify_run;
+pub(crate) use audit::controls;
+
+fn manifest(state: &State, id: &str, config: &serde_json::Value, digest: &str, binary: &[u8]) -> serde_json::Value {
+    serde_json::json!({"kind":"tokens4nes_custom_student","schema_version":"1.0","model_sha256":sha256_hex(binary),"tokenizer_sha256":EXPECTED_TOK_SHA256,"training_identity":id,"training_config":config,"update":state.step,"seen_targets":state.targets,"seen_inputs":state.inputs,"checkpoint_payload_sha256":digest,"parameters":COUNT})
+}
+
+fn recipe(raw: &str, warm: bool, seed: u64, total: usize, batch: usize) -> (serde_json::Value, String) {
+    let corpus_hash = sha256_hex(raw.as_bytes());
+    let tok_sha = EXPECTED_TOK_SHA256;
+    let kind = if warm { "stock" } else { "scratch" };
+    let config = serde_json::json!({"evaluation_registry":crate::holdout::registry_hash(),"recipe":"full-adamw-v1","corpus_sha256":corpus_hash,
+        "tokenizer_sha256":tok_sha,"initialization":kind,
+        "initial_model_sha256":warm.then_some(EXPECTED_MODEL_SHA256),
+        "seed":seed,"updates":total,"batch":batch,"prompt_cap_including_bos":8,"completion_cap_excluding_eos":8,
+        "warmup_updates":total.div_ceil(20),"peak_lr":if warm{1e-4}else{3e-4},
+        "final_lr_fraction":0.1,"beta1":0.9,"beta2":0.95,"epsilon":1e-8,"matrix_decay":0.01,"clip_norm":1.0});
+    let id = sha256_hex(
+        format!(
+            "full-adamw-v1 {} {tok_sha} {kind} {seed} {total} {batch}",
+            corpus_hash
+        )
+        .as_bytes(),
+    );
+    (config, id)
+}
+
+fn examples(raw: &str, tokenizer_bytes: &[u8], seed: u64) -> Result<(Vec<Example>, Vec<Example>), String> {
+    let tok_sha = EXPECTED_TOK_SHA256;
+    let records = parse_corpus_jsonl(raw)?;
+    let splits = explicit_splits(&records)?;
+    let tokenizer = Tokenizer::from_bytes(tokenizer_bytes)?;
+    let corpus_hash = sha256_hex(raw.as_bytes());
+    prepare_records(
+        &records,
+        &tokenizer,
+        Provenance { corpus_sha: &corpus_hash, tok_sha, teacher_id: "local-original", terms_note: "local corpus" },
+        Path::new("intake.json"),
+        seed,
+        true,
+    )?;
+    let mut train = Vec::new();
+    let mut dev = Vec::new();
+    for r in &records {
+        let mut ids = tokenizer.encode(&r.prompt, true, false);
+        let boundary = ids.len();
+        let targets = tokenizer.continuation(&r.completion);
+        if boundary > 8
+            || !(4..=8).contains(&(targets.len() - 1))
+            || !r.completion.bytes().all(|b| (32..=126).contains(&b))
+        {
+            return Err(format!(
+                "family {} outside 8-token prompt or 4..8 visible-token reaction envelope",
+                r.family
+            ));
+        }
+        ids.extend(targets);
+        let e = Example { ids, boundary };
+        match splits[&r.family].as_str() {
+            "train" => train.push(e),
+            "dev" => dev.push(e),
+            _ => {}
+        }
+    }
+    Ok((train, dev))
 }

@@ -108,7 +108,32 @@ Run `tokens4nes-cli starter-check` after `build-all` to repeat the edit in an is
 - **6502 Agent Studio** ([examples/pi_harness/pi_harness.inc](../examples/pi_harness/pi_harness.inc)): on-cart agent harness featuring a 3-row D-pad keyboard, live on-cart 6502 SentencePiece `tok512` encoder, pulsing 60 Hz `THINKING L1/5..L5/5` progress bar, System Prompt & Agent Maker (`PI01` battery SRAM), Q9 tool dispatch, automatic `$4011` 7-bit DAC read-aloud speech, and a live 60 Hz Benchmark tab with `STD`, `JOKE`, `POEM`, and `TALE` modes (`TTFT`, `4-TOK`, `CRC`, `RES SAT`).
 - **Idea Forge** ([examples/idea_forge/idea_forge.inc](../examples/idea_forge/idea_forge.inc), Issue #82): plans ten game idea cards from authored blocks, checks them with six deterministic critics, revises what fails and drafts each title with a custom student through a word trie. Nib shows the real step, B stops at any moment with ten complete cards, and chosen cards go to a battery gallery (kind 4). [Design, model and evidence](idea-forge.md).
 
+### Build Idea Forge on one board
+
+From the checkout, with both pinned model files available, run either command.
+
+```sh
+cargo t4n build --target idea-forge --out-dir build/cards
+cargo t4n build --target idea-forge-mmc5 --out-dir build/cards
+```
+
+Both targets train or reuse the same [title student](idea-forge.md) as `build-all`. Omit model overrides. The first build can take longer while the student trains locally. Add `--dry-run` to inspect the plan without writing files or training. Add `--force` to replace an existing build after verification.
+
 ## 6. Agentic NES Game Maker (`tokens4nes-cli game-maker` + Skill)
+
+### Make a game outside the checkout
+
+Start with a trusted Tokens4NES checkout and `ca65` and `ld65` on PATH. Run `cargo t4n ci models` once while connected, or copy the two verified files from another prepared checkout into `models/`. The [setup check](../README.md) uses `doctor` to verify the pinned inputs. Build the CLI once with `cargo build --release --manifest-path tools/tokens4nes-cli/Cargo.toml`. In an empty project directory, work offline with the resulting executable.
+
+```sh
+kit="/path/to/Tokens4NES"
+cli="$kit/tools/tokens4nes-cli/target/release/tokens4nes-cli"
+"$cli" game-maker scaffold --repo-root "$kit" --name clock --genre cozy --out clock
+# Edit the quoted gm_fb2 line in clock/clock.inc. Keep it at 26 characters including padding.
+"$cli" game-maker verify --repo-root "$kit" --source clock --out out --capture preview.png --json
+```
+
+Open `preview.png` at 4x and try `out/rom_clock_sxrom.nes`. Verification checks authored play, cancellation and live generation before publishing. A broken scene leaves the last successful ROM, map and preview in place. The kit supplies assembly includes, linker layout and default model files. Relative source, output, preview and explicit model or tokenizer paths start in your working directory. Use the same tokenizer for both commands.
 
 To build a brand-new 6502 LLM NES game with a local coding model (Ollama, LM Studio, llama.cpp, vLLM), OpenRouter, or any coding agent that reads skills, use [skills/tokens4nes-game-maker/SKILL.md](../skills/tokens4nes-game-maker/SKILL.md) together with `tokens4nes-cli game-maker`:
 

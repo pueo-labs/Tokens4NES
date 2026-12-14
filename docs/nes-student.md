@@ -14,6 +14,9 @@ cli foundry train --corpus build/student-study/scenes.jsonl \
   --out build/student-study/warm --warm-start models/stories260K.bin \
   --seed 1337 --updates 80 --batch 32
 step=build/student-study/warm/step-000080
+cli foundry verify-run build/student-study/warm build/student-study/scenes.jsonl models/tok512.bin > build/student-study/run.json
+cli foundry verify-run build/student-study/warm build/student-study/scenes.jsonl models/tok512.bin --check build/student-study/run.json
+cli foundry verify-run build/student-study/warm build/student-study/scenes.jsonl models/tok512.bin --card > build/student-study/model.md
 cli foundry scene-eval build/student-study/scenes.jsonl \
   "$step/student.bin" "$step/manifest.json" models/tok512.bin test
 cli foundry scene-replay "$step"
@@ -23,6 +26,12 @@ cli build --target low-water-mmc5 --model "$step/student.bin" \
 ```
 
 Omit `--warm-start` to initialize from the seed. Use `--stop-after 25` on the first invocation and `--resume <out>/step-000025` on the second with the same total, batch, seed, tokenizer, corpus and initialization mode. Each completed directory contains the model, manifest and optimizer checkpoint. CI compares interrupted and uninterrupted payloads and checks float-reference logits, finite-difference derivatives in eleven parameter groups, the shifted completion mask and future-token isolation. It also assembles custom weights on both mappers and exercises the inn by controller.
+
+### Verify a run before packing
+
+Give `verify-run` the complete output of `foundry train`. Keep reports outside it. The read-only command expects the trainer's original manifests, every 25-update checkpoint and the final step. It rejects links, incomplete files, other directory entries and corpora over 16 MiB. It checks the current evaluation registry and training recipe, replays sample selection, compares the exported weights with the optimizer and recomputes final host development loss. Use `--check` with the original JSON receipt to detect changes. This checks internal consistency. It cannot authenticate authorship or prove that every gradient was computed correctly.
+
+The card omits local paths and training text. Rights and redistribution start as unknown. Record your own permissions, failure cases, held-out results and mapper evidence before sharing a model. The separate scene evaluation and cartridge replay above provide different evidence from development loss.
 
 The implementation uses causal grouped-query attention, RoPE and SwiGLU with the stock tensor layout. AdamW uses 0.9/0.95 moments, a 1e-8 epsilon, global norm clipping at 1.0 and 0.01 decay on matrices. Each update normalizes by the actual number of supervised tokens across the batch. Five percent of updates warm up to 3e-4 from scratch or 1e-4 from stock. Cosine decay ends at one tenth of peak. Prefix and completion are encoded separately. Only completion tokens and EOS contribute loss. The strict host JSON reader uses Serde and serde_json to handle escapes, field types and duplicate keys. Neither dependency enters the ROM. [AdamW](https://arxiv.org/abs/1711.05101)
 

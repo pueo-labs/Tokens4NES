@@ -7,7 +7,7 @@
 
 use crate::convert;
 use crate::nes2;
-use crate::nes_emu::{run_nes_rom, write_png_rgb24, RunConfig, NTSC_VBLANK_BUDGET};
+use crate::nes_emu::{png_rgb24, run_nes_rom, RunConfig, NTSC_VBLANK_BUDGET};
 use crate::preflight;
 use crate::ref_model::Tokenizer;
 use std::env;
@@ -183,7 +183,7 @@ pub(crate) fn default_spec(slug: &str, title: Option<&str>, genre: Genre, palett
         Genre::Mystery => (
             "HARBOR LOG 1985",
             "6502 SIGNAL MYSTERY",
-            ("NORTH PIER", "Once upon", "FOG ON NORTH PIER. NO BOAT."),
+            ("NORTH PIER", "Once upon", "FOG AT NORTH PIER. NO BOAT"),
             ("BELL TOWER", "One day", "BELL RANG TWICE AT DUSK."),
             ("KEEPERS DESK", "She had", "LEDGER LINE 4 IS MISSING."),
         ),
@@ -192,35 +192,35 @@ pub(crate) fn default_spec(slug: &str, title: Option<&str>, genre: Genre, palett
             "SLOW AI COZY CART",
             ("LOTUS BANK", "Once upon", "WATER STIRS UNDER THE PAD."),
             ("WILLOW SHADE", "One day", "SOFT WIND THROUGH LEAVES."),
-            ("FIREFLY DUSK", "Lily had", "ONE GREEN SPARK AT TWILIGHT."),
+            ("FIREFLY DUSK", "Lily had", "A GREEN SPARK AT DUSK."),
         ),
         Genre::Rpg => (
             "TIDAL GATE INN",
             "6502 MEMORY RPG",
-            ("EAST DOCK", "Once upon", "SAILBOAT WAITS FOR HIGH TIDE."),
+            ("EAST DOCK", "Once upon", "BOAT WAITS FOR HIGH TIDE."),
             ("GREENHOUSE", "Tim went", "WARM GLASS AND RAINWATER."),
-            ("OLD INN HEARTH", "One day", "TRAVELERS TRADE QUIET NEWS."),
+            ("OLD INN HEARTH", "One day", "TRAVELERS TRADE RUMORS."),
         ),
         Genre::Radio => (
             "NIGHTWAVE 6502 AM",
             "LIVE SPOKEN RADIO",
             ("WEATHER DESK", "Once upon", "CLEAR SKIES OVER THE COAST."),
             ("LATE REQUEST", "One day", "SPINNING TAPE REEL NUMBER 4."),
-            ("SIGN OFF NOTE", "She had", "STAY TUNED UNTIL FIRST LIGHT."),
+            ("SIGN OFF NOTE", "She had", "STAY TUNED TILL DAWN."),
         ),
         Genre::Synth => (
             "SYNTH LAB 2A03",
             "LLM PATTERN DECK",
-            ("PULSE ARPS", "Once upon", "124 BPM ARPEGGIO LOCKED IN."),
-            ("SUB BASS LINE", "One day", "TRIANGLE WAVE DRIVES THE BEAT."),
+            ("PULSE ARPS", "Once upon", "124 BPM ARPEGGIO LOCKED."),
+            ("SUB BASS LINE", "One day", "TRIANGLE DRIVES THE BEAT."),
             ("DRIFT CHORDS", "Lily had", "SOFT CHORD MUTATION READY."),
         ),
         Genre::Agent => (
             "NES AGENT DESK",
             "ON-CART MINI HARNESS",
-            ("SCOUT AGENT", "One day", "SCOUT BRIEFING READY ON CART."),
-            ("ORACLE AGENT", "She had", "ORACLE CONTEXT BANK ACTIVE."),
-            ("STORY AGENT", "Once upon", "STORYTELLER MODE STANDING BY."),
+            ("SCOUT AGENT", "One day", "SCOUT BRIEFING IS READY."),
+            ("ORACLE AGENT", "She had", "ORACLE BANK ACTIVE."),
+            ("STORY AGENT", "Once upon", "STORYTELLER STANDING BY."),
         ),
     };
     let final_title = title
@@ -1851,7 +1851,9 @@ pub fn verify_game(
         let Some(rgb) = emu.captured_fb.as_ref() else {
             return fail("capture", "no framebuffer was captured".into());
         };
-        if let Err(e) = write_png_rgb24(&staged_capture, rgb) {
+        if let Err(e) = png_rgb24::<4>(rgb)
+            .and_then(|png| fs::write(&staged_capture, png).map_err(|e| e.to_string()))
+        {
             return fail("capture", e);
         }
         files.push((&staged_capture, cp));
@@ -2198,15 +2200,17 @@ fn print_game_maker_help() {
 SUBCOMMANDS:
   scaffold  --name <slug> [--title <text>] [--genre mystery|cozy|rpg|radio|synth|agent]
             [--palette scene|green|amber] [--voice] [--sram] [--out <dir>] [--force] [--json]
+            [--repo-root <kit>] [--tokenizer <file>]
             Generate a complete, compiling, NMI-safe 6502 LLM NES cartridge starter.
 
   tokenize  --text <phrase> [--tokenizer models/tok512.bin] [--json]
             Encode an ASCII prompt phrase into exact stories260K SentencePiece tok512 IDs.
 
   verify    --source <dir> [--model models/stories260K.bin] [--tokenizer models/tok512.bin]
-            [--out <dir>] [--capture <file.png>] [--json]
+            [--repo-root <kit>] [--out <dir>] [--capture <file.png>] [--json]
+            The kit supplies runtime, linker layout and default models. Other paths use the caller's directory.
             Closed-loop judge: 6502 static audit + ca65/ld65 + rom-check + NES 2.0 emulator
-            live 4-token burst + NMI < 2,273 cyc budget + optional 768x720 PNG capture.
+            live 4-token burst + NMI < 2,273 cyc budget + optional 1024x960 PNG capture.
 
   create    --idea <description> --name <slug> [--genre <...>] [--palette scene|green|amber]
             [--voice] [--sram] [--provider ollama|openrouter|openai|mock]
@@ -2243,6 +2247,16 @@ pub fn cmd_game_maker(args: &[String]) -> Result<(), String> {
     }
 }
 
+fn kit_root(path: &str) -> Result<PathBuf, String> {
+    let root = Path::new(path).canonicalize().map_err(|e| format!("--repo-root {path}: {e}"))?;
+    for file in ["src/font_chr.inc", "src/zp_defs.inc", "src/runtime/tokens4nes_rt_bundle.inc", "cfg/sxrom.cfg"] {
+        if !root.join(file).is_file() {
+            return Err(format!("--repo-root {path} lacks {file}. Select a Tokens4NES checkout."));
+        }
+    }
+    Ok(root)
+}
+
 fn cmd_scaffold(args: &[String], repo_root: &Path) -> Result<(), String> {
     let mut name: Option<String> = None;
     let mut title: Option<String> = None;
@@ -2251,7 +2265,8 @@ fn cmd_scaffold(args: &[String], repo_root: &Path) -> Result<(), String> {
     let mut voice = false;
     let mut sram = false;
     let mut out_dir: Option<PathBuf> = None;
-    let mut tok_path = repo_root.join("models/tok512.bin");
+    let mut kit = None;
+    let mut tok_path = None;
     let mut force = false;
     let mut json = false;
 
@@ -2281,7 +2296,11 @@ fn cmd_scaffold(args: &[String], repo_root: &Path) -> Result<(), String> {
                 i += 1;
             }
             "--tokenizer" if i + 1 < args.len() => {
-                tok_path = PathBuf::from(&args[i + 1]);
+                tok_path = Some(PathBuf::from(&args[i + 1]));
+                i += 1;
+            }
+            "--repo-root" if i + 1 < args.len() => {
+                kit = Some(kit_root(&args[i + 1])?);
                 i += 1;
             }
             "--force" => force = true,
@@ -2300,7 +2319,12 @@ fn cmd_scaffold(args: &[String], repo_root: &Path) -> Result<(), String> {
             .ok_or_else(|| "game-maker scaffold requires --name <slug>".to_string())?,
     )?;
     let out = out_dir.unwrap_or_else(|| repo_root.join("build").join(&slug));
-    let tok = Tokenizer::load(&tok_path).ok();
+    let default_tok = kit.as_deref().unwrap_or(repo_root).join("models/tok512.bin");
+    let tok = match tok_path {
+        Some(path) => Some(Tokenizer::load(&path)?),
+        None if kit.is_none() && !default_tok.exists() => None,
+        None => Some(Tokenizer::load(&default_tok)?),
+    };
     let spec = default_spec(&slug, title.as_deref(), genre, palette, voice, sram);
     let (rom_s, game_inc) = scaffold_game(&spec, &out, tok.as_ref(), force)?;
 
@@ -2323,8 +2347,8 @@ fn cmd_scaffold(args: &[String], repo_root: &Path) -> Result<(), String> {
         println!("  ROM Entry : {}", rom_s.display());
         println!("  Game Code : {}", game_inc.display());
         println!(
-            "  Next step : tokens4nes-cli game-maker verify --source {}",
-            out.display()
+            "  Next step : tokens4nes-cli game-maker verify --source {:?}{}",
+            out, kit.map(|p| format!(" --repo-root {p:?}")).unwrap_or_default()
         );
     }
     Ok(())
@@ -2376,8 +2400,9 @@ fn cmd_tokenize(args: &[String], repo_root: &Path) -> Result<(), String> {
 
 fn cmd_verify(args: &[String], repo_root: &Path) -> Result<(), String> {
     let mut source: Option<PathBuf> = None;
-    let mut model = repo_root.join("models/stories260K.bin");
-    let mut tok = repo_root.join("models/tok512.bin");
+    let mut kit = repo_root.to_path_buf();
+    let mut model = None;
+    let mut tok = None;
     let mut out_dir = repo_root.join("build/game_maker");
     let mut capture: Option<PathBuf> = None;
     let mut json = false;
@@ -2389,11 +2414,15 @@ fn cmd_verify(args: &[String], repo_root: &Path) -> Result<(), String> {
                 i += 1;
             }
             "--model" if i + 1 < args.len() => {
-                model = PathBuf::from(&args[i + 1]);
+                model = Some(PathBuf::from(&args[i + 1]));
+                i += 1;
+            }
+            "--repo-root" if i + 1 < args.len() => {
+                kit = kit_root(&args[i + 1])?;
                 i += 1;
             }
             "--tokenizer" if i + 1 < args.len() => {
-                tok = PathBuf::from(&args[i + 1]);
+                tok = Some(PathBuf::from(&args[i + 1]));
                 i += 1;
             }
             "--out" | "--out-dir" if i + 1 < args.len() => {
@@ -2411,7 +2440,9 @@ fn cmd_verify(args: &[String], repo_root: &Path) -> Result<(), String> {
     }
 
     let src = source.ok_or_else(|| "game-maker verify requires --source <dir>".to_string())?;
-    let rep = verify_game(&src, repo_root, &model, &tok, &out_dir, capture.as_deref());
+    let model = model.unwrap_or_else(|| kit.join("models/stories260K.bin"));
+    let tok = tok.unwrap_or_else(|| kit.join("models/tok512.bin"));
+    let rep = verify_game(&repo_root.join(src), &kit, &model, &tok, &repo_root.join(out_dir), capture.as_deref());
     if json {
         println!(
             "{{\"command\":\"game-maker verify\",\"ok\":{},\"stage\":\"{}\",\"worst_nmi_cyc\":{},\"live_tokens\":{},\"dac_writes\":{},\"rom_path\":{},\"rom_sha256\":{},\"capture_path\":{},\"diagnostics\":\"{}\"}}",
@@ -2440,7 +2471,7 @@ fn cmd_verify(args: &[String], repo_root: &Path) -> Result<(), String> {
             println!("  ROM     : {}", p.display());
         }
         if let Some(c) = &rep.capture_path {
-            println!("  Capture : {} (768x720)", c.display());
+            println!("  Capture : {} (1024x960)", c.display());
         }
     } else {
         println!(

@@ -70,7 +70,7 @@ tokens4nes-cli game-maker tokenize --text "Once upon" --json
 # 3. Customize examples/my_game/my_game.inc (art, scenes, prompts, gameplay)
 
 # 4. Run the closed-loop verifier (6502 rules + ca65/ld65 + rom-check + NES 2.0
-#    emulator + live stories260K burst + NMI < 2273 cyc + 768x720 screenshot!)
+#    emulator + live stories260K burst + NMI < 2273 cyc + 1024x960 screenshot!)
 tokens4nes-cli game-maker verify \
   --source examples/my_game \
   --capture build/my_game.png \
@@ -79,7 +79,7 @@ tokens4nes-cli game-maker verify \
 
 Keep the preview outside the source directory. Verify all six Up and Down edges from the three scenes with the model off, including both menu wraparounds. Each destination must show its cursor and its own authored text after A. Check both paths to the third authored scene: cancel the live request and continue, then cold-start with the model off. Only pad input may change the essential selection and visit count. The four token IDs and rolling checksums must match the selected prompt. Run `tokens4nes-cli starter-check` after `build-all` to exercise the planted failures.
 
-If `game-maker verify --json` reports `"ok": false`, read `diagnostics`, fix the exact assembly line, NMI budget, or header issue, and re-run `game-maker verify` until `"ok": true`. Always inspect the `768x720` PNG capture to confirm clean typography, aligned bezels, and zero stray tiles.
+If `game-maker verify --json` reports `"ok": false`, read `diagnostics`, fix the exact assembly line, NMI budget, or header issue, and re-run `game-maker verify` until `"ok": true`. Always inspect the `1024x960` PNG capture to confirm clean typography, aligned bezels, and zero stray tiles.
 
 ## Automated Local / BYOK Model Loop (`game-maker create`)
 

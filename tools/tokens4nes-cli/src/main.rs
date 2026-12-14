@@ -89,6 +89,7 @@ DEVELOPER VERBS:
                      pulse-deck | second-shift | pi-harness
   prefix-check  Verify stock and baked signal-chat and low-water after build-all
   foundry   prepare | smoke-export | eval | train-check
+            verify-run <run-dir> <corpus.jsonl> <tokenizer> [--card | --check <receipt.json>]
             train --corpus <jsonl> --out <new-dir> [--warm-start <stock>] [--seed N]
                   [--updates N] [--batch N] [--stop-after N] [--resume <step-dir>]
             phrase-corpus <phrases-or-viewer-page> <new-jsonl> [--nvidia-activities]
@@ -692,6 +693,27 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     };
     let out_rom = abs_out_dir.join(rom_name);
     let out_map = abs_out_dir.join(format!("{}.map", target));
+    let forge = matches!(target.as_str(), "idea-forge" | "idea-forge-mmc5");
+    if forge {
+        if model.is_some() || tok.is_some() || student_manifest.is_some()
+            || image_model.is_some() || voice_dictionary.is_some()
+        {
+            return Err("Idea Forge uses its own title student. Omit model and tokenizer overrides.".into());
+        }
+        if repo_root.canonicalize().map_err(|e|e.to_string())? != env::current_dir().map_err(|e|e.to_string())? {
+            return Err("build Idea Forge from its checkout so the title corpus and runtime match".into());
+        }
+        if dry_run {
+            // A cold plan cannot give a student CRC without training and writing files.
+            if json {
+                println!("{}",serde_json::json!({"schema_version":"1.1","command":"build","status":"pass",
+                    "dry_run":true,"target":target,"out_rom":out_rom,"model":"idea-forge-title","master_crc16":null}));
+            } else {
+                println!("Would train or reuse the Idea Forge title student, stage its tables and verify {}",out_rom.display());
+            }
+            return Ok(());
+        }
+    }
 
     if !force && !dry_run && out_rom.exists() {
         return Err(format!(
@@ -728,7 +750,9 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         return Err("--voice-dictionary requires a speech target".into());
     }
     let mut native_model = Vec::new();
-    let master_crc16 = if native {
+    let master_crc16 = if forge {
+        idea_forge::evidence::stage(&stage_tables)?.1
+    } else if native {
         if expected.is_some() || model.is_some() || tok.is_some() {
             return Err(
                 "omit transformer inputs when building a native image, speech or decision model"
@@ -1015,6 +1039,7 @@ fn cmd_foundry(args: &[String]) -> Result<(), String> {
         "scene-corpus" if args.len()==2 => scene_student::corpus(Path::new(&args[1])),
         "scene-eval" if args.len()==6 => scene_student::evaluate(Path::new(&args[1]),Path::new(&args[2]),&args[3],Path::new(&args[4]),&args[5]).map(|_|()),
         "train" => trainer::run(&args[1..]),
+        "verify-run" => trainer::verify_run(&args[1..]),
         "train-check" if args.len()==1 => training_checks::check(&env::current_dir().map_err(|e|e.to_string())?, Path::new("models/stories260K.bin"),Path::new("models/tok512.bin")),
         "prepare" => {
             let mut corpus: Option<PathBuf> = None;
