@@ -487,7 +487,7 @@ cp_words:
     .byte "FETCHING  ", "SKETCHING ", "CHECKING  ", "FIXING    "
     .byte "SPEAKING  ", "WRITING   ", "DONE!     ", "STOPPED   "
 
-; Pose records, 10 bytes: cap, face and body strip tiles, signed lift, then
+; Pose records, 10 bytes: helm, face and body strip tiles, signed lift, then
 ; prop tile, dx, dy and effect tile, dx, dy relative to the cap row ($FF = none).
 .if .not .definedmacro(cp_pose_rec)
 .macro cp_pose_rec cap, face, body, lift, pt, px, py, ft, fx, fy

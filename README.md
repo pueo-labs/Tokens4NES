@@ -35,7 +35,7 @@ The model turns controller text into a sketch. The NES finds the silhouette, add
 - **Models built for the console.** Open models as they are, students trained from local or public text on the same kernels, a text-to-picture decoder, a pronunciation model for the 2A03, an Idea Forge title model and small decision policies. [Overview](docs/overview.md#the-platform)
 - **Every token proven.** Kernel, layer and token parity against a host integer reference, float-to-integer fidelity, controller replays and an independent second emulator. [Verification](docs/verification.md)
 - **A model maker.** Rust tools check a candidate against the board's banks, RAM and context, then train, resume, quantize to the kernels' exact integer arithmetic and pack. [Model refinement](docs/model-refinement.md)
-- **Waits worth watching.** Nib acts out the model's real steps while input and cancel stay live. [Wait companion](docs/wait-companion.md)
+- **Meet [Nib](docs/wait-companion.md), the Viking scribe.** Named for the tip of a pen, he reads, sketches and checks the cartridge's work in Midnight Desk, Imagine and Idea Forge. His gestures follow real progress while the controller stays live.
 - **Saves that leave the cartridge.** Pictures, songs and idea cards kept in battery RAM export to PNG, WAV and JSON. [Save gallery](docs/save-format.md)
 - **Tools for makers.** A game maker and agent skill, a one-command flash-cart playtest kit and a cycle-driven APU renderer. [Tools](#documentation)
 

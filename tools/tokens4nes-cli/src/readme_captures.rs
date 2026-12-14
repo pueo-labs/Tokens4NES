@@ -116,7 +116,7 @@ fn elsewhere(root: &Path) -> Result<Vec<Value>, String> {
 
 /// Preserve the original frame for replay checks. Older gallery shots already
 /// have 3x pixels. Recover a native pixel only if the entire block agrees.
-fn enlarged(source: &[u8]) -> Result<Vec<u8>, String> {
+fn native_pixels(source: &[u8]) -> Result<Vec<u8>, String> {
     let (w, h, pixels) = crate::save::png_decode(source)?;
     let scale = match (w, h) {
         (256, 240) => 1,
@@ -133,7 +133,11 @@ fn enlarged(source: &[u8]) -> Result<Vec<u8>, String> {
     if scale > 1 && crate::save::upscale(256, 240, &native, scale) != pixels {
         return Err("source pixels do not match the NES grid".into());
     }
-    crate::nes_emu::png_rgb24::<4>(&native)
+    Ok(native)
+}
+
+fn enlarged(source: &[u8]) -> Result<Vec<u8>, String> {
+    crate::nes_emu::png_rgb24::<4>(&native_pixels(source)?)
 }
 
 fn zoom(out: &Path, name: &str, png: &[u8]) -> Result<Value, String> {
@@ -143,6 +147,29 @@ fn zoom(out: &Path, name: &str, png: &[u8]) -> Result<Value, String> {
     fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
     fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(json!({"file":format!("{DIR}/{file}"),"width":1024,"height":960,"png_sha256":sha256_hex(&bytes)}))
+}
+
+// Compare the hand, tool and expression at the same scale and position.
+// The desk's status starts at x=64. Leave the entire prop inside the crop.
+fn nib_strip(root: &Path, out: &Path) -> Result<Value, String> {
+    let poses = ["read", "think", "sketch", "cheer"];
+    let width = 48 * poses.len();
+    let mut rgb = vec![0; width * 40 * 3];
+    for (i, pose) in poses.iter().enumerate() {
+        let file = root.join(format!("docs/captures/companion/desk/desk-sxrom-{pose}.png"));
+        let png = fs::read(file).map_err(|e| e.to_string())?;
+        let pixels = native_pixels(&png)?;
+        for y in 0..40 {
+            let src = ((y + 191) * 256 + 8) * 3;
+            let dst = (y * width + i * 48) * 3;
+            rgb[dst..dst + 144].copy_from_slice(&pixels[src..src + 144]);
+        }
+    }
+    fs::write(out.join("nib.png"), crate::save::png_encode(width, 40, &rgb)?).map_err(|e| e.to_string())?;
+    let bytes = crate::save::png_encode(width * 4, 160, &crate::save::upscale(width, 40, &rgb, 4))?;
+    fs::write(out.join("4x/nib.png"), &bytes).map_err(|e| e.to_string())?;
+    Ok(json!({"file":format!("{DIR}/4x/nib.png"),"poses":poses,"crop":[8,191,48,40],
+              "source":"companion/desk/desk-sxrom","png_sha256":sha256_hex(&bytes)}))
 }
 
 /// Write every README frame and `manifest.json` into `out`.
@@ -251,6 +278,7 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
         "player_guide": guide,
         "comet_gate": gate,
         "village_endings": endings,
+        "nib": nib_strip(root, out)?,
         "verified_elsewhere": external,
         "gallery_zoom": gallery,
     });

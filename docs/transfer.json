@@ -5,73 +5,73 @@
       {
         "decoder": 0.3510474649969245,
         "fixed": 0.3431565347723843,
-        "png_sha256": "97f1f50eada1a74709d76c1bfab43a33cc8903ce2fde1d412fd8753c0f8f5485",
+        "png_sha256": "2ec8710c4f681e0f5547dcd3fb30cf6606dbd8445ca27b27c84b178876043db0",
         "subject": "ant"
       },
       {
         "decoder": 0.20478836066439618,
         "fixed": 0.25983732515241925,
-        "png_sha256": "0369186e1181beebaf9b12d740861398a09c9b3cf3b78c3823fbbedbb52e9f08",
+        "png_sha256": "2e9f15d0487349e01cbae864b48fedffec9e4a38149362e533f6232ce4929f12",
         "subject": "axe"
       },
       {
         "decoder": 0.1472001517769599,
         "fixed": 0.2746868985294235,
-        "png_sha256": "d8991f7aa144bc74d0fdcaed78c36c032a1ef55c96eb1b73dcf0c0b2441ff2b7",
+        "png_sha256": "e4d3d4f35381481b7c00ffd79726f017a5d67224339e0d3095d31e142264a0de",
         "subject": "bridge"
       },
       {
         "decoder": 0.29546314631912657,
         "fixed": 0.39908286089874206,
-        "png_sha256": "88fcab1514941149cdd4997c9c94a9188113445daa3f006d04e97e707c18367b",
+        "png_sha256": "11e148d47c0f146b18a71db61a0f89b5e0bbb7195eda39203320fb517f053722",
         "subject": "bus"
       },
       {
         "decoder": 0.2748178941262975,
         "fixed": 0.3241468322196463,
-        "png_sha256": "d5ca04facd3fed5c35dbb0cd73cd01ccee6332fdd9bab50b90cc56726455c319",
+        "png_sha256": "4475cb33e9fe533cd203001a0373b55cc8c102a8180fad9a4c56f671580e0403",
         "subject": "castle"
       },
       {
         "decoder": 0.27197308640335477,
         "fixed": 0.3071564672356538,
-        "png_sha256": "ad5a6608b753046e9cba758b7074e4ce38258e71684590deaf67926723be7c1c",
+        "png_sha256": "77e456eb4f4de6164b0cb278ed980d416e5d55f66a6bc8ea66d44e28fe014ddb",
         "subject": "clock"
       },
       {
         "decoder": 0.24203167266250517,
         "fixed": 0.30776842262230186,
-        "png_sha256": "0625bc2c32e82b51e2c5a2388ef112ff9d8bce0dc60306448994f56f388a3fec",
+        "png_sha256": "358f3304d142154866041052de48d75b21b411863adbf3e9e55f01fc31924815",
         "subject": "dolphin"
       },
       {
         "decoder": 0.24096366069114883,
         "fixed": 0.3505796480551641,
-        "png_sha256": "fae4d194b363cdcdaaf4116b3f00b677dda925b04f41bfa0626b093182d8bf5e",
+        "png_sha256": "5711e0105356fdb825b985cad6305185877bfb7bcd6be5c076fb0dde2a9978fe",
         "subject": "elephant"
       },
       {
         "decoder": 0.2560300475308884,
         "fixed": 0.32895516810454845,
-        "png_sha256": "01b1345c2eb17596238514ee7276c7ba16d8b1862000ed2e957d7e6bd4510d6d",
+        "png_sha256": "ad7e7b63b3246f2d854f89c4b14453ce0d7469fee55300ea2ee2db9d72906284",
         "subject": "ladder"
       },
       {
         "decoder": 0.17432255899670024,
         "fixed": 0.22277281831132462,
-        "png_sha256": "388965562de0501ddb37dd27383b0d1a12c47d30a67c3bdfaa32e55f24f1639c",
+        "png_sha256": "19699e3caa3c0d973ac72445c12eb79da807cee1b9c69de8a7d2e97c95e40b69",
         "subject": "pencil"
       },
       {
         "decoder": 0.18352024405313713,
         "fixed": 0.2163201587767416,
-        "png_sha256": "9708a19ff6e3ab03bb36178934956aaf805f23fdd1254c7b4fa6aa0a7e5b9e65",
+        "png_sha256": "dddd648c7f8ac2ac044bc60254a2c4f200f6e0d43dbce10ebe7b693ce96e1cc9",
         "subject": "snake"
       },
       {
         "decoder": 0.35606707655856185,
         "fixed": 0.43263660195133646,
-        "png_sha256": "4a730e5073d69957a495bbdec88f22b46f28f66269f25fd6f3038ef423baaf9c",
+        "png_sha256": "f35b107609ce3ecd6ee3de4477113b64356275d145b30199e3f16375611f1d96",
         "subject": "train"
       }
     ],
@@ -83,7 +83,7 @@
     "fixed_iou": 0.3139249780524738,
     "holm_p": 0.999755859375,
     "model_sha256": "3824b3ce7827e5799504553c3ca92eda04fe94a32b0de6aead3be01cfeaec209",
-    "rom_sha256": "c4cc76c4ab92c0ffc298c37fcb364f2889f7463479737e7ddc67af9d81de844f",
+    "rom_sha256": "0364be15b7088d4b224c22146f1cb250e30678612a367eaca0619da225ef4c4d",
     "signs": {
       "losses": 11,
       "p_floor_1e_15": 0.999755859375,

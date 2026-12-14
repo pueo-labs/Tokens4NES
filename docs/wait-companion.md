@@ -1,6 +1,20 @@
-# Wait companion
+# Nib, the wait companion
 
-Console models take seconds to answer. Nib is a small original sprite character who performs while a model works, and who acts on the model's real progress. Nib is a kit component ([issue #81](https://github.com/pueo-labs/Tokens4NES/issues/81)): [src/ui/companion.inc](../src/ui/companion.inc) holds the code and [src/ui/companion_chr.inc](../src/ui/companion_chr.inc) the 36 tiles of art. Imagine and Midnight Desk use it.
+Nib is a traveling Viking scribe. His name comes from the tip of a pen, where an idea first leaves a mark. He carries his book from desk to desk and wears his best helmet even for indoor work.
+
+[![Nib reading, thinking, sketching and celebrating in four Midnight Desk frames](captures/readme/nib.png)](captures/readme/4x/nib.png)
+
+**When you see Nib, the cartridge has a job in progress or a result to show.** In [Midnight Desk](playtest-guide.md#midnight-desk-signal_chat_sxrom-_mmc5) he follows a reply from the first prompt through the last word. In [Imagine Studio](studio.md) he checks a sketch and puts it on the screen. In [Idea Forge](idea-forge.md) he follows the planner and then the title model. Read the label beside him to tell which part is running. A planning animation alone does not mean a model wrote the card.
+
+Use him where a player can pause to watch the work. Keep the same silhouette, gestures and status words across apps, and let the palette suit the room. Mara still hosts the radio show. In a game where a character already carries the scene, like Moss by the pond, let that character lead.
+
+## Drawing a scribe in six sprites
+
+The high tips of the helmet leave a gap on either side of its ridge. The nose guard divides the eyes, the beard splits over a bright belt clasp, and the light hands stand out against the tunic. The helmet is fantasy costume. Its changing glint uses the second head pose. The book, pencil and magnifier each fit in one extra tile.
+
+This follows a useful lesson from [Miyamoto's account of designing for a tiny pixel grid](https://iwataasks.nintendo.com/interviews/wii/nsmb/0/1/). Spend color contrast where the player needs to see movement. Here the hands move around a steady torso. Separate [8 by 8 sprite tiles](https://www.nesdev.org/wiki/Sprite_size) let a glance change without redrawing the boots.
+
+The kit shares [pose and timing code](../src/ui/companion.inc) and [36 tiles of original art](../src/ui/companion_chr.inc). The four poses above are 4x crops of actual SXROM frames. The gallery below shows the complete screens.
 
 ## What the player sees
 
@@ -9,7 +23,7 @@ Nib is 16 by 24 pixels, built from six body sprites, plus one prop and one effec
 | Routine | Shown for | Props and motion |
 | --- | --- | --- |
 | reading | prefill (`READING`), a job starting | open book, a page turn |
-| thinking | a layer pass (`THINKING`), planning | looks up, thought dots, the pom flops |
+| thinking | a layer pass (`THINKING`), planning | looks up, thought dots, light moves across his helm |
 | sketching | picture parts, writing, each committed word | pencil and sheet |
 | rummaging | fetching, a new picture part | crouches over a crate |
 | magnifier | checking: logits and sampling, quantizing | magnifying glass, two angles |
