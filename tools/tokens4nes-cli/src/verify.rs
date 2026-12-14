@@ -1733,8 +1733,8 @@ pub fn verify_research_roms(
         {
             return Err("TURTLE Day 1 waddle/clover or TR01 SRAM check failed".to_string());
         }
-        // Boot 2: reload TR01 SRAM -> Day advances DAY:01 -> DAY:02, x=5 (West shore -> [1, 403]), press A for 4/4 live pond thought!
-        let exp_tr = iref.expected_tuples(&[1, 403], 4);
+        // Boot 2: reload TR01 SRAM -> Day advances DAY:01 -> DAY:02, STEP:02, CLOVER:01 (idx 7 -> [1, 405]), press A for 4/4 live pond thought!
+        let exp_tr = iref.expected_tuples(&[1, 405], 4);
         let mut caps_tr = Vec::new();
         if save_captures {
             caps_tr.push((6150, cap_dir.join("turtle_sxrom.png")));
@@ -1754,9 +1754,14 @@ pub fn verify_research_roms(
             },
         )?;
         let nt2 = String::from_utf8_lossy(&r_day2.nametable[0..960]);
-        if !nt2.contains("DAY:02") || !nt2.contains("STEP:02") || !nt2.contains("ZONE: WEST MOSS") {
-            return Err("TURTLE Day 2 SRAM persistence or Pond Zone check failed".to_string());
+        if !nt2.contains("DAY:02")
+            || !nt2.contains("STEP:02")
+            || !nt2.contains("ZONE: WEST MOSS")
+            || !nt2.contains("MEM: DAY 02  ST 02  CL 01")
+        {
+            return Err("TURTLE Day 2 SRAM persistence, fact line, or Pond Zone check failed".to_string());
         }
+        crate::game_checks::check_turtle_grounded(repo_root, &mut iref)?;
         // B-cancel during live thought must abort cleanly with 0 stale tokens
         let r_can = run_nes_rom(
             &tr_rom,

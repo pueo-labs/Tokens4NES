@@ -191,6 +191,10 @@ Repeated hook: [F](captures/listen-f.flac), [G](captures/listen-g.flac), [H](cap
 
 The pond can be left running with its fireflies and two-note idle motif. During a live journal entry press Start to enter Reed Hop. Press A just before the reed reaches the turtle. Clearing it adds one to the streak. A missed hop makes a ripple and gives you another crossing. Start returns to the pond and B cancels the narration. The minigame ends when the journal is ready. [Watch the 36-second controller session with NES audio](captures/reed-hop-5e10dc7e2a63384fbeb32d9222556650fb0205d87588cea97bf9728edf18af8b.mp4).
 
+### Grounded pond memories in TURTLE
+
+TURTLE (`turtle_sxrom.nes` and `turtle_mmc5.nes`) conditions Moss's four-token live thought strictly on the three saved `TR01` journal facts (day, clovers nibbled, and steps taken) and displays the verified `MEM: DAY xx  ST xx  CL xx` line directly beneath the thought on Row 20. Volatile state (shell tuck and Reed Hop streak) never enters the prompt. Across all 8 saved-fact combinations, both SXROM and MMC5 match the host integer reference at T2 (`8/8` SXROM and `8/8` MMC5 exact, peak NMI `1,934` cycles), and all `12/12` single-fact minimal pairs produce distinct thoughts (matching a 12/12 authored fact-table control).
+
 ### Call the pond firefly
 
 A small firefly crosses the open water as the pond runs. During a live journal entry tap Select. Listen for its answering note, then watch it approach the turtle, hover and drift away. The wing poses and flight use the NES background tiles. Both work with Reed Hop on or off. [Watch the normal-speed visit](captures/pond-firefly-ccb980b9c67456a7b3dd13c02fc0a16eda303f410de8e48b84243eefb18da760.mp4).

@@ -1557,7 +1557,7 @@
     {
       "file": "docs/captures/readme/4x/gallery/turtle_sxrom.png",
       "height": 960,
-      "png_sha256": "7d618dab0d58dfc910146af7fceddbc372650555d0f33ad96a3228b5bf7f028b",
+      "png_sha256": "e08337079bfa0758178fa128d69b80c50708373f035047282b1e916a75d5ad30",
       "width": 1024
     },
     {
@@ -1703,9 +1703,9 @@
       "file": "docs/captures/readme/turtle.png",
       "frame": 650,
       "height": 240,
-      "png_sha256": "1212247615f1caaf8a14b9886408518b8560d5d767898a9ab4aca9523930ba01",
+      "png_sha256": "feb25a922afa55b7f3da64384c172ac4aa16418f7f75c3f035494cbdde5a54c2",
       "rom": "turtle_sxrom.nes",
-      "rom_sha256": "d4d9a0c8d23903534bb73edb43b54b756edfc6d0a18f5a6261d2b93c45382b22",
+      "rom_sha256": "507efa3c3560dee261c9c7ef4bd00556aaa04a416097f5bd4a553136a23397f5",
       "script": [
         "wait 120",
         "hold A 2",
@@ -1718,7 +1718,7 @@
       "zoom": {
         "file": "docs/captures/readme/4x/turtle.png",
         "height": 960,
-        "png_sha256": "44e00d33b387982dbd20b970b72773e538b47c8a04b4cce4f373566360caffc6",
+        "png_sha256": "6d48ef43365665c7f34139ea1c1f6c72e4a61df4a8a136c8dd67fd275cb71790",
         "width": 1024
       }
     },

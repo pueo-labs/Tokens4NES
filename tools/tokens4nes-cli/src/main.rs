@@ -85,7 +85,7 @@ DEVELOPER VERBS:
             Targets: voice-booth or game-speech (--voice-dictionary <CMUdict>) | imagine or game-image (--image-model <decoder>) | tin-roof | stock-sxrom | stock-mmc5 | midnight-sxrom | midnight-mmc5 |
                      midnight-ja | notice-board | museum | comet-dispatch |
                      signal-chat | signal-chat-mmc5 | prompt-painter | signal-voice |
-                     intermission-club | intermission-club-mmc5 | low-water | low-water-mmc5 | nowhere-am | turtle |
+                     intermission-club | intermission-club-mmc5 | low-water | low-water-mmc5 | nowhere-am | turtle | turtle-mmc5 |
                      pulse-deck | second-shift | pi-harness
   prefix-check  Verify stock and baked signal-chat and low-water after build-all
   foundry   prepare | smoke-export | eval | train-check
@@ -535,7 +535,7 @@ fn cmd_convert(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-const ALL_TARGETS: [&str; 24] = [
+const ALL_TARGETS: [&str; 25] = [
     "tin-roof",
     "stock-sxrom",
     "stock-mmc5",
@@ -555,6 +555,7 @@ const ALL_TARGETS: [&str; 24] = [
     "low-water-mmc5",
     "nowhere-am",
     "turtle",
+    "turtle-mmc5",
     "pulse-deck",
     "second-shift",
     "pi-harness",
@@ -611,6 +612,7 @@ fn target_spec(target: &str) -> Result<(&'static str, &'static str, &'static str
         "low-water" => Ok(("examples/low_water/rom_lowwater_sxrom.s", "cfg/sxrom.cfg", "low_water_sxrom.nes")),
         "nowhere-am" => Ok(("examples/nowhere_am/rom_nowhere_sxrom.s", "cfg/sxrom.cfg", "nowhere_am_sxrom.nes")),
         "turtle" => Ok(("examples/turtle/rom_turtle_sxrom.s", "cfg/sxrom.cfg", "turtle_sxrom.nes")),
+        "turtle-mmc5" => Ok(("examples/turtle/rom_turtle_mmc5.s", "cfg/mmc5.cfg", "turtle_mmc5.nes")),
         "second-shift" => Ok(("examples/second_shift/rom_second_shift_sxrom.s","cfg/sxrom.cfg","second_shift_sxrom.nes")),
         "pulse-deck" => Ok(("examples/pulse_deck/rom_pulsedeck_sxrom.s", "cfg/sxrom.cfg", "pulse_deck_sxrom.nes")),
         "pi-harness" => Ok(("examples/pi_harness/rom_pi_sxrom.s", "cfg/sxrom.cfg", "pi_harness_sxrom.nes")),

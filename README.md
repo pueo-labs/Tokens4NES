@@ -6,7 +6,7 @@
 [![Latest release](https://img.shields.io/github/v/release/pueo-labs/Tokens4NES)](https://github.com/pueo-labs/Tokens4NES/releases/latest)
 [![License: Apache 2.0](https://img.shields.io/github/license/pueo-labs/Tokens4NES)](LICENSE)
 
-Tokens4NES is a reference platform for putting models on a stock NTSC NES cartridge. The console's own 1.79 MHz 6502 runs the game and every model step; the cartridge carries the program, weights and mapper memory, and nothing is computed off the console during play. It provides on-cart runtimes, models fitted to the console, a Rust model maker, evals and design guides. Twenty-one titles in 28 cartridge builds put those patterns to work, and each one keeps an authored path that plays without the model. The open-weight `stories260K` transformer runs unmodified as the parity reference.
+Tokens4NES is a reference platform for putting models on a stock NTSC NES cartridge. The console's own 1.79 MHz 6502 runs the game and every model step; the cartridge carries the program, weights and mapper memory, and nothing is computed off the console during play. It provides on-cart runtimes, models fitted to the console, a Rust model maker, evals and design guides. Twenty-one titles in 29 cartridge builds put those patterns to work, and each one keeps an authored path that plays without the model. The open-weight `stories260K` transformer runs unmodified as the parity reference.
 
 | Midnight Signal | Nib on Midnight Desk | Imagine |
 | :---: | :---: | :---: |
@@ -58,7 +58,7 @@ cargo t4n doctor --model models/stories260K.bin --tokenizer models/tok512.bin
 cargo t4n build --target midnight-sxrom \
   --model models/stories260K.bin --tokenizer models/tok512.bin --out-dir build/out
 
-# Or build all 28 cartridges with a manifest for a flash cart
+# Or build all 29 cartridges with a manifest for a flash cart
 cargo t4n playtest-kit build/playtest-kit
 
 # Run the CI sequence locally (add --mesen <path> to include the MesenCE job)
@@ -108,7 +108,7 @@ The cartridge must match a host integer reference bit for bit, and that referenc
 
 ## Project status
 
-- **Works today, in emulation:** 28 cartridge builds on MMC1 and MMC5 with T0 to T3 parity, independent MesenCE replays, battery saves with host export, Nib the wait companion, Idea Forge phase 1, a trained picture decoder, a pronunciation model, decision policies and students trained from local or public text.
+- **Works today, in emulation:** 29 cartridge builds on MMC1 and MMC5 with T0 to T3 parity, independent MesenCE replays, battery saves with host export, Nib the wait companion, Idea Forge phase 1, a trained picture decoder, a pronunciation model, decision policies and students trained from local or public text.
 - **Next:** console-native graphics with fast and quality modes ([#77](https://github.com/pueo-labs/Tokens4NES/issues/77)), language models shaped for the console ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)), Idea Forge phase 2, which builds one of its cards into a game ([#82](https://github.com/pueo-labs/Tokens4NES/issues/82)), and power-on hardening ([#107](https://github.com/pueo-labs/Tokens4NES/issues/107)).
 - **Deferred:** custom models that need GPU-scale training ([issues labeled `later`](https://github.com/pueo-labs/Tokens4NES/issues?q=is%3Aissue+is%3Aopen+label%3Alater)), speedrun and route tools applied to games a user supplies (phase 1 groundwork exists, [#83](https://github.com/pueo-labs/Tokens4NES/issues/83)), and the physical NTSC board proof ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)).
 

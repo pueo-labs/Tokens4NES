@@ -1118,6 +1118,173 @@ pub fn check_pond(root: &Path, model: &mut IntTransformer) -> Result<(), String>
     Ok(())
 }
 
+/// Build a valid checksummed TR01 battery-RAM image. On cold boot, `tr_sram_load`
+/// increments `day` by 1 (wrapping 99 -> 1), so pass `day - 1` when targeting
+/// `day >= 2` on the next boot.
+fn make_turtle_sram(day: u8, x: u8, steps: u8, clover: u8, model_on: u8) -> Vec<u8> {
+    let mut sram = vec![0u8; 32 * 1024];
+    let base = 0x0f80;
+    sram[base..base + 4].copy_from_slice(b"TR01");
+    sram[base + 4] = day;
+    sram[base + 5] = x;
+    sram[base + 6] = steps;
+    sram[base + 7] = clover;
+    sram[base + 8] = model_on;
+    sram[base + 9] = 1; // TOKENS4NES_ABI_VER
+    let crc = crate::convert::crc16_ccitt(&sram[base..base + 10], 0xffff);
+    sram[base + 10..base + 12].copy_from_slice(&crc.to_le_bytes());
+    sram
+}
+
+/// Verify #131: Moss's thought is conditioned strictly on saved TR01 facts
+/// (day, clovers, steps), shows the verified TR01 fact line under the thought,
+/// matches the host integer reference at T2 on both SXROM and MMC5 across all
+/// 8 fact combinations, and changes on all 12 single-fact minimal pairs.
+pub fn check_turtle_grounded(root: &Path, model: &mut IntTransformer) -> Result<(), String> {
+    const STARTERS: [usize; 8] = [403, 385, 291, 317, 326, 338, 342, 405];
+    let roms = [
+        ("SXROM", root.join("build/turtle_sxrom.nes")),
+        ("MMC5", root.join("build/turtle_mmc5.nes")),
+    ];
+    let mut live_thoughts: [Vec<u16>; 8] = Default::default();
+    let mut worst_nmi = 0u64;
+
+    for (board, rom) in &roms {
+        if !rom.exists() {
+            return Err(format!("missing TURTLE {board} ROM at {}", rom.display()));
+        }
+        for idx in 0..8usize {
+            let day_b = (idx >> 2) & 1;
+            let clover_b = (idx >> 1) & 1;
+            let steps_b = idx & 1;
+
+            // Reach the exact saved TR01 state via cold boot (+ pad actions for day 1).
+            let (sram_in, mut taps, exp_day, exp_steps, exp_clover) = if day_b == 0 {
+                let mut t = Vec::new();
+                let mut f = 120u32;
+                let steps = if steps_b == 1 { 2u8 } else { 0u8 };
+                let clover = if clover_b == 1 { 1u8 } else { 0u8 };
+                for _ in 0..steps {
+                    t.push((f, 0x01)); // Right
+                    f += 15;
+                }
+                for _ in 0..clover {
+                    t.push((f, 0x08)); // Up (nibble clover)
+                    f += 15;
+                }
+                t.push((f + 10, 0x80)); // A (ponder)
+                (None, t, 1u8, steps, clover)
+            } else {
+                let steps = if steps_b == 1 { 3u8 } else { 1u8 };
+                let clover = if clover_b == 1 { 2u8 } else { 0u8 };
+                // Stored day=1 advances to day=2 on cold boot.
+                let sram = make_turtle_sram(1, 3, steps, clover, 1);
+                (Some(sram), vec![(120, 0x80)], 2u8, steps, clover)
+            };
+
+            let expected = model.expected_tuples(&[1, STARTERS[idx]], 4);
+            let run = play(rom, &taps, 6500, sram_in)?;
+            let got: Vec<_> = run.tokens.iter().map(|t| (t.pos, t.id, t.crc)).collect();
+            if got != expected {
+                return Err(format!(
+                    "TURTLE {board} fact idx {idx} (day={exp_day} st={exp_steps} cl={exp_clover}) T2 mismatch: got {got:?}, expected {expected:?}"
+                ));
+            }
+            worst_nmi = worst_nmi.max(run.max_nmi_cyc);
+            if run.max_nmi_cyc > NTSC_VBLANK_BUDGET {
+                return Err(format!(
+                    "TURTLE {board} fact idx {idx} exceeded VBlank budget: {} cyc",
+                    run.max_nmi_cyc
+                ));
+            }
+            let fact_row = String::from_utf8_lossy(&run.nametable[20 * 32 + 2..20 * 32 + 28]);
+            let want_fact = format!(
+                "MEM: DAY {:02}  ST {:02}  CL {:02} ",
+                exp_day, exp_steps, exp_clover
+            );
+            if fact_row != want_fact {
+                return Err(format!(
+                    "TURTLE {board} fact idx {idx} row 20 mismatch: got '{fact_row}', want '{want_fact}'"
+                ));
+            }
+            // Verify saved TR01 fields match what is displayed on the fact line.
+            if &run.prg_ram[0x0f80..0x0f84] != b"TR01"
+                || run.prg_ram[0x0f84] != exp_day
+                || run.prg_ram[0x0f86] != exp_steps
+                || run.prg_ram[0x0f87] != exp_clover
+            {
+                return Err(format!(
+                    "TURTLE {board} fact idx {idx} TR01 SRAM diverged from displayed fact line"
+                ));
+            }
+            if *board == "SXROM" {
+                live_thoughts[idx] = run.tokens.iter().map(|t| t.id).collect();
+            }
+
+            // Cold-boot / volatile-state invariance check on idx=5 (Day 2, 0 clv, 3 stp):
+            // tucking into the shell (DOWN, volatile RAM only) must not alter prompt, tokens, or fact line.
+            if idx == 5 {
+                let sram_tuck = make_turtle_sram(1, 3, 3, 0, 1);
+                taps = vec![(120, 0x04), (140, 0x80)]; // DOWN (tuck) then A (ponder)
+                let tucked = play(rom, &taps, 6500, Some(sram_tuck))?;
+                let got_tuck: Vec<_> = tucked.tokens.iter().map(|t| (t.pos, t.id, t.crc)).collect();
+                let fact_tuck =
+                    String::from_utf8_lossy(&tucked.nametable[20 * 32 + 2..20 * 32 + 28]);
+                if got_tuck != expected || fact_tuck != want_fact {
+                    return Err(format!(
+                        "TURTLE {board} volatile tuck state altered grounded thought or fact line"
+                    ));
+                }
+            }
+        }
+
+        // Authored fallback + B-cancel check on MMC5 as well.
+        if *board == "MMC5" {
+            let sram_off = make_turtle_sram(1, 3, 2, 1, 0);
+            let auth = play(rom, &[(120, 0x80)], 300, Some(sram_off))?;
+            let row_t = String::from_utf8_lossy(&auth.nametable[19 * 32 + 2..19 * 32 + 28]);
+            let row_f = String::from_utf8_lossy(&auth.nametable[20 * 32 + 2..20 * 32 + 28]);
+            if !row_t.contains("POND LOOKS COZY") || row_f != "MEM: DAY 02  ST 02  CL 01 " {
+                return Err(format!(
+                    "TURTLE MMC5 authored fallback check failed: thought='{row_t}' fact='{row_f}'"
+                ));
+            }
+            let cancel = play(rom, &[(120, 0x80), (165, 0x40)], 600, None)?;
+            let row_c = String::from_utf8_lossy(&cancel.nametable[19 * 32 + 2..19 * 32 + 28]);
+            if !row_c.contains("THOUGHT CANCELLED") || !cancel.tokens.is_empty() {
+                return Err(format!(
+                    "TURTLE MMC5 B-cancel check failed: row='{row_c}', tokens={}",
+                    cancel.tokens.len()
+                ));
+            }
+        }
+    }
+
+    // Minimal pairs: flip exactly one saved fact bit (12 undirected pairs across the 3-cube).
+    let mut changed = 0usize;
+    let mut total = 0usize;
+    for a in 0..8usize {
+        for bit in 0..3usize {
+            let b = a ^ (1 << bit);
+            if a < b {
+                total += 1;
+                if live_thoughts[a] != live_thoughts[b] {
+                    changed += 1;
+                }
+            }
+        }
+    }
+    if changed != total {
+        return Err(format!(
+            "TURTLE minimal pairs: only {changed}/{total} single-fact flips changed the thought"
+        ));
+    }
+    println!(
+        "[T2] TURTLE grounded TR01 facts: 8/8 SXROM + 8/8 MMC5 exact, {changed}/{total} minimal pairs distinct (vs 12/12 authored fact table), peak NMI {worst_nmi} cyc"
+    );
+    Ok(())
+}
+
 fn check_village_power_cut(rom: &Path, saved: &[u8]) -> Result<(), String> {
     let change = run_nes_rom(
         rom,

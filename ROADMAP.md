@@ -6,7 +6,7 @@ Tokens4NES is a reference platform for machine learning on the NES, with example
 
 **Works today, in emulation.** All results come from the Rust NES 2.0 emulator, `sim65` and the independent MesenCE 2.2.1 replays. No physical console run is claimed yet.
 
-- 28 cartridge builds (twenty-one titles) on MMC1 (SXROM) and MMC5 (EWROM), with T0 kernel, T1 layer and T2 token parity on both mappers and the T3 float fidelity gate ([verification](docs/verification.md)).
+- 29 cartridge builds (twenty-one titles) on MMC1 (SXROM) and MMC5 (EWROM), with T0 kernel, T1 layer and T2 token parity on both mappers and the T3 float fidelity gate ([verification](docs/verification.md)).
 - The stock `stories260K` runtime and kit, students trained from local or public text, the Imagine picture decoder, the Pip pronunciation model, the Tin Roof Rally partner policy and token-conditioned music edits.
 - The [Rust foundry](docs/nes-student.md) trains and resumes CPU students. `foundry verify-run` checks a completed run and exports a model card. The [refinement study](docs/model-refinement.md) compares candidates before opening the test split.
 - Nib, the wait companion that acts out the model's real steps ([wait companion](docs/wait-companion.md)), Idea Forge phase 1 with on-console title drafting ([Idea Forge](docs/idea-forge.md)), and battery save galleries with host export and import ([save format](docs/save-format.md)).

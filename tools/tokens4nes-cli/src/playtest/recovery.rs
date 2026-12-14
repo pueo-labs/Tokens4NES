@@ -15,6 +15,7 @@ fn action(case: &KitRoute<'_>) -> Result<u8, String> {
         | "low_water"
         | "low_water_mmc5"
         | "turtle"
+        | "turtle_mmc5"
         | "nowhere_am"
         | "pi_harness" => 1,
         "pulse_deck" => 32,

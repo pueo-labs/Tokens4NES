@@ -85,7 +85,8 @@ reset_handler:
     jsr rt_init
     jsr tr_sram_load
 
-    ; Upload full 4 KiB 2bpp font + extended pixel-art atlas ($00-$FF)
+    ; Upload full 4 KiB 2bpp font + extended pixel-art atlas ($00-$FF) on CHR-RAM boards.
+.ifndef USE_MMC5
     lda #21
     jsr mapper_set_prg_bank
     lda #$00
@@ -120,6 +121,7 @@ reset_handler:
     inx
     cpx #128
     bne @wings
+.endif
 
     ; Clear NT0 + attributes
     bit PPUSTATUS
@@ -363,7 +365,7 @@ tr_ponder_pond:
     sta ZP_TR_R_HEAD
     sta ZP_TR_R_TAIL
     lda ZP_TR_DIRTY
-    ora #$04
+    ora #$44                        ; clear journal row ($04) + draw TR01 fact line ($40)
     sta ZP_TR_DIRTY
 
     lda ZP_TR_MODEL_ON
@@ -372,20 +374,26 @@ tr_ponder_pond:
     cmp #1
     bne @auth_thought
 
-    ; Condition prompt on pond zone (left/mid/right) and echo starter word in-character!
-    lda ZP_TR_X
-    cmp #6
-    bcc @z0
-    cmp #12
-    bcc @z1
-    ldx #2
-    jmp @zset
-@z0:
-    ldx #0
-    jmp @zset
-@z1:
-    ldx #1
-@zset:
+    ; Condition prompt on saved TR01 facts only (day, clovers, steps).
+    ; Volatile state (tucked flag, Reed Hop streak, pond X) never enters the prompt.
+    ; Index = (day>=2)<<2 | (clover>=1)<<1 | (steps>=2), 0..7.
+    lda #0
+    ldx ZP_TR_DAY
+    cpx #2
+    bcc :+
+    ora #$04
+:
+    ldx ZP_TR_CLOVER
+    cpx #1
+    bcc :+
+    ora #$02
+:
+    ldx ZP_TR_STEPS
+    cpx #2
+    bcc :+
+    ora #$01
+:
+    tax
     lda tr_px_lo,x
     sta ZP_XPTR
     lda tr_px_hi,x
@@ -1023,7 +1031,7 @@ nmi_handler:
 @p2:
     lda ZP_TR_DIRTY
     and #$04
-    beq @p3
+    beq @p2b
     lda ZP_TR_DIRTY
     and #$FB
     sta ZP_TR_DIRTY
@@ -1040,6 +1048,44 @@ nmi_handler:
     sta PPUDATA
     dex
     bne @cl
+    jmp @done
+
+    ; P2b: Verified TR01 fact line under the thought on Row 20 ($2282, ~450 cyc)
+@p2b:
+    lda ZP_TR_DIRTY
+    and #$40
+    beq @p3
+    lda ZP_TR_DIRTY
+    and #$BF
+    sta ZP_TR_DIRTY
+    bit PPUSTATUS
+    lda #$22
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    lda #<str_tr_mem_d
+    sta ZP_TR_PTR
+    lda #>str_tr_mem_d
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    lda ZP_TR_DAY
+    jsr tr_put_2d
+    lda #<str_tr_mem_s
+    sta ZP_TR_PTR
+    lda #>str_tr_mem_s
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    lda ZP_TR_STEPS
+    jsr tr_put_2d
+    lda #<str_tr_mem_c
+    sta ZP_TR_PTR
+    lda #>str_tr_mem_c
+    sta ZP_TR_PTR+1
+    jsr tr_puts
+    lda ZP_TR_CLOVER
+    jsr tr_put_2d
+    lda #' '
+    sta PPUDATA
     jmp @done
 
     ; P3: Header & starry night sky over pond
@@ -1554,16 +1600,30 @@ str_tr_z0:      .byte "ZONE: WEST MOSS SHORE       ", 0
 str_tr_z1:      .byte "ZONE: LILY COVE SHALLOWS    ", 0
 str_tr_z2:      .byte "ZONE: EAST REEDS SANCTUARY  ", 0
 
-tr_pr_lo:       .byte <tr_p0, <tr_p1, <tr_p2
-tr_pr_hi:       .byte >tr_p0, >tr_p1, >tr_p2
-tr_p0:          .word 1, 403        ; West shore -> "Once"
-tr_p1:          .word 1, 385        ; Mid pond -> "One"
-tr_p2:          .word 1, 326        ; East reeds -> "Tim"
-tr_px_lo:       .byte <str_tpx0, <str_tpx1, <str_tpx2
-tr_px_hi:       .byte >str_tpx0, >str_tpx1, >str_tpx2
+; 8 prompts keyed to saved TR01 facts: (day>=2)<<2 | (clover>=1)<<1 | (steps>=2).
+tr_pr_lo:       .byte <tr_p0, <tr_p1, <tr_p2, <tr_p3, <tr_p4, <tr_p5, <tr_p6, <tr_p7
+tr_pr_hi:       .byte >tr_p0, >tr_p1, >tr_p2, >tr_p3, >tr_p4, >tr_p5, >tr_p6, >tr_p7
+tr_p0:          .word 1, 403        ; Day 1, 0 clv, 0-1 stp -> "Once"
+tr_p1:          .word 1, 385        ; Day 1, 0 clv, 2+ stp  -> "One"
+tr_p2:          .word 1, 291        ; Day 1, 1+ clv, 0-1 stp -> "The"
+tr_p3:          .word 1, 317        ; Day 1, 1+ clv, 2+ stp  -> "Lily"
+tr_p4:          .word 1, 326        ; Day 2+, 0 clv, 0-1 stp -> "Tim"
+tr_p5:          .word 1, 338        ; Day 2+, 0 clv, 2+ stp  -> "She"
+tr_p6:          .word 1, 342        ; Day 2+, 1+ clv, 0-1 stp -> "They"
+tr_p7:          .word 1, 405        ; Day 2+, 1+ clv, 2+ stp  -> "Timmy"
+tr_px_lo:       .byte <str_tpx0, <str_tpx1, <str_tpx2, <str_tpx3, <str_tpx4, <str_tpx5, <str_tpx6, <str_tpx7
+tr_px_hi:       .byte >str_tpx0, >str_tpx1, >str_tpx2, >str_tpx3, >str_tpx4, >str_tpx5, >str_tpx6, >str_tpx7
 str_tpx0:       .byte "MOSS: Once", 0
 str_tpx1:       .byte "MOSS: One", 0
-str_tpx2:       .byte "MOSS: Tim", 0
+str_tpx2:       .byte "MOSS: The", 0
+str_tpx3:       .byte "MOSS: Lily", 0
+str_tpx4:       .byte "MOSS: Tim", 0
+str_tpx5:       .byte "MOSS: She", 0
+str_tpx6:       .byte "MOSS: They", 0
+str_tpx7:       .byte "MOSS: Timmy", 0
+str_tr_mem_d:   .byte "MEM: DAY ", 0
+str_tr_mem_s:   .byte "  ST ", 0
+str_tr_mem_c:   .byte "  CL ", 0
 
 tr_pond_row:
     .byte $0A, $11, $0B, $0A, $11, $0B, $0A, $0B

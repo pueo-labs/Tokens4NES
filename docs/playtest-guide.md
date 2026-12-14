@@ -114,12 +114,12 @@ Controls: A airs a segment, Left/Right tunes, Up or Down mutes and unmutes, Sele
 
 Try: Air segments on a few editions and open one by its code in the editor.
 
-### Turtle (`turtle_sxrom`)
-A slow pond walk.
+### Turtle (`turtle_sxrom`, `_mmc5`)
+A slow pond walk whose thoughts are grounded in the days, steps and clovers saved in its battery journal (`TR01`).
 
-Controls: Right/Left walks, Up eats clover, Down tucks into the shell, Start naps, A asks Moss for a thought. While Moss thinks: Select calls the firefly, Start begins Reed Hop and A jumps. B ends the thought.
+Controls: Right/Left walks, Up eats clover, Down tucks into the shell, Start naps, A asks Moss for a thought (with the verified `TR01` fact line drawn directly underneath). While Moss thinks: Select calls the firefly, Start begins Reed Hop and A jumps. B ends the thought.
 
-Try: Ask Moss for a thought and play Reed Hop while you wait.
+Try: Walk two steps, nibble a clover, nap or power-cycle to advance the day, then press A to see Moss's thought and `MEM: DAY/ST/CL` line reflect your saved pond history. Play Reed Hop while you wait.
 
 ### Pulse Deck (`pulse_deck_sxrom`)
 A groovebox.

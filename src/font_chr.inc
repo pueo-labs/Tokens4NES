@@ -227,6 +227,17 @@
     .byte $00, $7F, $7F, $6A, $6A, $7F, $00, $24, $7F, $FF, $C0, $DD, $D5, $C0, $FF, $DB ; tile $CD - gate_tl
     .byte $00, $FE, $FE, $56, $56, $FE, $00, $24, $FE, $FF, $03, $BB, $AB, $03, $FF, $DB ; tile $CE - gate_tr
     .byte $29, $34, $2A, $32, $2C, $35, $CC, $92, $DF, $DF, $DF, $DF, $DF, $DF, $3F, $7F ; tile $CF - gate_open_l
+.ifdef TURTLE_WINGS
+    ; Four original two-cell firefly wing poses for TURTLE MMC5 ($D0-$D7).
+    .byte $00,$24,$18,$10,$10,$00,$00,$00,$00,$00,$00,$38,$10,$00,$00,$00 ; tile $D0
+    .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; tile $D1
+    .byte $00,$00,$0A,$02,$0C,$00,$00,$00,$00,$00,$00,$06,$06,$00,$00,$00 ; tile $D2
+    .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; tile $D3
+    .byte $00,$00,$00,$06,$01,$01,$00,$00,$00,$00,$00,$00,$03,$01,$00,$00 ; tile $D4
+    .byte $00,$00,$00,$C0,$00,$00,$00,$00,$00,$00,$00,$00,$80,$00,$00,$00 ; tile $D5
+    .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; tile $D6
+    .byte $00,$00,$A0,$20,$C0,$00,$00,$00,$00,$00,$00,$60,$60,$00,$00,$00 ; tile $D7
+.else
     .byte $94, $2C, $54, $4C, $34, $AC, $33, $49, $FB, $FB, $FB, $FB, $FB, $FB, $FC, $FE ; tile $D0 - gate_open_r
     .byte $20, $3F, $30, $3F, $30, $3F, $20, $00, $DF, $C0, $DF, $C0, $DF, $C0, $DF, $FF ; tile $D1 - gate_shut_l
     .byte $04, $FC, $0C, $FC, $0C, $FC, $04, $00, $FB, $03, $FB, $03, $FB, $03, $FB, $FF ; tile $D2 - gate_shut_r
@@ -235,6 +246,7 @@
     .byte $00, $80, $60, $98, $E4, $02, $FF, $FF, $00, $C0, $F0, $7C, $1E, $FF, $FF, $00 ; tile $D5 - inn_roof_r
     .byte $00, $3E, $36, $3E, $3E, $00, $2A, $7F, $7F, $5D, $5D, $5D, $41, $7F, $55, $00 ; tile $D6 - inn_wall_l
     .byte $00, $3C, $66, $42, $4A, $42, $7E, $FF, $FF, $DB, $BD, $BD, $BD, $BD, $81, $00 ; tile $D7 - inn_door_m
+.endif
     .byte $00, $7C, $6C, $7C, $7C, $00, $54, $FE, $FE, $BA, $BA, $BA, $82, $FE, $AA, $00 ; tile $D8 - inn_wall_r
     .byte $18, $3C, $7E, $18, $08, $18, $00, $5A, $3C, $7E, $00, $3C, $2A, $3C, $18, $3C ; tile $D9 - hero_head
     .byte $3C, $18, $00, $18, $00, $42, $00, $00, $7E, $7E, $3C, $24, $24, $66, $00, $00 ; tile $DA - hero_body
