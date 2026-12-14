@@ -157,6 +157,8 @@ Controls: Title: Select picks the learned or rules partner, Start plays. Left/Ri
 Try: Play a match with each partner.
 
 ### Imagine (`imagine_sxrom`)
+Draw CAT and then try STRIPED CAT or WIDE CAT. Does the smaller cat still read clearly in DOG BESIDE CAT?
+
 Draw a picture or help Pip find Dot in a game of hide-and-seek.
 
 Controls: On an empty draft B loads the story. Start draws. A types, B erases and Select changes style. While it draws, A pokes Nib at the bottom right. On the picture, A remixes, B edits the text and Select saves it to the battery. Start with an empty description opens the newest saved picture; Left and Right step through the others.

@@ -490,3 +490,9 @@ The independent MesenCE route checks the ending against the score for perfect an
 | Pip at the gate | All aboard |
 | --- | --- |
 | [![Tap A over the high lane](captures/readme/pip.png)](captures/readme/4x/pip.png) | [![Three kittens tucked in](captures/game-art/comet_dispatch_sxrom.png)](captures/readme/4x/gallery/game-art/comet_dispatch_sxrom.png) |
+
+## Imagine Studio verification
+
+The [layered cartridge](studio.md) adds 38 controller prompts to the original 43. The Rust emulator checks the quantized sketch in cartridge RAM after page four, all row and column bounds after page twelve and the underpainting after page twenty. It tests these passes on eight inputs, including a description made of spaces. A separate host implementation casts rays instead of scanning for bounding coordinates. It checks the resulting background tiles, pattern bitplanes and color quadrants on all 81 prompts. See the [pixel receipt](studio-pixels.json) and [controller tests](../tools/tokens4nes-cli/src/nes_emu/pictures.rs).
+
+MesenCE checks the 256 visible tiles of CAT, four story scenes and a bonus transformation. On the layered build the bonus route reserves 48 additional frames after the moon scene for its two sets of three eight-step drawing passes. Both replay schedules require a finished page before every directional press. A wrong expected tile must still fail. The original decoder and refined comparison keep their own fixtures and schedule.

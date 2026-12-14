@@ -52,7 +52,7 @@ Train your own cartridge-fit model from local text or a public dataset, then com
 
 Compare stock and custom models on the same controller prompts, then run the game, music and rendering workloads. [NES console bench](console-bench.md).
 
-Imagine draws from a typed prompt. Its small model also accepts unfamiliar words, with mixed recognition on unseen subjects. [All thirteen prompts, including misses](imagine.md#how-pictures-hold-up) and [five training recipes compared on held-out drawings](imagine-refinement.md).
+Imagine draws from a typed prompt. Its small model also accepts unfamiliar words, with mixed recognition on unseen subjects. [The drawing passes and their limits](studio.md) and [five training recipes compared on held-out drawings](imagine-refinement.md).
 
 ## What varies during play?
 

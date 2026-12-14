@@ -10,13 +10,24 @@ Tokens4NES is a reference platform for putting models on a stock NTSC NES cartri
 
 | Midnight Signal | Nib on Midnight Desk | Imagine |
 | :---: | :---: | :---: |
-| [![Midnight Signal title: a gold lighthouse beam over a blue coastline](docs/captures/readme/midnight-signal.png)](docs/captures/readme/4x/midnight-signal.png) | [![Nib sketching under Midnight Desk while the model thinks, layer 1 of 5](docs/captures/readme/nib-midnight-desk.png)](docs/captures/readme/4x/nib-midnight-desk.png) | [![Imagine's drawing for the typed prompt CAT](docs/captures/imagine/cat.png)](docs/captures/readme/4x/imagine/cat.png) |
+| [![Midnight Signal title: a gold lighthouse beam over a blue coastline](docs/captures/readme/midnight-signal.png)](docs/captures/readme/4x/midnight-signal.png) | [![Nib sketching under Midnight Desk while the model thinks, layer 1 of 5](docs/captures/readme/nib-midnight-desk.png)](docs/captures/readme/4x/nib-midnight-desk.png) | [![Imagine's drawing for the typed prompt CAT](docs/captures/studio/cat.png)](docs/captures/readme/4x/studio/cat.png) |
 | **Pulse Deck** | **Second Shift** | **Tin Roof Rally** |
 | [![Pulse Deck, a 2A03 dance groovebox with save and load chords](docs/captures/readme/pulse-deck.png)](docs/captures/readme/4x/pulse-deck.png) | [![Second Shift's dance floor and sequencer](docs/captures/readme/second-shift.png)](docs/captures/readme/4x/second-shift.png) | [![Doubles rally on a rooftop court at sunset](docs/captures/readme/tin-roof-rally.png)](docs/captures/readme/4x/tin-roof-rally.png) |
 | **TURTLE** | **Low Water Village** | **Idea Forge** |
 | [![Moonlit pond where the turtle ponders while the narrator thinks](docs/captures/readme/turtle.png)](docs/captures/readme/4x/turtle.png) | [![Waterfront homes and a ferry landing](docs/captures/readme/low-water.png)](docs/captures/readme/4x/low-water.png) | [![Idea card FAIR RALLY, a race through an old mine, while Nib drafts the next title](docs/captures/readme/idea-forge.png)](docs/captures/readme/4x/idea-forge.png) |
 
 Click any screenshot for a crisp 1024x960 view. Native 256x240 frames from the current cartridges in the Rust NES emulator, each with its game's own palette. `cargo t4n captures readme` regenerates them and [their manifest](docs/captures/readme/manifest.json) records the controller script, frame and ROM SHA-256 of each; CI fails if a committed frame no longer matches. More in the [capture gallery](docs/captures.md).
+
+<details>
+<summary>How did the NES draw the cat?</summary>
+
+The model turns controller text into a sketch. The NES finds the silhouette, adds fill, scales the subject and packs the result into background tiles. Try STRIPED CAT or FROG OVER CAR in [Imagine Studio](docs/studio.md). Unfamiliar subjects still give mixed results.
+
+| Original decoder | Layered decoder |
+| --- | --- |
+| [![Original CAT with an uneven outline](docs/captures/imagine/cat.png)](docs/captures/readme/4x/imagine/cat.png) | [![Layered CAT with two ears and long whiskers](docs/captures/studio/cat.png)](docs/captures/readme/4x/studio/cat.png) |
+
+</details>
 
 ## Highlights
 
@@ -61,7 +72,7 @@ cargo t4n ci local --no-mesen
 | Game | Build target | The model's job | More |
 | --- | --- | --- | --- |
 | Midnight Signal | `midnight-sxrom`, `midnight-mmc5`, `midnight-ja` | Investigate a false all-clear before the ferry reaches a wreck. [How to play](docs/player-notes.md) | [Playthroughs](docs/captures.md#station-witness-and-continuous-dance-floor) |
-| Imagine | `imagine` | Draws editable scenes for a picture book and keeps 24 pictures | [Play hide-and-seek](docs/imagine.md#pip-and-dot) |
+| Imagine | `imagine` | Builds a sketch, fills the silhouette and packs a typed scene into tiles | [Draw in layers](docs/studio.md) and [play hide-and-seek](docs/imagine.md#pip-and-dot) |
 | Pip's Radio Booth | `voice-booth` | Speaks a typed line through the 2A03 with a moving mouth | [Voice booth](docs/voice-booth.md) |
 | Pulse Deck and Second Shift | `pulse-deck`, `second-shift` | Edits the harmony of a live dance loop | [Music replay](docs/music-replay.md) |
 | Tin Roof Rally | `tin-roof` | Plays your doubles partner | [Tin Roof Rally](docs/tin-roof-rally.md) |

@@ -129,6 +129,29 @@ im_companion:
     jmp cp_frame
 @check:
     ldx page
+.ifdef INK_LAYERS
+    cpx #4
+    bcc @quant
+    txa
+    sec
+    sbc #4
+    pha
+    lsr
+    lsr
+    lsr
+    tay
+    pla
+    and #7
+    tax
+    inx
+    lda @stages,y
+    ldy #8
+    jsr cp_set
+    jmp cp_frame
+@stages:
+    .byte CP_S_PLAN,CP_S_SKETCH,CP_S_WRITE
+@quant:
+.endif
     inx
     ldy #4
     lda #CP_S_CHECK

@@ -121,3 +121,36 @@ pub(super) fn compare(dir: &Path) -> Result<(Vec<u8>, Value), String> {
         "original_sha256":sha256_hex(&base),"selected_sha256":sha256_hex(&best),"selected_grade":learn::grade(dir,&best)?});
     Ok((best, report))
 }
+
+// Exploratory reuse of the same targets and tie rule, without selecting a
+// recipe from this result. Pair each subject with itself across both builds.
+pub(super) fn layered_comparison(dir: &Path, weights: &[u8]) -> Result<Value, String> {
+    let subjects = panel(dir, crate::holdout::TEST_START, true)?;
+    let baseline = learn::train(dir)?;
+    let mut deltas = vec![];
+    for subject in subjects
+        .iter()
+        .filter(|s| !crate::holdout::UNSEEN.contains(&s.word))
+    {
+        let average = |model: &[u8]| {
+            let pixels = learn::picture(model, subject.word, 0).pixels;
+            let output = mask(|i| pixels[i] > 0);
+            subject
+                .targets
+                .iter()
+                .map(|m| overlap(&output, m))
+                .sum::<f64>()
+                / subject.targets.len() as f64
+        };
+        deltas.push(average(weights) - average(&baseline));
+    }
+    Ok(json!({
+        "panel":"exploratory reuse of the 58-subject test",
+        "baseline_sha256":sha256_hex(&baseline),
+        "baseline":measure(&baseline,&subjects).report(),
+        "layered":measure(weights,&subjects).report(),
+        "seen_paired_iou":{"subjects":deltas.len(),"wins":deltas.iter().filter(|&&d|d>0.).count(),
+            "mean_delta":deltas.iter().sum::<f64>()/deltas.len() as f64,
+            "ci95":crate::stats::interval(deltas.into_iter().map(|d|(d,1.)))}
+    }))
+}

@@ -17,3 +17,10 @@
 .incbin "tables/imagine_07.bin"
 .segment "BANK08"
 .incbin "tables/imagine_08.bin"
+.ifdef INK_LAYERS
+.segment "PAINT"
+.scope paint
+.include "src/imagine/state.inc"
+.include "src/imagine/paint.inc"
+.endscope
+.endif

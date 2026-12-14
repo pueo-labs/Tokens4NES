@@ -45,9 +45,18 @@ fn linked_game(root: &Path, target: &str, weights: &[u8]) -> Result<(Vec<u8>, Va
         }
         fixed += size;
     }
-    let report = json!({"target":target,"rom_sha256":sha256_hex(&raw),"model_sha256":sha256_hex(weights),
+    let mut report = json!({"target":target,"rom_sha256":sha256_hex(&raw),"model_sha256":sha256_hex(weights),
         "model_bytes":weights.len(),"model_banks":banks.len(),"fixed_bytes_both_copies_and_vectors":fixed,
         "linked_prg_bytes":weights.len()+fixed,"prg_capacity":raw.len()-16});
+    if imagine::layered(weights) {
+        let part = segments.iter().find(|s| s.name == "PAINT").ok_or("missing paint code")?;
+        let start = 0x8000 + weights.len() % 16384;
+        if part.start != format!("{start:06X}") || part.size_bytes == 0 || part.size_bytes > 0xc000 - start {
+            return Err("paint code must follow the last coefficient bank".into());
+        }
+        report["paint_bytes"] = json!(part.size_bytes);
+        report["linked_prg_bytes"] = json!(weights.len()+fixed+part.size_bytes);
+    }
     Ok((raw, report))
 }
 fn tap(p: &mut PadSession, button: u8) -> Result<(), String> {

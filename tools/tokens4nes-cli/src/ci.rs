@@ -863,6 +863,22 @@ fn specialty(mesen: Option<&str>) -> Result<(), String> {
     }
     replay(&["mesen-imagine", &refined])?;
 
+    // Keep the previous two model receipts intact. The player build
+    // has its own text panel, layer checks and independent replay.
+    let studio = w("studio");
+    verb(&["imagine", "illustrate", &drawings, &studio])?;
+    verb(&["build", "--target", "imagine", "--image-model", &studio, "--out-dir", "build", "--force"])?;
+    capture(&["console-bench", "imagine", &studio, &w("studio-gallery")], &run.0.join("studio-pixels.json"))?;
+    same_json("docs/studio-pixels.json", &run.0.join("studio-pixels.json"))?;
+    same_tree(Path::new("docs/captures/studio"), &run.0.join("studio-gallery"))?;
+    capture(&["imagine", "grade", &drawings, &studio], &run.0.join("studio-grade.json"))?;
+    same_json("docs/studio-grade.json", &run.0.join("studio-grade.json"))?;
+    capture(&["console-bench", "companion-imagine", &studio, &w("studio-nib")], &run.0.join("studio-nib.json"))?;
+    same_json("docs/studio-nib.json", &run.0.join("studio-nib.json"))?;
+    same_tree(Path::new("docs/captures/companion/studio"), &run.0.join("studio-nib"))?;
+    verb(&["save", "check", "imagine"])?;
+    replay(&["mesen-imagine", &studio])?;
+
     capture(&["voice-study", &dict], &run.0.join("study.json"))?;
     same_json("docs/voice-study.json", &run.0.join("study.json"))?;
     verb(&["build", "--target", "voice-booth", "--voice-dictionary", &dict, "--out-dir", "build", "--force"])?;
@@ -879,6 +895,10 @@ fn specialty(mesen: Option<&str>) -> Result<(), String> {
     same_json("docs/game-speech-replay.json", &run.0.join("game-speech.json"))?;
     same_tree(Path::new("docs/captures/game-components"), &run.0.join("game-gallery"))?;
     replay(&["mesen-game-components", &decoder, &dict])?;
+    verb(&["build", "--target", "game-image", "--image-model", &studio, "--out-dir", "build", "--force"])?;
+    capture(&["console-bench", "game-image", &studio, &w("prints")], &run.0.join("prints.json"))?;
+    same_json("docs/studio-prints.json", &run.0.join("prints.json"))?;
+    same_tree(Path::new("docs/captures/studio-prints"), &run.0.join("prints"))?;
     capture(&["console-bench", "tiles", &w("tile-gallery")], &run.0.join("tile-study.json"))?;
     same_json("docs/captures/tile-study/report.json", &run.0.join("tile-study.json"))?;
     same_tree(Path::new("docs/captures/tile-study"), &run.0.join("tile-gallery"))

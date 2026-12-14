@@ -181,6 +181,42 @@
       "width": 1024
     },
     {
+      "file": "docs/captures/readme/4x/gallery/companion/studio/imagine-cheer.png",
+      "height": 960,
+      "png_sha256": "f692c7d4ea48503c2ac3cd00e51484fce67b3174b7d4b82b5df41f838c989960",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/studio/imagine-erase.png",
+      "height": 960,
+      "png_sha256": "a771a91c6008631b81cc1d1d1c983dd7093afde295f68d2ecdab2685bff053ad",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/studio/imagine-poke.png",
+      "height": 960,
+      "png_sha256": "09ca2ae1040ffbaad64e2b4f7729f9936ae6a0a3e303edc0a12d1390c4fdcf8e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/studio/imagine-read.png",
+      "height": 960,
+      "png_sha256": "e5e496d90219ca9929adaaf4850437429a3d88116c3d91700ebca5a5ea4cf743",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/studio/imagine-rummage.png",
+      "height": 960,
+      "png_sha256": "f8c9637932bde644465e4bb7566a0dc92552052420aa10122a3c9429ea099e68",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/companion/studio/imagine-sketch.png",
+      "height": 960,
+      "png_sha256": "2168522a43716b01c34674cf887378970b534df0d681a6e057379e50d786c5b8",
+      "width": 1024
+    },
+    {
       "file": "docs/captures/readme/4x/gallery/game-art/comet_dispatch_sxrom.png",
       "height": 960,
       "png_sha256": "d511b2a7e2a9b66b681fa29066e39373bdc7587f94cfee2b5276ebfae02c3617",
@@ -835,6 +871,558 @@
       "width": 1024
     },
     {
+      "file": "docs/captures/readme/4x/gallery/studio-prints/field-cat.png",
+      "height": 960,
+      "png_sha256": "ddaffca8f763804996717b59da84b01517d57ef53f75f3db11eeb1a81e6b95e1",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio-prints/field-pair.png",
+      "height": 960,
+      "png_sha256": "e27459215c9209b2dd3a82a8315f6e7796a26d9ae12001a0782fc735a80cbd82",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/2-blue-cats.png",
+      "height": 960,
+      "png_sha256": "7bd92caa61712f81a31a6603efdedbd57c0a237e4fe0014c245179c77ce49408",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/3-red-birds.png",
+      "height": 960,
+      "png_sha256": "95f8c9e4aee7ab11fb8065742373ee527d224ad31542cf9efbfcabba2866d5d2",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/3-red-houses.png",
+      "height": 960,
+      "png_sha256": "7cc1b8bf2a950150a0ac6252407a969b601d88d9e024ffd84538ab900a69ecf8",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/4-green-frogs.png",
+      "height": 960,
+      "png_sha256": "c08b96be52b60cbe1a7f70224c0c68dd0b399eafbe5a2903ce2294c7e0aacc1b",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/4-green-trees.png",
+      "height": 960,
+      "png_sha256": "3dffe6fe3964541e8c5d326e88d6dfeff2d8f19e68b22b6cd2217d93d295c1da",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/a-gold-spotted-frog.png",
+      "height": 960,
+      "png_sha256": "d7fa4d99eab8fd06ea6589b1de52441b6963d6e4b8635f9785cb904e7ece7ebb",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/a-green-fox-under-a-moon.png",
+      "height": 960,
+      "png_sha256": "86432f201e9fd5fdb00fe5df8c52c890a032c5adbd09e296850c02f7b8f27f5d",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/bicycle.png",
+      "height": 960,
+      "png_sha256": "5e8405f572865303a37f466d6f52c72e64b543b199055d522cd374b11f453341",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/blue-cat-below-gold-moon.png",
+      "height": 960,
+      "png_sha256": "516f57a922b0838b5dfe3079ed213f91c6b40ed302e5897417a5fd9bf111f1a4",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/blue-cat-beside-red-cat.png",
+      "height": 960,
+      "png_sha256": "f4f49c7e00fd65c920091054d0d65c0c680f6c7b3e6b5501da74b6af273ca8e2",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/blue-cat-under-gold-moon.png",
+      "height": 960,
+      "png_sha256": "f024b3d5d46453ebac83e45c288ec1a134c80d2027f4fdd7a85aecc3ed588bde",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/blue-cat.png",
+      "height": 960,
+      "png_sha256": "8af56850cdac5b3a7219c26edc9e3a88d57415f897824a319462593aeb51d64f",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cactus.png",
+      "height": 960,
+      "png_sha256": "34243abefe346e7062f37db47fa06abd145d23d08b441718661581e162d0057a",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/car.png",
+      "height": 960,
+      "png_sha256": "f7f338630bf7cf1e59427c92ae13e3c8ce3ec77734e60cf01f5e8110aca76cb9",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cat-above-fish.png",
+      "height": 960,
+      "png_sha256": "ca778c1317e9ecfc5b5fdace3cabdffc54f5e82956b68f808617455f45df58a1",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cat-fluffy.png",
+      "height": 960,
+      "png_sha256": "3379158b72f8183dff8b0482fdd7a5a4e861b1572274c8084fa080fdffab1697",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cat-has-2-fish-tails.png",
+      "height": 960,
+      "png_sha256": "05d6c77bc79f5eaa14438b8fdd71b5de6c0dd065774be00cb9750a2706bbfcad",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cat-has-a-fish-tail.png",
+      "height": 960,
+      "png_sha256": "2c15894e80b898bc4dc3a0add4a909d6dca0572f8d7e400a9c9905e7d7c26709",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cat-with-bird-tail.png",
+      "height": 960,
+      "png_sha256": "b8292cb38b3be08e371f21e2903fd0be6a17a7293bc636b7b018fb0c1ca76d51",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cat-with-cat-tail.png",
+      "height": 960,
+      "png_sha256": "23e7e619caa1543a26317ef4924bf332e2c6a97fb47570d8567afde27d756430",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cat-with-fish-tail-light.png",
+      "height": 960,
+      "png_sha256": "fb60b2fac3a0264bef03c581a71e136a0a20793c95a7ad3879d03e9aaf798455",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cat-with-fish-tail.png",
+      "height": 960,
+      "png_sha256": "80f9dbacab526e73e7d9ce82d1713678d001d8a27d973371feb0ca52ceb5c37c",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cat-with-one-fish-tail.png",
+      "height": 960,
+      "png_sha256": "35fc5abe783306ca43a13bb3a86d07f08c6239e06ab2f3f4edf49f972661be2b",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/cat-with-two-fish-tails.png",
+      "height": 960,
+      "png_sha256": "f724b573fb05b63f39fc0afa083918175c7d572835d50bfaa36c1a86eddd1096",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/crab.png",
+      "height": 960,
+      "png_sha256": "1f22d8eb988fec889afbfc32fd3ab0e290dd233ae19dbbf3271e6c956536a9b1",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/dog-beside-cat.png",
+      "height": 960,
+      "png_sha256": "024f88c459e6c6e46ff201bb3ebbd6ea93430cad6f3be019408f3d82634be5a0",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/dog.png",
+      "height": 960,
+      "png_sha256": "eb66792f6fdd3990d2aba5da8a78366045fd053440c5b678b20483679a73955c",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/ears-whiskers.png",
+      "height": 960,
+      "png_sha256": "ea84efedaf4cc78333d56ea6e45736d313df99848aee61a0bf832187e365a537",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/fish-with-cat-tail.png",
+      "height": 960,
+      "png_sha256": "76de5c6accaeba16ba291a301814765d5223a43a7d65ec8e25b4a41ef43aefa9",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/fish-with-fish-tail.png",
+      "height": 960,
+      "png_sha256": "c6ea3dfbfd876c091fce718eb98625ea84498231c02cf80760675b50c344ab28",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/fish-with-two-cat-tails.png",
+      "height": 960,
+      "png_sha256": "1f62e7c6734891e25af4bb78ec45df9c44e1b105576ad1a5dcb4e39e237c7009",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/fish.png",
+      "height": 960,
+      "png_sha256": "81c3e8635ed9e97b37071fa5720da002aef9f7db55a447b2af22a1a35b62a5ca",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/fluffy-cat.png",
+      "height": 960,
+      "png_sha256": "af27576ff4f56c67e72263ed3e96cd7a17273d2a974535d3b65bfdcbff16217d",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/four-green-frogs.png",
+      "height": 960,
+      "png_sha256": "4b85bab0ef50d2b5499dc58110961770460952e47e14be7437757e38f0d20419",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/four-green-trees.png",
+      "height": 960,
+      "png_sha256": "3ef1999c72365a9e74e9310de82d46e65cb8bbae06ae28b19c131b31dd70aef6",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/fox.png",
+      "height": 960,
+      "png_sha256": "edf4e0eceaaa496ac27972e99aea0edeffccae7abeb9c73d1bd09b1b09722aed",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/frog-over-car.png",
+      "height": 960,
+      "png_sha256": "a54b4bcebd2d44e5af49c6605e7fdd9b817ce20425e8ce2eea34afe448216ef0",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/gold-moon-above-blue-cat.png",
+      "height": 960,
+      "png_sha256": "883d79cf7bb060947e496b84fc0094895f2ee7536e55d7d5a77b80031f44128f",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/gold-moon-over-blue-cat.png",
+      "height": 960,
+      "png_sha256": "f655bf1b1a1acbfc9ce280478320649438b225094d2db2453ee0623a91b2298a",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/gold-wide-cat.png",
+      "height": 960,
+      "png_sha256": "beea40798ed31142923010f2fdc0b065f174892202799b3bebaec35286b86e51",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/happy-dog.png",
+      "height": 960,
+      "png_sha256": "32e9b379250e3eb515ccfcc7eea930668cde54cb9c0470e435df56b8bc9dad42",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/hollow-cat.png",
+      "height": 960,
+      "png_sha256": "dd69b06d3f6eddb79b37e9b7054fa91b11bf076494c43aa79a6542af74ba0f26",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/house.png",
+      "height": 960,
+      "png_sha256": "24bb5f63f35762b36ee41d428a277a51bc689bec64553fdc353b3c92aee17a5d",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/keyboard.png",
+      "height": 960,
+      "png_sha256": "d020f2b72fb953a3a9d398a8577c07ae8655e99d7803ddd44d1f2bae14368335",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/left-cat.png",
+      "height": 960,
+      "png_sha256": "49e0f39e23856c9278dc8b1486107f3b41893ab2d6b2d1ea2894a5987bdbc022",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/magic-0.png",
+      "height": 960,
+      "png_sha256": "add8d6d6487b2cb0e0d9eb12463d1c6dafb85dde295b222225e9477dae289f11",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/magic-1.png",
+      "height": 960,
+      "png_sha256": "20b12e135c87ef9584cca088a5c17dcc7a72116f2ad5f82fb897f0099ae61a33",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/magic-2.png",
+      "height": 960,
+      "png_sha256": "5eaee3c8b055b54c55ea297eb359685562ccf8507d6a443ac588a5ac60a23cac",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/magic-3.png",
+      "height": 960,
+      "png_sha256": "dd67bf76ffd4c4abd97d3bc1ce784226e9ee8e42ecc566e5eac44d39420858f9",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/owl.png",
+      "height": 960,
+      "png_sha256": "1f00fa7427adfa5077492a8f19994e23ddeaa3f8963b5df41145616080a4cba3",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/quiet-bluebird.png",
+      "height": 960,
+      "png_sha256": "fb1f6a7b6f229b95b5e5a176167c21c6464e2f261ec2d800a9244bcde718d7d7",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/rabbit.png",
+      "height": 960,
+      "png_sha256": "a9969d12ec494d3936903465b6dc8516a4798d8601830bada0cb53c98bddd936",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/red-cat-next-to-blue-cat.png",
+      "height": 960,
+      "png_sha256": "3b09c9c8466b09e6ff33d0deaf47c83fc3c0504d60526b0289407b22693932a8",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/red-cat-with-fish-tail.png",
+      "height": 960,
+      "png_sha256": "4baaa8af565ba2435dc1ee8a7c4a1ab5bc6c8022b3a4b12360719c192282ee58",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/red-cat.png",
+      "height": 960,
+      "png_sha256": "d3fd27e7ac6699eda5f0b7ccee2589b8c5a0e7991786879ae487c2db426ef2c3",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/red-spotted-frog.png",
+      "height": 960,
+      "png_sha256": "4b1c2ab22ed8110c364271fc3ac70198ef161dd71689d30d3c9c170f6e2e86a0",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/reunion.png",
+      "height": 960,
+      "png_sha256": "f9bda882b10fa7510d7faf637adf22cb4386e76ee46ce1f303d17e535a373965",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/right-cat.png",
+      "height": 960,
+      "png_sha256": "60bba7ce87b2e37d0ec4f733d406afb8cd67b38f2537f92ba357d1449ffc3e7a",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/roof.png",
+      "height": 960,
+      "png_sha256": "07f415190120919f10d46722666b96ed6fe0be087d7c0887954acddb69823fcb",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/sample-1.png",
+      "height": 960,
+      "png_sha256": "d8c90ac05ce8c6646ebf172f67755d5fd3fff4768d51c3c592817c624e82720a",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/sample-2.png",
+      "height": 960,
+      "png_sha256": "86ddb92198ee7296370d6bf200dc9071b46192df335215f90515b9dc6825ce7a",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/sample-3.png",
+      "height": 960,
+      "png_sha256": "f8e8593ca411a9078c5983561aa754adfc48eb905b546fd2ec6d804fea77344e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/sample-4.png",
+      "height": 960,
+      "png_sha256": "7f9ac9ac524826b045a73926e3e56079f9457c79de6f1dc24e08ae375e3207a0",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/silver-moon.png",
+      "height": 960,
+      "png_sha256": "28d554b91f72e8fd965790c5f414bdbb84ccd204a8f45367a2d13a0c2f957952",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/small-house.png",
+      "height": 960,
+      "png_sha256": "2731fe3af6aa9b6f9fc8aa46d55c64369ac012271969f61b3d496be345e1fc1c",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/soft--fur-cat.png",
+      "height": 960,
+      "png_sha256": "f235d4d90e4c29b7432bacab337ad93cd9f970095dd947d3d8ae130a09124c96",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/soft-fur-cat.png",
+      "height": 960,
+      "png_sha256": "2cbc6449a81afd6a8e3274b35a0d53fed2385436563cc7545e4c2d2d8c7df846",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/solid-cat.png",
+      "height": 960,
+      "png_sha256": "77a912333cade480a5642352aecff348b04282025422068e8c38a860a89dfa8d",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/spotted-cat.png",
+      "height": 960,
+      "png_sha256": "76af221c648d16c112238e44be5a1a802b269756092d07cfd7c4c0fa360c6ec9",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/spotted-zxq-vortex.png",
+      "height": 960,
+      "png_sha256": "ce44d6147c6674fc7f69dd99fa950f7ed4708284cf37c5c70a12fb717ab35bb3",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/starry-night.png",
+      "height": 960,
+      "png_sha256": "2fcc9238eb554f82f8e8ded6c34da7c6f89f4fbdce6b99d1c7efa9f8eb22f4ec",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/striped-cat.png",
+      "height": 960,
+      "png_sha256": "c72622b5c66434813ce0ec3a4c11f280e6d40a09bdee2c6496aeb747f33870a0",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/sun-and-moon.png",
+      "height": 960,
+      "png_sha256": "c6ccfa4779167e4b5ce748d927faee117c9bc328b7b950c3cc65ce935b351dce",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/sun-beside-moon.png",
+      "height": 960,
+      "png_sha256": "85c8101f6a12ee175a0a210004277b861966b60f3395614d0049c5726232fb9e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/tall-cat.png",
+      "height": 960,
+      "png_sha256": "6c6dbe3cbd7497395778f4c969b3fa369da4b8e84e13ee7beed775c5d7093a5d",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/tall-fox.png",
+      "height": 960,
+      "png_sha256": "dfcb9a9f02affc77fdb49a7f871760cacb31fe9696bcc3b8b63b4ee714b264dc",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/tent.png",
+      "height": 960,
+      "png_sha256": "eaeb2deb6611efc34461089d2805f089cb1a1bfa246fd9fe9ff75f976f035654",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/three-red-birds.png",
+      "height": 960,
+      "png_sha256": "67dcef253582b8cfe85e2ae1e9dfa0f16897d577319287e3ee1d88ebf633531d",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/three-red-houses.png",
+      "height": 960,
+      "png_sha256": "780e02a01184e1e5c004f741ff859dde82a7bddd1ce6a3d5e8cceb5d4e97bf40",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/trunk.png",
+      "height": 960,
+      "png_sha256": "e485a85476545e20352e287d785dc06869a6cb5ea7e200efe17db7349770665e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/two-blue-cats.png",
+      "height": 960,
+      "png_sha256": "3d24d93045a50622b34f7fbec5228a4059348671b7332ee1680a524f5f6bbe8e",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/whale.png",
+      "height": 960,
+      "png_sha256": "9bd97640ca1ae47ba370ec4165ee76dcaaa83d4cd8424ec497c55ff97ec684b2",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/whiskers-and-ears.png",
+      "height": 960,
+      "png_sha256": "12bdc15c8ebcf66b09fd458ca2c34f7bbffc31c49812fbeb85cf4b5434408937",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/whiskers.png",
+      "height": 960,
+      "png_sha256": "baf4a08aa4be0930604228c08580073591ddd31cdeafcee8f39097f850af893f",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/wide-bus-under-tall-moon.png",
+      "height": 960,
+      "png_sha256": "5dbe35380d8760fc26912b20ffe17f79543d5f88b372b8bf3b24802f5de4c91c",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/wide-cat.png",
+      "height": 960,
+      "png_sha256": "7ffc95de6b301371c0d6025c29cf01bccacbfd39eee66dc7f2a57b43e3d0f064",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/wide-fox.png",
+      "height": 960,
+      "png_sha256": "35ee8fb96bddc78066c000cea05b0420457ed843b60d8d5a9e08f1d6ee57915a",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/wide-sky-beside-tall-sea.png",
+      "height": 960,
+      "png_sha256": "24b3fb07226d875c9de85277af2ea27f433222aa243064ef9c1b07a985dce65d",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/wings-bird.png",
+      "height": 960,
+      "png_sha256": "5d65ee8bbd0555b6f5098dffd0c5fdb6ee3cb96b9f9b29862f03fa7cc2df34bf",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/studio/zxq-vortex.png",
+      "height": 960,
+      "png_sha256": "159528de26ce673f3bd356fa7bd3c3d0d652b11b192dc65df8985b9b2397c199",
+      "width": 1024
+    },
+    {
       "file": "docs/captures/readme/4x/gallery/tile-study/second_shift-192.png",
       "height": 960,
       "png_sha256": "21c520a0ef06732e0781cff4d0fbcb378436e1316e8244893ca0d2e2dfd08b01",
@@ -1184,6 +1772,21 @@
   },
   "schema": 2,
   "verified_elsewhere": [
+    {
+      "file": "docs/captures/studio/cat.png",
+      "model_sha256": "5f6dde85558f18d6619cfc3f31ee14f9913a2d197d0203310d476232315fc443",
+      "png_sha256": "e6e5cff35ead7ea43fb52ceb97fab6e4f49601e98cf1cc738d8460172f0f5c42",
+      "receipt": "docs/studio-pixels.json",
+      "regenerated_by_ci_stage": "specialty",
+      "rom_sha256": "f4b44eaeadd42e7a420b86629e58ef5b5575c65a615b51e5b8806de59fff030f",
+      "title": "Imagine building CAT in layers",
+      "zoom": {
+        "file": "docs/captures/readme/4x/studio/cat.png",
+        "height": 960,
+        "png_sha256": "f692c7d4ea48503c2ac3cd00e51484fce67b3174b7d4b82b5df41f838c989960",
+        "width": 1024
+      }
+    },
     {
       "file": "docs/captures/imagine/cat.png",
       "model_sha256": "3824b3ce7827e5799504553c3ca92eda04fe94a32b0de6aead3be01cfeaec209",

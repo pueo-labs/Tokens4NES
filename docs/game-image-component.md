@@ -4,6 +4,8 @@ In *Dusk Field Notes*, you take a field glass to an alley or a twilight sky and 
 
 ## Build and replay
 
+The playtest kit uses the [layered model](studio.md). The two reference prints below use the original model. Both variants accept text through the same decoder interface.
+
 From the repository root, use the same decoder directory as the [Imagine cartridge](imagine.md). To reproduce the baseline model and the two game prints, run
 
 ```sh

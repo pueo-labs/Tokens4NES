@@ -61,10 +61,20 @@ pub(super) fn check_picture(n: &NesState, img: &imagine::learn::Picture) -> Resu
         [15, 9, 25, 41, 15, 10, 26, 42, 15, 9, 41, 57, 15, 25, 42, 48],
         [15, 1, 17, 33, 15, 2, 18, 34, 15, 12, 44, 49, 15, 17, 33, 48],
     ];
+    let inks = if img.layered {
+        [
+            [15, 6, 22, 54, 15, 6, 38, 54, 15, 6, 38, 55, 15, 6, 38, 48],
+            [15, 7, 39, 55, 15, 7, 39, 56, 15, 7, 39, 55, 15, 7, 39, 48],
+            [15, 9, 41, 57, 15, 9, 41, 58, 15, 9, 42, 57, 15, 9, 42, 48],
+            [15, 2, 33, 49, 15, 2, 33, 50, 15, 2, 44, 49, 15, 2, 33, 48],
+        ]
+    } else {
+        INKS
+    };
     for index in 0..16 {
         let color = match (index >= 8, img.second) {
-            (true, Some(second)) => INKS[second][index - 8],
-            _ => INKS[img.first][index],
+            (true, Some(second)) => inks[second][index - 8],
+            _ => inks[img.first][index],
         };
         if n.palette[index] != color {
             return Err(format!("wrong PPU ink at {index}"));
@@ -134,12 +144,20 @@ pub fn verify(root: &Path, model: &Path, dest: Option<&Path>) -> Result<(), Stri
         .map(crate::run_directory::RunDirectory::create)
         .transpose()?;
     let mut cases = Vec::new();
+    if imagine::layered(&bytes) {
+        check_passes(&rom, &bytes)?;
+    }
     let examples = examples(&rom, &bytes, staged.as_ref().map(|s| s.0.as_path()))?;
     let routes = book_routes(&rom, &bytes, staged.as_ref().map(|s| s.0.as_path()))?;
     let magic = magic_route(&rom, &bytes, staged.as_ref().map(|s| s.0.as_path()))?;
     let mut remix_distance = 0;
     let mut pair_pixels = None;
-    for prompt in include_str!("../../../../test/imagine/panel.txt").lines() {
+    let extra = if imagine::layered(&bytes) {
+        include_str!("../../../../test/imagine/layers.txt")
+    } else {
+        ""
+    };
+    for prompt in include_str!("../../../../test/imagine/panel.txt").lines().chain(extra.lines()) {
         let mut n = NesState::from_bytes(&rom, RunConfig::default())?;
         step(&mut n, 0, 40)?;
         type_text(&mut n, prompt)?;
@@ -254,7 +272,7 @@ fn check_scene(
             return Err(format!("{noun} disappeared during reduction"));
         }
         for (i, v) in mass.into_iter().enumerate() {
-            target[(top + i / 16) * 32 + left + i % 16] = (v + 2) >> 2;
+            target[(top + i / 16) * 32 + left + i % 16] = if p.layered { v.div_ceil(4) } else { (v + 2) >> 2 };
         }
         Ok(())
     };
@@ -518,7 +536,7 @@ fn magic_route(
                 body[j / 64 * 16 + j % 32 / 2] += v;
             }
             for v in &mut body {
-                *v = (*v + 2) / 4;
+                *v = if p.layered { v.div_ceil(4) } else { (*v + 2) / 4 };
             }
             let anchor = (0..16)
                 .rev()
@@ -600,4 +618,65 @@ fn magic_route(
         return Err("bonus controls leaked into free draw".into());
     }
     Ok(result)
+}
+
+// Read back the actual scratch planes. The final nametable alone cannot
+// tell whether the contour or the fill pass first lost a feature.
+fn check_passes(rom: &[u8], weights: &[u8]) -> Result<(), String> {
+    use imagine::learn::{render, sketch};
+    for text in [
+        "CAT",
+        "SOFT FUR CAT",
+        "WIDE FOX",
+        "TALL FOX",
+        "STRIPED CAT",
+        "SPOTTED ZXQ VORTEX",
+        "CAT  ",
+        "   ",
+    ] {
+        let mut n = NesState::from_bytes(rom, RunConfig::default())?;
+        step(&mut n, 0, 40)?;
+        type_text(&mut n, text)?;
+        tap(&mut n, 16)?;
+        let start = n.frame_count;
+        let (raw, _) = sketch(weights, text, 0);
+        let mut extents = [0u8; 128];
+        extents[..32].fill(32);
+        extents[64..96].fill(32);
+        for (i, &v) in raw.iter().enumerate() {
+            if v < 2 {
+                continue;
+            }
+            let (x, y) = (i % 32, i / 32);
+            extents[x] = extents[x].min(y as u8);
+            extents[32 + x] = y as u8;
+            extents[64 + y] = extents[64 + y].min(x as u8);
+            extents[96 + y] = x as u8;
+        }
+        for page in [4, 12, 20] {
+            while n.ram[0x17] != page {
+                if n.frame_count - start > 350 || n.ram[0x10] != 1 {
+                    return Err(format!("{text} missed paint pass {page}"));
+                }
+                step(&mut n, 0, 1)?;
+            }
+            let ok = match page {
+                4 => n.prg_ram[0x800..0xc00] == raw,
+                12 => n.prg_ram[..128] == extents,
+                _ => {
+                    let unscaled = text
+                        .strip_prefix("TALL ")
+                        .or_else(|| text.strip_prefix("WIDE "))
+                        .unwrap_or(text);
+                    n.prg_ram[0x400..0x800] == render(weights, unscaled, 0).0
+                }
+            };
+            if !ok {
+                return Err(format!("{text} diverged at paint pass {page}"));
+            }
+        }
+        wait(&mut n)?;
+        check_picture(&n, &imagine::learn::picture(weights, text, 0))?;
+    }
+    Ok(())
 }

@@ -117,7 +117,7 @@ fn build_kit(out: &Path, force: bool) -> Result<Manifest, String> {
     crate::ci::fetch_pinned(crate::ci::CMUDICT_URL, &dict, crate::ci::CMUDICT_BYTES, crate::voice_model::DIGEST, 90)?;
     let work = RunDirectory::create(inputs)?;
     let decoder = work.0.join("decoder");
-    verb(&["imagine", "train", &drawings.display().to_string(), &decoder.display().to_string()])?;
+    verb(&["imagine", "illustrate", &drawings.display().to_string(), &decoder.display().to_string()])?;
     for t in IMAGE_TARGETS {
         verb(&["build", "--target", t, "--image-model", &decoder.display().to_string(), "--out-dir", "build", "--force"])?;
     }

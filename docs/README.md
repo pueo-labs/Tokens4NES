@@ -27,7 +27,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - [NES student experiment](nes-student.md): training commands, held-out results and the faster authored control.
 - [Public-text student](external-student.md): a student trained from a public dataset and built into a cartridge.
 - [Repeatable model refinement](model-refinement.md): checkpoint selection on development cases before the held-out test.
-- [Imagine](imagine.md) and [pixel model refinement](imagine-refinement.md): the free-text drawing cartridge, its thirteen-prompt panel and five training recipes.
+- [Imagine Studio](studio.md), [the original decoder](imagine.md) and the [five training recipes](imagine-refinement.md) cover drawing from text on the NES.
 - [Pip's Radio Booth](voice-booth.md) and [voice coverage](voice-coverage.md): the learned pronunciation model, its APU synthesizer and phoneme coverage.
 - [Tin Roof Rally](tin-roof-rally.md): a compact learned partner policy in a doubles game.
 - [Idea Forge](idea-forge.md): game idea cards from authored blocks, six deterministic critics, revisions and a custom title model on the console, with T2 card parity on both boards, timings and baselines.
