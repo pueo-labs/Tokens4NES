@@ -53,12 +53,14 @@ The [SNES kit work](https://github.com/pueo-labs/tokens4snes/commit/5fc97ba) inf
 
 ## Assistant and custom models
 
-This is planned work for one title. The first useful version should answer a typed calculation with the model off. The [SNES contact plan](https://github.com/pueo-labs/tokens4snes/issues/205) shares the same conversation tests. Each console has its own controls, art, memory budget and cartridge checks.
+This is planned work for one title. Open straight into a conversation with Nib as the general assistant. Let the player type freely, start another chat or talk to Mara. Keep the Viking theme in the characters, colors and details around the text. The player chooses the topic.
+
+Borrow the [T4S Chat keyboard and reply layout](https://github.com/pueo-labs/tokens4snes/blob/dd11993/docs/models/chat-v1.md). Collapse the keyboard for reading, keep the question visible and give long replies more rows. While a reply runs, a small landscape can move and Nib can react to real steps. Show progress and Stop. Keep tools immediate and let the player read earlier messages during a wait. The [SNES contact plan](https://github.com/pueo-labs/tokens4snes/issues/205) uses Rune as the general assistant and shares the same conversation tests.
 
 | Order | Work | What a controller replay must show |
 | --- | --- | --- |
-| 1 | [Plain assistant](https://github.com/pueo-labs/Tokens4NES/issues/129) | Type SIX TIMES NINE or choose the calculator directly. Check the operands and see 54. A lookup cites its card. An unknown question gets an honest refusal. |
-| 2 | [Independent conversations](https://github.com/pueo-labs/Tokens4NES/issues/137) | Plain, Nib and Mara each keep the draft, cursor, last exchange, note and last confirmed number for this session. Switch away mid-edit and return. DOUBLE THAT gives the scribe 108. Mara asks which number. Share a corrected pier note explicitly and verify that later edits stay private. Rune takes the scribe role on SNES. |
+| 1 | [General assistant](https://github.com/pueo-labs/Tokens4NES/issues/129) | With the model off, type SIX TIMES NINE or choose the calculator directly. Check the operands and see 54. A lookup cites its card. An unknown question gets an honest refusal. |
+| 2 | [Independent conversations](https://github.com/pueo-labs/Tokens4NES/issues/137) | Keep a draft, cursor, last exchange, note and last confirmed number per conversation. Switch away mid-edit and return. DOUBLE THAT gives Nib 108. A fresh chat asks which number. Share a corrected pet name explicitly and verify that later edits stay private. |
 | 3 | [Rust tool selector and native calls](https://github.com/pueo-labs/Tokens4NES/issues/138) | Compare direct selection, rules and a trained selector on the same requests. The model proposes a tool. The 6502 checks ordered arguments and computes the answer. Canceling discards pending results. Changes to notes and sharing require a player action. |
 | 4 | [Custom conversation student](https://github.com/pueo-labs/Tokens4NES/issues/139) | Train a separate CPU candidate, verify its run, pack it and check the displayed answer against its source. Fit the active thread and reply within 84 positions. Compare stock, authored and learned replies on held-out families. Keep the stock checkpoint unchanged. |
 
