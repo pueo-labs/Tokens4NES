@@ -53,7 +53,7 @@ The [SNES kit work](https://github.com/pueo-labs/tokens4snes/commit/5fc97ba) inf
 
 ## Assistant and custom models
 
-This is planned work for one title. Open straight into a conversation with Nib as the general assistant. Let the player type freely, start another chat or talk to Mara. Keep the Viking theme in the characters, colors and details around the text. The player chooses the topic.
+The [Saga Chat preview](docs/saga-chat.md) supports typed arithmetic and written replies with the model off. The remaining plan is for one title. Open straight into a conversation with Nib as the general assistant. Let the player type freely, start another chat or talk to Mara. Keep the Viking theme in the characters, colors and details around the text. The player chooses the topic.
 
 Borrow the [T4S Chat keyboard and reply layout](https://github.com/pueo-labs/tokens4snes/blob/dd11993/docs/models/chat-v1.md). Collapse the keyboard for reading, keep the question visible and give long replies more rows. While a reply runs, a small landscape can move and Nib can react to real steps. Show progress and Stop. Keep tools immediate and let the player read earlier messages during a wait. The [SNES contact plan](https://github.com/pueo-labs/tokens4snes/issues/205) uses Rune as the general assistant and shares the same conversation tests.
 

@@ -252,7 +252,7 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
         entry["zoom"] = zoom(out, name, &png)?;
     }
     let mut gallery = Vec::new();
-    for folder in ["", "game-art", "tile-study", "transfer", "voice-booth", "idea-forge", "imagine",
+    for folder in ["", "game-art", "tile-study", "transfer", "voice-booth", "idea-forge", "imagine", "saga",
                    "studio", "studio-prints", "imagine-refinement", "game-components", "companion/studio", "companion/desk", "companion/imagine"] {
         let base = root.join("docs/captures").join(folder);
         for item in fs::read_dir(base).map_err(|e| e.to_string())? {

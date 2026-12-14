@@ -83,6 +83,8 @@ cargo t4n ci local --no-mesen
 | Notice Board, Museum, Comet Dispatch and more | `notice-board`, `museum`, `comet-dispatch`, ... | Kit reference games; Notice Board is the editable starter | [Kit guide](docs/kit-guide.md) |
 | Stock terminal and Agent Studio | `stock-sxrom`, `stock-mmc5`, `pi-harness` | Types a prompt on the controller and runs `stories260K` | [Postcards and Studio](docs/captures.md#stock-postcards-and-studio-lookup) |
 
+[Saga Chat](docs/saga-chat.md) is a separate, model-off interface preview. Try the controller keyboard, switch between Nib and Mara and ask the cartridge to double its last calculation.
+
 Every build target, with TURTLE, Low Water, Prompt Painter, Signal Voice, Intermission Club and Nowhere AM: [platform overview](docs/overview.md#every-cartridge-build).
 
 For a faster first reply in Midnight Desk or Low Water, try a [fixed prompt build](docs/architecture.md#fixed-prompt-builds).

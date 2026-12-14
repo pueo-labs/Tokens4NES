@@ -1,0 +1,32 @@
+# Saga Chat
+
+Try a conversation with Nib, switch to Mara and come back to an unfinished question. This is an **interface preview with the model off**. The keyboard accepts free typing. The cartridge recognizes a small set of phrases and computes arithmetic in 6502 code. The dialogue is written. Unknown phrases get a refusal.
+
+| Edit | Calculate | Switch chats | Resume and send |
+| --- | --- | --- | --- |
+| [![Editing SIX TIMES NINE on the pad](captures/saga/question.png)](captures/readme/4x/gallery/saga/question.png) | [![Nib offers to double 54](captures/saga/reply.png)](captures/readme/4x/gallery/saga/reply.png) | [![Mara greets the player](captures/saga/mara.png)](captures/readme/4x/gallery/saga/mara.png) | [![Nib doubles the previous answer to 108](captures/saga/follow-up.png)](captures/readme/4x/gallery/saga/follow-up.png) |
+
+## Try it
+
+With the Rust CLI, ca65 and ld65 installed, choose a new directory and run this from the checkout.
+
+```sh
+cargo t4n chat-preview build/saga
+```
+
+Open `build/saga/Saga.nes`. The separate preview needs no model files. It sits outside the 28-cartridge playtest kit.
+
+1. Press Start to load HELLO and Start again to send it. A takes the action under the mountains. B brings the last message back for editing.
+2. Press A for a new message and Start twice to try SIX TIMES NINE. Nib gets 54. Press A to prepare DOUBLE THAT.
+3. Press Select to switch to Mara. Say hello with Start twice. Select returns to Nib with DOUBLE THAT still in the editor. Start sends it and Nib gets 108. Each conversation remembers its own last successful calculation.
+4. For a fresh calculation, press B to edit, erase with B, then use the D-pad and A to type `12+7` or `6X9`. Try `TELL ME A CAT FACT` followed by `WHY?`. The underscore key types a space.
+
+A draft holds 26 characters. For typed math, enter one or two digits on each side of + or X without spaces. Answers fit 0 through 255. Out-of-range answers leave the last successful result intact. Reset clears both conversations.
+
+## How it works
+
+The [cartridge](../examples/saga_chat/chat.inc) uses polled vblank. Select [exchanges the active record](../examples/saga_chat/contacts.inc) with the other contact's record in CPU RAM. Each has a 26-byte draft and 16 bytes of state. The scene builder packs the mountain strip into at most 128 background tiles. Nib and Mara reuse their original artwork. The moving star is decorative.
+
+The [Rust checks](../tools/tokens4nes-cli/src/nes_emu/saga.rs) assemble an MMC1 image, check its header and reset vectors, send actual button inputs and read the resulting screen text. They exercise keyboard wrapping, the input limit, edits, isolation between speakers, arithmetic boundaries, missing context and an expired follow-up. CI compares the four native frames above and verifies their 4x views.
+
+The [SNES keyboard and adaptive reply window](https://github.com/pueo-labs/tokens4snes/blob/dd11993/docs/models/chat-v1.md) informed the switch from writing to reading. The NES preview shows one exchange per speaker. [Conversation history and real waits](https://github.com/pueo-labs/Tokens4NES/issues/137), [learned tool selection](https://github.com/pueo-labs/Tokens4NES/issues/138) and [a conversation model](https://github.com/pueo-labs/Tokens4NES/issues/139) remain open.

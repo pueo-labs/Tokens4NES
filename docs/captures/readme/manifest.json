@@ -859,6 +859,30 @@
       "width": 1024
     },
     {
+      "file": "docs/captures/readme/4x/gallery/saga/follow-up.png",
+      "height": 960,
+      "png_sha256": "6aa8a244af0023a6325f522e110ba4d366bff694cca5fbed78972118f6c1ef0d",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/saga/mara.png",
+      "height": 960,
+      "png_sha256": "daeeac75a1f20e1caa7901b7fef5c5062448b50949d00772699529378b758c48",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/saga/question.png",
+      "height": 960,
+      "png_sha256": "3e8b7911a7415cc799d5bec8127b834efec002c3b581957700570434aaabbaae",
+      "width": 1024
+    },
+    {
+      "file": "docs/captures/readme/4x/gallery/saga/reply.png",
+      "height": 960,
+      "png_sha256": "833809b0474bb73056aeb7fc344e24f40f2992f7eb7186ec5a0ebd0e1c207682",
+      "width": 1024
+    },
+    {
       "file": "docs/captures/readme/4x/gallery/signal_chat_sxrom.png",
       "height": 960,
       "png_sha256": "fb3d2796b7b2f6a661cff3ef5ad9aa0473db4d5e22dc9158adfb8818ff59f7ec",

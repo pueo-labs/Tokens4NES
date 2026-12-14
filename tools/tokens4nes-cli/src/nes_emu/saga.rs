@@ -1,0 +1,262 @@
+//! Reproducible controller study for chat UI and arithmetic, separate from the
+//! release kit and all model parity claims.
+use super::PadSession;
+use crate::run_directory::RunDirectory;
+use std::fs;
+use std::path::Path;
+fn landscape(stage: &Path) -> Result<(), String> {
+    let mut tiles = vec![];
+    let mut map = vec![];
+    for y in 0..6 {
+        for x in 0..32 {
+            let mut t = [0u8; 16];
+            for dy in 0..8 {
+                for dx in 0..8 {
+                    let (i, j) = (x * 8 + dx, y * 8 + dy);
+                    let mut c = 0;
+                    let peaks: [(i32, i32); 8] = [
+                        (0, 21),
+                        (36, 9),
+                        (61, 19),
+                        (91, 26),
+                        (157, 27),
+                        (195, 12),
+                        (219, 19),
+                        (249, 6),
+                    ];
+                    for (k, (a, b)) in peaks.into_iter().enumerate() {
+                        let d = i - a;
+                        let h = b + d.abs() * 3 / 5 + (i * 23 / 4) % 2;
+                        if j >= h {
+                            c = if j - h < 3 && j < b + 7 {
+                                3
+                            } else if d < 0 || j - h < 2 {
+                                2
+                            } else {
+                                1
+                            };
+                        }
+                        if k == 0 && c == 0 && (i * 11 + j * 79) % 173 == 0 {
+                            c = 2;
+                        }
+                    }
+                    let moon = (i - 128) * (i - 128) + (j - 15) * (j - 15);
+                    if moon < 58 {
+                        c = 3;
+                    }
+                    let bank = 36 + (i / 12 % 5) - (i - 128).abs() / 15;
+                    if j >= bank {
+                        c = 1;
+                    }
+                    for (tx, ty) in [
+                        (9, 13),
+                        (20, 29),
+                        (54, 23),
+                        (75, 32),
+                        (174, 27),
+                        (201, 21),
+                        (212, 30),
+                        (231, 11),
+                        (244, 25),
+                    ] {
+                        let h = j - ty;
+                        if (0..32).contains(&h)
+                            && (i - tx).abs() <= ((h % 7) * 2 + h / 2) / 4
+                            && j < bank + 2
+                        {
+                            c = 0;
+                        }
+                    }
+                    if j > 40 {
+                        c = 0;
+                    }
+                    if c & 1 != 0 {
+                        t[dy as usize] |= 128 >> dx
+                    }
+                    if c & 2 != 0 {
+                        t[dy as usize + 8] |= 128 >> dx
+                    }
+                }
+            }
+            let k = tiles.iter().position(|a| a == &t).unwrap_or_else(|| {
+                tiles.push(t);
+                tiles.len() - 1
+            });
+            if k >= 128 {
+                return Err("Saga scenery exceeds 128 background tiles".into());
+            }
+            map.push(128 + k as u8);
+        }
+    }
+    let mut chr = tiles.concat();
+    chr.resize(2048, 0);
+    fs::write(stage.join("saga_sky.chr"), chr)
+        .and_then(|_| fs::write(stage.join("saga_sky.map"), map))
+        .map_err(|e| e.to_string())
+}
+
+fn line(pad: &PadSession, row: usize, expected: &str) -> Result<(), String> {
+    let offset = row * 32 + 2;
+    let actual = &pad.0.nametable[offset..offset + 28];
+    if !actual.starts_with(expected.as_bytes())
+        || actual[expected.len()..].iter().any(|&v| v != 0 && v != 32)
+    {
+        return Err(format!(
+            "Saga frame {} row {row}: expected {expected:?}, got {:?}",
+            pad.frame(),
+            String::from_utf8_lossy(actual)
+        ));
+    }
+    Ok(())
+}
+
+fn replay(rom: &[u8], gallery: &Path) -> Result<(), String> {
+    let mut pad = PadSession::open(rom)?;
+    let tap = |pad: &mut PadSession, key: u8| {
+        pad.advance(key, 2)?;
+        pad.advance(0, 8)
+    };
+    pad.advance(0, 48)?;
+    let capture = |pad: &PadSession, name: &str| {
+        fs::write(gallery.join(format!("{name}.png")), pad.screen()?).map_err(|e| e.to_string())
+    };
+    // Send a greeting, then load the next suggestion. Leave the follow-up
+    // unsent while asking the other contact to double a number she lacks.
+    for key in [16, 16, 128, 16] {
+        tap(&mut pad, key)?;
+    }
+    line(&pad, 5, "SIX TIMES NINE_")?;
+    capture(&pad, "question")?;
+    tap(&mut pad, 16)?;
+    line(&pad, 10, "I GET 54.")?;
+    capture(&pad, "reply")?;
+    tap(&mut pad, 128)?;
+    tap(&mut pad, 32)?;
+    line(&pad, 5, "_")?;
+    tap(&mut pad, 16)?;
+    tap(&mut pad, 16)?;
+    line(&pad, 10, "HEY THERE. I'M MARA.")?;
+    capture(&pad, "mara")?;
+    tap(&mut pad, 128)?;
+    let mut cursor = 0;
+    type_line(&mut pad, &mut cursor, "DOUBLE THAT")?;
+    tap(&mut pad, 16)?;
+    line(&pad, 10, "WHAT SHOULD I DOUBLE?")?;
+    tap(&mut pad, 32)?;
+    line(&pad, 5, "DOUBLE THAT_")?;
+    tap(&mut pad, 16)?;
+    line(&pad, 10, "I GET 108.")?;
+    capture(&pad, "follow-up")?;
+    tap(&mut pad, 32)?;
+    line(&pad, 10, "WHAT SHOULD I DOUBLE?")?;
+
+    // Exercise the real keyboard, including column and row wrap. B restores
+    // the sent line for editing. Clear it by hand before the next request.
+    let mut pad = PadSession::open(rom)?;
+    pad.advance(0, 48)?;
+    let mut cursor = 0;
+    for (prompt, answer) in [
+        ("DOUBLE THAT", "WHAT SHOULD I DOUBLE?"),
+        ("0X9", "I GET 0."),
+        ("12+7", "I GET 19."),
+        ("99+99", "I GET 198."),
+        ("17X15", "I GET 255."),
+        ("16X16", "THAT'S OVER MY 255 LIMIT."),
+        ("8+", "I CAN'T ANSWER THAT YET."),
+        ("6X9", "I GET 54."),
+        ("DOUBLE THAT", "I GET 108."),
+        ("TELL ME A CAT FACT", "A CAT'S WHISKERS HELP IT"),
+        ("WHY?", "THEY PICK UP TINY SHIFTS"),
+        ("HELLO", "HI! I'M NIB."),
+        ("WHY?", "WHY WHAT? ASK A CAT FACT."),
+    ] {
+        type_line(&mut pad, &mut cursor, prompt)?;
+        tap(&mut pad, 16)?;
+        line(&pad, 5, prompt)?;
+        line(&pad, 10, answer)?;
+        tap(&mut pad, 64)?;
+        line(&pad, 5, &format!("{prompt}_"))?;
+        for _ in prompt.bytes() {
+            tap(&mut pad, 64)?;
+        }
+        line(&pad, 5, "_")?;
+    }
+    type_line(&mut pad, &mut cursor, "ABCDEFGHIJKLMNOPQRSTUVWXYZ!")?;
+    line(&pad, 5, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_")?;
+    println!(
+        "Saga Chat controller checks passed through frame {} (model off)",
+        pad.frame()
+    );
+    Ok(())
+}
+
+fn type_line(pad: &mut PadSession, cursor: &mut usize, text: &str) -> Result<(), String> {
+    let keys = b"QWERTYUIOPASDFGHJKL ZXCVBNM?+!1234567890";
+    for ch in text.bytes() {
+        let target = keys.iter().position(|&b| b == ch).ok_or("missing key")?;
+        while *cursor != target {
+            let (delta, mask) = match (target + 40 - *cursor) % 40 {
+                6..=20 => (10, 4),
+                21..=34 => (30, 8),
+                35..=39 => (39, 2),
+                _ => (1, 1),
+            };
+            pad.advance(mask, 2)?;
+            pad.advance(0, 8)?;
+            *cursor = (*cursor + delta) % 40;
+        }
+        pad.advance(128, 2)?;
+        pad.advance(0, 8)?;
+    }
+    Ok(())
+}
+
+fn stage(dir: &Path) -> Result<(), String> {
+    let tables = dir.join("tables");
+    fs::create_dir(&tables).map_err(|e| e.to_string())?;
+    landscape(&tables)?;
+    let root = std::env::current_dir().map_err(|e| e.to_string())?;
+    let info = crate::assemble_layout(
+        &root,
+        "saga",
+        dir,
+        dir,
+        ("examples/saga_chat/rom.s", "cfg/sxrom.cfg", "Saga.nes"),
+    )?;
+    let rom = dir.join("Saga.nes");
+    if !crate::preflight::run_preflight(&rom, Some(&dir.join("saga.map")), None)?.passed {
+        return Err("Saga preview preflight failed".into());
+    }
+    let gallery = dir.join("frames");
+    fs::create_dir(&gallery).map_err(|e| e.to_string())?;
+    replay(&fs::read(rom).map_err(|e| e.to_string())?, &gallery)?;
+    println!("Saga Chat SXROM SHA-256 {}", info.rom_sha256);
+    Ok(())
+}
+
+pub(crate) fn check() -> Result<(), String> {
+    let work = RunDirectory::create(&std::env::temp_dir())?;
+    stage(&work.0)?;
+    crate::ci::same_tree(Path::new("docs/captures/saga"), &work.0.join("frames"))
+}
+
+pub(crate) fn build(dest: &Path) -> Result<(), String> {
+    if dest.try_exists().map_err(|e| e.to_string())? {
+        return Err("chat-preview needs a fresh output directory".into());
+    }
+    let parent = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let work = RunDirectory::create(parent)?;
+    stage(&work.0)?;
+    let out = work.0.join("verified");
+    fs::create_dir(&out).map_err(|e| e.to_string())?;
+    for file in ["Saga.nes", "saga.map", "frames"] {
+        fs::rename(work.0.join(file), out.join(file)).map_err(|e| e.to_string())?;
+    }
+    fs::rename(&out, dest).map_err(|e| format!("publish {}: {e}", dest.display()))?;
+    println!("Open {}", dest.join("Saga.nes").display());
+    Ok(())
+}

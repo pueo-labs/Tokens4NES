@@ -451,6 +451,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             same_json("docs/eval-receipts.json", &receipt)?;
             verb(&["game-maker", "create", "--idea", "Starlight Harbor", "--name", "ci_gm_smoke", "--genre", "cozy", "--voice", "--sram", "--provider", "mock", "--out", "build/ci_gm_smoke", "--force"])?;
             external_starter(&scratch.0)?;
+            crate::nes_emu::saga::check()?;
             verb(&["scene-check"])?;
             verb(&["starter-check"])?;
             fs::remove_dir_all("build/ci_gm_smoke").map_err(|e| format!("remove build/ci_gm_smoke: {e}"))
@@ -870,7 +871,7 @@ fn tree(root: &Path) -> Result<Vec<(PathBuf, bool)>, String> {
 
 /// Recursive comparison like `diff -qr`: the same entries on both sides and
 /// byte-identical files. Lists every difference, with detail for the first.
-fn same_tree(expected: &Path, actual: &Path) -> Result<(), String> {
+pub(crate) fn same_tree(expected: &Path, actual: &Path) -> Result<(), String> {
     let (a, b) = (tree(expected)?, tree(actual)?);
     let mut problems = Vec::new();
     for (p, dir) in &a {

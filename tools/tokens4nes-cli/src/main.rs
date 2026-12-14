@@ -130,6 +130,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   kit       Run Waves 10-11 Notice Board, Museum & Comet Dispatch suite
   player <notice_board|comet_dispatch> [--pace]  Use a local controller session
   shots     <rom.nes> <script.txt> <out-dir>  Drive any cartridge from a pad script and save native frames
+  chat-preview <new-dir>    Build and replay the model-off Saga Chat interface study
   captures  readme [--out <dir>]
             Regenerate the README screenshots and manifest.json from build/ ROMs (docs/captures/readme)
   docs-links  Check every relative link, anchor and image in the project Markdown (no network)
@@ -923,7 +924,11 @@ fn assemble_target(repo_root: &Path, target: &str, out_dir: &Path) -> Result<nes
 /// Assemble with `stage` (a directory holding its own `tables/`) searched first,
 /// so a cartridge built on a custom model links that model's banks.
 fn assemble_target_in(repo_root: &Path, target: &str, out_dir: &Path, stage: &Path) -> Result<nes2::Nes2Report, String> {
-    let (src_rel, cfg_rel, rom_name) = target_spec(target)?;
+    assemble_layout(repo_root, target, out_dir, stage, target_spec(target)?)
+}
+
+fn assemble_layout(repo_root: &Path, target: &str, out_dir: &Path, stage: &Path,
+    (src_rel, cfg_rel, rom_name): (&str, &str, &str)) -> Result<nes2::Nes2Report, String> {
     fs::create_dir_all(out_dir).map_err(|e| format!("mkdir {}: {}", out_dir.display(), e))?;
     let out_rom = out_dir.join(rom_name);
     let out_obj = out_dir.join(format!("{}.o", target));
@@ -1520,6 +1525,10 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
             let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
             scene_profile::run(&root)
         }
+        "chat-preview" => match &args[1..] {
+            [dest] => nes_emu::saga::build(Path::new(dest)),
+            _ => Err("usage: chat-preview <new-dir>".into()),
+        },
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)
@@ -1542,6 +1551,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 verify::verify_midnight_signal(&root, &tables, caps)?;
                 verify::verify_kit_games(&root, &tables, caps)?;
                 starter_checks::run(&root, &model, &tok)?;
+                nes_emu::saga::check()?;
                 scene_profile::run(&root)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;
