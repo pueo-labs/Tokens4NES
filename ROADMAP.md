@@ -8,6 +8,7 @@ Tokens4NES is a reference platform for machine learning on the NES, with example
 
 - 28 cartridge builds (twenty-one titles) on MMC1 (SXROM) and MMC5 (EWROM), with T0 kernel, T1 layer and T2 token parity on both mappers and the T3 float fidelity gate ([verification](docs/verification.md)).
 - The stock `stories260K` runtime and kit, students trained from local or public text, the Imagine picture decoder, the Pip pronunciation model, the Tin Roof Rally partner policy and token-conditioned music edits.
+- The [Rust foundry](docs/nes-student.md) trains and resumes CPU students. `foundry verify-run` checks a completed run and exports a model card. The [refinement study](docs/model-refinement.md) compares candidates before opening the test split.
 - Nib, the wait companion that acts out the model's real steps ([wait companion](docs/wait-companion.md)), Idea Forge phase 1 with on-console title drafting ([Idea Forge](docs/idea-forge.md)), and battery save galleries with host export and import ([save format](docs/save-format.md)).
 - The cycle cost model, graphics representation ceiling and stroke rasterizer timing that start the console-native model work ([cost model](docs/cost-model.md), [graphics ceiling](docs/graphics-ceiling.md), [stroke rasterizer](docs/stroke-raster.md)).
 - CI with pinned actions and toolchains, a one-command flash-cart playtest kit, README screenshots regenerated and compared byte for byte, and a no-network link check ([contributing](CONTRIBUTING.md)).
@@ -17,12 +18,13 @@ Tokens4NES is a reference platform for machine learning on the NES, with example
 - [Low Water Night Run](docs/low-water.md) has four playable deliveries on both boards. Expand the authored chapter and observe how players learn the three actions before comparing optional recollections ([#128](https://github.com/pueo-labs/Tokens4NES/issues/128)).
 
 - Console-native graphics with a fast mode and a quality mode ([#77](https://github.com/pueo-labs/Tokens4NES/issues/77)) and language models shaped for the console ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)), both on hardware-sized training.
+- [One assistant cartridge](#assistant-and-custom-models) with direct tools, optional contacts and a separate conversation model experiment. Midnight Desk keeps its radio format.
 - Idea Forge phase 2: build one of its cards into a new example cartridge with the game maker ([#82](https://github.com/pueo-labs/Tokens4NES/issues/82)).
 - Power-on hardening ([#107](https://github.com/pueo-labs/Tokens4NES/issues/107)), evaluation rigor ([#86](https://github.com/pueo-labs/Tokens4NES/issues/86)), APU speech ([#85](https://github.com/pueo-labs/Tokens4NES/issues/85)), region qualification ([#79](https://github.com/pueo-labs/Tokens4NES/issues/79)) and wider playtest coverage ([#50](https://github.com/pueo-labs/Tokens4NES/issues/50)).
 
 **Deferred.**
 
-- Custom models that need GPU-scale training or study, tracked as issues labeled [`later`](https://github.com/pueo-labs/Tokens4NES/issues?q=is%3Aissue+is%3Aopen+label%3Alater) (#108, #109, #112).
+- Custom models that need GPU-scale training or study, tracked as issues labeled [`later`](https://github.com/pueo-labs/Tokens4NES/issues?q=is%3Aissue+is%3Aopen+label%3Alater). CPU experiments can proceed using the evaluation registry from #112.
 - Speedrun and route tools on games a user supplies: the last stage on this roadmap. Phase 1 groundwork exists (completion from a cold start on this repository's cartridges, [speedrun toolset](docs/speedrun-toolset.md), [#83](https://github.com/pueo-labs/Tokens4NES/issues/83)); more mappers and route optimization come later.
 - The physical NTSC board proof ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)). It gates only real-hardware claims; emulator work continues meanwhile.
 
@@ -41,13 +43,26 @@ Use this queue for new work. The earlier tables below preserve the original desi
 | 95 | Playability (#50, #62, #1). [Comet Dispatch](docs/playtest-guide.md#comet-dispatch-comet_dispatch_sxrom) covers eight outcomes and retries. [Recovery checks](docs/verification.md#can-the-player-act-again) cover 34 routes on 19 builds, plus boot chords on all 28. Extend to more mid-game states. Check Story Lab onboarding and Second Shift continuity against an on-time rules mix. |
 | 96 | Idea Forge phase 2 (#82). Round-trip the card and QR payload, build a selected game through the maker and replay a full authored and live route. |
 | 97 | Region and language (#79). [NTSC title clocks and timing refusals](docs/verification.md#region-and-language) cover three Midnight Signal builds. Include PAL elapsed time, music pitch, OAM deadlines and Japanese input. Publish only tested combinations. |
-| 98 | Console students (#78, #1). Generalize packing and tokenizer tests on CPU. Compare game jobs at equal board cost against stock and authored controls. Keep the reference checkpoint intact. |
+| 98 | Console students (#78, #1). Generalize packing and tokenizer tests on CPU. Compare game jobs at equal board cost against stock and authored controls. Use the [assistant and custom models](#assistant-and-custom-models) sequence for the first chat experiments before the deferred studies. |
 | 99 | Deferred model studies (#109, #108). Use the frozen evaluation registry from #112. Compare equal-cost designs, then test longer context against truncation. Require two cache wraps on both boards before adopting a ring. |
 | 100 | Deferred routing (#83). Start with owned fixtures, verify cold replays independently and keep ROMs local. Separate completion, optimization and tool-assisted records. |
 
 Physical proof (#3, #1) is a separate release gate once a candidate is stable. Record board, chip, image digest and controller observations. Flash-cart and emulator receipts stay separate.
 
 The [SNES kit work](https://github.com/pueo-labs/tokens4snes/commit/5fc97ba) informs Wave 89. Its [prefix implementation](https://github.com/pueo-labs/tokens4snes/blob/9ed3fc8/tools/tokens4snes-cli/src/prefix.rs) reruns the final prompt token for logits. Check that boundary explicitly on NES and budget 6502 copies and mapper switches. The [SNES picture planner](https://github.com/pueo-labs/tokens4snes/pull/114) gives Wave 93 a way to score scene layout separately from rendering.
+
+## Assistant and custom models
+
+This is planned work for one title. The first useful version should answer a typed calculation with the model off. The [SNES contact plan](https://github.com/pueo-labs/tokens4snes/issues/205) shares the same conversation tests. Each console has its own controls, art, memory budget and cartridge checks.
+
+| Order | Work | What a controller replay must show |
+| --- | --- | --- |
+| 1 | [Plain assistant](https://github.com/pueo-labs/Tokens4NES/issues/129) | Type SIX TIMES NINE or choose the calculator directly. Check the operands and see 54. A lookup cites its card. An unknown question gets an honest refusal. |
+| 2 | [Independent conversations](https://github.com/pueo-labs/Tokens4NES/issues/137) | Plain, Nib and Mara each keep the draft, cursor, last exchange, note and last confirmed number for this session. Switch away mid-edit and return. DOUBLE THAT gives the scribe 108. Mara asks which number. Share a corrected pier note explicitly and verify that later edits stay private. Rune takes the scribe role on SNES. |
+| 3 | [Rust tool selector and native calls](https://github.com/pueo-labs/Tokens4NES/issues/138) | Compare direct selection, rules and a trained selector on the same requests. The model proposes a tool. The 6502 checks ordered arguments and computes the answer. Canceling discards pending results. Changes to notes and sharing require a player action. |
+| 4 | [Custom conversation student](https://github.com/pueo-labs/Tokens4NES/issues/139) | Train a separate CPU candidate, verify its run, pack it and check the displayed answer against its source. Fit the active thread and reply within 84 positions. Compare stock, authored and learned replies on held-out families. Keep the stock checkpoint unchanged. |
+
+The [SNES selector trials](https://github.com/pueo-labs/tokens4snes/blob/dd11993/docs/models/tool-intent.md) showed that recognizing intent could still lead to a wrong call. Score tool choice, argument order, exact results, refusals and false calls separately. Use the shared examples for regression. Freeze separate evaluation families before training. Record ROM and RAM use, input length, first visible answer, cancellation and parity in the Rust NES emulator and MesenCE. Keep a learned route experimental until it beats the controls at equal cartridge cost without increasing false calls.
 
 ## Original direction
 

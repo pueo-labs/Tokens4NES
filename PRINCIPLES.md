@@ -15,7 +15,6 @@
 - Learning during play. The console runs inference only; training happens on the development computer.
 - Retraining or modifying the stock reference. `stories260K` stays as published so the parity receipts keep meaning the same thing.
 - Custom models that need GPU-scale training for now. They are deferred and tracked as issues labeled `later`.
-- A chat assistant. It writes tiny stories, slowly, and that is the point.
 - Speed records for their own sake. elya-nes is faster with a model designed for the console; Tokens4NES reports speed only beside its parity status, and judges its own console models by evals against the stock reference and authored controls.
 - Any compute in the cartridge beyond the mapper ASIC.
 - Emulator-only shortcuts that would not run on hardware (relying on emulator RAM sizes, unbuilt mapper wirings or timing that real boards do not have).
