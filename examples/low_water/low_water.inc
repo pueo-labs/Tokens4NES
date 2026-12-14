@@ -34,6 +34,10 @@ ZP_LW_SPOKE     = $BD   ; bitmask of villagers spoken to after decision
 ZP_LW_ARM       = $BE   ; 1 = START pressed once; the next START erases progress
 
 LW_RING         = $0280 ; 64-byte ASCII ring buffer ($0280-$02BF)
+LW_RUN          = $BF
+LW_CARGO        = $02D2
+LW_MISS         = $02D3
+LW_CHIME        = $02D4
 
 reset_handler:
     sei
@@ -158,6 +162,13 @@ lw_main:
     sta ZP_LW_PAD_NEW
     pla
     tax
+    ldy LW_RUN
+    bne :+
+    cmp #8
+    bne @walk
+:
+    jmp lw_cross_input
+@walk:
 
     ; Any button other than START disarms a pending erase and restores the hint.
     and #$10
@@ -270,13 +281,7 @@ lw_main:
     jmp lw_main
 @gate_b:
     lda #2
-    sta ZP_LW_DECISION
-    jsr lw_sfx_gate
-    jsr lw_sram_save
-    lda ZP_LW_DIRTY
-    ora #$3D
-    sta ZP_LW_DIRTY
-    jmp lw_main
+    bne lw_gate
 
 @chk_a:
     txa
@@ -288,7 +293,7 @@ lw_main:
     cmp #2
     beq @choose_ferry
     cmp #3
-    beq @inn_rumor
+    beq lw_inn_rumor
     ; Dock (0) or Gardens (1): record villager conversation bit & refresh reaction
     tax
     lda ZP_LW_DECISION
@@ -307,7 +312,11 @@ lw_main:
 @choose_ferry:
     ; A at Tide Gate: choose Option 1 = DIVERT FOR FERRY!
     lda #1
+lw_gate:
     sta ZP_LW_DECISION
+    lda ZP_LW_SPOKE
+    and #$FB
+    sta ZP_LW_SPOKE
     jsr lw_sfx_gate
     jsr lw_sram_save
     lda ZP_LW_DIRTY
@@ -315,7 +324,7 @@ lw_main:
     sta ZP_LW_DIRTY
     jmp lw_main
 
-@inn_rumor:
+lw_inn_rumor:
     jsr lw_sfx_talk
     jsr lw_start_inn_rumor
     jmp lw_main
@@ -728,8 +737,17 @@ lw_read_record:
     cmp #TOKENS4NES_ABI_VER
     bne @bad
     lda PRG_SAVE_HDR+6,x
-    and #$3C
+    and #$38
     bne @bad
+    lda PRG_SAVE_HDR+6,x
+    and #4
+    beq :+
+    lda PRG_SAVE_HDR+4,x
+    beq @bad
+    lda PRG_SAVE_HDR+6,x
+    and #$40
+    beq @bad
+:
     lda PRG_SAVE_HDR+6,x
     and #$C0
     cmp #$80
@@ -794,6 +812,16 @@ nmi_handler:
     ora ZP_LW_PAD_NEW
     sta ZP_LW_PAD_NEW
 @np:
+    lda LW_CHIME
+    beq :+
+    dec LW_CHIME
+    bne :+
+    jsr lw_history_index
+    lda lw_notes,x
+    sta APU_SQ1_LO
+    lda #$19
+    sta APU_SQ1_HI
+:
 .ifdef FOUNDRY_STUDENT
     ; Poll this frame's pad before committing a completed draft to the display.
     lda LW_POST
@@ -861,6 +889,7 @@ nmi_handler:
     dex
     bne @cl
     stx ZP_LW_COL                   ; X reached zero at the end of the clear
+    jsr lw_channel
     jmp @done
 
     ; P3a: Dynamic Village Skyline Lower Row ($20C2) + Labels ($2142) (< 1,350 cyc)
@@ -1040,6 +1069,38 @@ nmi_handler:
     sta PPUADDR
     lda #$A2
     sta PPUADDR
+    ldx LW_RUN
+    beq @village
+    lda #<lw_offer
+    ldy #>lw_offer
+    cpx #3
+    bcc @route
+    lda #<lw_team
+    ldy #>lw_team
+    ldx LW_MISS
+    beq @route
+    lda #<lw_retry
+    ldy #>lw_retry
+@route:
+    sta ZP_LW_PTR
+    sty ZP_LW_PTR+1
+    jmp @put_dlg
+@village:
+    lda ZP_LW_SPOKE
+    and #4
+    beq @ordinary_talk
+    lda ZP_LW_LOC
+    cmp #2
+    bcs @ordinary_talk
+    lda #<lw_jar
+    ldy #>lw_jar
+    ldx ZP_LW_DECISION
+    cpx #1
+    beq @route
+    lda #<lw_socks
+    ldy #>lw_socks
+    bne @route
+@ordinary_talk:
     lda ZP_LW_LOC
     cmp #2
     bcs @base
@@ -1143,6 +1204,20 @@ nmi_handler:
     sta PPUADDR
     lda #$02
     sta PPUADDR
+    lda LW_RUN
+    beq :+
+    lda #<lw_cost
+    ldx #>lw_cost
+    ldy LW_RUN
+    cpy #3
+    bcc @actions
+    lda #<lw_tools
+    ldx #>lw_tools
+@actions:
+    sta ZP_LW_PTR
+    stx ZP_LW_PTR+1
+    jmp @mp
+:
     lda ZP_LW_MODEL_ON
     bne @mo
     lda #<str_lw_moff
@@ -1164,6 +1239,15 @@ nmi_handler:
     sta PPUADDR
     lda #<str_lw_ctrl
     ldx #>str_lw_ctrl
+    ldy ZP_LW_DECISION
+    beq :+
+    lda #<lw_home
+    ldx #>lw_home
+    ldy LW_RUN
+    beq :+
+    lda #<lw_exit
+    ldx #>lw_exit
+:
     ldy ZP_LW_ARM
     beq :+
     lda #<str_lw_erase
@@ -1185,6 +1269,8 @@ nmi_handler:
     lda ZP_LW_DIRTY
     and #$BF
     sta ZP_LW_DIRTY
+    jsr lw_cross_story
+    bcs @draw_story
     lda ZP_LW_SPOKE
     and #3
     tax
@@ -1227,6 +1313,7 @@ nmi_handler:
     sta ZP_LW_PTR
     lda lw_story_hi,x
     sta ZP_LW_PTR+1
+@draw_story:
     bit PPUSTATUS
     lda #$21
     sta PPUADDR
@@ -1509,12 +1596,12 @@ lw_dlg_hi:
     .byte >d_gt0, >d_gt1, >d_gt2
     .byte >d_in0, >d_in1, >d_in2
 
-d_dk0:     .byte "FERRYMAN: THE TIDE IS LOW.  ", 0
+d_dk0:     .byte "KIT: I COUNT SHOES IN PAIRS.", 0
 d_dk1:     .byte "FERRYMAN: YOU SAVED MY RUN! ", 0
 d_dk1_wit: .byte "FERRYMAN: YOU KEPT YOUR WORD", 0
 d_dk2:     .byte "FERRYMAN: BOAT STUCK IN MUD.", 0
 
-d_gd0:     .byte "KEEPER: SALT WILL RUIN BEDS!", 0
+d_gd0:     .byte "NELL: SALT IN MY SEED JARS! ", 0
 d_gd1:     .byte "KEEPER: SALT BURNT THE BEDS.", 0
 d_gd2:     .byte "KEEPER: YOU SAVED THE SEEDS!", 0
 d_gd2_wit: .byte "KEEPER: JUST AS YOU PROMISED", 0
@@ -1558,8 +1645,51 @@ str_lw_moff:     .byte "GOSSIP: QUIET (SEL:LIVE)    ", 0
 str_lw_ctrl:     .byte "L/R:WALK A:TALK B:LAMP/GATE ", 0
 str_lw_erase:    .byte "START AGAIN = ERASE VILLAGE ", 0
 
+; A two-tile boat moves past the three shoals under the current hazard.
+; Always clear the sail row when leaving, even on a mid-run retreat.
+lw_channel:
+    lda #$22
+    sta PPUADDR
+    lda #$82
+    sta PPUADDR
+    ldx #26
+    lda #$20
+    ldy LW_RUN
+    cpy #3
+    bcc :+
+    lda #$A1
+:
+    sta PPUDATA
+    dex
+    bne :-
+    cpy #3
+    bcc @done
+    lda #$22
+    sta PPUADDR
+    lda lw_station-3,y
+    sta PPUADDR
+    lda #$C4
+    sta PPUDATA
+    lda #$C5
+    sta PPUDATA
+    lda #$22
+    sta PPUADDR
+    lda lw_station-3,y
+    clc
+    adc #32
+    sta PPUADDR
+    lda #$C6
+    sta PPUDATA
+    lda #$C7
+    sta PPUDATA
+@done:
+    rts
+lw_station: .byte $65,$6E,$77,$77,$6E,$65
+
 .include "src/runtime/tokens4nes_rt_bundle.inc"
 
 .ifdef BAKED_PREFIX
 .include "src/runtime/prefix.inc"
 .endif
+
+.include "examples/low_water/crossing.inc"

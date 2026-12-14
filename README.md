@@ -76,6 +76,7 @@ cargo t4n ci local --no-mesen
 | Pip's Radio Booth | `voice-booth` | Speaks a typed line through the 2A03 with a moving mouth | [Voice booth](docs/voice-booth.md) |
 | Pulse Deck and Second Shift | `pulse-deck`, `second-shift` | Edits the harmony of a live dance loop | [Music replay](docs/music-replay.md) |
 | Tin Roof Rally | `tin-roof` | Plays your doubles partner | [Tin Roof Rally](docs/tin-roof-rally.md) |
+| Low Water Village | `low-water`, `low-water-mmc5` | Remembers your gate and lamp choices for an optional inn rumor | [Play Night Run](docs/low-water.md) |
 | Idea Forge | `idea-forge`, `idea-forge-mmc5` | Drafts a title for each of ten game idea cards that authored blocks and six critics build | [Idea Forge](docs/idea-forge.md) |
 | Midnight Desk | `signal-chat`, `signal-chat-mmc5` | Answers as a radio host while Nib shows each step | [Wait companion](docs/wait-companion.md) |
 | Harbor Signal and Dusk Field Notes | `game-speech`, `game-image` | Speech and picture components linked into independent games | [Game components](docs/game-components.md) |

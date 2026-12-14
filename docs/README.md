@@ -35,6 +35,8 @@ Every page in this folder, grouped by what you want to do. The [project README](
 
 ## Games and kit
 
+- [Low Water Village](low-water.md) follows a night crossing from the tide gate to a saved ending.
+
 - [Designing games with a model on the console](model-game-design.md): worked examples, hardware tradeoffs and tests for whether the model improves play.
 - [Choose a model for a game](game-components.md): playable examples, actual bank costs and integration contracts.
 - [Harbor Signal speech component](game-speech-component.md) and [Dusk Field Notes picture component](game-image-component.md): the reusable speech reader and picture decoder linked into independent games.

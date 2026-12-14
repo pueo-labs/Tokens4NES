@@ -1702,9 +1702,9 @@
       "file": "docs/captures/readme/low-water.png",
       "frame": 260,
       "height": 240,
-      "png_sha256": "0f58f82049b48be70bba8f38f42cf0cfdc49d28e05d1293e22ef8bcb6b010c45",
+      "png_sha256": "3d24a6b0d7914e55bf15797a6bd19d5ac566ed16a0b327b960587e7f0d6e6571",
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "973207514353690b34b83429687d8a5d92c4db76835aae9a740be18aa0a5dfda",
+      "rom_sha256": "1057e34b6bb6767af96bd9fccdba473040b8ce4139a6624a667e828e2f6b3cb8",
       "script": [
         "wait 220",
         "hold R 2",
@@ -1715,7 +1715,7 @@
       "zoom": {
         "file": "docs/captures/readme/4x/low-water.png",
         "height": 960,
-        "png_sha256": "2f8a1462c3dd4ef447b8ca5cfb72dd11208125e48c4726ff0cd0d699ad44b6c7",
+        "png_sha256": "0df7b04144cb9ee1b4d49e5d405dc9c1a0088087a4e5f3f7194dbfb3302db381",
         "width": 1024
       }
     },
@@ -1805,12 +1805,95 @@
   ],
   "village_endings": [
     {
+      "file": "docs/captures/readme/night-choice.png",
+      "frame": 290,
+      "height": 240,
+      "png_sha256": "573dc939ddf3aca8755f8511fa7a572c85399ba5a2ed9fad4f086be4c8e2e5ca",
+      "rom": "low_water_sxrom.nes",
+      "rom_sha256": "1057e34b6bb6767af96bd9fccdba473040b8ce4139a6624a667e828e2f6b3cb8",
+      "script": [
+        "wait 220",
+        "tap s",
+        "tap A",
+        "tap R",
+        "tap A",
+        "tap R",
+        "tap A",
+        "tap U"
+      ],
+      "title": "Low Water: lend the ferry lamp or take the long way",
+      "width": 256,
+      "zoom": {
+        "file": "docs/captures/readme/4x/night-choice.png",
+        "height": 960,
+        "png_sha256": "69cf70eedfe3834e11d130965161eb655aa6f3dc1da0bcb0afcd3697bf7ffd51",
+        "width": 1024
+      }
+    },
+    {
+      "file": "docs/captures/readme/night-skiff.png",
+      "frame": 300,
+      "height": 240,
+      "png_sha256": "cd16f4529c5be4fe281127700915fe850dee82d5ebb93b9d82659a396b5d471d",
+      "rom": "low_water_sxrom.nes",
+      "rom_sha256": "1057e34b6bb6767af96bd9fccdba473040b8ce4139a6624a667e828e2f6b3cb8",
+      "script": [
+        "wait 220",
+        "tap s",
+        "tap A",
+        "tap R",
+        "tap A",
+        "tap R",
+        "tap A",
+        "tap U",
+        "tap B"
+      ],
+      "title": "Low Water: the skiff slips from its post",
+      "width": 256,
+      "zoom": {
+        "file": "docs/captures/readme/4x/night-skiff.png",
+        "height": 960,
+        "png_sha256": "a1ec76a9da11221137a68b22d1bcdd455d8ff4a6d7f36cd5f99e0121b94068c5",
+        "width": 1024
+      }
+    },
+    {
+      "file": "docs/captures/readme/night-home.png",
+      "frame": 340,
+      "height": 240,
+      "png_sha256": "b9604bf82b83d50c4075db82e03ea1b91170b9ecd46a196ca2cadb97efa097a1",
+      "rom": "low_water_mmc5.nes",
+      "rom_sha256": "58b5535a654c214475cbb94507776e904068a19ed1a57c9cc2e6d5e5d4c2d425",
+      "script": [
+        "wait 220",
+        "tap s",
+        "tap A",
+        "tap R",
+        "tap A",
+        "tap R",
+        "tap B",
+        "tap U",
+        "tap A",
+        "tap R",
+        "tap B",
+        "wait 20"
+      ],
+      "title": "Low Water: Kit counts six wet socks",
+      "width": 256,
+      "zoom": {
+        "file": "docs/captures/readme/4x/night-home.png",
+        "height": 960,
+        "png_sha256": "e4dfdea5f0ec601b71595b38041372dd0ff5ab0b5e6f7709e851246d037ff43d",
+        "width": 1024
+      }
+    },
+    {
       "file": "docs/captures/readme/seed-jar.png",
       "frame": 310,
       "height": 240,
-      "png_sha256": "8762d99e059962fe556661c8091ff0d60c88fa665ec83bcd0d0d1d5a558f6702",
+      "png_sha256": "4a751da0058ac15b063922005c539a67f386145521dd3d39f0f7b3390ce8636c",
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "973207514353690b34b83429687d8a5d92c4db76835aae9a740be18aa0a5dfda",
+      "rom_sha256": "1057e34b6bb6767af96bd9fccdba473040b8ce4139a6624a667e828e2f6b3cb8",
       "script": [
         "wait 220",
         "tap A",
@@ -1827,7 +1910,7 @@
       "zoom": {
         "file": "docs/captures/readme/4x/seed-jar.png",
         "height": 960,
-        "png_sha256": "92a572bc3f53c806ed37f57bfe039ca9708f0517b792e58be1d674c5b8e87b85",
+        "png_sha256": "c0526acb8ccac4f48751ab0a807becee315d7e763c64034a2fd5cdd2332d2e40",
         "width": 1024
       }
     },
@@ -1835,9 +1918,9 @@
       "file": "docs/captures/readme/footpath.png",
       "frame": 320,
       "height": 240,
-      "png_sha256": "9a13a619e5cc9d5d694a5b5172b8fd4ecc24bd4f3ea11fb08e6693b403f77e35",
+      "png_sha256": "33b0cba8d7593f4f585306d1053e075ee14a83c7f5efa4bc274a04eb810d8733",
       "rom": "low_water_mmc5.nes",
-      "rom_sha256": "12faa8d2e65cffd84a8711b95be3ea2fd282acdd316c6f632c2242b4d1c7cb43",
+      "rom_sha256": "58b5535a654c214475cbb94507776e904068a19ed1a57c9cc2e6d5e5d4c2d425",
       "script": [
         "wait 220",
         "tap A",
@@ -1855,7 +1938,7 @@
       "zoom": {
         "file": "docs/captures/readme/4x/footpath.png",
         "height": 960,
-        "png_sha256": "0b9e254becf48b5c0520eee886eec75276b18860db92e8ab31512722fa6afe43",
+        "png_sha256": "701163dfd186bc7d9a6ae516495c231f523cf3487ecbc5f44ede3726843d7f0d",
         "width": 1024
       }
     }

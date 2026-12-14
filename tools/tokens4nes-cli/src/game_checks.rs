@@ -1231,8 +1231,64 @@ fn check_village_story(rom: &Path) -> Result<(), String> {
     }
     Ok(())
 }
+fn check_night_run(rom: &Path) -> Result<(), String> {
+    let mut tones = BTreeSet::new();
+    let mut maps = BTreeSet::new();
+    for (gate, choice, moves, flags, line, note) in [
+        (128, 64, &[64, 128, 1][..], 0x47, "HALF A JAR", 0x7d),
+        (128, 128, &[128, 1][..], 0xc7, "ROWED HOME BY EAR", 0x52),
+        (64, 64, &[128, 1, 64][..], 0xc7, "WALKED UNTIL DAWN", 0xe1),
+        (64, 128, &[1, 64][..], 0x47, "SOWED HALF A ROW", 0xbe),
+    ] {
+        let mut taps = vec![(210,32), (230,128), (250,1), (270,128), (290,1), (310,gate)];
+        let before = play(rom, &taps, 330, None)?;
+        taps.extend([(340,8), (360,choice), (380,2)]);
+        let retry = play(rom, &taps, 440, None)?;
+        let mut leave = taps.clone();
+        leave.push((450,4));
+        let back = play(rom, &leave, 480, None)?;
+        if !String::from_utf8_lossy(&retry.nametable[..960]).contains("TRY THAT AGAIN")
+            || retry.cpu_ram[0xbf] == 0 || back.cpu_ram[0xbf] != 0
+            || before.nametable != back.nametable
+            || before.prg_ram != back.prg_ram || retry.prg_ram != before.prg_ram
+        {
+            return Err(format!("{}: retry or retreat changed the village", rom.display()));
+        }
+        for (i, &key) in moves.iter().enumerate() {
+            taps.push((460 + 20 * i as u32, key));
+        }
+        let end = run_nes_rom(rom, RunConfig {
+            pad_events: taps.iter().flat_map(|&(f, k)| [(f, k), (f + 2, 0)]).collect(),
+            max_frames: 550,
+            record_apu: true,
+            ..Default::default()
+        })?;
+        let cold = play(rom, &[], 220, Some(end.prg_ram.clone()))?;
+        for result in [&end, &cold] {
+            if result.cpu_ram[0xbd] != flags || result.cpu_ram[0xb2] != 0
+                || result.cpu_ram[0xbf] != 0 || result.saw_busy || !result.tokens.is_empty()
+                || result.max_nmi_cyc > NTSC_VBLANK_BUDGET
+                || !String::from_utf8_lossy(&result.nametable[0x1e2..0x23e]).contains(line)
+            {
+                return Err(format!("{}: night run missing {line}, flags {:02x}",rom.display(),result.cpu_ram[0xbd]));
+            }
+        }
+        let last = end.apu_writes.iter().rev().find(|w| w.1 == 0x4002).map(|w| w.2);
+        if last != Some(note) || !tones.insert(note) || !maps.insert(cold.nametable[160..224].to_vec()) {
+            return Err(format!("{}: night run {line} map or chime mismatch {last:?}",rom.display()));
+        }
+        let moved = play(rom, &[(210,64)], 240, Some(end.prg_ram))?;
+        if moved.cpu_ram[0xbd] & 4 != 0 {
+            return Err("old delivery survived changing the lamp".into());
+        }
+    }
+    println!("{}: four night crossings, retry, retreat, maps, chimes and reloads passed",rom.display());
+    Ok(())
+}
+
 pub fn check_village(root: &Path, model: &mut IntTransformer) -> Result<(), String> {
     for mapper in ["sxrom", "mmc5"] {
+        check_night_run(&root.join(format!("build/low_water_{mapper}.nes")))?;
         check_village_story(&root.join(format!("build/low_water_{mapper}.nes")))?;
     }
     let rom = root.join("build/low_water_sxrom.nes");

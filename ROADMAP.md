@@ -14,6 +14,8 @@ Tokens4NES is a reference platform for machine learning on the NES, with example
 
 **Next.**
 
+- [Low Water Night Run](docs/low-water.md) has four playable deliveries on both boards. Expand the authored chapter and observe how players learn the three actions before comparing optional recollections ([#128](https://github.com/pueo-labs/Tokens4NES/issues/128)).
+
 - Console-native graphics with a fast mode and a quality mode ([#77](https://github.com/pueo-labs/Tokens4NES/issues/77)) and language models shaped for the console ([#78](https://github.com/pueo-labs/Tokens4NES/issues/78)), both on hardware-sized training.
 - Idea Forge phase 2: build one of its cards into a new example cartridge with the game maker ([#82](https://github.com/pueo-labs/Tokens4NES/issues/82)).
 - Power-on hardening ([#107](https://github.com/pueo-labs/Tokens4NES/issues/107)), evaluation rigor ([#86](https://github.com/pueo-labs/Tokens4NES/issues/86)), APU speech ([#85](https://github.com/pueo-labs/Tokens4NES/issues/85)), region qualification ([#79](https://github.com/pueo-labs/Tokens4NES/issues/79)) and wider playtest coverage ([#50](https://github.com/pueo-labs/Tokens4NES/issues/50)).

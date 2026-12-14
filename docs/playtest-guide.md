@@ -103,7 +103,7 @@ Try: Compare a live set with a scripted one, and try the quick written set.
 ### Low Water Village (`low_water_sxrom`, `_mmc5`)
 A village walk where your choices shape the evening rumor.
 
-Controls: Walk with Left/Right. A talks, or chooses the ferry at the gate. B places the lamp, or chooses the seed beds at the gate. At the inn, A asks for the evening rumor. Select switches live and quiet gossip. Start twice in a row erases the village.
+Controls: Walk with Left/Right. A talks, or chooses the ferry at the gate. B places the lamp, or chooses the seed beds at the gate. After the gate, Up starts a night run. A lends the lamp and B keeps it. A braces, Right relays, B anchors and Down retreats. At the inn, A asks for the evening rumor. Select switches live and quiet gossip. Start twice in a row erases the village.
 
 Try: Check that the evening rumor reflects your choices and that one Start press only warns. Power off and on to check the village remembers.
 

@@ -1,0 +1,38 @@
+# Quiet gossip. Hear both promises before choosing the ferry.
+wait 220
+tap s
+wait 90
+tap A
+wait 130
+tap R
+wait 130
+tap A
+wait 150
+tap R
+wait 150
+tap A
+wait 168
+shot gate
+# Kit keeps the lamp. Take the dark route to Nell.
+tap U
+wait 210
+shot offer
+tap B
+wait 180
+shot skiff
+# A bad brace, then Anchor, Brace, Relay.
+tap A
+wait 126
+shot retry
+tap B
+wait 180
+shot wave
+tap A
+wait 180
+shot jar
+tap R
+wait 240
+shot home
+tap L
+wait 230
+shot dock

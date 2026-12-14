@@ -180,6 +180,24 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
     let mut endings = Vec::new();
     for scene in [
         Scene {
+            file: "night-choice.png",
+            title: "Low Water: lend the ferry lamp or take the long way",
+            rom: "low_water_sxrom.nes",
+            script: &["wait 220", "tap s", "tap A", "tap R", "tap A", "tap R", "tap A", "tap U"],
+        },
+        Scene {
+            file: "night-skiff.png",
+            title: "Low Water: the skiff slips from its post",
+            rom: "low_water_sxrom.nes",
+            script: &["wait 220", "tap s", "tap A", "tap R", "tap A", "tap R", "tap A", "tap U", "tap B"],
+        },
+        Scene {
+            file: "night-home.png",
+            title: "Low Water: Kit counts six wet socks",
+            rom: "low_water_mmc5.nes",
+            script: &["wait 220", "tap s", "tap A", "tap R", "tap A", "tap R", "tap B", "tap U", "tap A", "tap R", "tap B", "wait 20"],
+        },
+        Scene {
             file: "seed-jar.png",
             title: "Low Water: a last jar of dry seed",
             rom: "low_water_sxrom.nes",
