@@ -455,9 +455,7 @@ impl NesState {
     }
 
     fn from_bytes(raw: &[u8], cfg: RunConfig) -> Result<Self, String> {
-        if raw.len() < 16 || &raw[0..4] != b"NES\x1a" {
-            return Err("invalid NES header".to_string());
-        }
+        crate::nes2::require_ntsc(raw)?;
         let mapper = (raw[6] >> 4) | (raw[7] & 0xF0);
         if mapper != 0 && mapper != 1 && mapper != 5 {
             return Err(format!(

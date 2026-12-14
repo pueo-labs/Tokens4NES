@@ -331,6 +331,39 @@ fn fuzz_kit_routes(root: &Path, json: bool) -> Result<(usize, usize), String> {
     Ok((totals.values().map(|(cases, _)| *cases).sum(), seen.len()))
 }
 
+fn check_title_clocks(root: &Path, json: bool) -> Result<Vec<serde_json::Value>, String> {
+    let mut rows = Vec::new();
+    for (suffix, locale, mapper) in [("sxrom", "en", 1), ("mmc5", "en", 5), ("ja_sxrom", "ja", 1)] {
+        let path = root.join(format!("build/midnight_signal_{suffix}.nes"));
+        let raw = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let report = crate::nes2::verify_nes2_bytes(suffix, &raw)?;
+        if !report.supported_profile || report.mapper != mapper {
+            return Err(format!("unexpected board or timing for {suffix}"));
+        }
+        // Discard the partial power-on frame. Measure between PPU events,
+        // independent of the CPU instruction crossing either boundary.
+        let result = crate::nes_emu::run_nes_image(&raw, RunConfig { max_frames: 601, record_apu: true, ..Default::default() })?;
+        let starts = &result.frame_starts;
+        if starts.len() != 601 || starts.windows(2).any(|w| !matches!(w[1] - w[0], 29780 | 29781)) {
+            return Err(format!("{suffix}: expected 600 complete NTSC frames"));
+        }
+        let cycles = starts[600] - starts[0];
+        // At most 300 odd-frame skips, one dot each, three dots per CPU cycle.
+        if !(17_868_300..=17_868_400).contains(&cycles) {
+            return Err(format!("{suffix}: unexpected NTSC clock span {cycles}"));
+        }
+        let seconds = cycles as f64 / crate::nes_emu::NTSC_CLOCK_HZ;
+        if !json {
+            println!("  [PASS] {locale} {suffix} NTSC title: 600 frames, {cycles} cycles, {seconds:.6} s");
+        }
+        rows.push(serde_json::json!({
+            "rom_sha256":report.rom_sha256, "locale":locale, "mapper":mapper, "region":report.region,
+            "frames":600, "cycles":cycles, "emulated_seconds":seconds
+        }));
+    }
+    Ok(rows)
+}
+
 pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
     let ms_rom = repo_root.join("build/midnight_signal_sxrom.nes");
     if !ms_rom.exists() {
@@ -449,6 +482,7 @@ pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
     if nt_p.contains("CORRECTION FILED") || nt_p.contains("RAW ENTRY KEPT") {
         return Err("Planted missed-confirm control unexpectedly reached an ending!".to_string());
     }
+    let clocks = serde_json::Value::Array(check_title_clocks(repo_root, json)?);
     let (kit_cases, kit_routes) = fuzz_kit_routes(repo_root, json)?;
     if !json {
         println!("  [PASS] Planted-Failure Control (omitted Act-2 confirm): accurately rejected as incomplete");
@@ -458,7 +492,7 @@ pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
         );
     } else {
         println!(
-            "{{\"schema_version\":\"1.0\",\"command\":\"playtest\",\"status\":\"pass\",\"rom_sha256\":\"{}\",\"routes_verified\":4,\"kit_pad_variations\":{kit_cases},\"kit_routes_checked_with_three_seeds\":{kit_routes},\"tap_phases_verified\":{},\"dropped_edges\":0,\"planted_failure_caught\":true,\"worst_nmi_cyc\":{},\"host_sec\":{:.3}}}",
+            "{{\"schema_version\":\"1.0\",\"command\":\"playtest\",\"status\":\"pass\",\"rom_sha256\":\"{}\",\"routes_verified\":4,\"title_clocks\":{clocks},\"kit_pad_variations\":{kit_cases},\"kit_routes_checked_with_three_seeds\":{kit_routes},\"tap_phases_verified\":{},\"dropped_edges\":0,\"planted_failure_caught\":true,\"worst_nmi_cyc\":{},\"host_sec\":{:.3}}}",
             rom_sha,
             taps_ok,
             worst_nmi,

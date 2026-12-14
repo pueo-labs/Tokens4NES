@@ -496,3 +496,16 @@ The independent MesenCE route checks the ending against the score for perfect an
 The [layered cartridge](studio.md) adds 38 controller prompts to the original 43. The Rust emulator checks the quantized sketch in cartridge RAM after page four, all row and column bounds after page twelve and the underpainting after page twenty. It tests these passes on eight inputs, including a description made of spaces. A separate host implementation casts rays instead of scanning for bounding coordinates. It checks the resulting background tiles, pattern bitplanes and color quadrants on all 81 prompts. See the [pixel receipt](studio-pixels.json) and [controller tests](../tools/tokens4nes-cli/src/nes_emu/pictures.rs).
 
 MesenCE checks the 256 visible tiles of CAT, four story scenes and a bonus transformation. On the layered build the bonus route reserves 48 additional frames after the moon scene for its two sets of three eight-step drawing passes. Both replay schedules require a finished page before every directional press. A wrong expected tile must still fail. The original decoder and refined comparison keep their own fixtures and schedule.
+
+### Region and language
+
+The verification clock is NTSC. Inspection reports the declared [NES 2.0 timing](https://www.nesdev.org/wiki/NES_2.0) even when unsupported. ROM preflight, Rust execution and the MesenCE staging step require byte 12 to be zero. The tests change that byte on both mapper profiles to PAL, multi-region, Dendy and a reserved-bit value. The Rust runner also rejects legacy iNES images marked PAL in byte 9.
+
+Run `cargo t4n playtest --json` after building the cartridges. Each `title_clocks` row records the ROM hash, language, mapper, declared region, CPU cycles and emulated seconds for Midnight Signal. The Rust core measures 600 whole frame intervals after the partial boot frame. Each spans 29,780 or 29,781 CPU cycles. At 341 dots per line, 262 lines per frame and up to 300 one-dot skips, the span must fall between 17,868,300 and 17,868,400 cycles.
+
+| Language | SXROM NTSC | EWROM NTSC | PAL |
+| --- | --- | --- | --- |
+| English | Title clock and story replay | Title clock and story replay | Unqualified |
+| Japanese | Title clock and story replay | No build | Unqualified |
+
+The independent story replays cover the same three builds. The clock measurement uses only the Rust core. PAL needs an independent timing run, audio and input checks, and separate OAM and display budgets. Physical board and connector checks remain open in both NTSC markets.

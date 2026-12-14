@@ -1592,6 +1592,35 @@ mod tests {
     }
 
     #[test]
+    fn timing_is_checked_before_execution_or_staging() {
+        let dir = env::temp_dir().join(format!("t4n-timing-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("ntsc.nes");
+        for mut rom in [make_valid_sxrom(), make_valid_mmc5()] {
+            for (byte, region) in [(1, "PAL"), (2, "Multi-region"), (3, "Dendy"), (4, "NTSC")] {
+                rom[12] = byte;
+                let report = nes2::verify_nes2_bytes("test", &rom).unwrap();
+                assert_eq!(report.region, region);
+                assert!(!report.supported_profile);
+                let error = nes_emu::machine::Machine::open(&rom, None).err().unwrap();
+                assert!(error.contains("byte 12"));
+                fs::write(&path, &rom).unwrap();
+                assert_eq!(mesen::stage_rom(&dir, &path).unwrap_err(), error);
+                let check = preflight::run_preflight(&path, None, None).unwrap();
+                assert!(!check.passed);
+                assert!(check.findings.iter().any(|f| f.message == error && f.status == preflight::RuleStatus::Fail));
+            }
+            rom[7] = 0;
+            rom[9] = 1;
+            assert!(nes2::require_ntsc(&rom).unwrap_err().contains("PAL"));
+            rom[9] = 0;
+            assert!(nes2::require_ntsc(&rom).is_ok());
+        }
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
     fn valid_sxrom_and_mmc5_pass() {
         let sx = nes2::verify_nes2_bytes("sx.nes", &make_valid_sxrom()).unwrap();
         assert!(sx.supported_profile);

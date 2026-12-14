@@ -100,7 +100,15 @@ pub fn run_preflight(
     let mut findings = Vec::new();
     let inspect = match verify_nes2_bytes(&rom_path.display().to_string(), &raw) {
         Ok(rep) => {
-            if rep.supported_profile {
+            if let Err(message) = crate::nes2::require_ntsc(&raw) {
+                findings.push(PreflightFinding {
+                    rule_id: "PF01_HEADER_PROFILE",
+                    status: RuleStatus::Fail,
+                    scope: format!("NES 2.0 timing ({})", rep.region),
+                    message,
+                    next_step: "Use a core qualified for the image timing".into(),
+                });
+            } else if rep.supported_profile {
                 findings.push(PreflightFinding {
                     rule_id: "PF01_HEADER_PROFILE",
                     status: RuleStatus::Pass,

@@ -121,6 +121,7 @@ fn read_case_result(
 
 pub(crate) fn stage_rom(cfg: &Path, rom: &Path) -> Result<(PathBuf, String), String> {
     let bytes = fs::read(rom).map_err(|e| format!("read {}: {e}", rom.display()))?;
+    crate::nes2::require_ntsc(&bytes)?;
     let hash = sha256_hex(&bytes);
     let path = cfg.join(format!("{hash}.nes"));
     fs::write(&path, bytes).map_err(|e| format!("stage {}: {e}", path.display()))?;
@@ -1270,7 +1271,11 @@ mod isolation_tests {
             let cfg = sandbox.0.join("portable");
             prepare_disposable_cfg(&cfg, &binary).unwrap();
             assert!(portable_command(&cfg).status().unwrap().success());
-            let result = run_mesen_case(&binary, &binary, Script::Verify, "token-only", &binary,
+            let rom = sandbox.0.join("fixture.nes");
+            let mut image = vec![0; 16 + 16384];
+            image[..8].copy_from_slice(b"NES\x1a\x01\x00\x00\x08");
+            fs::write(&rom, image).unwrap();
+            let result = run_mesen_case(&binary, &rom, Script::Verify, "token-only", &binary,
                 None, 2, 5, None, "fake", &sandbox.0.join("receipt"));
             // A process that never speaks the driver protocol cannot produce a verdict.
             assert!(result.err().unwrap().contains("MesenCE exited with code 0 at frame 0"));

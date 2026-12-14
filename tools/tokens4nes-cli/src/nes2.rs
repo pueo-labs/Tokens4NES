@@ -116,13 +116,7 @@ pub fn verify_nes2_bytes(label: &str, data: &[u8]) -> Result<Nes2Report, String>
     let chr_ram_bytes = decode_shift_size(hdr[11] & 0x0F)?;
     let chr_nvram_bytes = decode_shift_size((hdr[11] >> 4) & 0x0F)?;
 
-    let region = match hdr[12] & 0x03 {
-        0 => "NTSC",
-        1 => "PAL",
-        2 => "Multi-region",
-        3 => "Dendy",
-        _ => unreachable!(),
-    };
+    let region = timing_name(hdr[12]);
 
     let prg_offset = 16usize
         .checked_add(trainer_bytes)
@@ -212,6 +206,13 @@ pub fn verify_nes2_bytes(label: &str, data: &[u8]) -> Result<Nes2Report, String>
         }
     };
 
+    let timing_ok = match require_ntsc(hdr) {
+        Ok(()) => true,
+        Err(reason) => {
+            notes.push(reason);
+            false
+        }
+    };
     Ok(Nes2Report {
         schema_version: "1.0",
         path: label.to_string(),
@@ -233,9 +234,30 @@ pub fn verify_nes2_bytes(label: &str, data: &[u8]) -> Result<Nes2Report, String>
         prg_sha256,
         chr_sha256,
         sxrom_mirror_ok,
-        supported_profile,
+        supported_profile: supported_profile && timing_ok,
         notes,
     })
+}
+
+fn timing_name(byte: u8) -> &'static str {
+    ["NTSC", "PAL", "Multi-region", "Dendy"][usize::from(byte & 3)]
+}
+
+/// Inspection can describe other regions. Execution and verification have
+/// only one clock. Never infer the timing from a language or a filename.
+pub(crate) fn require_ntsc(raw: &[u8]) -> Result<(), String> {
+    if raw.len() < 16 || &raw[..4] != b"NES\x1a" {
+        return Err("invalid NES header".into());
+    }
+    match raw[7] & 0x0c {
+        8 if raw[12] != 0 => Err(format!(
+            "NTSC verification requires NES 2.0 byte 12 = 00, got {:02X} ({})",
+            raw[12], timing_name(raw[12])
+        )),
+        0 if raw[9] & 1 != 0 => Err("PAL iNES image cannot run under NTSC verification".into()),
+        0 | 8 => Ok(()),
+        _ => Err("unknown NES header format for NTSC verification".into()),
+    }
 }
 
 pub(crate) fn verify_sxrom_bytes(label: &str, bytes: &[u8]) -> Result<(), String> {
