@@ -1,0 +1,90 @@
+{
+  "schema": "tokens4nes.utility-replay.v1",
+  "title": "Field Tally",
+  "rom": "rom.s",
+  "cfg": "sxrom.cfg",
+  "preview_route": "save_and_reload",
+  "max_nmi_cycles": 2273,
+  "routes": [
+    {
+      "name": "value_change",
+      "max_frames": 260,
+      "sram_mode": "blank",
+      "pad_events": [
+        { "frame": 60, "mask": 128 },
+        { "frame": 62, "mask": 0 },
+        { "frame": 90, "mask": 8 },
+        { "frame": 92, "mask": 0 }
+      ],
+      "expect_contains": [
+        "FIELD TALLY",
+        "COUNT: 06",
+        "STATUS: FRESH TALLY"
+      ],
+      "expect_not_contains": [
+        "CLEAR? PRESS B AGAIN"
+      ]
+    },
+    {
+      "name": "clear_confirm",
+      "max_frames": 300,
+      "sram_mode": "blank",
+      "pad_events": [
+        { "frame": 60, "mask": 128 },
+        { "frame": 62, "mask": 0 },
+        { "frame": 90, "mask": 64 },
+        { "frame": 92, "mask": 0 },
+        { "frame": 130, "mask": 64 },
+        { "frame": 132, "mask": 0 }
+      ],
+      "expect_contains": [
+        "COUNT: 00",
+        "STATUS: TALLY CLEARED"
+      ],
+      "expect_not_contains": [
+        "COUNT: 01"
+      ]
+    },
+    {
+      "name": "save_and_reload",
+      "max_frames": 260,
+      "sram_mode": "blank",
+      "pad_events": [
+        { "frame": 60, "mask": 128 },
+        { "frame": 62, "mask": 0 },
+        { "frame": 90, "mask": 8 },
+        { "frame": 92, "mask": 0 },
+        { "frame": 120, "mask": 16 },
+        { "frame": 122, "mask": 0 }
+      ],
+      "expect_contains": [
+        "COUNT: 06",
+        "STATUS: SAVED BATTERY"
+      ],
+      "expect_sram_hex": {
+        "offset": 3968,
+        "bytes": "465430310601"
+      },
+      "cold_reload": {
+        "max_frames": 180,
+        "expect_contains": [
+          "COUNT: 06",
+          "STATUS: LOADED BATTERY"
+        ]
+      }
+    },
+    {
+      "name": "damaged_save_recovery",
+      "max_frames": 180,
+      "sram_mode": "garbage",
+      "pad_events": [],
+      "expect_contains": [
+        "COUNT: 00",
+        "STATUS: FRESH TALLY"
+      ],
+      "expect_not_contains": [
+        "LOADED BATTERY"
+      ]
+    }
+  ]
+}

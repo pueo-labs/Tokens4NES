@@ -43,6 +43,7 @@ mod transfer;
 mod synth_geometry;
 mod shots;
 mod readme_captures;
+mod utility_starter;
 mod docs_links;
 mod preflight;
 mod profiler;
@@ -1531,6 +1532,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
             [dest] => nes_emu::saga::build(Path::new(dest)),
             _ => Err("usage: chat-preview <new-dir>".into()),
         },
+        "utility-starter" => utility_starter::cmd(&args[1..]),
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)
@@ -1554,6 +1556,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 verify::verify_kit_games(&root, &tables, caps)?;
                 starter_checks::run(&root, &model, &tok)?;
                 nes_emu::saga::check()?;
+                utility_starter::check()?;
                 scene_profile::run(&root)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;

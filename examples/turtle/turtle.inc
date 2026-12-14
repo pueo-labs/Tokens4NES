@@ -228,7 +228,7 @@ tr_main:
     sta ZP_TR_MODEL_ON
     jsr tr_sram_save
     lda ZP_TR_DIRTY
-    ora #$10
+    ora #$50                        ; status ($10) + verified TR01 fact line ($40)
     sta ZP_TR_DIRTY
     jmp tr_main
 
@@ -365,7 +365,7 @@ tr_ponder_pond:
     sta ZP_TR_R_HEAD
     sta ZP_TR_R_TAIL
     lda ZP_TR_DIRTY
-    ora #$44                        ; clear journal row ($04) + draw TR01 fact line ($40)
+    ora #$04
     sta ZP_TR_DIRTY
 
     lda ZP_TR_MODEL_ON
@@ -423,6 +423,9 @@ tr_ponder_pond:
     rts
 
 @auth_thought:
+    lda ZP_TR_DIRTY
+    ora #$40                        ; draw verified TR01 fact line under authored thought
+    sta ZP_TR_DIRTY
     lda ZP_TR_TUCKED
     bne @auth_tuck
     lda #<str_tr_au0
@@ -723,7 +726,7 @@ tr_step_live:
     jsr tr_end_hop
     jsr tr_sram_save
     lda ZP_TR_DIRTY
-    ora #$10
+    ora #$50                        ; status ($10) + verified TR01 fact line ($40)
     sta ZP_TR_DIRTY
     jmp tr_main
 

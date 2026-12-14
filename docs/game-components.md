@@ -51,6 +51,8 @@ These are current gaps in the catalog, not committed plans:
 
 ## Integrate and measure
 
+If you want to start with a small model-off controller utility before adding any weights, see the [authored utility starter](utility-starter.md).
+
 1. Choose the game's required output and reserve its mapper banks, scratch RAM and APU or PPU time before adding the model. The examples give exact locations and entry points. [Speech contract](game-speech-component.md) and [image contract](game-image-component.md).
 2. Build the selected game with the corresponding verified dictionary or decoder. Run the matching console bench to compare the visible result with the host model and capture the game's own screen. The JSON records the ROM hash, linked payload, model identity and controller replay frames. [Console bench commands](console-bench.md).
 3. Check whether the model helps on the target content. For a playfield that depends on readable lettering or a thin court line, a learned tile vocabulary can discard those features even when it sees the original drawing. For a speaking character, listen to an audio-only sample alongside the phone-error measurements. [Native tile reconstruction study](native-tile-study.md), [speech and image model design](on-device-model-design.md) and [recorded audio](voice-booth.md).
