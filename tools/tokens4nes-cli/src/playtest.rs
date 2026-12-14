@@ -9,6 +9,7 @@
 //!     on Midnight Signal (MODEL OFF fastest legal Ending 1) and Comet Dispatch (score >= 30/30
 //!     constrained completion), with strict legality checks & wrong-ending/low-score rejects.
 
+mod recovery;
 use crate::nes2::sha256_hex;
 use crate::nes_emu::{run_nes_rom, RunConfig, NTSC_VBLANK_BUDGET};
 use std::collections::HashMap;
@@ -365,6 +366,7 @@ fn check_title_clocks(root: &Path, json: bool) -> Result<Vec<serde_json::Value>,
 }
 
 pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
+    let recovery = serde_json::Value::Array(recovery::verify(repo_root, json)?);
     let ms_rom = repo_root.join("build/midnight_signal_sxrom.nes");
     if !ms_rom.exists() {
         return Err("Build midnight_signal_sxrom.nes first (`tokens4nes-cli build-all`)".to_string());
@@ -492,7 +494,7 @@ pub fn run_playtest_suite(repo_root: &Path, json: bool) -> Result<(), String> {
         );
     } else {
         println!(
-            "{{\"schema_version\":\"1.0\",\"command\":\"playtest\",\"status\":\"pass\",\"rom_sha256\":\"{}\",\"routes_verified\":4,\"title_clocks\":{clocks},\"kit_pad_variations\":{kit_cases},\"kit_routes_checked_with_three_seeds\":{kit_routes},\"tap_phases_verified\":{},\"dropped_edges\":0,\"planted_failure_caught\":true,\"worst_nmi_cyc\":{},\"host_sec\":{:.3}}}",
+            "{{\"schema_version\":\"1.0\",\"command\":\"playtest\",\"status\":\"pass\",\"rom_sha256\":\"{}\",\"routes_verified\":4,\"recovery\":{recovery},\"input_lock_rejected\":true,\"title_clocks\":{clocks},\"kit_pad_variations\":{kit_cases},\"kit_routes_checked_with_three_seeds\":{kit_routes},\"tap_phases_verified\":{},\"dropped_edges\":0,\"planted_failure_caught\":true,\"worst_nmi_cyc\":{},\"host_sec\":{:.3}}}",
             rom_sha,
             taps_ok,
             worst_nmi,

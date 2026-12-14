@@ -22,7 +22,7 @@ In the stock run, “Hello” produced “was a big, brave”. The first visible
 | `console-bench tiles [gallery]` | Fit on seven games and reconstruct three held-out backgrounds. Compare four entry counts, including the nonuniform and unseen patterns. [Scores and visual misses](native-tile-study.md). |
 | `console-bench decisions` | [Four matches, hidden-state checks and wind reversal](tin-roof-rally.md#what-the-partner-can-predict), with corrupt weights and a planted answer leak. |
 | `console-bench play` | Real input, matching screenshots, five-action adaptive pilot and bounded visible assistance. |
-| `console-bench routes` | Per-game reachable states, held and conflicting pad inputs, cancellations and recovery. |
+| `console-bench routes` | Per-game reachable states, held and conflicting pad inputs, cancellations and [recovery after a tap or hold](verification.md#can-the-player-act-again). |
 | `console-bench music` | Matched musical decisions, legal edits, exact register traces and downbeats under inference. |
 | `console-bench display` | Native scene packing, visible-frame changes, sprite limits and interrupt pressure. |
 

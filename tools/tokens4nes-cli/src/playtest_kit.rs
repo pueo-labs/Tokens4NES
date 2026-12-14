@@ -432,7 +432,13 @@ fn boot_check(path: &Path, entry: &Entry) -> Result<(), String> {
             ));
         }
     }
-    println!("{target}: held, release and fresh press matched on three seeds");
+    let chord = key | 0xf0;
+    if boot(Some(42), vec![(1, chord), (250, 0)])? != idle
+        || boot(Some(42), vec![(1, chord), (250, 0), (270, key), (275, 0)])? != fresh
+    {
+        return Err(format!("{target}: held boot chord {chord:02x} changed idle or fresh response"));
+    }
+    println!("{target}: held, release and fresh press matched on three seeds, boot chord matched on seed 42");
     Ok(())
 }
 #[cfg(test)]

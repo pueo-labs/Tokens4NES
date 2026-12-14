@@ -509,3 +509,24 @@ Run `cargo t4n playtest --json` after building the cartridges. Each `title_clock
 | Japanese | Title clock and story replay | No build | Unqualified |
 
 The independent story replays cover the same three builds. The clock measurement uses only the Rust core. PAL needs an independent timing run, audio and input checks, and separate OAM and display budgets. Physical board and connector checks remain open in both NTSC markets.
+
+### Can the player act again?
+
+`cargo t4n playtest --json` reports the next controller input for 34 authored and cancellation routes across the 19 example builds. The `recovery` array includes the ROM digest, route, frame, button mask, hold lengths and peak number of pixels changed against idle.
+
+At the route endpoint the Rust emulator checks the expected screen and cancellation state. It saves one snapshot and plays the next 32 frames three times. Idle, a one-frame tap and a 12-frame hold start at the same moment. The cartridge must poll during the press. At least one of frames 8, 16, 24 and 32 must look different from idle. The tap and hold must match at all four checkpoints for these single-action controls. The NMI budget still applies and no new token may appear.
+
+| Cartridge, including both boards where available | Next action |
+| --- | --- |
+| Notice Board, Prompt Painter, Signal Voice | Down |
+| Museum | B after solving, Down after cancelling |
+| Comet Dispatch, Tin Roof Rally | Start to replay, with the play instructions back on screen |
+| Midnight Desk | Start to open the desk |
+| Intermission Club, Low Water, Nowhere AM, Turtle, Agent Studio | Right |
+| Pulse Deck | Select |
+| Second Shift | A to replay |
+| Idea Forge | Select must open the keyboard from the empty gallery message. Right turns the card after cancellation. |
+
+A negative control changes both fixed-bank copies of Notice Board in memory after cancellation. Controller reads continue, but the edge calculation always returns zero. The same probe must reject it for lack of visible response. The ordinary ROM must pass. This tests responsiveness at specific endpoints. It does not judge whether a player understands the feedback.
+
+The separate `cargo t4n ci playtest-kit` boot check also holds A, B, Start and Select together with the target's test button through frame 249 on seed 42. All 28 builds must reproduce both the idle frame after release and the fresh action frame when pressed again.
