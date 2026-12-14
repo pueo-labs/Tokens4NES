@@ -121,6 +121,12 @@ reset_handler:
     inx
     cpx #128
     bne @wings
+.else
+    ; Sync to vblank before clearing NT0 so backdrop drawing always finishes
+    ; mid-frame and never straddles the @vw vblank edge across soft reset.
+    bit PPUSTATUS
+@vm5: bit PPUSTATUS
+    bpl @vm5
 .endif
 
     ; Clear NT0 + attributes

@@ -44,6 +44,7 @@ mod synth_geometry;
 mod shots;
 mod readme_captures;
 mod utility_starter;
+mod scene_composer;
 mod docs_links;
 mod preflight;
 mod profiler;
@@ -1533,6 +1534,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
             _ => Err("usage: chat-preview <new-dir>".into()),
         },
         "utility-starter" => utility_starter::cmd(&args[1..]),
+        "scene-compose" => scene_composer::cmd(&args[1..]),
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)
@@ -1557,6 +1559,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 starter_checks::run(&root, &model, &tok)?;
                 nes_emu::saga::check()?;
                 utility_starter::check()?;
+                scene_composer::check()?;
                 scene_profile::run(&root)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;

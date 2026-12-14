@@ -47,6 +47,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - Save export and import: `tokens4nes-cli save`, described in [the save gallery](save-format.md#host-tool).
 - Playtest kit: `cargo t4n playtest-kit`, described in [the playtest guide](playtest-guide.md#build-the-full-set).
 - Authored utility starter: `cargo t4n utility-starter`, described in [the utility starter guide](utility-starter.md).
+- Native NES scene composer: `cargo t4n scene-compose`, described in [the scene composer guide](scene-composer.md).
 - Game maker and agent skill: `tokens4nes-cli game-maker` and [its skill](../skills/tokens4nes-game-maker/SKILL.md), described in [the kit guide](kit-guide.md#6-agentic-nes-game-maker-tokens4nes-cli-game-maker--skill).
 - Controller sessions and replays: `tokens4nes-cli player` and the [published sessions](kit-guide.md#replay-the-published-controller-sessions).
 - README screenshots: `cargo t4n captures readme`, recorded in [the capture manifest](captures/readme/manifest.json).

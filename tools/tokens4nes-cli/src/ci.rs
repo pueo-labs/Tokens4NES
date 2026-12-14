@@ -453,6 +453,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             external_starter(&scratch.0)?;
             crate::nes_emu::saga::check()?;
             crate::utility_starter::check()?;
+            crate::scene_composer::check()?;
             verb(&["scene-check"])?;
             verb(&["starter-check"])?;
             fs::remove_dir_all("build/ci_gm_smoke").map_err(|e| format!("remove build/ci_gm_smoke: {e}"))
