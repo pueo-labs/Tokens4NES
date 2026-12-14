@@ -198,6 +198,9 @@ pub(super) fn fit(dir: &Path, noun_weight: f64, base_pen: f64) -> Result<Vec<u8>
             }
         }
     }
+    solve(gram,rhs)
+}
+fn solve(mut gram: Vec<f64>, mut rhs: Vec<f64>) -> Result<Vec<u8>, String> {
     // Positive ridge gives a full-rank system even for unused text buckets.
     for i in 0..N {
         gram[i * N + i] += if i == 128 { 0.01 } else { 0.3 };
@@ -248,13 +251,31 @@ pub(super) fn fit(dir: &Path, noun_weight: f64, base_pen: f64) -> Result<Vec<u8>
     Ok(bytes)
 }
 pub fn render(weights: &[u8], text: &str, seed: u8) -> ([u8; 1024], usize) {
+    let (mut pixels, hue) = sketch(weights, text, seed);
+    if super::layered(weights) {
+        paint(&mut pixels, brush(weights, text).1);
+    }
+    (pixels, hue)
+}
+
+pub(crate) fn sketch(weights: &[u8], text: &str, seed: u8) -> ([u8; 1024], usize) {
+    let (text, _) = brush(weights, text);
     let mut active = features(text, seed);
     active.push(128);
+    let mut weak = [false; N];
+    if super::layered(weights) {
+        let last = text.split_ascii_whitespace().next_back().unwrap_or("");
+        let head = features(last, seed);
+        for &i in &active {
+            weak[i] = i < 124 && !head.contains(&i);
+        }
+    }
+    let weight = |i: usize, value: u8| i16::from(value as i8) >> if weak[i] { 2 } else { 0 };
     let mut pixels = [0; 1024];
     for (i, v) in pixels.iter_mut().enumerate() {
         let level: i16 = active
             .iter()
-            .map(|&j| i16::from(weights[j * 1024 + i] as i8))
+            .map(|&j| weight(j, weights[j * 1024 + i]))
             .sum();
         *v = u8::from(level >= 17) + u8::from(level >= 39) + u8::from(level >= 67);
     }
@@ -262,7 +283,7 @@ pub fn render(weights: &[u8], text: &str, seed: u8) -> ([u8; 1024], usize) {
     for color in 0..4 {
         let level: i16 = active
             .iter()
-            .map(|&j| i16::from(weights[129 * 1024 + color * 129 + j] as i8))
+            .map(|&j| weight(j, weights[129 * 1024 + color * 129 + j]))
             .sum();
         if level > best.0 {
             best = (level, color);
@@ -272,6 +293,7 @@ pub fn render(weights: &[u8], text: &str, seed: u8) -> ([u8; 1024], usize) {
 }
 
 pub struct Picture {
+    pub layered: bool,
     pub pixels: [u8; 1024],
     pub first: usize,
     pub second: Option<usize>,
@@ -410,6 +432,7 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
     let (first, ink) = subject(first, (7..=9).contains(&kind));
     let (raw, hue) = render(weights, first, seed);
     let mut p = Picture {
+        layered: super::layered(weights),
         pixels: [0; 1024],
         first: ink.unwrap_or(hue),
         second: None,
@@ -433,7 +456,7 @@ pub fn picture(weights: &[u8], text: &str, seed: u8) -> Picture {
             for x in 0..16 {
                 let i = 2 * y * 32 + 2 * x;
                 out[(y + y0) * 32 + x + x0] =
-                    (src[i] + src[i + 1] + src[i + 32] + src[i + 33] + 2) / 4;
+                    (src[i] + src[i + 1] + src[i + 32] + src[i + 33] + if super::layered(weights) {3} else {2}) / 4;
             }
         }
     };
@@ -560,8 +583,139 @@ pub fn grade(dir: &Path, weights: &[u8]) -> Result<serde_json::Value, String> {
     };
     Ok(
         json!({"source":crate::holdout::DRAWINGS,"plan_commit":crate::holdout::PLAN,"test_sha256":crate::holdout::PANEL,"metric":"mean silhouette intersection over union","model_sha256":sha256_hex(weights),
-        "training_drawings":total,"seen_subjects":score(0),"unseen_subjects":score(1)}),
+        "training_drawings":if super::layered(weights){55}else{total},"seen_subjects":score(0),"unseen_subjects":score(1)}),
     )
+}
+
+// A single training example can teach a noun and more than one useful
+// description. These words and the source bitmaps stop at the trainer.
+pub fn illustrate(dir: &Path) -> Result<Vec<u8>, String> {
+    crate::holdout::check()?;
+    let mut gram = vec![0.; N * N];
+    let mut rhs = vec![0.; N * OUTPUT];
+    let mut labels = include_str!("../../../../test/imagine/sketches.txt").lines();
+    for (noun, _, digest) in rows().filter(|(w, _, _)| !UNSEEN.contains(w)) {
+        let fields: Vec<_> = labels.next().unwrap_or("").split_whitespace().collect();
+        if !(4..=5).contains(&fields.len()) || fields[0] != noun {
+            return Err(format!("missing sketch for {noun}"));
+        }
+        let row = fields[1].parse::<usize>().map_err(|e| e.to_string())?;
+        if row >= TRAIN_END {
+            return Err("sketch outside training split".into());
+        }
+        let samples = drawings(dir, noun, digest)?;
+        let sample = &samples[row];
+        let mirror = fields
+            .get(4)
+            .map(|v| v.parse::<usize>())
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        if mirror.is_some_and(|v| !(14..=28).contains(&v)) {
+            return Err("invalid mirror axis".into());
+        }
+        let phrase = format!("{} {}", fields[2], fields[3]);
+        for seed in 0..4 {
+            let mut target = [0.; OUTPUT];
+            for (i, &original) in sample.iter().enumerate() {
+                let v = mirror.map_or(original, |k| {
+                    sample[i / 28 * 28 + k - 14 + (i % 28).min(27 - i % 28)]
+                });
+                let at = (2 + i / 28) * 32 + 2 + i % 28;
+                let level = (f64::from(v) * [0.62, 0.41, 0.75, 0.91][seed]).min(100.);
+                target[at] = level;
+            }
+            target[1024 + ink(noun)] = 96.;
+            for (text, importance) in [
+                (noun, 40.),
+                (phrase.as_str(), 1.),
+                (fields[2], 0.15),
+                (fields[3], 0.15),
+            ] {
+                let mut x = features(text, seed as u8);
+                x.push(128);
+                let head = features(
+                    text.split_ascii_whitespace().next_back().unwrap_or(""),
+                    seed as u8,
+                );
+                let strength = |i| {
+                    if i < 124 && !head.contains(&i) {
+                        0.25
+                    } else {
+                        1.0
+                    }
+                };
+                for &i in &x {
+                    for &j in &x {
+                        gram[i * N + j] += importance * strength(i) * strength(j);
+                    }
+                    for (v, &t) in rhs[i * OUTPUT..(i + 1) * OUTPUT].iter_mut().zip(&target) {
+                        *v += t * importance * strength(i);
+                    }
+                }
+            }
+        }
+    }
+    if labels.next().is_some() {
+        return Err("surplus sketch labels".into());
+    }
+    let mut bytes = solve(gram, rhs)?;
+    bytes.extend_from_slice(super::LAYERS);
+    Ok(bytes)
+}
+fn brush<'a>(weights: &[u8], text: &'a str) -> (&'a str, usize) {
+    if super::layered(weights) {
+        for (i, label) in [
+            "HOLLOW ", "SOLID ", "STRIPED ", "SPOTTED ", "WIDE ", "TALL ",
+        ]
+        .iter()
+        .enumerate()
+        {
+            if let Some(s) = text.strip_prefix(label).filter(|s| !s.is_empty()) {
+                return (s, i + 1);
+            }
+        }
+    }
+    (text, 0)
+}
+fn paint(pixels: &mut [u8; 1024], style: usize) {
+    let sketch = *pixels;
+    for (i, v) in pixels.iter_mut().enumerate() {
+        if *v >= 2 {
+            continue;
+        }
+        let x = i % 32;
+        let y = i / 32;
+        let hit = |j: usize| sketch[j] >= 2;
+        let inside = (0..x).any(|k| hit(32 * y + k))
+            && (x + 1..32).any(|k| hit(32 * y + k))
+            && (0..y).any(|k| hit(32 * k + x))
+            && (y + 1..32).any(|k| hit(32 * k + x));
+        *v = if !inside {
+            0
+        } else {
+            match style {
+                1 => 0,
+                2 => 2,
+                3 if x & 2 != 0 => 2,
+                4 if x % 4 == 2 && y % 4 == 2 => 2,
+                _ => 1,
+            }
+        };
+    }
+    if matches!(style, 5 | 6) {
+        let layer = *pixels;
+        pixels.fill(0);
+        for y in 0..32 {
+            for x in 0..16 {
+                let (dst, src, delta) = if style == 5 {
+                    ((x + 8) * 32 + y, 64 * x + y, 32)
+                } else {
+                    (y * 32 + x + 8, y * 32 + 2 * x, 1)
+                };
+                pixels[dst] = (layer[src] + layer[src + delta]).div_ceil(2);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -648,5 +802,72 @@ mod layout_tests {
                 assert_eq!(named.pixels, plain);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod brush_tests {
+    use super::*;
+
+    #[test]
+    fn paint_preserves_ink_and_keeps_open_background_clear() {
+        let mut sketch = [0; 1024];
+        for y in 9..23 {
+            for x in 6..26 {
+                if y == 9 || y == 22 || x == 6 || x == 25 {
+                    sketch[y * 32 + x] = 2;
+                }
+            }
+        }
+        sketch[15 * 32 + 16] = 3;
+        sketch[1] = 1;
+        for style in 0..=4 {
+            let mut canvas = sketch;
+            paint(&mut canvas, style);
+            for (i, &v) in canvas.iter().enumerate() {
+                let (x, y) = (i % 32, i / 32);
+                if sketch[i] >= 2 {
+                    assert_eq!(v, sketch[i]);
+                } else if !(7..25).contains(&x) || !(10..22).contains(&y) {
+                    assert_eq!(v, 0);
+                } else {
+                    let expected = [
+                        1,
+                        0,
+                        2,
+                        1 + u8::from(x % 4 >= 2),
+                        1 + u8::from(x % 4 == 2 && y % 4 == 2),
+                    ];
+                    assert_eq!(v, expected[style]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn each_axis_retains_edge_ink_without_crossing_the_canvas() {
+        let mut p = [0; 1024];
+        p[0] = 3;
+        p[1023] = 2;
+        let mut wide = p;
+        paint(&mut wide, 5);
+        let mut tall = p;
+        paint(&mut tall, 6);
+        assert_eq!((wide[8 * 32], wide[24 * 32 - 1]), (2, 1));
+        assert_eq!((tall[8], tall[31 * 32 + 23]), (2, 1));
+        for v in [wide, tall] {
+            assert_eq!(v.iter().filter(|&&p| p > 0).count(), 2);
+        }
+    }
+
+    #[test]
+    fn layered_words_do_not_eat_partial_or_empty_subjects() {
+        let mut w = vec![0; BYTES];
+        assert_eq!(brush(&w, "WIDE FOX"), ("WIDE FOX", 0));
+        w.extend_from_slice(super::super::LAYERS);
+        for text in ["WIDE ", "TALLSHIP", "WIDEN SKY"] {
+            assert_eq!(brush(&w, text), (text, 0));
+        }
+        assert_eq!(brush(&w, "WIDE NEW TERM"), ("NEW TERM", 5));
     }
 }

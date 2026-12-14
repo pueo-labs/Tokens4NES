@@ -168,7 +168,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   playtest-kit --verify <original-kit> <copied-kit>
             Fetch pinned inputs, build every cartridge, rom-check each and copy the ROMs
             with MANIFEST.md, manifest.json and SHA256SUMS for a flash-cart playtest
-  imagine fetch <directory> | train <directory> <new-model> | grade <directory> <model> | refine <directory> <new-model>
+  imagine fetch <directory> | train <directory> <new-model> | illustrate <directory> <new-model> | grade <directory> <model> | refine <directory> <new-model>
   graphics-ceiling <drawing-directory> <out-directory>
             Fetch pinned Quick Draw strokes and score oracle encodings per NES format (E1, #77)
   raster-controls <drawing-directory>   Compare E2 training sketches and fixed controls
@@ -787,6 +787,9 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             .map_err(|e| format!("failed to create staging dir {}: {}", stage_dir.display(), e))?;
 
         let mut assembler = Command::new("ca65");
+        if image && imagine::layered(&native_model) {
+            assembler.args(["-D", "INK_LAYERS=1"]);
+        }
         let baked = if bake {
             assembler.args(["-D", "BAKED_PREFIX=1"]);
             Some(prefix::stage(&target, &stage_tables, master_crc16)?)

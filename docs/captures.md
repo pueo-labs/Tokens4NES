@@ -2,13 +2,13 @@
 
 ## README frames
 
-The screenshots on the [project README](../README.md) live in [captures/readme](captures/readme). `cargo t4n captures readme` renders them from the `build-all` ROMs with fixed controller scripts, and [their manifest](captures/readme/manifest.json) records each script, frame, PNG digest and ROM SHA-256. The Imagine picture there is this gallery's [CAT](captures/imagine/cat.png), which the `specialty` CI stage regenerates. `cargo t4n ci readme-captures` fails if any committed frame or ROM digest no longer matches.
+The screenshots on the [project README](../README.md) live in [captures/readme](captures/readme). `cargo t4n captures readme` renders them from the `build-all` ROMs with fixed controller scripts, and [their manifest](captures/readme/manifest.json) records each script, frame, PNG digest and ROM SHA-256. The `specialty` CI stage regenerates both the [original cat](captures/imagine/cat.png) and the [layered cat](captures/studio/cat.png). `cargo t4n ci readme-captures` fails if any committed frame or ROM digest no longer matches.
 
 ## New cartridge galleries
 
 [Pip’s Radio Booth](voice-booth.md) includes six mouth states, a captioned native session, an audio-only track and the exact model and cartridge identity.
 
-[Tin Roof Rally](tin-roof-rally.md) shows the title, doubles court and match result. [Imagine](imagine.md#how-pictures-hold-up) shows the keyboard and every image from its thirteen-prompt test panel, including unfamiliar subjects. Each gallery identifies its assembled ROM and replay.
+[Tin Roof Rally](tin-roof-rally.md) shows the title, doubles court and match result. [Imagine Studio](studio.md) compares the layered cartridge with the original on controller-entered prompts, including unfamiliar subjects. Each gallery identifies its assembled ROM and replay.
 
 
 Screenshots come from the assembled NES ROMs in independent MesenCE or the Rust NES emulator. Native resolution is 256x240. Click a screenshot for a crisp 1024x960 view. Each original pixel fills a 4x4 square. Later sections include controller recordings with audio, a blind listening panel and the ROM hashes. Physical NTSC evidence is tracked in [issue 3](https://github.com/pueo-labs/Tokens4NES/issues/3).

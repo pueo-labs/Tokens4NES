@@ -26,10 +26,22 @@ pub(crate) fn bounded_file(path: &Path, size: usize) -> Result<Vec<u8>, String> 
     Ok(bytes)
 }
 
+pub(crate) const LAYERS: &[u8] = b"INK2";
+pub(crate) fn layered(model: &[u8]) -> bool {
+    model.get(learn::BYTES..) == Some(LAYERS)
+}
+
 pub fn load(path: &Path) -> Result<Vec<u8>, String> {
-    let raw = bounded_file(path, 79 + learn::BYTES)?;
+    let size = fs::metadata(path).map_err(|e| e.to_string())?.len();
+    let old = 79 + learn::BYTES;
+    let expected = if size == (old + LAYERS.len()) as u64 {
+        old + LAYERS.len()
+    } else {
+        old
+    };
+    let raw = bounded_file(path, expected)?;
     let header = b"NES-IMAGINE-1\n";
-    if raw.len() != header.len() + 65 + learn::BYTES || !raw.starts_with(header) {
+    if !raw.starts_with(header) || (expected != old && !layered(&raw[79..])) {
         return Err("invalid Imagine model header or size".into());
     }
     let p = header.len() + 65;
@@ -67,7 +79,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     match args {
         [op, dir] if op == "fetch" => learn::fetch(Path::new(dir)),
         [op, dir, model] if op == "grade" => {
-            println!("{}", learn::grade(Path::new(dir), &load(Path::new(model))?)?);
+            let weights = load(Path::new(model))?;
+            let mut report = learn::grade(Path::new(dir), &weights)?;
+            if layered(&weights) {
+                report["comparison"] = refine::layered_comparison(Path::new(dir), &weights)?;
+                report["sketch_labels_sha256"] = sha256_hex(include_bytes!("../../../test/imagine/sketches.txt")).into();
+            }
+            println!("{report}");
             Ok(())
         }
         [op, dir, out] if op == "refine" => {
@@ -76,18 +94,22 @@ pub fn run(args: &[String]) -> Result<(), String> {
             println!("{report}");
             Ok(())
         }
-        [op, dir, out] if op == "train" => {
+        [op, dir, out] if op == "train" || op == "illustrate" => {
             let dest = Path::new(out);
-            let bytes = learn::train(Path::new(dir))?;
+            let bytes = if op == "illustrate" {
+                learn::illustrate(Path::new(dir))?
+            } else {
+                learn::train(Path::new(dir))?
+            };
             let hash = save(dest, &bytes)?;
             println!(
-                "Imagine decoder {hash}, {} signed bytes, 32x32 pixels and four palette scores",
+                "Imagine decoder {hash}, {} payload bytes, 32x32 pixels and four palette scores",
                 bytes.len()
             );
             Ok(())
         }
         _ => {
-            Err("imagine fetch <drawing-directory> | train <drawing-directory> <new-model> | grade <drawing-directory> <model> | refine <drawing-directory> <new-model>".into())
+            Err("imagine fetch <drawing-directory> | train <drawing-directory> <new-model> | illustrate <drawing-directory> <new-model> | grade <drawing-directory> <model> | refine <drawing-directory> <new-model>".into())
         }
     }
 }
@@ -111,5 +133,28 @@ mod tests {
         fs::write(&path, &file).unwrap();
         assert!(load(&path).unwrap_err().contains("expected"));
         assert!(load(&run.0).is_err());
+    }
+}
+
+#[cfg(test)]
+mod layer_header {
+    use super::*;
+
+    #[test]
+    fn layered_models_require_a_known_and_authenticated_trailer() {
+        let dir = crate::run_directory::RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let path = dir.0.join("model");
+        let mut data = vec![0; learn::BYTES];
+        data.extend_from_slice(LAYERS);
+        save(&path, &data).unwrap();
+        assert_eq!(load(&path).unwrap(), data);
+        let mut raw = fs::read(&path).unwrap();
+        raw[79] ^= 1;
+        fs::write(&path, &raw).unwrap();
+        assert!(load(&path).unwrap_err().contains("digest"));
+        *data.last_mut().unwrap() = 0;
+        let wrong = dir.0.join("unknown");
+        save(&wrong, &data).unwrap();
+        assert!(load(&wrong).unwrap_err().contains("header"));
     }
 }

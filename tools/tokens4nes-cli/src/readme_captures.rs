@@ -59,6 +59,11 @@ pub const SCENES: &[Scene] = &[
 /// Committed images that another CI stage regenerates from a ROM outside
 /// `build-all`: (README path, title, receipt with the ROM and model hashes, stage).
 const ELSEWHERE: &[(&str, &str, &str, &str)] = &[(
+    "docs/captures/studio/cat.png",
+    "Imagine building CAT in layers",
+    "docs/studio-pixels.json",
+    "specialty",
+),(
     "docs/captures/imagine/cat.png",
     "Imagine drawing the typed prompt CAT",
     "docs/imagine-pixels.json",
@@ -203,7 +208,7 @@ pub fn write(root: &Path, out: &Path) -> Result<(), String> {
     }
     let mut gallery = Vec::new();
     for folder in ["", "game-art", "tile-study", "transfer", "voice-booth", "idea-forge", "imagine",
-                   "imagine-refinement", "game-components", "companion/desk", "companion/imagine"] {
+                   "studio", "studio-prints", "imagine-refinement", "game-components", "companion/studio", "companion/desk", "companion/imagine"] {
         let base = root.join("docs/captures").join(folder);
         for item in fs::read_dir(base).map_err(|e| e.to_string())? {
             let item = item.map_err(|e| e.to_string())?;

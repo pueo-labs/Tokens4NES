@@ -172,7 +172,11 @@ compose:
     clc
     adc acc
     clc
+.ifdef INK_LAYERS
+    adc #3
+.else
     adc #2
+.endif
     lsr
     lsr
     ldy col

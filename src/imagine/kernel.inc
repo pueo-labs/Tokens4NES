@@ -11,6 +11,12 @@ begin:
     bne @clear_final
 setup_part:
     jsr prepare_subject
+.ifdef INK_LAYERS
+    lda #8
+    jsr bank
+    jsr paint::read_brush
+    jsr paint::head
+.endif
     lda #1
     sta mode
     lda #0
@@ -96,6 +102,9 @@ bucket:
     bcc add_id
     sbc #124
 add_id:
+.ifdef INK_LAYERS
+    jmp paint::mark
+.else
     tax
     lda flags,x
     bne @done
@@ -106,6 +115,17 @@ add_id:
     inc count
 @done:
     rts
+
+.endif
+.ifdef INK_LAYERS
+; Arithmetic right shifts implement floor(signed weight / 4).
+soften:
+    cmp #$80
+    ror
+    cmp #$80
+    ror
+    rts
+.endif
 
 bank:
     ldx #5
@@ -121,6 +141,11 @@ work:
     cpx count
     bcs quantize
     lda ids,x
+.ifdef INK_LAYERS
+    tay
+    ldx flags,y
+    stx letter
+.endif
     pha
     lsr
     lsr
@@ -141,6 +166,13 @@ work:
     ldy #0
 @add:
     lda (src),y
+.ifdef INK_LAYERS
+    ldx letter
+    cpx #2
+    bcs :+
+    jsr soften
+:
+.endif
     ldx #0
     cmp #$80
     bcc :+
@@ -179,6 +211,20 @@ pointers:
     sta pixptr+1
     rts
 quantize:
+.ifdef INK_LAYERS
+    lda page
+    cmp #4
+    bcc :+
+    lda #8
+    jsr bank
+    jsr paint::step
+    inc page
+    lda page
+    cmp #28
+    bcc @done
+    jmp compose
+:
+.endif
     jsr pointers
     ldy #0
 @pixel:
@@ -212,6 +258,9 @@ quantize:
     cmp #4
     bcc @done
     jsr pick_ink
+.ifdef INK_LAYERS
+    rts
+.endif
     jmp compose
 @done:
     rts
@@ -234,7 +283,16 @@ pick_ink:
     stx sumhi
 @term:
     ldy ids,x
+.ifdef INK_LAYERS
+    lda flags,y
+    cmp #2
     lda (src),y
+    bcs :+
+    jsr soften
+:
+.else
+    lda (src),y
+.endif
     ldy #0
     cmp #$80
     bcc :+

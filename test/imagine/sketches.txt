@@ -1,0 +1,55 @@
+airplane 46 wings jet
+apple 17 fruit stem
+banana 27 fruit curved
+bear 41 animal ears 14
+bee 41 wings insect
+bicycle 12 wheels bike
+bird 12 wings beak
+bread 17 food loaf
+butterfly 30 wings insect 14
+cake 20 food candles
+camera 35 lens photo
+candle 29 flame light
+car 37 wheels motor
+cat 3 whiskers ears 15
+chair 3 seat legs
+cloud 34 fluffy sky
+cow 43 animal horns
+crab 45 claws legs
+crown 42 royal spikes
+cup 46 drink mug
+dog 2 puppy floppy
+door 28 handle entrance
+duck 14 beak feet
+eye 31 round pupil
+fish 2 fins scales
+flower 25 petals stem
+frog 4 eyes smile 14
+guitar 16 strings music
+hammer 39 tool handle
+hat 1 brim cap
+helicopter 2 rotor flight
+house 23 roof home
+key 22 lock teeth
+leaf 22 veins stem
+lighthouse 20 tower light
+moon 24 curved crescent
+mountain 26 snow peak
+mushroom 2 cap stem
+octopus 33 legs sea
+owl 38 wings eyes
+pear 0 fruit stem
+penguin 46 beak feet
+pig 45 snout ears
+rabbit 1 ears bunny 14
+rainbow 33 arc sky
+sailboat 0 sail boat
+shark 22 fins teeth
+shoe 1 foot boot
+snail 45 spiral shell
+snowflake 38 snow crystal
+star 0 five points
+sun 9 rays round
+tree 27 trunk branches
+umbrella 17 rain handle
+windmill 42 rotor tower

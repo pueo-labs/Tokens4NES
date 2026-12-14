@@ -1,5 +1,7 @@
 # Imagine, a free-text NES drawing cartridge
 
+**For the current play build, start with [Imagine Studio](studio.md).** The controls below work on both versions. The original model, images and measurements stay here for comparison.
+
 Type up to 24 characters with the controller and press Start. The SXROM cartridge turns your words into a 32 by 32 drawing. Each logical pixel covers four by four screen pixels. The NES learns no weights during play. The host fits the weights to drawings and the console uses them to predict the picture.
 
 See [twelve unseen subjects](transfer.md) for the full gallery and the fixed-shape comparison.
