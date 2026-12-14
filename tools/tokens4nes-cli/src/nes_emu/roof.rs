@@ -50,11 +50,17 @@ fn matches(
         if r[0x18] >= 3 && r[0x10] == 1 {
             let launch = usize::from(r[0x13]);
             let wind = usize::from(r[0x14]);
+            if launch >= 3 || wind >= 3 {
+                return Err("invalid serve inputs".into());
+            }
             let prediction = if rules {
                 launch
             } else {
                 crate::roof::decision(&weights, launch, wind)
             };
+            if usize::from(r[0x15]) != (launch + wind).saturating_sub(1).min(2) {
+                return Err("native serve differs from landing physics".into());
+            }
             if usize::from(r[0x12]) != prediction {
                 return Err("native partner differs from reference".into());
             }
@@ -69,7 +75,8 @@ fn matches(
                 }
             }
             if let Some(dir) = out
-                && !kept && r[0x18] == 48
+                && !kept
+                && r[0x18] == 48
             {
                 frame(&nes, &dir.join("roof-court.png"))?;
                 kept = true;
@@ -106,7 +113,81 @@ fn matches(
     if nes.ram[0x10] != 1 || nes.ram[0x1a] != 0 || nes.ram[0x1b] != 0 {
         return Err("rooftop rematch failed".into());
     }
+    if !rules && !winning && observed.len() != 9 {
+        return Err("hands-off match did not reach all nine serves".into());
+    }
     Ok((finish, observed.len()))
+}
+
+// Interrupt a real serve just after STA land. Change the answer, scores and
+// history while keeping the inputs fixed, then run the cartridge through RTS.
+fn counterfactuals(raw: &[u8], leak: bool) -> Result<usize, String> {
+    let mut nes = NesState::from_bytes(raw, RunConfig::default())?;
+    for _ in 0..30 {
+        step(&mut nes, 0)?;
+    }
+    nes.pad_state = 16;
+    while !nes.instr_writes.contains(&0x15) {
+        if nes.frame_count >= 40 || nes.done || nes.fail_msg.is_some() {
+            return Err("could not intercept first landing".into());
+        }
+        nes.step_cpu();
+    }
+    if leak {
+        // An oracle that copies the hidden landing still wins every ordinary
+        // prediction check. Plant it in memory only, before the real decision.
+        let pos = nes.sxrom_prg_addr(nes.pc);
+        nes.prg_rom[pos..pos + 5].copy_from_slice(&[0xa5, 0x15, 0x85, 0x12, 0x60]);
+    }
+    let base = nes.snapshot()?;
+    let policy = crate::roof::train()?;
+    let mut checked = 0;
+    for lane in 0..3 {
+        for wind in 0..3 {
+            let expected = crate::roof::decision(&policy, lane, wind);
+            for mut state in 0..(3 * 3 * 5 * 5 * 2 * 9) {
+                nes.restore(&base)?;
+                nes.ram[0x13] = lane as u8;
+                nes.ram[0x14] = wind as u8;
+                // Every combination of landing, guard, both scores, partner
+                // cooldown and round index, including impossible histories.
+                for (addr, radix) in [
+                    (0x15, 3),
+                    (0x17, 3),
+                    (0x1a, 5),
+                    (0x1b, 5),
+                    (0x1c, 2),
+                    (0x19, 9),
+                ] {
+                    nes.ram[addr] = (state % radix) as u8;
+                    state /= radix;
+                }
+                nes.ram[0x12] = 0xff;
+                let mut returned = false;
+                for _ in 0..40 {
+                    if nes.pc < 0xc000 || nes.done || nes.fail_msg.is_some() {
+                        return Err("unexpected exit from roof decision".into());
+                    }
+                    if nes.prg_rom[nes.sxrom_prg_addr(nes.pc)] == 0x60 {
+                        returned = true;
+                        break;
+                    }
+                    nes.step_cpu();
+                }
+                if !returned {
+                    return Err("roof decision did not reach RTS".into());
+                }
+                if usize::from(nes.ram[0x12]) != expected {
+                    return Err(format!(
+                        "hidden state changed cover for {lane}/{wind}: {:?}",
+                        &nes.ram[0x12..0x1d]
+                    ));
+                }
+                checked += 1;
+            }
+        }
+    }
+    Ok(checked)
 }
 
 pub fn verify(root: &Path, captures: Option<&Path>) -> Result<(), String> {
@@ -158,5 +239,19 @@ pub fn verify(root: &Path, captures: Option<&Path>) -> Result<(), String> {
     {
         return Err("altered policy control did not detect wrong choice".into());
     }
+    let checked = counterfactuals(&raw, false)?;
+    if checked != 36_450 {
+        return Err(format!("incomplete roof panel: {checked}"));
+    }
+    if !counterfactuals(&raw, true).is_err_and(|s| s.starts_with("hidden state changed cover")) {
+        return Err("hidden landing oracle escaped detection".into());
+    }
+    println!(
+        "{}",
+        serde_json::json!({
+            "rom_sha256": crate::nes2::sha256_hex(&raw), "native_counterfactuals":checked,
+            "landing_leak_rejected":true, "host_panels":crate::roof::panel()?
+        })
+    );
     Ok(())
 }

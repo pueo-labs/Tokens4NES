@@ -20,7 +20,7 @@ In the stock run, “Hello” produced “was a big, brave”. The first visible
 | `console-bench game-speech <dictionary> [gallery]` | Transmit both Harbor Signal calls. Check phone events, completion, mute and APU writes. [Speech receipt](game-speech-replay.json). |
 | `console-bench game-image <decoder> [gallery]` | Develop both Field Notes prints, cancel and compare decoded pixels, inks and the actual CHR display. [Image receipt](game-image-replay.json). |
 | `console-bench tiles [gallery]` | Fit on seven games and reconstruct three held-out backgrounds. Compare four entry counts, including the nonuniform and unseen patterns. [Scores and visual misses](native-tile-study.md). |
-| `console-bench decisions` | Four complete Tin Roof Rally matches, both partner modes and a planted incorrect model. |
+| `console-bench decisions` | [Four matches, hidden-state checks and wind reversal](tin-roof-rally.md#what-the-partner-can-predict), with corrupt weights and a planted answer leak. |
 | `console-bench play` | Real input, matching screenshots, five-action adaptive pilot and bounded visible assistance. |
 | `console-bench routes` | Per-game reachable states, held and conflicting pad inputs, cancellations and recovery. |
 | `console-bench music` | Matched musical decisions, legal edits, exact register traces and downbeats under inference. |

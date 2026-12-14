@@ -16,4 +16,22 @@ The partner reads the launch lane and wind pennant, both visible to the player. 
 
 The learned partner predicts all nine simulated landings. The rules partner covers the original launch lane and covers five of nine. A rule that incorporates the wind can also solve all nine exactly. The experiment compares two visible partner behaviors in one game. It does not establish that learning is necessary or which version players prefer.
 
-For ROM SHA-256 `cd6e2d2eed27864529fc1dafc4eea0b643392a810ee3c3bf729cba26895a0938`, controller runs finished winning and losing matches and started a fresh match in both modes. The hands-off learned route exercised all nine native decisions against the Rust oracle and finished at frame 1736; the rules route finished at 1150. Both scripted winning routes finished in under 820 frames. A corrupted policy must fail on its first disagreed decision. [Title](captures/readme/4x/gallery/roof-rally-title.png) and [winning screen](captures/readme/4x/gallery/roof-rally-ending.png).
+For ROM SHA-256 `3e74e801260ef9fc0cbaac50944a843c9bde03cf86d9f1400c5996b990a86d65`, controller runs finished winning and losing matches and started a fresh match in both modes. The hands-off learned route exercised all nine native decisions against the Rust oracle and finished at frame 1918; the rules route finished at 1339. Both scripted winning routes finished at frames 919 (learned) and 914 (rules). A corrupted policy must fail on its first disagreed decision. [Title](captures/readme/4x/gallery/roof-rally-title.png) and [winning screen](captures/readme/4x/gallery/roof-rally-ending.png).
+
+## What the partner can predict
+
+The final JSON line of `cargo t4n console-bench decisions` separates tests on the ROM from experiments on the host. The kit CI stage runs both.
+
+The Rust emulator follows Start into the first serve and snapshots the machine immediately after the game writes the landing. It runs the 6502 decision to its return for each of nine visible launch and wind pairs. For each pair it varies the hidden landing, opponent lane, both scores from zero to four, previous save flag and round index. All 36,450 decisions agree with the visible-input policy, even for impossible histories. This covers those six fields at this instruction boundary. A planted partner that reads the answer directly would be perfect in ordinary play. The altered landing catches it.
+
+| Correct lanes out of nine, host | Normal wind | Reversed wind |
+| --- | ---: | ---: |
+| Cover the launch lane | 5 | 5 |
+| Apply the known wind rule | 9 | 9 |
+| Keep the shipped weights | 9 | 3 |
+| Train again without center/calm | 9 | 9 |
+| Hold out each pair in turn | 8 | 8 |
+
+For reversed wind the host changes the direction of drift while keeping the same pennant codes. The last row fits nine fresh models per column. Each sees eight pairs and predicts only its omitted pair. In ordinary wind, a right launch drifting left is the miss. In reversed wind, a left launch drifting right is the miss. Both should land in the center. The shipped center/calm split alone hides this weakness.
+
+These are exact counts over a small grid. The wind-aware rule ties the refitted model, and adapting to reversed wind requires changing the rule or the weights. There is no player preference result.
