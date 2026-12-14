@@ -22,7 +22,14 @@ cargo t4n tool-route ask "DOUBLE THAT" --last 54
 
 # Compare strict rules vs int8 classifier + strict validator on held-out families
 cargo t4n tool-route compare
+
+# Assemble the pure-6502 SXROM intent harness and verify 11/11 bit-exact parity
+cargo t4n tool-route cartridge-check
 ```
+
+## 6502 cartridge parity
+
+[intent_6502.inc](../examples/tool_intent/intent_6502.inc) implements the 64-bit `rotl8-XOR` feature extractor, 5x64 signed int8 dot products with int16 biases (330 bytes total), margin-thresholded argmax and CRC-16 weight check in pure 6502 assembly on SXROM ([rom.s](../examples/tool_intent/rom.s)). `cargo t4n tool-route cartridge-check` verifies 11/11 held-out cases bit-for-bit against Rust (64-bit feature mask, all five signed 16-bit scores and predicted class, ROM `860eba8b957e5f4d`) and verifies that flipping a single weight bit causes the 6502 CRC-16 guard to refuse dispatch on every case.
 
 ## Diagnostic gate
 
