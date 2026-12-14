@@ -10,7 +10,7 @@ Use him where a player can pause to watch the work. Keep the same silhouette, ge
 
 ## Drawing a scribe in six sprites
 
-The high tips of the helmet leave a gap on either side of its ridge. The nose guard divides the eyes, the beard splits over a bright belt clasp, and the light hands stand out against the tunic. The helmet is fantasy costume. Its changing glint uses the second head pose. The book, pencil and magnifier each fit in one extra tile.
+A bright ridge runs down the rounded iron cap to a riveted brow band. The nose guard divides the eyes, the beard splits over a bright belt clasp, and the light hands stand out against the tunic. The glint on the cap uses the second head pose. The book, pencil and magnifier each fit in one extra tile.
 
 This follows a useful lesson from [Miyamoto's account of designing for a tiny pixel grid](https://iwataasks.nintendo.com/interviews/wii/nsmb/0/1/). Spend color contrast where the player needs to see movement. Here the hands move around a steady torso. Separate [8 by 8 sprite tiles](https://www.nesdev.org/wiki/Sprite_size) let a glance change without redrawing the boots.
 
