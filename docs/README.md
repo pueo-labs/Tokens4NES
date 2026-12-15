@@ -33,9 +33,10 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - [Imagine Studio](studio.md), [the original decoder](imagine.md) and the [five training recipes](imagine-refinement.md) cover drawing from text on the NES.
 - [Pip's Radio Booth](voice-booth.md) and [voice coverage](voice-coverage.md): the learned pronunciation model, its APU synthesizer and phoneme coverage.
 - [2A03 formant score speech](formant-speech.md): exact-mixer formant fitting, MRT separation, Klatt 78-byte durations, single-bank budgets and 6502 SXROM register-stream parity.
+- [Pruned decision-tree G2P](g2p-decision-tree.md): 14.4 KiB 6502-walkable decision tree and Pip 3,072-byte irregular exception table with primary stress bit (#85).
 - [Tin Roof Rally](tin-roof-rally.md): a compact learned partner policy in a doubles game.
 - [Idea Forge](idea-forge.md) and [Idea Forge Phase 2](idea-forge-phase2.md): game idea cards from authored blocks, six deterministic critics, revisions, a custom title model on the console, QR v2-L payload round-trip and end-to-end game-maker builds.
-- [NES music replay](music-replay.md): token-conditioned harmony edits on Pulse Deck and Second Shift.
+- [NES music replay](music-replay.md): token-conditioned harmony edits on Pulse Deck and Second Shift; [Second Shift deadlines](second-shift-deadlines.md) covers brief-aware rules and live bar-boundary handoff (#62).
 
 ## Games and kit
 

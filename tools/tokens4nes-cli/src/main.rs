@@ -54,6 +54,8 @@ mod native_graphics;
 mod lookback;
 mod kv_ring;
 mod equal_cost;
+mod music_deadline;
+mod g2p_tree;
 mod docs_links;
 mod preflight;
 mod profiler;
@@ -1553,6 +1555,8 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "lookback-check" => lookback::check(),
         "kv-ring-check" => kv_ring::check(),
         "equal-cost-check" => equal_cost::check(),
+        "music-deadline-check" => music_deadline::check(),
+        "g2p-tree-check" => g2p_tree::check(),
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)
@@ -1587,6 +1591,8 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 lookback::check()?;
                 kv_ring::check()?;
                 equal_cost::check()?;
+                music_deadline::check()?;
+                g2p_tree::check()?;
                 scene_profile::run(&root)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;
