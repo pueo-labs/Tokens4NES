@@ -457,6 +457,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             crate::scene_composer::check()?;
             crate::tool_routing::check()?;
             crate::region::check()?;
+            crate::formant_speech::check(Path::new("."))?;
             verb(&["scene-check"])?;
             verb(&["starter-check"])?;
             fs::remove_dir_all("build/ci_gm_smoke").map_err(|e| format!("remove build/ci_gm_smoke: {e}"))
