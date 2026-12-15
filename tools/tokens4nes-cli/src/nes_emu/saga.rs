@@ -251,6 +251,25 @@ fn replay(rom: &[u8], gallery: &Path) -> Result<(), String> {
     line(&pad, 5, "6X9")?;
     line(&pad, 10, "I GET 54.")?;
 
+    // Cancellable live checking turn with real step progress & B-to-stop (#137/#129).
+    let mut pad = PadSession::open(rom)?;
+    pad.advance(0, 48)?;
+    let mut c_live = 0usize;
+    type_line(&mut pad, &mut c_live, "CHECK 6X9")?;
+    tap(&mut pad, 16)?; // Start -> enters STEP 1/4
+    line(&pad, 5, "CHECK 6X9")?;
+    line(&pad, 10, "STEP 1/4  B TO STOP")?;
+    tap(&mut pad, 64)?; // Press B mid-turn -> cancels cleanly, draft kept!
+    line(&pad, 5, "CHECK 6X9")?;
+    line(&pad, 10, "STOPPED. DRAFT KEPT.")?;
+    tap(&mut pad, 64)?; // Press B -> back to editor with intact draft!
+    line(&pad, 5, "CHECK 6X9_")?;
+    tap(&mut pad, 16)?; // Re-send CHECK 6X9 and let all 4 steps complete
+    line(&pad, 10, "STEP 1/4  B TO STOP")?;
+    pad.advance(0, 50)?;
+    line(&pad, 5, "CHECK 6X9")?;
+    line(&pad, 10, "CHECKED: DRAFT READY.")?;
+
     println!(
         "Saga Chat controller checks passed through frame {} (model off)",
         pad.frame()

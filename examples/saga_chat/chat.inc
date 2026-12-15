@@ -9,6 +9,8 @@ speaker=$21
 note_len=$23
 note_other_len=$24
 scroll_view=$25
+live_step=$26
+live_cnt=$27
 cur=$10
 len=$11
 preset=$12
@@ -143,6 +145,45 @@ loop:
     sta $0218
     jsr finish_frame
     jsr read_pad
+    lda live_step
+    beq @no_live
+    lda edge
+    and #32
+    beq @chk_stop_b
+    lda #0
+    sta live_step
+    sta live_cnt
+    jmp swap
+@chk_stop_b:
+    lda edge
+    and #$40
+    beq @tick_live
+    lda #0
+    sta live_step
+    sta live_cnt
+    lda #14
+    sta answer
+    jmp @redraw_reply
+@tick_live:
+    dec live_cnt
+    beq @live_adv
+    jmp loop
+@live_adv:
+    lda live_step
+    cmp #4
+    bcs @live_done
+    inc live_step
+    lda #10
+    sta live_cnt
+    jmp @redraw_reply
+@live_done:
+    lda #0
+    sta live_step
+    lda #15
+    sta answer
+    jsr save_exchange
+    jmp @redraw_reply
+@no_live:
     lda edge
     and #32
     beq :+
@@ -226,7 +267,11 @@ loop:
     lda #0
     sta topic
 :
+    lda answer
+    cmp #13
+    beq :+
     jsr save_exchange
+:
     lda #0
     sta tick
     jsr vblank
@@ -457,6 +502,29 @@ reply:
     bne :+
     label_at $2142,below1
     label_at $2182,below2
+    jmp @footer
+:
+    cmp #13
+    bne :+
+    label_at $2142,step_pre
+    lda live_step
+    clc
+    adc #'0'
+    sta DATA
+    label_at $2148,step_suf
+    label_at $2182,step_sub
+    jmp @footer
+:
+    cmp #14
+    bne :+
+    label_at $2142,stop1
+    label_at $2182,stop2
+    jmp @footer
+:
+    cmp #15
+    bne :+
+    label_at $2142,chk1
+    label_at $2182,chk2
     jmp @footer
 :
     label_at $2142,unknown
@@ -872,12 +940,12 @@ check_extra:
 @chk_half:
     lda len
     cmp #13
-    bne @go_parse
+    bne @chk_check
     ldx #0
 @hf:
     lda draft,x
     cmp cmd_half7,x
-    bne @go_parse
+    bne @chk_check
     inx
     cpx #13
     bne @hf
@@ -887,6 +955,25 @@ check_extra:
     sta rem_val
     sta valid
     lda #11
+    sta answer
+    rts
+@chk_check:
+    lda len
+    cmp #7
+    bcc @go_parse
+    ldx #0
+@ck:
+    lda draft,x
+    cmp cmd_check,x
+    bne @go_parse
+    inx
+    cpx #6
+    bne @ck
+    lda #1
+    sta live_step
+    lda #10
+    sta live_cnt
+    lda #13
     sta answer
     rts
 @go_parse:
@@ -918,11 +1005,19 @@ shared1: .byte "SHARED NOTE SNAPSHOT.",0
 shared2: .byte "LATER EDITS STAY PRIVATE.",0
 below1: .byte "THAT'S BELOW ZERO.",0
 below2: .byte "TRY A LARGER FIRST NUM.",0
+step_pre: .byte "STEP ",0
+step_suf: .byte "/4  B TO STOP",0
+step_sub: .byte "CHECKING DRAFT...",0
+stop1: .byte "STOPPED. DRAFT KEPT.",0
+stop2: .byte "PRESS B TO EDIT AGAIN.",0
+chk1: .byte "CHECKED: DRAFT READY.",0
+chk2: .byte "4/4 STEPS VERIFIED.",0
 cmd_note: .byte "NOTE "
 cmd_mynote: .byte "MY NOTE"
 cmd_share: .byte "SHARE NOTE"
 cmd_half7: .byte "HALF OF SEVEN"
 cmd_minus: .byte " MINUS "
+cmd_check: .byte "CHECK "
 p0: .byte "HELLO",0
 p1: .byte "SIX TIMES NINE",0
 p2: .byte "DOUBLE THAT",0
