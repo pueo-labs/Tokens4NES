@@ -63,6 +63,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - [Platform research](research.md) and [prior art](prior-art.md): sourced platform facts and earlier work.
 - [Research briefs](research-briefs/README.md): literature-grounded plans for console graphics, console-native language models, APU speech and evaluation.
 - [Graphics representation ceiling](graphics-ceiling.md) (E1 for #77) and [stroke rasterizer timing](stroke-raster.md) (E2 for #77).
+- [Native graphics Fast and Quality modes](native-graphics-modes.md): 16x16-aligned metatile/attribute predictor, in-place Quality refinement and 6502 SXROM VBlank parity proof (#77).
 - [Native tile study](native-tile-study.md): what 64, 128 or 192 learned tiles preserve on unseen game screens.
 - [Speech, animated portraits and prompt-drawn pictures](voice-and-pixel-research.md): native representations, training sources and acceptance tests.
 - [Native agent research](native-agent-research.md): music, memory and performance test designs.
