@@ -65,6 +65,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - [Graphics representation ceiling](graphics-ceiling.md) (E1 for #77) and [stroke rasterizer timing](stroke-raster.md) (E2 for #77).
 - [Native graphics Fast and Quality modes](native-graphics-modes.md): 16x16-aligned metatile/attribute predictor, in-place Quality refinement and 6502 SXROM VBlank parity proof (#77).
 - [Attention-sink KV ring](kv-ring.md): dual-mapper (SXROM and MMC5) 220-position multi-wrap 6502 proof preserving 4 pinned sinks across 2 cache wraps (#108).
+- [Equal-cost model designs](equal-cost-models.md): N-gram table, 1.58-bit ternary (5 trits/byte) and Q8_0 compared at an identical 16 KiB bank budget with 95% cluster-bootstrap CIs (#109).
 - [Native tile study](native-tile-study.md): what 64, 128 or 192 learned tiles preserve on unseen game screens.
 - [Speech, animated portraits and prompt-drawn pictures](voice-and-pixel-research.md): native representations, training sources and acceptance tests.
 - [Native agent research](native-agent-research.md): music, memory and performance test designs.

@@ -53,6 +53,7 @@ mod chat_foundry;
 mod native_graphics;
 mod lookback;
 mod kv_ring;
+mod equal_cost;
 mod docs_links;
 mod preflight;
 mod profiler;
@@ -1551,6 +1552,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "native-gfx-check" => native_graphics::check(&PathBuf::from(".")),
         "lookback-check" => lookback::check(),
         "kv-ring-check" => kv_ring::check(),
+        "equal-cost-check" => equal_cost::check(),
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)
@@ -1584,6 +1586,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 native_graphics::check(&root)?;
                 lookback::check()?;
                 kv_ring::check()?;
+                equal_cost::check()?;
                 scene_profile::run(&root)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;
