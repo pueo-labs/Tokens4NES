@@ -412,7 +412,8 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
                 }
             }
             verb(&["idea-forge", "evidence"])?;
-            verb(&["idea-forge", "check"])
+            verb(&["idea-forge", "check"])?;
+            verb(&["idea-forge", "phase2"])
         }
         "build-all" | "t0" | "t3" | "t1t2" | "replay" | "midnight" | "research" | "hygiene" => verb(&[name]),
         "preflight" => {

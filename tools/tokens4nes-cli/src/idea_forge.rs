@@ -6,6 +6,7 @@
 pub mod cart;
 pub mod content;
 pub mod evidence;
+pub mod phase2;
 pub mod tables;
 
 use crate::convert::crc16_ccitt;
@@ -758,8 +759,16 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         Some("evidence") => evidence::report(&args[1..]),
         Some("check") => cart::check(&args[1..]),
+        Some("phase2") => {
+            let root = std::env::current_dir().map_err(|e| e.to_string())?;
+            phase2::verify_phase2(
+                &root,
+                &root.join("models/stories260K.bin"),
+                &root.join("models/tok512.bin"),
+            )
+        }
         Some("screen") => cart::screen(&args[1..]),
-        _ => Err("idea-forge corpus <out.jsonl> | train [dir] | plan <hex seed> [typed words] | evidence [receipt] | check [captures dir] | tokens <text>...".into()),
+        _ => Err("idea-forge corpus <out.jsonl> | train [dir] | plan <hex seed> [typed words] | evidence [receipt] | check [captures dir] | phase2 | tokens <text>...".into()),
     }
 }
 
