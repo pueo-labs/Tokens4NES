@@ -3,8 +3,11 @@
 ; Rendering uses polled vblank. Full panel changes blank the display.
 .include "src/native_screen.inc"
 topic=$1e
+rem_val=$1f
 redraw=$22
 speaker=$21
+note_len=$23
+note_other_len=$24
 cur=$10
 len=$11
 preset=$12
@@ -20,6 +23,8 @@ place=$1b
 column=$1c
 count=$1d
 draft=$0300
+note_buf=$0380
+note_other=$03a0
 .macro bar row
     at ($2001+row*32)
     lda #$12
@@ -396,8 +401,72 @@ reply:
     label_at $2182,example
     jmp @footer
 :
+    cmp #8
+    bne :+
+    label_at $2142,noted1
+    label_at $2182,noted2
+    jmp @footer
+:
+    cmp #9
+    bne :+
+    jmp @show_note
+:
+    cmp #10
+    bne :+
+    label_at $2142,shared1
+    label_at $2182,shared2
+    jmp @footer
+:
+    cmp #11
+    bne :+
+    jmp @divmod
+:
+    cmp #12
+    bne :+
+    label_at $2142,below1
+    label_at $2182,below2
+    jmp @footer
+:
     label_at $2142,unknown
     label_at $2182,try
+    jmp @footer
+@show_note:
+    lda note_len
+    bne @has_note
+    label_at $2142,nonote
+    jmp @footer
+@has_note:
+    at $2142
+    ldx #0
+@np:
+    lda note_buf,x
+    sta DATA
+    inx
+    cpx note_len
+    bne @np
+    label_at $2182,noted2
+    jmp @footer
+@divmod:
+    label_at $2112,calc
+    lda speaker
+    beq :+
+    label_at $2142,sum1
+    jmp @dm_val
+:
+    label_at $2142,sum2
+@dm_val:
+    jsr decimal
+    lda #' '
+    sta DATA
+    lda #'R'
+    sta DATA
+    lda rem_val
+    clc
+    adc #'0'
+    sta DATA
+    lda #46
+    sta DATA
+    label_at $2182,small
     jmp @footer
 @math:
     label_at $2112,calc
@@ -520,7 +589,7 @@ decide:
 @miss:
     dex
     bpl @next
-    jmp parse
+    jmp check_extra
 @match:
     lda kind,x
     sta answer
@@ -592,19 +661,52 @@ parse:
     sta lhs
     cpy len
     beq unsupported
+    ; Check "<lhs> MINUS <rhs>"
+    lda draft,y
+    cmp #' '
+    bne @compact
+    ldx #0
+@mc:
+    cpy len
+    beq @bad
+    lda draft,y
+    cmp cmd_minus,x
+    bne @bad
+    iny
+    inx
+    cpx #7
+    bne @mc
+    jsr number
+    bcc @bad
+    cpy len
+    bne @bad
+    sta rhs
+    lda lhs
+    cmp rhs
+    bcc @underflow
+    sec
+    sbc rhs
+    jmp commit
+@underflow:
+    lda #12
+    sta answer
+    rts
+@bad:
+    jmp unsupported
+@compact:
     lda draft,y
     sta op
     iny
     jsr number
-    bcc unsupported
+    bcc @bad
     cpy len
-    bne unsupported
+    bne @bad
     sta rhs
     lda op
     cmp #'X'
     beq multiply
     cmp #'+'
-    bne unsupported
+    bne @bad
     clc
     lda lhs
     adc rhs
@@ -616,7 +718,9 @@ multiply:
 @more:
     clc
     adc lhs
-    bcs overflow
+    bcc :+
+    jmp overflow
+:
     dex
     bne @more
 commit:
@@ -660,6 +764,101 @@ decimal:
     adc #'0'
     sta DATA
     rts
+check_extra:
+    ; Check "NOTE <text>" (len >= 6)
+    lda len
+    cmp #6
+    bcc @chk_mynote
+    ldx #0
+@nc:
+    lda draft,x
+    cmp cmd_note,x
+    bne @chk_mynote
+    inx
+    cpx #5
+    bne @nc
+    ldy #0
+    ldx #5
+@ncp:
+    cpx len
+    beq @ndn
+    lda draft,x
+    sta note_buf,y
+    inx
+    iny
+    bne @ncp
+@ndn:
+    sty note_len
+    lda #8
+    sta answer
+    rts
+@chk_mynote:
+    lda len
+    cmp #7
+    bne @chk_share
+    ldx #0
+@mn:
+    lda draft,x
+    cmp cmd_mynote,x
+    bne @chk_share
+    inx
+    cpx #7
+    bne @mn
+    lda #9
+    sta answer
+    rts
+@chk_share:
+    lda len
+    cmp #10
+    bne @chk_half
+    ldx #0
+@sh:
+    lda draft,x
+    cmp cmd_share,x
+    bne @chk_half
+    inx
+    cpx #10
+    bne @sh
+    lda note_len
+    bne @do_share
+    lda #9
+    sta answer
+    rts
+@do_share:
+    ldx #0
+@scp:
+    lda note_buf,x
+    sta note_other,x
+    inx
+    cpx note_len
+    bne @scp
+    lda note_len
+    sta note_other_len
+    lda #10
+    sta answer
+    rts
+@chk_half:
+    lda len
+    cmp #13
+    bne @go_parse
+    ldx #0
+@hf:
+    lda draft,x
+    cmp cmd_half7,x
+    bne @go_parse
+    inx
+    cpx #13
+    bne @hf
+    lda #3
+    sta result
+    lda #1
+    sta rem_val
+    sta valid
+    lda #11
+    sta answer
+    rts
+@go_parse:
+    jmp parse
 .include "examples/saga_chat/contacts.inc"
 rows: .byte 6,70,134,198
 keys: .byte "QWERTYUIOPASDFGHJKL ZXCVBNM?+!1234567890"
@@ -680,6 +879,18 @@ why1: .byte "THEY PICK UP TINY SHIFTS",0
 why2: .byte "IN THE AIR AROUND THEM.",0
 unknown: .byte "I CAN'T ANSWER THAT YET.",0
 try: .byte "TRY 6X9 OR 12+7.",0
+noted1: .byte "NOTED PRIVATELY.",0
+noted2: .byte "ASK MY NOTE ANYTIME.",0
+nonote: .byte "NO NOTE SAVED YET.",0
+shared1: .byte "SHARED NOTE SNAPSHOT.",0
+shared2: .byte "LATER EDITS STAY PRIVATE.",0
+below1: .byte "THAT'S BELOW ZERO.",0
+below2: .byte "TRY A LARGER FIRST NUM.",0
+cmd_note: .byte "NOTE "
+cmd_mynote: .byte "MY NOTE"
+cmd_share: .byte "SHARE NOTE"
+cmd_half7: .byte "HALF OF SEVEN"
+cmd_minus: .byte " MINUS "
 p0: .byte "HELLO",0
 p1: .byte "SIX TIMES NINE",0
 p2: .byte "DOUBLE THAT",0

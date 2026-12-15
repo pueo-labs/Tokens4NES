@@ -1,5 +1,5 @@
-; Select swaps two independent draft and reply records, including the keyboard
-; cursor and last valid value. No conversation memory survives reset.
+; Select swaps two independent draft, note and reply records, including the
+; keyboard cursor and last valid value. No conversation memory survives reset.
 swap:
     ldx #15
 @state:
@@ -21,6 +21,22 @@ swap:
     sta $0360,x
     dex
     bpl @draft
+    ldx #25
+@note:
+    lda note_buf,x
+    pha
+    lda note_other,x
+    sta note_buf,x
+    pla
+    sta note_other,x
+    dex
+    bpl @note
+    lda note_len
+    pha
+    lda note_other_len
+    sta note_len
+    pla
+    sta note_other_len
     lda speaker
     eor #1
     sta speaker

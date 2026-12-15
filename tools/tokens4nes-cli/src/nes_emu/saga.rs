@@ -163,6 +163,10 @@ fn replay(rom: &[u8], gallery: &Path) -> Result<(), String> {
         ("17X15", "I GET 255."),
         ("16X16", "THAT'S OVER MY 255 LIMIT."),
         ("8+", "I CAN'T ANSWER THAT YET."),
+        ("HALF OF SEVEN", "I GET 3 R1."),
+        ("10 MINUS 3", "I GET 7."),
+        ("3 MINUS 10", "THAT'S BELOW ZERO."),
+        ("DOUBLE THAT", "I GET 14."),
         ("6X9", "I GET 54."),
         ("DOUBLE THAT", "I GET 108."),
         ("TELL ME A CAT FACT", "A CAT'S WHISKERS HELP IT"),
@@ -183,6 +187,36 @@ fn replay(rom: &[u8], gallery: &Path) -> Result<(), String> {
     }
     type_line(&mut pad, &mut cursor, "ABCDEFGHIJKLMNOPQRSTUVWXYZ!")?;
     line(&pad, 5, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_")?;
+
+    // Private per-thread notes, explicit sharing and later-edit privacy (#137).
+    let mut pad = PadSession::open(rom)?;
+    pad.advance(0, 48)?;
+    let mut c_nib = 0usize;
+    let mut c_mara = 0usize;
+    let send_and_clear = |pad: &mut PadSession, cur: &mut usize, prompt: &str, expect: &str| -> Result<(), String> {
+        type_line(pad, cur, prompt)?;
+        tap(pad, 16)?;
+        line(pad, 10, expect)?;
+        tap(pad, 64)?;
+        for _ in prompt.bytes() {
+            tap(pad, 64)?;
+        }
+        Ok(())
+    };
+    send_and_clear(&mut pad, &mut c_nib, "NOTE CAT IS MOSS", "NOTED PRIVATELY.")?;
+    send_and_clear(&mut pad, &mut c_nib, "MY NOTE", "CAT IS MOSS")?;
+    tap(&mut pad, 32)?; // Switch to Mara: Nib's private note must not leak!
+    send_and_clear(&mut pad, &mut c_mara, "MY NOTE", "NO NOTE SAVED YET.")?;
+    tap(&mut pad, 32)?; // Back to Nib: explicitly share snapshot with Mara.
+    send_and_clear(&mut pad, &mut c_nib, "SHARE NOTE", "SHARED NOTE SNAPSHOT.")?;
+    tap(&mut pad, 32)?; // Mara now sees the shared snapshot.
+    send_and_clear(&mut pad, &mut c_mara, "MY NOTE", "CAT IS MOSS")?;
+    tap(&mut pad, 32)?; // Nib updates his private note; Mara's snapshot must stay unchanged.
+    send_and_clear(&mut pad, &mut c_nib, "NOTE CAT IS PIP", "NOTED PRIVATELY.")?;
+    send_and_clear(&mut pad, &mut c_nib, "MY NOTE", "CAT IS PIP")?;
+    tap(&mut pad, 32)?;
+    send_and_clear(&mut pad, &mut c_mara, "MY NOTE", "CAT IS MOSS")?;
+
     println!(
         "Saga Chat controller checks passed through frame {} (model off)",
         pad.frame()

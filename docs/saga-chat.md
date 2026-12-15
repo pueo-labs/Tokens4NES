@@ -19,9 +19,10 @@ Open `build/saga/Saga.nes`. The separate preview needs no model files. It sits o
 1. Press Start to load HELLO and Start again to send it. A takes the action under the mountains. B brings the last message back for editing.
 2. Press A for a new message and Start twice to try SIX TIMES NINE. Nib gets 54. Press A to prepare DOUBLE THAT.
 3. Press Select to switch to Mara. Say hello with Start twice. Select returns to Nib with DOUBLE THAT still in the editor. Start sends it and Nib gets 108. Each conversation remembers its own last successful calculation.
-4. For a fresh calculation, press B to edit, erase with B, then use the D-pad and A to type `12+7` or `6X9`. Try `TELL ME A CAT FACT` followed by `WHY?`. The underscore key types a space.
+4. For a fresh calculation, press B to edit, erase with B, then use the D-pad and A to type `12+7`, `6X9`, `10 MINUS 3`, `3 MINUS 10`, or `HALF OF SEVEN`. Try `TELL ME A CAT FACT` followed by `WHY?`. The underscore key types a space.
+5. For private notes and explicit sharing, type `NOTE CAT IS MOSS` with Nib, check `MY NOTE`, switch to Mara with Select (`MY NOTE` stays empty), return to Nib and type `SHARE NOTE`, then edit Nib's note (`NOTE CAT IS PIP`) and verify Mara still sees only the shared `CAT IS MOSS` snapshot.
 
-A draft holds 26 characters. For typed math, enter one or two digits on each side of + or X without spaces. Answers fit 0 through 255. Out-of-range answers leave the last successful result intact. Reset clears both conversations.
+A draft holds 26 characters. For compact math, enter one or two digits on each side of `+` or `X` without spaces, or use `<A> MINUS <B>` and `HALF OF SEVEN` (`3 R1`). Answers fit 0 through 255. Out-of-range or below-zero answers leave the last successful result intact. Reset clears both conversations.
 
 ## How it works
 
