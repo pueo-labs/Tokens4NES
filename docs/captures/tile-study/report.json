@@ -260,7 +260,7 @@
         "background_sha256": "3f92e07e514d7d6ca65ca1549c0c9a94e527ec24acf69ff471393b73f1f31966",
         "frame": 80,
         "rom": "tin_roof_sxrom.nes",
-        "rom_sha256": "3e74e801260ef9fc0cbaac50944a843c9bde03cf86d9f1400c5996b990a86d65",
+        "rom_sha256": "bbc19b4c201a3237737143610dc23b31cd2e1e54d9370c09acd807cb329686d7",
         "tile_stream_sha256": "2b8c3613ca172bd57c640deb1f607732f6da59cb96a2aab597d1a30731acf184",
         "two_frame_taps": [
           [
@@ -515,7 +515,7 @@
       "background_sha256": "eca8e564573c101a289d32520a0b7fe557a5dc64f68325dc581d90a389ae66a3",
       "frame": 260,
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "1057e34b6bb6767af96bd9fccdba473040b8ce4139a6624a667e828e2f6b3cb8",
+      "rom_sha256": "bdbe2fc68c233be2f4109e716ef26125c51e9a0756c46d382342820f4c47e3ca",
       "tile_stream_sha256": "cf419ee908fc1f2f6dc19d4680f142ac3c34fbc902ed787d1d63093566db582f",
       "two_frame_taps": [
         [
