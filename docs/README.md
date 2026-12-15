@@ -27,6 +27,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - [Evaluation rigor and value ladder](evaluation-rigor.md): V0 to V3 value ladder beside parity, Holm/BH multiple-testing policy, preregistered human study plans, Tin Roof exhaustive rigor and the 4-modality Closed/Open benchmark suite.
 - [NES console bench](console-bench.md): stock and custom models on the same controller prompts, plus game, music and rendering workloads.
 - [NES student experiment](nes-student.md): training commands, held-out results and the faster authored control.
+- [Grounded chat student foundry](chat-student-foundry.md): `chat-v1` 84-position budgeter, active-thread isolation, family-disjoint leakage guards, exact interrupt/resume and localized NFC boundary fixtures (#139, #78).
 - [Public-text student](external-student.md): a student trained from a public dataset and built into a cartridge.
 - [Repeatable model refinement](model-refinement.md): checkpoint selection on development cases before the held-out test.
 - [Imagine Studio](studio.md), [the original decoder](imagine.md) and the [five training recipes](imagine-refinement.md) cover drawing from text on the NES.
