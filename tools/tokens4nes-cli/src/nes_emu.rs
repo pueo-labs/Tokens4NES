@@ -7,6 +7,7 @@ pub(crate) mod gallery;
 pub(crate) mod museum;
 pub(crate) mod pictures;
 pub(crate) mod roof;
+pub(crate) mod bell_below;
 pub(crate) mod saga;
 pub(crate) mod terminal;
 pub(crate) mod tile_study;

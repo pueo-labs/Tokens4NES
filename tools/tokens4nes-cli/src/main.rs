@@ -1557,6 +1557,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "equal-cost-check" => equal_cost::check(),
         "music-deadline-check" => music_deadline::check(),
         "g2p-tree-check" => g2p_tree::check(),
+        "bell-below" => nes_emu::bell_below::cmd(&args[1..]),
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)
@@ -1593,6 +1594,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 equal_cost::check()?;
                 music_deadline::check()?;
                 g2p_tree::check()?;
+                nes_emu::bell_below::check()?;
                 scene_profile::run(&root)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;

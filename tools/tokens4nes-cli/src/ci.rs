@@ -466,6 +466,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             crate::equal_cost::check()?;
             crate::music_deadline::check()?;
             crate::g2p_tree::check()?;
+            crate::nes_emu::bell_below::check()?;
             verb(&["scene-check"])?;
             verb(&["starter-check"])?;
             fs::remove_dir_all("build/ci_gm_smoke").map_err(|e| format!("remove build/ci_gm_smoke: {e}"))
