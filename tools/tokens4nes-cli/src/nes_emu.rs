@@ -31,6 +31,10 @@ pub const NTSC_VBLANK_BUDGET: u64 = 2_273;
 // CPU time in both emulators. Dots below count from that point.
 /// PPU dots per frame with rendering off, or on frames without the dot skip.
 pub const DOTS_PER_FRAME: u64 = 89_342;
+/// PAL 2C07 PPU dots per frame: 341 dots x 312 scanlines (no odd-frame dot skip).
+pub const PAL_DOTS_PER_FRAME: u64 = 106_392;
+/// PAL 2C07 VBlank clear: scanline 311 dot 1 (70 VBlank scanlines: 241..310).
+const PAL_VBLANK_CLEAR_DOT: u64 = 71 * 341 + 1 + PPU_ALIGN;
 /// Where PPU events and CPU bus accesses fall inside a CPU cycle relative to the
 /// frame-end dot: 2 dots later. Measured, together with the constants below,
 /// by comparing per-frame RAM against MesenCE 2.2.1 over whole runs of four
@@ -124,6 +128,8 @@ pub struct RunConfig {
     pub profile_render: bool,
     pub watch_nametable: Vec<u16>,
     pub profile: Option<std::sync::Arc<crate::profiler::ProfileMap>>,
+    /// Run with authentic PAL 2C07/2A07 timing (requires NES 2.0 header byte 12 == 0x01).
+    pub pal: bool,
 }
 
 
@@ -148,6 +154,7 @@ pub struct RunResult {
     pub total_cycles: u64,
     pub max_nmi_cyc: u64,
     pub max_nmi_frame: u32,
+    pub max_oam_dma_vblank_cyc: u64,
     pub bg_patterns: [u8; 4096],
     pub visible_sprite_peak: usize,
     pub selftest: u8,
@@ -446,6 +453,9 @@ struct NesState {
     poll_cycles: u64,
     vblank_write_peak: u64,
     late_ppu_writes: u32,
+    pal: bool,
+    pal_dot_rem: u8,
+    max_oam_dma_vblank_cyc: u64,
 }
 
 impl NesState {
@@ -456,7 +466,19 @@ impl NesState {
     }
 
     fn from_bytes(raw: &[u8], cfg: RunConfig) -> Result<Self, String> {
-        crate::nes2::require_ntsc(raw)?;
+        let pal = cfg.pal;
+        if pal {
+            let hdr = crate::nes2::verify_nes2_bytes("PAL ROM", raw)?;
+            if raw.get(12).copied() != Some(1) || hdr.region != "PAL" {
+                return Err(format!(
+                    "PAL 2C07 core requires NES 2.0 timing byte 12 = 1 (PAL), got {:?} ({})",
+                    raw.get(12),
+                    hdr.region
+                ));
+            }
+        } else {
+            crate::nes2::require_ntsc(raw)?;
+        }
         let mapper = (raw[6] >> 4) | (raw[7] & 0xF0);
         if mapper != 0 && mapper != 1 && mapper != 5 {
             return Err(format!(
@@ -547,8 +569,8 @@ impl NesState {
             ppu_buf: 0,
             nametable: [0; 2048],
             palette: [0; 32],
-            frame_dot: POWER_ON_DOT,
-            frame_len: DOTS_PER_FRAME,
+            frame_dot: if pal { PAL_DOTS_PER_FRAME - 81_834 } else { POWER_ON_DOT },
+            frame_len: if pal { PAL_DOTS_PER_FRAME } else { DOTS_PER_FRAME },
             dot_clock: 0,
             instr_bus: 0,
             instr_dots: 0,
@@ -590,6 +612,9 @@ impl NesState {
             poll_cycles: 0,
             vblank_write_peak: 0,
             late_ppu_writes: 0,
+            pal,
+            pal_dot_rem: 0,
+            max_oam_dma_vblank_cyc: 0,
         };
         s.pc = s.read16(0xFFFC);
         // The reset sequence takes RESET_CYCLES CPU cycles before the first opcode fetch.
@@ -652,8 +677,14 @@ impl NesState {
         if self.ppumask & 0x18 == 0 {
             return;
         }
-        if (VBLANK_SET_DOT..VBLANK_CLEAR_DOT).contains(&self.frame_dot) {
-            self.vblank_write_peak = self.vblank_write_peak.max((self.frame_dot - VBLANK_SET_DOT) / 3);
+        let vbl_clear = if self.pal { PAL_VBLANK_CLEAR_DOT } else { VBLANK_CLEAR_DOT };
+        if (VBLANK_SET_DOT..vbl_clear).contains(&self.frame_dot) {
+            let vbl_cyc = if self.pal {
+                ((self.frame_dot - VBLANK_SET_DOT) * 5) / 16
+            } else {
+                (self.frame_dot - VBLANK_SET_DOT) / 3
+            };
+            self.vblank_write_peak = self.vblank_write_peak.max(vbl_cyc);
         } else {
             self.late_ppu_writes += 1;
         }
@@ -1108,6 +1139,15 @@ impl NesState {
                 p.on_dma(dma, self.in_nmi, self.ram[0x44]);
             }
             self.ppu_tick(dma);
+            let vbl_clear = if self.pal { PAL_VBLANK_CLEAR_DOT } else { VBLANK_CLEAR_DOT };
+            if (VBLANK_SET_DOT..vbl_clear).contains(&self.frame_dot) {
+                let vbl_cyc = if self.pal {
+                    ((self.frame_dot - VBLANK_SET_DOT) * 5) / 16
+                } else {
+                    (self.frame_dot - VBLANK_SET_DOT) / 3
+                };
+                self.max_oam_dma_vblank_cyc = self.max_oam_dma_vblank_cyc.max(vbl_cyc);
+            }
             self.note_ppu_write();
             return;
         }
@@ -1599,7 +1639,8 @@ impl NesState {
         if self.in_nmi {
             self.nmi_cycles += cyc;
         }
-        let rest = 3 * cyc - self.instr_dots;
+        let dots = self.cyc_to_dots(cyc);
+        let rest = dots.saturating_sub(self.instr_dots);
         let delayed = std::mem::take(&mut self.nmi_delayed);
         self.ppu_dots(rest);
         // nesdev "CPU interrupts": NMI is polled before the last cycle of an
@@ -1630,9 +1671,20 @@ impl NesState {
         }
     }
 
+    fn cyc_to_dots(&mut self, cyc: u64) -> u64 {
+        if self.pal {
+            let num = cyc * 16 + u64::from(self.pal_dot_rem);
+            self.pal_dot_rem = (num % 5) as u8;
+            num / 5
+        } else {
+            3 * cyc
+        }
+    }
+
     /// Advance the PPU by `cyc` whole CPU cycles (NMI entry, OAM DMA).
     fn ppu_tick(&mut self, cyc: u64) {
-        self.ppu_dots(3 * cyc);
+        let dots = self.cyc_to_dots(cyc);
+        self.ppu_dots(dots);
     }
 
     /// Advance the PPU dot clock, raising every timing event crossed on the way:
@@ -1657,17 +1709,23 @@ impl NesState {
                     }
                 }
             }
-            if crossed(VBLANK_CLEAR_DOT) {
+            let vbl_clear = if self.pal { PAL_VBLANK_CLEAR_DOT } else { VBLANK_CLEAR_DOT };
+            if crossed(vbl_clear) {
                 self.ppustatus &= !0x80;
             }
-            if crossed(ODD_SKIP_DOT) && self.frame_count & 1 == SKIP_FRAME_PARITY && self.ppumask & 0x18 != 0 {
+            if !self.pal && crossed(ODD_SKIP_DOT) && self.frame_count & 1 == SKIP_FRAME_PARITY && self.ppumask & 0x18 != 0 {
                 self.frame_len = DOTS_PER_FRAME - 1;
             }
             if self.frame_dot >= self.frame_len {
                 self.frame_dot = 0;
-                self.frame_len = DOTS_PER_FRAME;
+                self.frame_len = if self.pal { PAL_DOTS_PER_FRAME } else { DOTS_PER_FRAME };
                 if self.cfg.record_apu {
-                    self.frame_starts.push(self.dot_clock.div_ceil(3));
+                    let cyc_at = if self.pal {
+                        (self.dot_clock * 5).div_ceil(16)
+                    } else {
+                        self.dot_clock.div_ceil(3)
+                    };
+                    self.frame_starts.push(cyc_at);
                 }
                 self.on_frame_boundary();
             }
@@ -1763,6 +1821,7 @@ fn run_state(mut s: NesState) -> Result<RunResult, String> {
         total_cycles: s.cycles,
         max_nmi_cyc: s.max_nmi_cyc,
         max_nmi_frame: s.max_nmi_frame,
+        max_oam_dma_vblank_cyc: s.max_oam_dma_vblank_cyc,
         bg_patterns: s.chr_mem[pattern_base..pattern_base + 4096].try_into().unwrap(),
         visible_sprite_peak: sprite_peak,
         selftest: s.ram[0x51],

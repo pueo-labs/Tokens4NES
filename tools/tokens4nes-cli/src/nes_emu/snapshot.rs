@@ -116,6 +116,7 @@ impl NesState {
             apu_writes: _, apu_timed: _, frame_starts: _, captured_fb: _, phase_cycles, nmi_cycles, prof,
             // `polled` only carries a $2002 read to the end of its instruction.
             polled: _, poll_prev, poll_cycles, vblank_write_peak, late_ppu_writes,
+            pal: _, pal_dot_rem: _, max_oam_dma_vblank_cyc: _,
         } = self;
         if cfg.record_t1
             || cfg.record_apu

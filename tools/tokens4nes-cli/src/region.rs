@@ -5,7 +5,16 @@
 //! of UI locale, input glyphs, model language and optional voice language.
 
 use serde::{Deserialize, Serialize};
+use crate::nes2::sha256_hex;
+use crate::nes_emu::{run_nes_rom, RunConfig};
 use serde_json::json;
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+const SXROM_CFG: &str = include_str!("../../../cfg/sxrom.cfg");
+const PAL_ROM_S: &str = include_str!("../../../examples/pal_timing/rom.s");
+const PAL_6502_INC: &str = include_str!("../../../examples/pal_timing/pal_6502.inc");
 
 /// Hardware clock and PPU constants from nesdev "Cycle reference chart" and "OAM".
 pub const NTSC_CPU_HZ: f64 = 21_477_272.0 / 12.0; // 1,789,772.727... Hz
@@ -170,7 +179,7 @@ fn fixture_packs() -> Vec<LocalePack> {
 /// CI check for #79: verify PAL vs NTSC timing math, OAM deadline separation,
 /// 2A07 pitch adjustment, timing-mismatch refusals, 60-FPS false-pass catch,
 /// and independent locale pack validation (en, ja, accented-Latin fr fixture).
-pub fn check() -> Result<(), String> {
+pub fn check_model() -> Result<(), String> {
     // 1. Header timing refusal controls (NTSC header -> PAL verifier; PAL header -> NTSC verifier).
     let mut ntsc_hdr = [0u8; 16];
     ntsc_hdr[0..4].copy_from_slice(b"NES\x1a");
@@ -276,12 +285,155 @@ pub fn check() -> Result<(), String> {
     Ok(())
 }
 
+struct TempDir(PathBuf);
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn build_timing_rom(
+    work: &std::path::Path,
+    tag: &str,
+    region_byte: u8,
+    a440_timer_lo: u8,
+    late_oam: bool,
+) -> Result<(PathBuf, String), String> {
+    let dir = work.join(tag);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::write(dir.join("sxrom.cfg"), SXROM_CFG).map_err(|e| e.to_string())?;
+    fs::write(dir.join("rom.s"), PAL_ROM_S).map_err(|e| e.to_string())?;
+    fs::write(dir.join("pal_6502.inc"), PAL_6502_INC).map_err(|e| e.to_string())?;
+    let cfg = format!(
+        "REGION_BYTE = ${region_byte:02X}\nA440_TIMER_LO = ${a440_timer_lo:02X}\nLATE_OAM_DMA = {}\n",
+        u8::from(late_oam)
+    );
+    fs::write(dir.join("pal_cfg.inc"), cfg).map_err(|e| e.to_string())?;
+    let obj = dir.join("rom.o");
+    let nes = dir.join("rom.nes");
+    let map = dir.join("rom.map");
+    let ca = Command::new("ca65")
+        .args(["--cpu", "6502", "-I"])
+        .arg(&dir)
+        .arg("-o")
+        .arg(&obj)
+        .arg(dir.join("rom.s"))
+        .output()
+        .map_err(|e| format!("ca65: {e}"))?;
+    if !ca.status.success() {
+        return Err(format!("ca65 failed:\n{}", String::from_utf8_lossy(&ca.stderr)));
+    }
+    let ld = Command::new("ld65")
+        .arg("-C")
+        .arg(dir.join("sxrom.cfg"))
+        .arg("-m")
+        .arg(&map)
+        .arg("-o")
+        .arg(&nes)
+        .arg(&obj)
+        .output()
+        .map_err(|e| format!("ld65: {e}"))?;
+    if !ld.status.success() {
+        return Err(format!("ld65 failed:\n{}", String::from_utf8_lossy(&ld.stderr)));
+    }
+    let sha = sha256_hex(&fs::read(&nes).map_err(|e| e.to_string())?);
+    Ok((nes, sha))
+}
+
+/// Build and run real pure-6502 NTSC and PAL SXROM cartridges on both emulator
+/// timing cores (#79), verifying cross-region refusal, 600-frame elapsed
+/// machine time, 2A07 A440 pitch timer, and 2C07 early OAM DMA enforcement.
+pub fn check_pal_cartridge() -> Result<(), String> {
+    let dir = std::env::temp_dir().join(format!("t4n-pal-2c07-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let work = TempDir(dir);
+
+    let (ntsc_rom, ntsc_sha) = build_timing_rom(&work.0, "ntsc", 0, 253, false)?;
+    let (pal_rom, pal_sha) = build_timing_rom(&work.0, "pal", 1, 235, false)?;
+    let (late_pal_rom, _) = build_timing_rom(&work.0, "pal_late", 1, 235, true)?;
+
+    // 1. Cross-region refusals: PAL ROM on NTSC core and NTSC ROM on PAL core MUST fail.
+    if run_nes_rom(&pal_rom, RunConfig { max_frames: 10, pal: false, ..Default::default() }).is_ok() {
+        return Err("NTSC core unexpectedly accepted a PAL ROM".into());
+    }
+    if run_nes_rom(&ntsc_rom, RunConfig { max_frames: 10, pal: true, ..Default::default() }).is_ok() {
+        return Err("PAL core unexpectedly accepted an NTSC ROM".into());
+    }
+
+    // 2. Run 600 emulated frames on NTSC (2C02/2A03) and PAL (2C07/2A07).
+    let ntsc_run = run_nes_rom(
+        &ntsc_rom,
+        RunConfig { max_frames: 600, record_apu: true, pal: false, ..Default::default() },
+    )?;
+    let pal_run = run_nes_rom(
+        &pal_rom,
+        RunConfig { max_frames: 600, record_apu: true, pal: true, ..Default::default() },
+    )?;
+
+    if &ntsc_run.prg_ram[0..4] != b"PL01" || &pal_run.prg_ram[0..4] != b"PL01" {
+        return Err("PAL/NTSC timing cartridge missing PL01 receipt".into());
+    }
+    let ntsc_sec = ntsc_run.total_cycles as f64 / NTSC_CPU_HZ;
+    let pal_sec = pal_run.total_cycles as f64 / PAL_CPU_HZ;
+    if !(9.85..=10.10).contains(&ntsc_sec) || !(11.85..=12.15).contains(&pal_sec) {
+        return Err(format!(
+            "unexpected 600-frame emulated elapsed time: NTSC={ntsc_sec:.3}s PAL={pal_sec:.3}s"
+        ));
+    }
+
+    // 3. Verify 2A07 A440 pitch timer ($4002 == 235) vs 2A03 ($4002 == 253).
+    let pal_tlo = pal_run.apu_writes.iter().find(|e| e.1 == 0x4002).map(|e| e.2);
+    let ntsc_tlo = ntsc_run.apu_writes.iter().find(|e| e.1 == 0x4002).map(|e| e.2);
+    if pal_tlo != Some(235) || ntsc_tlo != Some(253) {
+        return Err(format!(
+            "A440 pulse timer mismatch: PAL={pal_tlo:?} (expected 235), NTSC={ntsc_tlo:?} (expected 253)"
+        ));
+    }
+
+    // 4. Verify PAL 2C07 early OAM DMA deadline (<= 2,131 cyc) + planted late-OAM negative control.
+    if pal_run.max_oam_dma_vblank_cyc == 0 || pal_run.max_oam_dma_vblank_cyc > PAL_OAM_DEADLINE_CYCLES {
+        return Err(format!(
+            "clean PAL ROM OAM DMA violated 2C07 early deadline: {} cyc > {PAL_OAM_DEADLINE_CYCLES}",
+            pal_run.max_oam_dma_vblank_cyc
+        ));
+    }
+    let late_run = run_nes_rom(
+        &late_pal_rom,
+        RunConfig { max_frames: 20, pal: true, ..Default::default() },
+    )?;
+    if late_run.max_oam_dma_vblank_cyc <= PAL_OAM_DEADLINE_CYCLES
+        || late_run.max_oam_dma_vblank_cyc >= PAL_VBLANK_CYCLES
+    {
+        return Err(format!(
+            "planted late-OAM PAL control did not land between OAM deadline and VBlank end: {} cyc",
+            late_run.max_oam_dma_vblank_cyc
+        ));
+    }
+
+    println!(
+        "  [PASS] PAL 2C07/2A07 6502 SXROM (#79): PAL {} (600f={pal_sec:.3}s, {} cyc, A440 t=235, OAM DMA {} cyc <= {PAL_OAM_DEADLINE_CYCLES}) vs NTSC {} (600f={ntsc_sec:.3}s, {} cyc, A440 t=253); cross-region refusals & late-OAM control ({} cyc > {PAL_OAM_DEADLINE_CYCLES}) caught.",
+        &pal_sha[..16],
+        pal_run.total_cycles,
+        pal_run.max_oam_dma_vblank_cyc,
+        &ntsc_sha[..16],
+        ntsc_run.total_cycles,
+        late_run.max_oam_dma_vblank_cyc,
+    );
+    Ok(())
+}
+
+pub fn check() -> Result<(), String> {
+    check_model()?;
+    check_pal_cartridge()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn region_and_locale_checks_pass() {
-        check().unwrap();
+        check_model().unwrap();
     }
 }

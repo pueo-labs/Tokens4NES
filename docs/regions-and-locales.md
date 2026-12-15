@@ -33,3 +33,12 @@ Run `cargo t4n region-check` (also run in CI `evals`):
 - Verifies PAL OAM DMA (`514` cyc) vs early OAM refresh deadline (`2,131` cyc) separately from total PAL VBlank (`7,459` cyc).
 - Verifies PAL 2A07 pulse pitch tables (`<= 0.5%` error vs `>= 6.5%` unadjusted).
 - Validates `en`, `ja` (voiced kana), and `fr` (accented Latin) locale packs, rejecting unknown glyphs and overlong lines and flagging model-locale mismatches so translated UIs never claim localized generation.
+
+## 4. PAL 2C07/2A07 6502 SXROM Emulator Proof
+
+`cargo t4n region-check` also compiles and runs real pure-6502 SXROM cartridges (`examples/pal_timing/rom.s`, `examples/pal_timing/pal_6502.inc`) on both the NTSC (`2C02/2A03`) and opt-in PAL (`2C07/2A07`, `RunConfig.pal = true`, 312 scanlines, 106,392 dots/frame, exact `16/5` dot-to-cycle ratio, 70 VBlank scanlines, no odd-frame dot skip) cores in `nes_emu`:
+
+- **PAL 2C07/2A07 SXROM (`b89554b1aef4b7fa`, NES 2.0 byte 12 = `0x01`):** 600 emulated frames = `19,940,826` CPU cycles = **`11.994 s`** at `1,662,607` Hz; Pulse 1 A440 timer = `235`; OAM DMA (`$4014`) finishes at **`549` cycles** (`<= 2,131`-cycle 2C07 OAM refresh deadline).
+- **NTSC 2C02/2A03 SXROM (`e4564fd72b506322`, NES 2.0 byte 12 = `0x00`):** 600 emulated frames = `17,865,800` CPU cycles = **`9.982 s`** at `1,789,773` Hz; Pulse 1 A440 timer = `253`.
+- **Cross-region refusals:** PAL ROM rejected by the NTSC core; NTSC ROM rejected by the PAL core.
+- **Late-OAM negative control:** a planted PAL ROM delaying `$4014` to **`2,973` cycles** inside PAL VBlank (still inside the `7,459`-cycle total VBlank, but past the `2,131`-cycle 2C07 OAM refresh deadline) is caught and rejected.
