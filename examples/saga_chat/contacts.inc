@@ -51,6 +51,8 @@ swap:
     lda speaker
     eor #1
     sta speaker
+    lda #3
+    jsr audio_trigger
     jsr vblank
     lda #0
     sta PPUMASK

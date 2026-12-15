@@ -309,8 +309,48 @@ fn replay(rom: &[u8], gallery: &Path) -> Result<(), String> {
     send_and_clear(&mut pad3, &mut c_nib3, "CARD MOON", "NO CARD FOR THAT TOPIC.")?;
     send_and_clear(&mut pad3, &mut c_nib3, "CALC", "USE A+B, AXB, A MINUS B,")?;
 
+    // 2A03 audio verification: distinct Nib vs Mara formant motifs, NTSC A440=253, 0 PCM writes.
+    let mut apad = PadSession::open_with_config(
+        rom,
+        super::RunConfig {
+            record_apu: true,
+            ..Default::default()
+        },
+    )?;
+    apad.advance(0, 48)?;
+    tap(&mut apad, 16)?; // Load HELLO
+    let before_nib = apad.0.apu_writes.len();
+    tap(&mut apad, 16)?; // Send HELLO -> Nib formant voice motif
+    apad.advance(0, 12)?;
+    let nib_audio: Vec<(u16, u8)> = apad.0.apu_writes[before_nib..]
+        .iter()
+        .map(|&(_, a, v)| (a, v))
+        .collect();
+    tap(&mut apad, 128)?; // New message
+    tap(&mut apad, 16)?;  // Load SIX TIMES NINE
+    tap(&mut apad, 16)?;  // Send -> calc arpeggio (A440 = 253 = 0xFD on NTSC 2A03)
+    apad.advance(0, 12)?;
+    tap(&mut apad, 32)?;  // Switch to Mara
+    tap(&mut apad, 16)?;  // Load HELLO
+    let before_mara = apad.0.apu_writes.len();
+    tap(&mut apad, 16)?;  // Send HELLO -> Mara formant voice motif
+    apad.advance(0, 12)?;
+    let mara_audio: Vec<(u16, u8)> = apad.0.apu_writes[before_mara..]
+        .iter()
+        .map(|&(_, a, v)| (a, v))
+        .collect();
+    if nib_audio.is_empty() || mara_audio.is_empty() || nib_audio == mara_audio {
+        return Err("Saga Chat 2A03 Nib/Mara formant motifs missing or identical".into());
+    }
+    if apad.0.apu_writes.iter().any(|e| e.1 == 0x4011) {
+        return Err("Saga Chat issued forbidden $4011 PCM write".into());
+    }
+    if !apad.0.apu_writes.iter().any(|e| e.1 == 0x4002 && e.2 == 253) {
+        return Err("Saga Chat NTSC build did not emit 2A03 A440 timer 253".into());
+    }
+
     println!(
-        "Saga Chat controller checks passed through frame {} (model off, SC01 battery save + CARD/CALC verified)",
+        "Saga Chat controller checks passed through frame {} (model off, SC01 save + CARD/CALC + 2A03 audio verified)",
         pad.frame()
     );
     Ok(())
@@ -355,8 +395,50 @@ fn stage(dir: &Path) -> Result<(), String> {
     }
     let gallery = dir.join("frames");
     fs::create_dir(&gallery).map_err(|e| e.to_string())?;
-    replay(&fs::read(rom).map_err(|e| e.to_string())?, &gallery)?;
-    println!("Saga Chat SXROM SHA-256 {}", info.rom_sha256);
+    replay(&fs::read(&rom).map_err(|e| e.to_string())?, &gallery)?;
+
+    // Also assemble and verify the PAL 2C07/2A07 build (Saga_PAL.nes, #79)!
+    let pal_info = crate::assemble_layout(
+        &root,
+        "saga_pal",
+        dir,
+        dir,
+        ("examples/saga_chat/rom_pal.s", "cfg/sxrom.cfg", "Saga_PAL.nes"),
+    )?;
+    let pal_bytes = fs::read(dir.join("Saga_PAL.nes")).map_err(|e| e.to_string())?;
+    if PadSession::open(&pal_bytes).is_ok() {
+        return Err("NTSC PadSession unexpectedly accepted Saga_PAL.nes".into());
+    }
+    let mut pal_pad = PadSession::open_with_config(
+        &pal_bytes,
+        super::RunConfig {
+            pal: true,
+            record_apu: true,
+            ..Default::default()
+        },
+    )?;
+    let tap = |p: &mut PadSession, key: u8| {
+        p.advance(key, 2)?;
+        p.advance(0, 8)
+    };
+    pal_pad.advance(0, 48)?;
+    for key in [16, 16, 128, 16, 16] {
+        tap(&mut pal_pad, key)?;
+    }
+    pal_pad.advance(0, 12)?;
+    line(&pal_pad, 10, "I GET 54.")?;
+    if !pal_pad.0.apu_writes.iter().any(|e| e.1 == 0x4002 && e.2 == 235) {
+        return Err("Saga_PAL.nes did not emit 2A07 PAL A440 timer 235".into());
+    }
+    if pal_pad.0.apu_writes.iter().any(|e| e.1 == 0x4011) {
+        return Err("Saga_PAL.nes issued forbidden $4011 PCM write".into());
+    }
+
+    println!(
+        "Saga Chat SXROM NTSC {} | PAL 2C07/2A07 {} (A440 t=235, 0 PCM)",
+        info.rom_sha256,
+        &pal_info.rom_sha256[..16]
+    );
     Ok(())
 }
 

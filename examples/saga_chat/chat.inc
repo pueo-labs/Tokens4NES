@@ -13,6 +13,8 @@ live_step=$26
 live_cnt=$27
 sram_sum=$28
 sram_xor=$29
+sfx_timer=$2a
+sfx_kind=$2b
 cur=$10
 len=$11
 preset=$12
@@ -102,6 +104,7 @@ game_boot:
     bne @art
     bar 22
     bar 28
+    jsr audio_init
     jsr sram_load
     jsr identity
     jsr editor
@@ -115,6 +118,7 @@ loop:
     jsr pointer
 :
     inc tick
+    jsr audio_tick
     jsr gesture
     lda speaker
     bne @sparkle
@@ -276,6 +280,7 @@ loop:
     jsr save_exchange
     jsr sram_save
 :
+    jsr audio_for_reply
     lda #0
     sta tick
     jsr vblank
@@ -293,6 +298,8 @@ loop:
     lda len
     beq update
     dec len
+    lda #2
+    jsr audio_trigger
     jmp update
 @append:
     lda edge
@@ -305,6 +312,8 @@ loop:
     lda keys,x
     sta draft,y
     inc len
+    lda #1
+    jsr audio_trigger
     jmp update
 @arrow:
     ldx cur
@@ -1095,6 +1104,36 @@ check_extra:
 @go_parse:
     jmp parse
 .include "examples/saga_chat/contacts.inc"
+.include "examples/saga_chat/audio.inc"
+audio_for_reply:
+    lda answer
+    cmp #1
+    beq @ar_calc
+    cmp #11
+    beq @ar_calc
+    cmp #5
+    beq @ar_ref
+    cmp #6
+    beq @ar_ref
+    cmp #7
+    beq @ar_ref
+    cmp #12
+    beq @ar_ref
+    cmp #19
+    beq @ar_ref
+    lda speaker
+    bne @ar_mara
+    lda #4
+    jmp audio_trigger
+@ar_mara:
+    lda #5
+    jmp audio_trigger
+@ar_calc:
+    lda #6
+    jmp audio_trigger
+@ar_ref:
+    lda #7
+    jmp audio_trigger
 rows: .byte 6,70,134,198
 keys: .byte "QWERTYUIOPASDFGHJKL ZXCVBNM?+!1234567890"
 title: .byte "SAGA CHAT    ",$12,0

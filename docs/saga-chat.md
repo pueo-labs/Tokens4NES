@@ -29,7 +29,7 @@ A draft holds 26 characters. For compact math, enter one or two digits on each s
 
 ## How it works
 
-The [cartridge](../examples/saga_chat/chat.inc) uses polled vblank. Select [exchanges the active record](../examples/saga_chat/contacts.inc) with the other contact's record in CPU RAM. Each has a 26-byte draft and 16 bytes of state. The scene builder packs the mountain strip into at most 128 background tiles. Nib and Mara reuse their original artwork. The moving star is decorative.
+The [cartridge](../examples/saga_chat/chat.inc) uses polled vblank. Select [exchanges the active record](../examples/saga_chat/contacts.inc) with the other contact's record in CPU RAM. Each has a 26-byte draft and 16 bytes of state. Tactile keyclicks, contact-swap chimes, calculator fifth arpeggios, refusal tones, and distinct Nib vs Mara two-formant voice motifs run on the 2A03/2A07 APU ([audio.inc](../examples/saga_chat/audio.inc)) with zero `$4011` PCM writes. An authentic PAL 2C07/2A07 build ([rom_pal.s](../examples/saga_chat/rom_pal.s), NES 2.0 byte 12 = `0x01`, retuned 2A07 A440 timer `235` vs NTSC `253`) is verified alongside the NTSC build on the PAL emulator core (#79). The scene builder packs the mountain strip into at most 128 background tiles. Nib and Mara reuse their original artwork. The moving star is decorative.
 
 The [Rust checks](../tools/tokens4nes-cli/src/nes_emu/saga.rs) assemble an MMC1 image, check its header and reset vectors, send actual button inputs and read the resulting screen text. They exercise keyboard wrapping, the input limit, edits, isolation between speakers, arithmetic boundaries, missing context and an expired follow-up. CI compares the four native frames above and verifies their 4x views.
 
