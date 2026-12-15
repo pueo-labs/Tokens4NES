@@ -287,6 +287,14 @@ pub fn check(args: &[String]) -> Result<(), String> {
     println!("Idea Forge sxrom stop: seed {seed:04X}, B after {tried} titles, {} tokens are the reference cut mid-card, card 1 saved to slot 1", have.len());
     receipt.insert("stop_sxrom".into(), serde_json::json!({"seed": format!("{seed:04X}"), "drafted_cards": tried, "tokens": have.len()}));
 
+    // 2b. Live on-cartridge 6502 QR v2-L screen (A in MODE_FULL -> optical RGB24 decode -> B returns).
+    for (board_name, board_path) in [("sxrom", SX_ROM), ("mmc5", MMC5_ROM)] {
+        let decoded_payload = verify_live_qr_screen(Path::new(board_path))?;
+        println!(
+            "Idea Forge {board_name} live QR v2-L (#82): optically decoded {decoded_payload} from NES PPU RGB24 pixels and returned on B"
+        );
+    }
+
     // 3. Power cycle with the battery image: B on the title opens the gallery.
     let mut sav = res.prg_ram.clone();
     sav.resize(crate::save::SAV_BYTES, 0);
@@ -361,6 +369,91 @@ pub fn live_tokens(words: &str) -> Result<Vec<(usize, u16, u16)>, String> {
 /// The live kit route's taps: the words typed from frame 220, as `frame:hex`.
 pub fn live_taps(words: &str) -> String {
     type_route(220, words).0.iter().map(|(f, m)| format!("{f}:{m:02X}")).collect::<Vec<_>>().join(" ")
+}
+
+/// Boot an Idea Forge ROM (SXROM or MMC5), forge cards, open card 0 (MODE_FULL),
+/// press A to run the live 6502 QR v2-L encoder + PPU renderer, optically sample
+/// the 25x25 modules from the rendered RGB24 frame, decode & verify RS EC + CRC-16
+/// against the live forged card in PRG-RAM, and press B to return to MODE_FULL.
+fn verify_live_qr_screen(rom_path: &Path) -> Result<String, String> {
+    let raw = std::fs::read(rom_path).map_err(|e| format!("{}: {e}", rom_path.display()))?;
+    let mut pad = crate::nes_emu::PadSession::open(&raw)?;
+    pad.advance(0, GO)?;
+    pad.advance(START, 2)?;
+    pad.advance(0, STOP_AT - GO - 2)?;
+    pad.advance(B, 2)?;
+    let mut waited = 0u32;
+    while (pad.cpu_ram()[0x60] != 2 || pad.cpu_ram()[0x66] != 0) && waited < 600 {
+        pad.advance(0, 2)?;
+        waited += 2;
+    }
+    if pad.cpu_ram()[0x60] != 2 || pad.cpu_ram()[0x66] != 0 {
+        return Err(format!(
+            "Idea Forge live QR did not reach idle MODE_CARDS after B (mode={}, work={})",
+            pad.cpu_ram()[0x60],
+            pad.cpu_ram()[0x66]
+        ));
+    }
+    pad.advance(0, 16)?;
+    pad.advance(A, 2)?; // enter MODE_FULL for card 0
+    pad.advance(0, 58)?;
+    if pad.cpu_ram()[0x60] != 3 {
+        return Err(format!(
+            "Idea Forge live QR did not reach MODE_FULL on A (mode={})",
+            pad.cpu_ram()[0x60]
+        ));
+    }
+    // Capture expected live seed + card 0 from RAM before entering QR screen.
+    let expected_seed = u16::from(pad.cpu_ram()[SEED]) | u16::from(pad.cpu_ram()[SEED + 1]) << 8;
+    let expected_card = cards_from(pad.prg_ram())[0];
+    let expected_payload = phase2::encode_card_payload(expected_seed, &expected_card);
+
+    pad.advance(A, 2)?; // enter live 6502 QR screen (if_qr_screen)
+    pad.advance(0, 30)?;
+
+    let rgb = pad.pixels();
+    let sample_luma = |px: usize, py: usize| -> u32 {
+        let off = (py * 256 + px) * 3;
+        u32::from(rgb[off]) + u32::from(rgb[off + 1]) + u32::from(rgb[off + 2])
+    };
+    // Verify 2-tile light quiet zone around the 25x25 QR (cols 1..2, rows 1..27).
+    for q_px in [(12, 12), (29 * 8 + 4, 27 * 8 + 4), (15 * 8 + 4, 12)] {
+        if sample_luma(q_px.0, q_px.1) < 300 {
+            return Err(format!(
+                "Idea Forge live QR quiet zone at {:?} was dark (luma={})",
+                q_px,
+                sample_luma(q_px.0, q_px.1)
+            ));
+        }
+    }
+    // Sample 25x25 modules at tile centers (cols 3..27, rows 2..26).
+    let mut sampled = [[false; phase2::QR_SIZE]; phase2::QR_SIZE];
+    for (r, row) in sampled.iter_mut().enumerate() {
+        for (c, cell) in row.iter_mut().enumerate() {
+            *cell = sample_luma((3 + c) * 8 + 4, (2 + r) * 8 + 4) < 128;
+        }
+    }
+    let decoded = phase2::decode_qr_v2(&sampled)?;
+    if decoded != expected_payload {
+        return Err(format!(
+            "Idea Forge live QR optical payload mismatch: got {decoded}, expected {expected_payload}"
+        ));
+    }
+    let (dec_seed, dec_card) = phase2::decode_card_payload(&decoded)?;
+    if dec_seed != expected_seed || dec_card.bytes() != expected_card.bytes() {
+        return Err("Idea Forge live QR decoded card/seed mismatch".into());
+    }
+
+    // Press B and verify clean return to MODE_FULL (mode == 3).
+    pad.advance(B, 2)?;
+    pad.advance(0, 40)?;
+    if pad.cpu_ram()[0x60] != 3 {
+        return Err(format!(
+            "Idea Forge live QR did not return to MODE_FULL on B (mode={})",
+            pad.cpu_ram()[0x60]
+        ));
+    }
+    Ok(decoded)
 }
 
 #[cfg(test)]

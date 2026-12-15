@@ -1749,7 +1749,7 @@
       "height": 240,
       "png_sha256": "1d723859c12d742683ec0e5d5f592b544c4040592984d0db5e18f0a1946b5e73",
       "rom": "idea_forge_sxrom.nes",
-      "rom_sha256": "6c8b35c0dd0e08e8871b3ffe96fb676f4e1ea870d1be7c712e789fdf5e545db5",
+      "rom_sha256": "97ab9d2c97823284983b547e283304ad810028a9c82939a9ca3b04805e3d7a02",
       "script": [
         "wait 120",
         "tap S",

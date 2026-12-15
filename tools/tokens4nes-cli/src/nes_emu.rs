@@ -1780,6 +1780,12 @@ impl PadSession {
     pub fn pixels(&self) -> Vec<u8> {
         self.0.render_rgb24()
     }
+    pub fn cpu_ram(&self) -> &[u8] {
+        &self.0.ram
+    }
+    pub fn prg_ram(&self) -> &[u8] {
+        &self.0.prg_ram
+    }
     pub fn max_nmi_cycles(&self) -> (u64, u32) {
         (self.0.max_nmi_cyc, self.0.max_nmi_frame)
     }

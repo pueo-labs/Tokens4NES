@@ -19,7 +19,7 @@ Native 256x240 frames from the Rust NES emulator, written by `idea-forge check -
 | Title | START forges ten cards from a seed taken from the frame counter. SELECT opens the keyboard. B opens the saved cards. |
 | Keyboard | D-pad moves, A types, `_` is a space, `<` or B deletes. START forges from the words, SELECT goes back to the title. Up to 16 characters. |
 | Cards | LEFT and RIGHT flip, UP marks a favorite (`*` in the header). While the cartridge works, B stops it and A pokes Nib. When it is done, A opens the card full screen. |
-| Full screen | SELECT saves the card to the next battery slot. B goes back to the cards. |
+| Full screen | A encodes and displays a live 25x25 QR Version 2-L share card (`T4N1:` + 32 hex chars, GF(256) Reed-Solomon EC + CRC-16) in pure 6502 (B returns). SELECT saves the card to the next battery slot. B goes back to the cards. |
 | Gallery | LEFT and RIGHT step through the saved cards, B returns to the title. |
 
 The seed is shown on every card. The same seed, or the same typed words, gives the same ten cards and the same titles on both boards and in the host reference (`tokens4nes-cli idea-forge plan 87AC "MOON OTTER BAKES"`).
@@ -137,7 +137,7 @@ CI runs the first five in the `idea-forge` stage (`cargo t4n ci idea-forge`), `p
 
 ## Next steps
 
-- A QR code of the seed and words on the full-screen card. Not built in phase 1.
+- A live 25x25 QR Version 2-L code of the seed and card on the full-screen card: now built in pure 6502 (`examples/idea_forge/qr_screen.inc`, triggered with A in `MODE_FULL` and optically verified from rendered NES PPU RGB24 pixels on both SXROM and MMC5).
 - Cache the setting and verb prompt for the whole run instead of per setting, which would cut most of the prefill passes.
 
 ## Phase 2

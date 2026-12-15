@@ -231,6 +231,11 @@ if_browse:
     jmp if_title
 @full:
     txa
+    and #BTN_A
+    beq :+
+    jmp if_qr_screen
+:
+    txa
     and #BTN_SELECT
     beq :+
     jsr if_save
@@ -444,3 +449,4 @@ if_palette:
     .byte $0F,$06,$16,$26, $0F,$06,$26,$36, $0F,$00,$10,$30, $0F,$00,$10,$30
 
 .include "src/save/gallery.inc"
+.include "examples/idea_forge/qr_screen.inc"
