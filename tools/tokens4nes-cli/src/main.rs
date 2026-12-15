@@ -46,6 +46,7 @@ mod readme_captures;
 mod utility_starter;
 mod scene_composer;
 mod tool_routing;
+mod region;
 mod docs_links;
 mod preflight;
 mod profiler;
@@ -1537,6 +1538,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "utility-starter" => utility_starter::cmd(&args[1..]),
         "scene-compose" => scene_composer::cmd(&args[1..]),
         "tool-route" => tool_routing::cmd(&args[1..]),
+        "region-check" => region::check(),
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)
@@ -1563,6 +1565,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 utility_starter::check()?;
                 scene_composer::check()?;
                 tool_routing::check()?;
+                region::check()?;
                 scene_profile::run(&root)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;
