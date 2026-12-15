@@ -135,6 +135,44 @@ pub fn language_intervals(rows: &[LanguageSample]) -> serde_json::Value {
     })
 }
 
+/// Holm-Bonferroni step-down adjusted p-values (FWER control for primary claims).
+pub fn holm_bonferroni_adjust(p_values: &[f64]) -> Vec<f64> {
+    let m = p_values.len();
+    if m == 0 {
+        return Vec::new();
+    }
+    let mut order: Vec<usize> = (0..m).collect();
+    order.sort_by(|&a, &b| p_values[a].total_cmp(&p_values[b]));
+    let mut adj = vec![0.0_f64; m];
+    let mut running_max = 0.0_f64;
+    for (rank, &idx) in order.iter().enumerate() {
+        let mult = (m - rank) as f64;
+        let val = (p_values[idx].clamp(0.0, 1.0) * mult).min(1.0);
+        running_max = running_max.max(val);
+        adj[idx] = running_max;
+    }
+    adj
+}
+
+/// Benjamini-Hochberg step-up adjusted q-values (FDR control for exploratory screens).
+pub fn benjamini_hochberg_adjust(p_values: &[f64]) -> Vec<f64> {
+    let m = p_values.len();
+    if m == 0 {
+        return Vec::new();
+    }
+    let mut order: Vec<usize> = (0..m).collect();
+    order.sort_by(|&a, &b| p_values[a].total_cmp(&p_values[b]));
+    let mut adj = vec![0.0_f64; m];
+    let mut running_min = 1.0_f64;
+    for (rev_idx, &orig_idx) in order.iter().enumerate().rev() {
+        let rank = (rev_idx + 1) as f64;
+        let val = (p_values[orig_idx].clamp(0.0, 1.0) * (m as f64) / rank).min(1.0);
+        running_min = running_min.min(val);
+        adj[orig_idx] = running_min;
+    }
+    adj
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,5 +202,26 @@ mod tests {
     fn identical_clusters_give_a_point_interval() {
         let clusters = vec![vec![0.5, 0.5]; 4];
         assert_eq!(cluster_bootstrap_mean(&clusters, 500, 3), (0.5, 0.5));
+    }
+
+    #[test]
+    fn holm_and_bh_match_textbook_values() {
+        // Unsorted p-values: [0.04, 0.01, 0.03, 0.20]
+        // Sorted order: 0.01 (idx 1), 0.03 (idx 2), 0.04 (idx 0), 0.20 (idx 3)
+        // Holm: 0.01*4=0.04, 0.03*3=0.09, 0.04*2=0.08->max 0.09, 0.20*1=0.20
+        let p = [0.04, 0.01, 0.03, 0.20];
+        let holm = holm_bonferroni_adjust(&p);
+        assert!((holm[1] - 0.04).abs() < 1e-12);
+        assert!((holm[2] - 0.09).abs() < 1e-12);
+        assert!((holm[0] - 0.09).abs() < 1e-12);
+        assert!((holm[3] - 0.20).abs() < 1e-12);
+
+        // BH: rank 4: 0.20*4/4=0.20, rank 3: 0.04*4/3=0.05333,
+        // rank 2: 0.03*4/2=0.06->min 0.05333, rank 1: 0.01*4/1=0.04
+        let bh = benjamini_hochberg_adjust(&p);
+        assert!((bh[1] - 0.04).abs() < 1e-12);
+        assert!((bh[2] - (0.04 * 4.0 / 3.0)).abs() < 1e-12);
+        assert!((bh[0] - (0.04 * 4.0 / 3.0)).abs() < 1e-12);
+        assert!((bh[3] - 0.20).abs() < 1e-12);
     }
 }

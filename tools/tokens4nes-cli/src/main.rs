@@ -48,6 +48,7 @@ mod scene_composer;
 mod tool_routing;
 mod region;
 mod formant_speech;
+mod eval_rigor;
 mod docs_links;
 mod preflight;
 mod profiler;
@@ -1541,6 +1542,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "tool-route" => tool_routing::cmd(&args[1..]),
         "region-check" => region::check(),
         "formant-check" => formant_speech::check(&PathBuf::from(".")),
+        "eval-rigor" => eval_rigor::check(&PathBuf::from(".")),
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)
@@ -1569,6 +1571,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 tool_routing::check()?;
                 region::check()?;
                 formant_speech::check(&root)?;
+                eval_rigor::check(&root)?;
                 scene_profile::run(&root)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;
