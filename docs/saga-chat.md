@@ -24,7 +24,7 @@ Open `build/saga/Saga.nes`. The separate preview needs no model files. It sits o
 6. In reading mode (after a second reply), press **Up** to scroll back to the previous exchange for the active contact and **Down** to return to the current turn without losing your place. Switching contacts with Select keeps each speaker's scrollback independent.
 7. Type `CHECK <text>` (for example `CHECK 6X9`) to run a 4-step live checking turn (`STEP 1/4  B TO STOP`). Press **B** mid-turn to cancel immediately (`STOPPED. DRAFT KEPT.`) with your draft intact, or let all 4 steps complete (`CHECKED: DRAFT READY.`).
 
-A draft holds 26 characters. For compact math, enter one or two digits on each side of `+` or `X` without spaces, or use `<A> MINUS <B>` and `HALF OF SEVEN` (`3 R1`). Answers fit 0 through 255. Out-of-range or below-zero answers leave the last successful result intact. Reset clears both conversations.
+A draft holds 26 characters. For compact math, enter one or two digits on each side of `+` or `X` without spaces, or use `<A> MINUS <B>` and `HALF OF SEVEN` (`3 R1`). Answers fit 0 through 255. Out-of-range or below-zero answers leave the last successful result intact. Private notes and each speaker's last confirmed calculation persist across power-off/reset in battery SRAM (`SC01` at `$6000` with 2-byte integrity checksum; damaged saves cleanly recover to empty defaults).
 
 ## How it works
 

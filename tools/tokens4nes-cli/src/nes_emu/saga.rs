@@ -270,8 +270,40 @@ fn replay(rom: &[u8], gallery: &Path) -> Result<(), String> {
     line(&pad, 5, "CHECK 6X9")?;
     line(&pad, 10, "CHECKED: DRAFT READY.")?;
 
+    // Battery SRAM persistence across cold power-off/reboot + damaged-SRAM recovery (#137/#129).
+    let mut pad1 = PadSession::open(rom)?;
+    pad1.advance(0, 48)?;
+    let mut c_nib = 0usize;
+    let mut c_mara = 0usize;
+    send_and_clear(&mut pad1, &mut c_nib, "NOTE CAT IS PIPER", "NOTED PRIVATELY.")?;
+    send_and_clear(&mut pad1, &mut c_nib, "6X9", "I GET 54.")?;
+    tap(&mut pad1, 32)?; // Switch to Mara
+    send_and_clear(&mut pad1, &mut c_mara, "NOTE PIER 3", "NOTED PRIVATELY.")?;
+    let battery = pad1.0.prg_ram.clone();
+    if &battery[0..4] != b"SC01" {
+        return Err("Saga Chat did not write SC01 battery save".into());
+    }
+
+    // Cold reboot with saved battery SRAM: both speakers' notes and Nib's 54 survive!
+    let mut pad2 = PadSession::open_with_sram(rom, battery.clone())?;
+    pad2.advance(0, 48)?;
+    let mut c_nib2 = 0usize;
+    let mut c_mara2 = 0usize;
+    send_and_clear(&mut pad2, &mut c_nib2, "MY NOTE", "CAT IS PIPER")?;
+    send_and_clear(&mut pad2, &mut c_nib2, "DOUBLE THAT", "I GET 108.")?;
+    tap(&mut pad2, 32)?; // Switch to Mara: her private note survived intact
+    send_and_clear(&mut pad2, &mut c_mara2, "MY NOTE", "PIER 3")?;
+
+    // Negative control: 1 flipped bit in battery SRAM cleanly falls back to empty defaults.
+    let mut bad_battery = battery;
+    bad_battery[10] ^= 0x01;
+    let mut pad3 = PadSession::open_with_sram(rom, bad_battery)?;
+    pad3.advance(0, 48)?;
+    let mut c_nib3 = 0usize;
+    send_and_clear(&mut pad3, &mut c_nib3, "MY NOTE", "NO NOTE SAVED YET.")?;
+
     println!(
-        "Saga Chat controller checks passed through frame {} (model off)",
+        "Saga Chat controller checks passed through frame {} (model off, SC01 battery save verified)",
         pad.frame()
     );
     Ok(())

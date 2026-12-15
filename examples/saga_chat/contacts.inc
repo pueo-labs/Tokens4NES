@@ -144,6 +144,154 @@ toggle_scroll:
     eor #1
     sta scroll_view
     rts
+
+; Battery SRAM persistence ("SC01" at $6000..$603F): saves Nib & Mara private
+; notes and last confirmed calculation values with 2-byte integrity checksum.
+SC_SRAM = $6000
+
+sram_load:
+    lda SC_SRAM
+    cmp #'S'
+    bne @sl_bad
+    lda SC_SRAM+1
+    cmp #'C'
+    bne @sl_bad
+    lda SC_SRAM+2
+    cmp #'0'
+    bne @sl_bad
+    lda SC_SRAM+3
+    cmp #'1'
+    bne @sl_bad
+    lda SC_SRAM+4
+    cmp #27
+    bcs @sl_bad
+    lda SC_SRAM+31
+    cmp #27
+    bcs @sl_bad
+    jsr sram_checksum
+    lda sram_sum
+    cmp SC_SRAM+62
+    bne @sl_bad
+    lda sram_xor
+    cmp SC_SRAM+63
+    bne @sl_bad
+    ; Valid SC01 save: restore Nib (active at boot) and Mara (inactive at boot).
+    lda SC_SRAM+4
+    sta note_len
+    ldx #25
+@sl_nib:
+    lda SC_SRAM+5,x
+    sta note_buf,x
+    dex
+    bpl @sl_nib
+    lda SC_SRAM+31
+    sta note_other_len
+    ldx #25
+@sl_mara:
+    lda SC_SRAM+32,x
+    sta note_other,x
+    dex
+    bpl @sl_mara
+    lda SC_SRAM+58
+    sta valid
+    lda SC_SRAM+59
+    sta result
+    lda SC_SRAM+60
+    sta $0349
+    lda SC_SRAM+61
+    sta $034a
+@sl_bad:
+    rts
+
+sram_save:
+    lda #'S'
+    sta SC_SRAM
+    lda #'C'
+    sta SC_SRAM+1
+    lda #'0'
+    sta SC_SRAM+2
+    lda #'1'
+    sta SC_SRAM+3
+    lda speaker
+    bne @ss_mara_active
+    ; Nib is active, Mara is inactive.
+    lda note_len
+    sta SC_SRAM+4
+    ldx #25
+@ss_n0:
+    lda note_buf,x
+    sta SC_SRAM+5,x
+    dex
+    bpl @ss_n0
+    lda note_other_len
+    sta SC_SRAM+31
+    ldx #25
+@ss_m0:
+    lda note_other,x
+    sta SC_SRAM+32,x
+    dex
+    bpl @ss_m0
+    lda valid
+    sta SC_SRAM+58
+    lda result
+    sta SC_SRAM+59
+    lda $0349
+    sta SC_SRAM+60
+    lda $034a
+    sta SC_SRAM+61
+    jmp @ss_finish
+@ss_mara_active:
+    ; Mara is active, Nib is inactive.
+    lda note_other_len
+    sta SC_SRAM+4
+    ldx #25
+@ss_n1:
+    lda note_other,x
+    sta SC_SRAM+5,x
+    dex
+    bpl @ss_n1
+    lda note_len
+    sta SC_SRAM+31
+    ldx #25
+@ss_m1:
+    lda note_buf,x
+    sta SC_SRAM+32,x
+    dex
+    bpl @ss_m1
+    lda $0349
+    sta SC_SRAM+58
+    lda $034a
+    sta SC_SRAM+59
+    lda valid
+    sta SC_SRAM+60
+    lda result
+    sta SC_SRAM+61
+@ss_finish:
+    jsr sram_checksum
+    lda sram_sum
+    sta SC_SRAM+62
+    lda sram_xor
+    sta SC_SRAM+63
+    rts
+
+sram_checksum:
+    lda #0
+    sta sram_sum
+    lda #$A5
+    sta sram_xor
+    ldx #0
+@sc_lp:
+    lda SC_SRAM+4,x
+    clc
+    adc sram_sum
+    sta sram_sum
+    lda SC_SRAM+4,x
+    eor sram_xor
+    sta sram_xor
+    inx
+    cpx #58
+    bne @sc_lp
+    rts
 identity:
     lda speaker
     bne @other

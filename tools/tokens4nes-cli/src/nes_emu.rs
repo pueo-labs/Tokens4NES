@@ -1740,6 +1740,15 @@ impl PadSession {
     pub fn open(raw: &[u8]) -> Result<Self, String> {
         Ok(Self(NesState::from_bytes(raw, RunConfig::default())?))
     }
+    pub fn open_with_sram(raw: &[u8], sram: Vec<u8>) -> Result<Self, String> {
+        Ok(Self(NesState::from_bytes(
+            raw,
+            RunConfig {
+                sram_in: Some(sram),
+                ..Default::default()
+            },
+        )?))
+    }
     pub fn frame(&self) -> u32 {
         self.0.frame_count
     }

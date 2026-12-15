@@ -11,6 +11,8 @@ note_other_len=$24
 scroll_view=$25
 live_step=$26
 live_cnt=$27
+sram_sum=$28
+sram_xor=$29
 cur=$10
 len=$11
 preset=$12
@@ -100,6 +102,7 @@ game_boot:
     bne @art
     bar 22
     bar 28
+    jsr sram_load
     jsr identity
     jsr editor
     jmp refresh
@@ -271,6 +274,7 @@ loop:
     cmp #13
     beq :+
     jsr save_exchange
+    jsr sram_save
 :
     lda #0
     sta tick
