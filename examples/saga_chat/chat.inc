@@ -15,6 +15,8 @@ sram_sum=$28
 sram_xor=$29
 sfx_timer=$2a
 sfx_kind=$2b
+diag_class=$2c
+diag_ok=$2d
 cur=$10
 len=$11
 preset=$12
@@ -575,8 +577,29 @@ reply:
     label_at $2182,chelp2
     jmp @footer
 :
+    cmp #21
+    bne :+
+    jmp @show_diag
+:
     label_at $2142,unknown
     label_at $2182,try
+    jmp @footer
+@show_diag:
+    label_at $2112,tag_diag
+    label_at $2142,diag_pre
+    ldx diag_class
+    lda diag_lo,x
+    sta ptr
+    lda diag_hi,x
+    sta ptr+1
+    jsr print
+    lda diag_ok
+    cmp #$01
+    bne @diag_err
+    label_at $2182,diag_ok_txt
+    jmp @footer
+@diag_err:
+    label_at $2182,diag_err_txt
     jmp @footer
 @show_note:
     lda note_len
@@ -1089,27 +1112,46 @@ check_extra:
 @chk_calc:
     lda len
     cmp #4
-    bne @go_parse
+    bne @chk_diag
     ldx #0
 @cl:
     lda draft,x
     cmp cmd_calc,x
-    bne @go_parse
+    bne @chk_diag
     inx
     cpx #4
     bne @cl
     lda #20
     sta answer
     rts
+@chk_diag:
+    lda len
+    cmp #6
+    bcc @go_parse
+    ldx #0
+@dg:
+    lda draft,x
+    cmp cmd_diag,x
+    bne @go_parse
+    inx
+    cpx #5
+    bne @dg
+    jsr saga_intent_classify
+    lda #21
+    sta answer
+    rts
 @go_parse:
     jmp parse
 .include "examples/saga_chat/contacts.inc"
 .include "examples/saga_chat/audio.inc"
+.include "examples/saga_chat/intent_diag.inc"
 audio_for_reply:
     lda answer
     cmp #1
     beq @ar_calc
     cmp #11
+    beq @ar_calc
+    cmp #21
     beq @ar_calc
     cmp #5
     beq @ar_ref
@@ -1186,6 +1228,18 @@ cmd_minus: .byte " MINUS "
 cmd_check: .byte "CHECK "
 cmd_card: .byte "CARD "
 cmd_calc: .byte "CALC"
+cmd_diag: .byte "DIAG "
+tag_diag: .byte "[DIAG]",0
+diag_pre: .byte "INTENT: ",0
+diag_ok_txt: .byte "INT8 330B CRC OK",0
+diag_err_txt: .byte "WEIGHT CRC ERR",0
+dc0: .byte "NO CALL",0
+dc1: .byte "CALC",0
+dc2: .byte "DOUBLE",0
+dc3: .byte "CARD",0
+dc4: .byte "NOTE",0
+diag_lo: .lobytes dc0,dc1,dc2,dc3,dc4
+diag_hi: .hibytes dc0,dc1,dc2,dc3,dc4
 p0: .byte "HELLO",0
 p1: .byte "SIX TIMES NINE",0
 p2: .byte "DOUBLE THAT",0

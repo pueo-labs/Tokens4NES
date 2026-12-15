@@ -349,8 +349,48 @@ fn replay(rom: &[u8], gallery: &Path) -> Result<(), String> {
         return Err("Saga Chat NTSC build did not emit 2A03 A440 timer 253".into());
     }
 
+    // Verify on-cartridge 330-byte int8 tool-intent classifier (DIAG <text>, #138).
+    let intent_model = crate::tool_routing::fit_model(138)?;
+    let mut dpad = PadSession::open(rom)?;
+    let mut dcur = 0usize;
+    dpad.advance(0, 48)?;
+    let diag_cases = [
+        ("6X9", "INTENT: CALC"),
+        ("DOUBLE THAT", "INTENT: DOUBLE"),
+        ("LOOKUP FERRY", "INTENT: CARD"),
+        ("READ NOTE", "INTENT: NOTE"),
+        ("HELLO NIB", "INTENT: NO CALL"),
+    ];
+    for (phrase, expected_line) in diag_cases {
+        let (expected_cls, _) = intent_model.predict(phrase);
+        let cmd = format!("DIAG {phrase}");
+        type_line(&mut dpad, &mut dcur, &cmd)?;
+        dpad.advance(16, 2)?;
+        dpad.advance(0, 12)?;
+        if !dpad.0.nametable[8 * 32..9 * 32]
+            .windows(6)
+            .any(|w| w == b"[DIAG]")
+        {
+            return Err(format!("Saga Chat DIAG '{phrase}' missing [DIAG] badge"));
+        }
+        line(&dpad, 10, expected_line)?;
+        line(&dpad, 12, "INT8 330B CRC OK")?;
+        if dpad.0.ram[0x2C] != expected_cls as u8 || dpad.0.ram[0x2D] != 0x01 {
+            return Err(format!(
+                "Saga Chat DIAG '{phrase}' mismatch: class={} (expected {}), crc_ok={:#04x}",
+                dpad.0.ram[0x2C], expected_cls as u8, dpad.0.ram[0x2D]
+            ));
+        }
+        // Clear draft by pressing B to edit and erasing, or fresh session per case?
+        // Actually Start->Send already left draft intact for B-edit; pressing B once
+        // clears back to edit mode, so open a fresh PadSession per phrase for clean typing.
+        dpad = PadSession::open(rom)?;
+        dcur = 0;
+        dpad.advance(0, 48)?;
+    }
+
     println!(
-        "Saga Chat controller checks passed through frame {} (model off, SC01 save + CARD/CALC + 2A03 audio verified)",
+        "Saga Chat controller checks passed through frame {} (model off, SC01 save + CARD/CALC + 2A03 audio + DIAG int8 verified)",
         pad.frame()
     );
     Ok(())
@@ -381,6 +421,12 @@ fn stage(dir: &Path) -> Result<(), String> {
     let tables = dir.join("tables");
     fs::create_dir(&tables).map_err(|e| e.to_string())?;
     landscape(&tables)?;
+    let intent_model = crate::tool_routing::fit_model(138)?;
+    fs::write(
+        tables.join("intent_weights.inc"),
+        crate::tool_routing::emit_saga_intent_weights_inc(&intent_model),
+    )
+    .map_err(|e| e.to_string())?;
     let root = std::env::current_dir().map_err(|e| e.to_string())?;
     let info = crate::assemble_layout(
         &root,
