@@ -70,6 +70,21 @@ reset_handler:
 @v2: bit PPUSTATUS
     bpl @v2
 
+.ifdef USE_MMC5
+    ; Initialize MMC5 (EWROM): Mode 1 (two 16 KiB PRG banks), PRG-RAM unlocked.
+    lda #$01
+    sta $5100
+    lda #$02
+    sta $5102
+    lda #$01
+    sta $5103
+    lda #$00
+    sta $5113
+    lda #$80
+    sta $5115
+    lda #$FF
+    sta $5117
+.else
     ; Initialize MMC1 (SXROM): PRG bank 0 at $8000, PRG-RAM enabled at $6000.
     lda #$80
     sta $8000
@@ -79,6 +94,7 @@ reset_handler:
     jsr mmc1_chr0
     lda #$00
     jsr mmc1_prg
+.endif
 
     ; 1. Verify CRC-16 over the 330-byte weight+bias table (intent_weights..+329).
     jsr intent_verify_weights
@@ -507,6 +523,7 @@ intent_select_class:
 @done:
     rts
 
+.ifndef USE_MMC5
 mmc1_ctrl:
     ldx #5
 @lp: sta $8000
@@ -528,3 +545,4 @@ mmc1_prg:
     dex
     bne @lp
     rts
+.endif

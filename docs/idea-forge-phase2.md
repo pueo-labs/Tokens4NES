@@ -14,4 +14,4 @@ Closes the loop from an Idea Forge card to a playable NES cartridge ([#82](https
 cargo t4n idea-forge phase2
 ```
 
-CI runs `cargo t4n idea-forge phase2` inside the `idea-forge` stage on every push.
+CI runs `cargo t4n idea-forge phase2` inside the `idea-forge` stage on every push. In addition to the host QR matrix and CRC-16 round-trip, it compiles `examples/qr_card/rom.s` (`examples/qr_card/qr_6502.inc`, ROM `361528fafe285e4b`) to render the 25x25 QR v2-L matrix directly on the 6502 to the 2C02 PPU nametable, optically samples the rendered 256x240 RGB24 NES screen pixels (including the white quiet zone), and decodes back the exact `T4N1:` card payload through Reed-Solomon error correction before building the game cartridge.

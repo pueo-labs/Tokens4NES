@@ -16,8 +16,10 @@ use std::path::Path;
 use std::process::Command;
 
 const INTENT_ROM_S: &str = include_str!("../../../examples/tool_intent/rom.s");
+const INTENT_ROM_MMC5_S: &str = include_str!("../../../examples/tool_intent/rom_mmc5.s");
 const INTENT_6502_INC: &str = include_str!("../../../examples/tool_intent/intent_6502.inc");
 const SXROM_CFG: &str = include_str!("../../../cfg/sxrom.cfg");
+const MMC5_CFG: &str = include_str!("../../../cfg/mmc5.cfg");
 
 pub const SCHEMA_V1: &str = "tokens4nes.tool-routing.v1";
 pub const FEATURE_COUNT: usize = 64;
@@ -719,11 +721,19 @@ fn emit_intent_tables_inc(
     out
 }
 
-fn run_intent_rom(model: &IntIntentModel, cases: &[&TraceCase], tamper: bool) -> Result<(String, u64, Vec<u8>), String> {
+fn run_intent_rom(
+    model: &IntIntentModel,
+    cases: &[&TraceCase],
+    mmc5: bool,
+    tamper: bool,
+) -> Result<(String, u64, Vec<u8>), String> {
+    let board = if mmc5 { "MMC5" } else { "SXROM" };
     let work = RunDirectory::create(&std::env::temp_dir())?;
-    fs::write(work.0.join("rom.s"), INTENT_ROM_S).map_err(|e| e.to_string())?;
+    fs::write(work.0.join("rom.s"), if mmc5 { INTENT_ROM_MMC5_S } else { INTENT_ROM_S })
+        .map_err(|e| e.to_string())?;
     fs::write(work.0.join("intent_6502.inc"), INTENT_6502_INC).map_err(|e| e.to_string())?;
-    fs::write(work.0.join("sxrom.cfg"), SXROM_CFG).map_err(|e| e.to_string())?;
+    fs::write(work.0.join("board.cfg"), if mmc5 { MMC5_CFG } else { SXROM_CFG })
+        .map_err(|e| e.to_string())?;
     fs::write(
         work.0.join("intent_tables.inc"),
         emit_intent_tables_inc(model, cases, tamper),
@@ -744,11 +754,11 @@ fn run_intent_rom(model: &IntIntentModel, cases: &[&TraceCase], tamper: bool) ->
         .output()
         .map_err(|e| format!("ca65: {e}"))?;
     if !ca.status.success() {
-        return Err(format!("ca65 failed:\n{}", String::from_utf8_lossy(&ca.stderr)));
+        return Err(format!("ca65 ({board}) failed:\n{}", String::from_utf8_lossy(&ca.stderr)));
     }
     let ld = Command::new("ld65")
         .arg("-C")
-        .arg(work.0.join("sxrom.cfg"))
+        .arg(work.0.join("board.cfg"))
         .arg("-m")
         .arg(&map)
         .arg("-o")
@@ -757,12 +767,12 @@ fn run_intent_rom(model: &IntIntentModel, cases: &[&TraceCase], tamper: bool) ->
         .output()
         .map_err(|e| format!("ld65: {e}"))?;
     if !ld.status.success() {
-        return Err(format!("ld65 failed:\n{}", String::from_utf8_lossy(&ld.stderr)));
+        return Err(format!("ld65 ({board}) failed:\n{}", String::from_utf8_lossy(&ld.stderr)));
     }
     verify_nes2_file(&nes)?;
     let pre = crate::preflight::run_preflight(&nes, Some(&map), None)?;
     if !pre.passed {
-        return Err(format!("tool-intent ROM preflight failed: {:?}", pre.findings));
+        return Err(format!("tool-intent {board} ROM preflight failed: {:?}", pre.findings));
     }
     let rom = fs::read(&nes).map_err(|e| e.to_string())?;
     let mut m = Machine::open(&rom, None)?;
@@ -773,71 +783,73 @@ fn run_intent_rom(model: &IntIntentModel, cases: &[&TraceCase], tamper: bool) ->
         }
     }
     if &m.prg_ram()[0x100..0x104] != b"TI01" || m.prg_ram()[0x104] as usize != cases.len() {
-        return Err("tool-intent SXROM did not finish TI01 evaluation".into());
+        return Err(format!("tool-intent {board} did not finish TI01 evaluation"));
     }
     if m.max_nmi_cycles() > NTSC_VBLANK_BUDGET {
         return Err(format!(
-            "tool-intent SXROM NMI {} exceeded VBlank budget",
+            "tool-intent {board} NMI {} exceeded VBlank budget",
             m.max_nmi_cycles()
         ));
     }
     Ok((sha256_hex(&rom), m.max_nmi_cycles(), m.prg_ram().to_vec()))
 }
 
-/// Verify bit-exact 6502 parity on a compiled SXROM cartridge across all held-out
-/// cases (features, 5 signed int16 scores, predicted class) plus on-cartridge
-/// tampered-weight refusal.
+/// Verify bit-exact 6502 parity on compiled SXROM and MMC5 cartridges across
+/// all held-out cases (features, 5 signed int16 scores, predicted class) plus
+/// on-cartridge tampered-weight refusal on both mappers.
 pub fn cartridge_check() -> Result<(), String> {
     let model = fit_model(42)?;
     let panel = build_panel();
     let test_cases: Vec<&TraceCase> = panel.iter().filter(|c| c.split == "test").collect();
 
-    let (rom_sha, max_nmi, ram) = run_intent_rom(&model, &test_cases, false)?;
-    for (i, c) in test_cases.iter().enumerate() {
-        let base = i * 20;
-        let got_feat = u64::from_le_bytes(ram[base..base + 8].try_into().unwrap());
-        let want_feat = extract_features(c.text);
-        let (want_cls, want_scores) = model.predict(c.text);
-        let mut got_scores = [0i16; CLASS_COUNT];
-        for (k, slot) in got_scores.iter_mut().enumerate() {
-            let off = base + 8 + k * 2;
-            *slot = i16::from_le_bytes([ram[off], ram[off + 1]]);
+    for (board, mmc5) in [("SXROM", false), ("MMC5", true)] {
+        let (rom_sha, max_nmi, ram) = run_intent_rom(&model, &test_cases, mmc5, false)?;
+        for (i, c) in test_cases.iter().enumerate() {
+            let base = i * 20;
+            let got_feat = u64::from_le_bytes(ram[base..base + 8].try_into().unwrap());
+            let want_feat = extract_features(c.text);
+            let (want_cls, want_scores) = model.predict(c.text);
+            let mut got_scores = [0i16; CLASS_COUNT];
+            for (k, slot) in got_scores.iter_mut().enumerate() {
+                let off = base + 8 + k * 2;
+                *slot = i16::from_le_bytes([ram[off], ram[off + 1]]);
+            }
+            let got_cls = ram[base + 18];
+            let got_status = ram[base + 19];
+            if got_feat != want_feat
+                || got_scores != want_scores
+                || got_cls != want_cls as u8
+                || got_status != 0x01
+            {
+                return Err(format!(
+                    "6502 {board} intent parity mismatch on case {} ('{}'): feat {:016X}/{:016X}, scores {:?}/{:?}, cls {}/{}, status {:02X}",
+                    c.family, c.text, got_feat, want_feat, got_scores, want_scores, got_cls, want_cls as u8, got_status
+                ));
+            }
         }
-        let got_cls = ram[base + 18];
-        let got_status = ram[base + 19];
-        if got_feat != want_feat
-            || got_scores != want_scores
-            || got_cls != want_cls as u8
-            || got_status != 0x01
-        {
-            return Err(format!(
-                "6502 intent parity mismatch on case {} ('{}'): feat {:016X}/{:016X}, scores {:?}/{:?}, cls {}/{}, status {:02X}",
-                c.family, c.text, got_feat, want_feat, got_scores, want_scores, got_cls, want_cls as u8, got_status
-            ));
-        }
-    }
 
-    // On-cartridge tampered-weight control: 1 flipped bit must refuse dispatch on all cases.
-    let (_, _, bad_ram) = run_intent_rom(&model, &test_cases, true)?;
-    for (i, c) in test_cases.iter().enumerate() {
-        let base = i * 20;
-        if bad_ram[base + 18] != 0 || bad_ram[base + 19] != 0xEE {
-            return Err(format!(
-                "6502 tampered-weight control did not refuse case {} (cls={}, status={:02X})",
-                c.family,
-                bad_ram[base + 18],
-                bad_ram[base + 19]
-            ));
+        // On-cartridge tampered-weight control: 1 flipped bit must refuse dispatch on all cases.
+        let (_, _, bad_ram) = run_intent_rom(&model, &test_cases, mmc5, true)?;
+        for (i, c) in test_cases.iter().enumerate() {
+            let base = i * 20;
+            if bad_ram[base + 18] != 0 || bad_ram[base + 19] != 0xEE {
+                return Err(format!(
+                    "6502 {board} tampered-weight control did not refuse case {} (cls={}, status={:02X})",
+                    c.family,
+                    bad_ram[base + 18],
+                    bad_ram[base + 19]
+                ));
+            }
         }
-    }
 
-    println!(
-        "  [PASS] Tool-intent 6502 SXROM parity (#138): {}/{} cases bit-exact (features, 5x i16 scores, class), ROM {}, NMI {} cyc, tampered-weight cart refused",
-        test_cases.len(),
-        test_cases.len(),
-        &rom_sha[..16],
-        max_nmi
-    );
+        println!(
+            "  [PASS] Tool-intent 6502 {board} parity (#138): {}/{} cases bit-exact (features, 5x i16 scores, class), ROM {}, NMI {} cyc, tampered-weight cart refused",
+            test_cases.len(),
+            test_cases.len(),
+            &rom_sha[..16],
+            max_nmi
+        );
+    }
     Ok(())
 }
 

@@ -9,10 +9,18 @@ use super::{plan, Card, Critics, Lexicon, AIS, GENRES, SETTINGS, TWISTS, VERBS};
 use crate::convert::crc16_ccitt;
 use crate::game_maker::{self, CartPalette, GameSpec, Genre, SceneSpec};
 use crate::nes2::sha256_hex;
+use crate::nes_emu::PadSession;
 use crate::ref_model::Tokenizer;
 use crate::run_directory::RunDirectory;
 use serde_json::json;
+use std::fmt::Write as _;
+use std::fs;
 use std::path::Path;
+use std::process::Command;
+
+const SXROM_CFG: &str = include_str!("../../../../cfg/sxrom.cfg");
+const QR_ROM_S: &str = include_str!("../../../../examples/qr_card/rom.s");
+const QR_6502_INC: &str = include_str!("../../../../examples/qr_card/qr_6502.inc");
 
 pub const QR_SIZE: usize = 25; // QR Version 2 (25x25 modules)
 const QR_DATA_CODEWORDS: usize = 34; // Version 2-L capacity
@@ -439,6 +447,9 @@ pub fn verify_phase2(root: &Path, model_path: &Path, tok_path: &Path) -> Result<
         return Err("tampered QR card payload was not rejected by CRC-16".into());
     }
 
+    // 6502 SXROM on-cartridge QR renderer + optical pixel decode from 256x240 RGB24 frame!
+    let qr_rom_sha = verify_6502_qr_optical_roundtrip(&matrix, &payload)?;
+
     // Build the selected card into a real playable SXROM cartridge via game_maker!
     let spec = card_to_game_spec(&lex, &dec_card);
     let work = RunDirectory::create(&std::env::temp_dir())?;
@@ -473,10 +484,11 @@ pub fn verify_phase2(root: &Path, model_path: &Path, tok_path: &Path) -> Result<
     });
 
     println!(
-        "  [PASS] Idea Forge phase 2 (#82): slot {}/10 '{}' ({}) -> QR v2-L 25x25 round-trip OK -> built SXROM {} ({} live tokens, worst NMI {} cyc)",
+        "  [PASS] Idea Forge phase 2 (#82): slot {}/10 '{}' ({}) -> 6502 QR SXROM {} optical pixel decode OK -> built SXROM {} ({} live tokens, worst NMI {} cyc)",
         pick_idx + 1,
         spec.title,
         spec.subtitle,
+        &qr_rom_sha[..16],
         rep.rom_sha256.as_deref().unwrap_or("?")
             .get(..16)
             .unwrap_or("?"),
@@ -484,4 +496,97 @@ pub fn verify_phase2(root: &Path, model_path: &Path, tok_path: &Path) -> Result<
         rep.worst_nmi_cyc
     );
     Ok(())
+}
+
+/// Compile `examples/qr_card/rom.s` with the packed 25x25 QR bitmap, render it
+/// on the 6502 to the 2C02 PPU, sample the 256x240 RGB24 NES screen pixels
+/// optically, verify the white quiet zone, and decode back to `expected_payload`.
+fn verify_6502_qr_optical_roundtrip(
+    matrix: &[[bool; QR_SIZE]; QR_SIZE],
+    expected_payload: &str,
+) -> Result<String, String> {
+    let work = RunDirectory::create(&std::env::temp_dir())?;
+    fs::write(work.0.join("sxrom.cfg"), SXROM_CFG).map_err(|e| e.to_string())?;
+    fs::write(work.0.join("rom.s"), QR_ROM_S).map_err(|e| e.to_string())?;
+    fs::write(work.0.join("qr_6502.inc"), QR_6502_INC).map_err(|e| e.to_string())?;
+
+    let mut inc = String::from("qr_rows:\n");
+    for row in matrix {
+        let mut packed = [0u8; 4];
+        for (c, &dark) in row.iter().enumerate() {
+            if dark {
+                packed[c / 8] |= 0x80 >> (c % 8);
+            }
+        }
+        let _ = writeln!(
+            inc,
+            "    .byte ${:02X}, ${:02X}, ${:02X}, ${:02X}",
+            packed[0], packed[1], packed[2], packed[3]
+        );
+    }
+    fs::write(work.0.join("qr_data.inc"), inc).map_err(|e| e.to_string())?;
+
+    let obj = work.0.join("qr.o");
+    let nes = work.0.join("qr.nes");
+    let map = work.0.join("qr.map");
+    let ca = Command::new("ca65")
+        .args(["--cpu", "6502", "-I"])
+        .arg(&work.0)
+        .arg("-o")
+        .arg(&obj)
+        .arg(work.0.join("rom.s"))
+        .output()
+        .map_err(|e| format!("ca65: {e}"))?;
+    if !ca.status.success() {
+        return Err(format!("ca65 (qr_card) failed:\n{}", String::from_utf8_lossy(&ca.stderr)));
+    }
+    let ld = Command::new("ld65")
+        .arg("-C")
+        .arg(work.0.join("sxrom.cfg"))
+        .arg("-m")
+        .arg(&map)
+        .arg("-o")
+        .arg(&nes)
+        .arg(&obj)
+        .output()
+        .map_err(|e| format!("ld65: {e}"))?;
+    if !ld.status.success() {
+        return Err(format!("ld65 (qr_card) failed:\n{}", String::from_utf8_lossy(&ld.stderr)));
+    }
+
+    let rom = fs::read(&nes).map_err(|e| e.to_string())?;
+    let sha = sha256_hex(&rom);
+    let mut pad = PadSession::open(&rom)?;
+    pad.advance(0, 8)?;
+    let rgb = pad.pixels();
+
+    // Sample quiet-zone pixel at (col=1, row=1) -> must be bright white (> 200).
+    let q_off = (12 * 256 + 12) * 3;
+    if rgb[q_off] < 200 || rgb[q_off + 1] < 200 || rgb[q_off + 2] < 200 {
+        return Err(format!(
+            "6502 QR quiet zone is not white: RGB=({},{},{})",
+            rgb[q_off], rgb[q_off + 1], rgb[q_off + 2]
+        ));
+    }
+
+    // Optically sample all 25x25 modules from the rendered 256x240 RGB24 NES screen
+    // (QR is drawn at rows 2..26, cols 3..27, 8x8 pixels per module).
+    let mut scanned = [[false; QR_SIZE]; QR_SIZE];
+    for (r, row_out) in scanned.iter_mut().enumerate() {
+        let py = (r + 2) * 8 + 4;
+        for (c, cell) in row_out.iter_mut().enumerate() {
+            let px = (c + 3) * 8 + 4;
+            let off = (py * 256 + px) * 3;
+            let luma = (u16::from(rgb[off]) + u16::from(rgb[off + 1]) + u16::from(rgb[off + 2])) / 3;
+            *cell = luma < 128;
+        }
+    }
+
+    let optical_payload = decode_qr_v2(&scanned)?;
+    if optical_payload != expected_payload {
+        return Err(format!(
+            "6502 rendered QR optical decode mismatch: '{optical_payload}' != '{expected_payload}'"
+        ));
+    }
+    Ok(sha)
 }
