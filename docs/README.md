@@ -39,7 +39,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 
 ## Games and kit
 
-- [Low Water Village](low-water.md) follows a night crossing from the tide gate to a saved ending.
+- [Low Water Village](low-water.md) follows a night crossing from the tide gate to a saved ending; [Low Water look-back contract](low-water-lookback.md) defines the `LW_CARD_V1` state card, authored recombination control and invalidation fixtures (#128).
 
 - [Designing games with a model on the console](model-game-design.md): worked examples, hardware tradeoffs and tests for whether the model improves play.
 - [Choose a model for a game](game-components.md): playable examples, actual bank costs and integration contracts.

@@ -51,6 +51,7 @@ mod formant_speech;
 mod eval_rigor;
 mod chat_foundry;
 mod native_graphics;
+mod lookback;
 mod docs_links;
 mod preflight;
 mod profiler;
@@ -1547,6 +1548,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "eval-rigor" => eval_rigor::check(&PathBuf::from(".")),
         "chat-foundry-check" => chat_foundry::check(),
         "native-gfx-check" => native_graphics::check(&PathBuf::from(".")),
+        "lookback-check" => lookback::check(),
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)
@@ -1578,6 +1580,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 eval_rigor::check(&root)?;
                 chat_foundry::check()?;
                 native_graphics::check(&root)?;
+                lookback::check()?;
                 scene_profile::run(&root)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;
