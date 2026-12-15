@@ -218,10 +218,13 @@ lw_main:
     jmp lw_main
 
 @chk_dn:
-    ; DOWN ($04): inspect on-cartridge LW_CARD_V1 look-back state card (#128).
+    ; DOWN ($04): format LW_CARD_V1 in BANK22 into RAM $0340/$0360 (#128).
     txa
     and #$04
     beq @chk_sel
+    lda #22
+    jsr mapper_set_prg_bank
+    jsr $8000
     lda ZP_LW_DIRTY
     ora #$84                        ; clear dialogue + draw state card
     sta ZP_LW_DIRTY
@@ -1349,50 +1352,7 @@ nmi_handler:
     lda ZP_LW_DIRTY
     and #$80
     beq @drain
-    lda ZP_LW_DIRTY
-    and #$7F
-    sta ZP_LW_DIRTY
-    bit PPUSTATUS
-    lda #$21
-    sta PPUADDR
-    lda #$A2
-    sta PPUADDR
-    lda #<lw_c_hdr
-    ldy #>lw_c_hdr
-    jsr lw_puts_ay
-    ldx ZP_LW_DECISION
-    lda lw_c_gate_lo,x
-    ldy lw_c_gate_hi,x
-    jsr lw_puts_ay
-    lda #<lw_c_lmp
-    ldy #>lw_c_lmp
-    jsr lw_puts_ay
-    lda ZP_LW_SPOKE
-    rol a
-    rol a
-    rol a
-    and #3
-    tax
-    lda lw_c_lmp_lo,x
-    ldy lw_c_lmp_hi,x
-    jsr lw_puts_ay
-    bit PPUSTATUS
-    lda #$21
-    sta PPUADDR
-    lda #$E2
-    sta PPUADDR
-    lda #<lw_c_wit
-    ldy #>lw_c_wit
-    jsr lw_puts_ay
-    lda ZP_LW_SPOKE
-    and #3
-    tax
-    lda lw_c_wit_lo,x
-    ldy lw_c_wit_hi,x
-    jsr lw_puts_ay
-    lda #<lw_c_own
-    ldy #>lw_c_own
-    jsr lw_puts_ay
+    jsr lw_draw_card_v1
     jmp @done
 
 @drain:
@@ -1745,27 +1705,6 @@ lw_channel:
     sta PPUDATA
 @done:
     rts
-lw_puts_ay:
-    sta ZP_LW_PTR
-    sty ZP_LW_PTR+1
-    jmp lw_puts
-lw_c_hdr: .byte "CARD V1 ",0
-lw_c_lmp: .byte " LAMP:",0
-lw_c_wit: .byte "WIT:",0
-lw_c_own: .byte "  6502 FLAGS ONLY",0
-lw_g0: .byte "JAMMED",0
-lw_g1: .byte "FERRY ",0
-lw_g2: .byte "BEDS  ",0
-lw_w0: .byte "NONE",0
-lw_w1: .byte "DOCK",0
-lw_w2: .byte "BEDS",0
-lw_w3: .byte "BOTH",0
-lw_c_gate_lo: .lobytes lw_g0,lw_g1,lw_g2
-lw_c_gate_hi: .hibytes lw_g0,lw_g1,lw_g2
-lw_c_lmp_lo:  .lobytes lw_w0,lw_w1,lw_w0,lw_w2
-lw_c_lmp_hi:  .hibytes lw_w0,lw_w1,lw_w0,lw_w2
-lw_c_wit_lo:  .lobytes lw_w0,lw_w1,lw_w2,lw_w3
-lw_c_wit_hi:  .hibytes lw_w0,lw_w1,lw_w2,lw_w3
 lw_station: .byte $65,$6E,$77,$77,$6E,$65
 
 .include "src/runtime/tokens4nes_rt_bundle.inc"
@@ -1775,3 +1714,26 @@ lw_station: .byte $65,$6E,$77,$77,$6E,$65
 .endif
 
 .include "examples/low_water/crossing.inc"
+
+lw_draw_card_v1:
+    lda ZP_LW_DIRTY
+    and #$7F
+    sta ZP_LW_DIRTY
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    lda #$40
+    sta ZP_LW_PTR
+    lda #$03
+    sta ZP_LW_PTR+1
+    jsr lw_puts
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    lda #$60
+    sta ZP_LW_PTR
+    jmp lw_puts

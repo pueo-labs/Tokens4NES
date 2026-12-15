@@ -515,7 +515,7 @@
       "background_sha256": "eca8e564573c101a289d32520a0b7fe557a5dc64f68325dc581d90a389ae66a3",
       "frame": 260,
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "bdbe2fc68c233be2f4109e716ef26125c51e9a0756c46d382342820f4c47e3ca",
+      "rom_sha256": "23e55515f4d362135f01b932b023022c507c04b7192dd1b31bead984136cdddb",
       "tile_stream_sha256": "cf419ee908fc1f2f6dc19d4680f142ac3c34fbc902ed787d1d63093566db582f",
       "two_frame_taps": [
         [

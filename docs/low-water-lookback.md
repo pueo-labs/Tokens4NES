@@ -25,4 +25,4 @@ In `examples/low_water/low_water.inc`, pressing **DOWN** while walking the villa
 - Row 13 (`$21A2`): `CARD V1 <JAMMED|FERRY|BEDS> LAMP:<NONE|DOCK|BEDS>`
 - Row 15 (`$21E2`): `WIT:<NONE|DOCK|BEDS|BOTH>  6502 FLAGS ONLY`
 
-Verified in `tools/tokens4nes-cli/src/game_checks.rs` (`ci research`) on both `low_water_sxrom.nes` (`bdbe2fc68c233be2`) and `low_water_mmc5.nes` (`4742f2e4ea852679`) across initial jammed and saved Ferry+Dock histories within the 2,273-cycle NTSC VBlank NMI budget (worst NMI 1,398 cycles).
+Verified in `tools/tokens4nes-cli/src/game_checks.rs` (`ci research`) on both `low_water_sxrom.nes` (`23e55515f4d36213`) and `low_water_mmc5.nes` (`23c8193500441be7`, formatter in `BANK22` `examples/low_water/card_v1.inc`) across initial jammed and saved Ferry+Dock histories within the 2,273-cycle NTSC VBlank NMI budget (worst NMI 1,398 cycles).

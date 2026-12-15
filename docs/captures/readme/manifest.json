@@ -1728,7 +1728,7 @@
       "height": 240,
       "png_sha256": "3d24a6b0d7914e55bf15797a6bd19d5ac566ed16a0b327b960587e7f0d6e6571",
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "bdbe2fc68c233be2f4109e716ef26125c51e9a0756c46d382342820f4c47e3ca",
+      "rom_sha256": "23e55515f4d362135f01b932b023022c507c04b7192dd1b31bead984136cdddb",
       "script": [
         "wait 220",
         "hold R 2",
@@ -1851,7 +1851,7 @@
       "height": 240,
       "png_sha256": "573dc939ddf3aca8755f8511fa7a572c85399ba5a2ed9fad4f086be4c8e2e5ca",
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "bdbe2fc68c233be2f4109e716ef26125c51e9a0756c46d382342820f4c47e3ca",
+      "rom_sha256": "23e55515f4d362135f01b932b023022c507c04b7192dd1b31bead984136cdddb",
       "script": [
         "wait 220",
         "tap s",
@@ -1877,7 +1877,7 @@
       "height": 240,
       "png_sha256": "cd16f4529c5be4fe281127700915fe850dee82d5ebb93b9d82659a396b5d471d",
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "bdbe2fc68c233be2f4109e716ef26125c51e9a0756c46d382342820f4c47e3ca",
+      "rom_sha256": "23e55515f4d362135f01b932b023022c507c04b7192dd1b31bead984136cdddb",
       "script": [
         "wait 220",
         "tap s",
@@ -1904,7 +1904,7 @@
       "height": 240,
       "png_sha256": "b9604bf82b83d50c4075db82e03ea1b91170b9ecd46a196ca2cadb97efa097a1",
       "rom": "low_water_mmc5.nes",
-      "rom_sha256": "4742f2e4ea8526798acb25a0c75d45c444d76064080f48a8df0be02dccc4b6d7",
+      "rom_sha256": "23c8193500441be74635d5a28d7b67e2a2a5874681a25256c706e209690208cf",
       "script": [
         "wait 220",
         "tap s",
@@ -1934,7 +1934,7 @@
       "height": 240,
       "png_sha256": "4a751da0058ac15b063922005c539a67f386145521dd3d39f0f7b3390ce8636c",
       "rom": "low_water_sxrom.nes",
-      "rom_sha256": "bdbe2fc68c233be2f4109e716ef26125c51e9a0756c46d382342820f4c47e3ca",
+      "rom_sha256": "23e55515f4d362135f01b932b023022c507c04b7192dd1b31bead984136cdddb",
       "script": [
         "wait 220",
         "tap A",
@@ -1961,7 +1961,7 @@
       "height": 240,
       "png_sha256": "33b0cba8d7593f4f585306d1053e075ee14a83c7f5efa4bc274a04eb810d8733",
       "rom": "low_water_mmc5.nes",
-      "rom_sha256": "4742f2e4ea8526798acb25a0c75d45c444d76064080f48a8df0be02dccc4b6d7",
+      "rom_sha256": "23c8193500441be74635d5a28d7b67e2a2a5874681a25256c706e209690208cf",
       "script": [
         "wait 220",
         "tap A",

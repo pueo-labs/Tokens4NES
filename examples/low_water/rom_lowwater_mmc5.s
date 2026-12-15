@@ -49,6 +49,9 @@ USE_MMC5 = 1
 .segment "BANK20"
     .incbin "tables/bank_20.bin"
 
+.segment "BANK22"
+    .include "examples/low_water/card_v1.inc"
+
 .segment "FIXED_B"
 .scope fixed_b
     .include "examples/low_water/low_water.inc"
