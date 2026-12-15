@@ -17,3 +17,12 @@ Canonical world state remains 100% deterministic in 6502 code and battery SRAM (
 4. **Late return:** dialogue opens immediately with authored recombination; late output is discarded.
 5. **Stale-history invalidation:** changing a gate or lamp decision increments `revision_seq` and invalidates any previously cached look-back line.
 6. **World-state violation guard:** any candidate line contradicting canonical gate/lamp truth or attempting a state-mutation directive is rejected fail-closed.
+
+## 3. On-Cartridge State Card Inspector (`DOWN`)
+
+In `examples/low_water/low_water.inc`, pressing **DOWN** while walking the village displays the live `LW_CARD_V1` state card directly from the 6502 world flags (`ZP_LW_DECISION`, `ZP_LW_SPOKE`) and battery SRAM (`LW01`):
+
+- Row 13 (`$21A2`): `CARD V1 <JAMMED|FERRY|BEDS> LAMP:<NONE|DOCK|BEDS>`
+- Row 15 (`$21E2`): `WIT:<NONE|DOCK|BEDS|BOTH>  6502 FLAGS ONLY`
+
+Verified in `tools/tokens4nes-cli/src/game_checks.rs` (`ci research`) on both `low_water_sxrom.nes` (`bdbe2fc68c233be2`) and `low_water_mmc5.nes` (`4742f2e4ea852679`) across initial jammed and saved Ferry+Dock histories within the 2,273-cycle NTSC VBlank NMI budget (worst NMI 1,398 cycles).

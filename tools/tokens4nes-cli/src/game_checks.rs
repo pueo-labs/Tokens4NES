@@ -1487,6 +1487,29 @@ pub fn check_village(root: &Path, model: &mut IntTransformer) -> Result<(), Stri
                 }
             }
             check_village_power_cut(&rom, &saved)?;
+            // Verify on-cartridge LW_CARD_V1 look-back state card (DOWN = 4, #128) on both mappers.
+            for board in [&rom, &root.join("build/low_water_mmc5.nes")] {
+                let card_init = play(board, &[(220, 4)], 250, None)?;
+                if !card_init.nametable[0x1a2..0x1be].starts_with(b"CARD V1 JAMMED LAMP:NONE")
+                    || !card_init.nametable[0x1e2..0x1fe].starts_with(b"WIT:NONE  6502 FLAGS ONLY")
+                    || card_init.max_nmi_cyc > NTSC_VBLANK_BUDGET
+                {
+                    return Err(format!(
+                        "{}: initial LW_CARD_V1 state card mismatch",
+                        board.display()
+                    ));
+                }
+                let card_saved = play(board, &[(220, 4)], 250, Some(saved.clone()))?;
+                if !card_saved.nametable[0x1a2..0x1be].starts_with(b"CARD V1 FERRY  LAMP:DOCK")
+                    || !card_saved.nametable[0x1e2..0x1fe].starts_with(b"WIT:NONE  6502 FLAGS ONLY")
+                    || card_saved.max_nmi_cyc > NTSC_VBLANK_BUDGET
+                {
+                    return Err(format!(
+                        "{}: saved LW_CARD_V1 state card mismatch",
+                        board.display()
+                    ));
+                }
+            }
         }
         let worker = if gate == 128 { 0 } else { 1 };
         for location in 0..4 {

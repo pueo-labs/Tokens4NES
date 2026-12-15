@@ -203,7 +203,7 @@ lw_main:
 @chk_l:
     txa
     and #$02
-    beq @chk_sel
+    beq @chk_dn
     lda ZP_LW_LOC
     bne :+
     lda #4
@@ -215,6 +215,17 @@ lw_main:
     ora #$0D
     sta ZP_LW_DIRTY
     jsr lw_sfx_step
+    jmp lw_main
+
+@chk_dn:
+    ; DOWN ($04): inspect on-cartridge LW_CARD_V1 look-back state card (#128).
+    txa
+    and #$04
+    beq @chk_sel
+    lda ZP_LW_DIRTY
+    ora #$84                        ; clear dialogue + draw state card
+    sta ZP_LW_DIRTY
+    jsr lw_sfx_talk
     jmp lw_main
 
 @chk_sel:
@@ -1264,7 +1275,7 @@ nmi_handler:
     lda ZP_LW_DIRTY
     and #$40
     bne :+
-    jmp @drain
+    jmp @card_v1
 :
     lda ZP_LW_DIRTY
     and #$BF
@@ -1332,6 +1343,56 @@ nmi_handler:
     lda #$22
     sta PPUADDR
     jsr lw_puts
+    jmp @done
+
+@card_v1:
+    lda ZP_LW_DIRTY
+    and #$80
+    beq @drain
+    lda ZP_LW_DIRTY
+    and #$7F
+    sta ZP_LW_DIRTY
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$A2
+    sta PPUADDR
+    lda #<lw_c_hdr
+    ldy #>lw_c_hdr
+    jsr lw_puts_ay
+    ldx ZP_LW_DECISION
+    lda lw_c_gate_lo,x
+    ldy lw_c_gate_hi,x
+    jsr lw_puts_ay
+    lda #<lw_c_lmp
+    ldy #>lw_c_lmp
+    jsr lw_puts_ay
+    lda ZP_LW_SPOKE
+    rol a
+    rol a
+    rol a
+    and #3
+    tax
+    lda lw_c_lmp_lo,x
+    ldy lw_c_lmp_hi,x
+    jsr lw_puts_ay
+    bit PPUSTATUS
+    lda #$21
+    sta PPUADDR
+    lda #$E2
+    sta PPUADDR
+    lda #<lw_c_wit
+    ldy #>lw_c_wit
+    jsr lw_puts_ay
+    lda ZP_LW_SPOKE
+    and #3
+    tax
+    lda lw_c_wit_lo,x
+    ldy lw_c_wit_hi,x
+    jsr lw_puts_ay
+    lda #<lw_c_own
+    ldy #>lw_c_own
+    jsr lw_puts_ay
     jmp @done
 
 @drain:
@@ -1684,6 +1745,27 @@ lw_channel:
     sta PPUDATA
 @done:
     rts
+lw_puts_ay:
+    sta ZP_LW_PTR
+    sty ZP_LW_PTR+1
+    jmp lw_puts
+lw_c_hdr: .byte "CARD V1 ",0
+lw_c_lmp: .byte " LAMP:",0
+lw_c_wit: .byte "WIT:",0
+lw_c_own: .byte "  6502 FLAGS ONLY",0
+lw_g0: .byte "JAMMED",0
+lw_g1: .byte "FERRY ",0
+lw_g2: .byte "BEDS  ",0
+lw_w0: .byte "NONE",0
+lw_w1: .byte "DOCK",0
+lw_w2: .byte "BEDS",0
+lw_w3: .byte "BOTH",0
+lw_c_gate_lo: .lobytes lw_g0,lw_g1,lw_g2
+lw_c_gate_hi: .hibytes lw_g0,lw_g1,lw_g2
+lw_c_lmp_lo:  .lobytes lw_w0,lw_w1,lw_w0,lw_w2
+lw_c_lmp_hi:  .hibytes lw_w0,lw_w1,lw_w0,lw_w2
+lw_c_wit_lo:  .lobytes lw_w0,lw_w1,lw_w2,lw_w3
+lw_c_wit_hi:  .hibytes lw_w0,lw_w1,lw_w2,lw_w3
 lw_station: .byte $65,$6E,$77,$77,$6E,$65
 
 .include "src/runtime/tokens4nes_rt_bundle.inc"
