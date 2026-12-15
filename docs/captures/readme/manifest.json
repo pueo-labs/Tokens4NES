@@ -1684,7 +1684,7 @@
       "height": 240,
       "png_sha256": "426a8ef0c9ddf447adcbd5a88e43de1b1c42c9872b2c69da917b59934215a0be",
       "rom": "tin_roof_sxrom.nes",
-      "rom_sha256": "3e74e801260ef9fc0cbaac50944a843c9bde03cf86d9f1400c5996b990a86d65",
+      "rom_sha256": "bbc19b4c201a3237737143610dc23b31cd2e1e54d9370c09acd807cb329686d7",
       "script": [
         "wait 30",
         "tap S",

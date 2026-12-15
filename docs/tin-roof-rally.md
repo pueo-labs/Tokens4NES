@@ -1,6 +1,6 @@
 # Tin Roof Rally
 
-Meet the shuttle on a rooftop at sunset. Left and Right move between three receiving lanes. Up cycles the target lane. Watch the opponent at the far end, aim for an open lane and tap A as the shuttle reaches your feet. A blocked shot comes back. Your partner can save one missed return before you have to help. First to five wins. Start plays again. Select on the title switches between the learned partner and the rules partner.
+Meet the shuttle on a rooftop at sunset. Left and Right move between three receiving lanes. Up cycles the target lane. Watch the opponent at the far end, aim for an open lane and tap A as the shuttle reaches your feet. A blocked shot comes back. Your partner can save one missed return before you have to help. First to five wins. Start plays again. Select on the title cycles through three partner arms: `LEARNED` (9/9 optimal), `RULES` (launch-only, 5/9 optimal), and `IMPERFECT` (7/9 optimal, deliberately missing opposite-edge wind extremes `(0,2)` and `(2,0)` by one lane for the blinded playtest arm in `#86`).
 
 [![Rally on the sunset court](captures/roof-rally-court.png)](captures/readme/4x/gallery/roof-rally-court.png)
 
@@ -16,7 +16,7 @@ The partner reads the launch lane and wind pennant, both visible to the player. 
 
 The learned partner predicts all nine simulated landings. The rules partner covers the original launch lane and covers five of nine. A rule that incorporates the wind can also solve all nine exactly. The experiment compares two visible partner behaviors in one game. It does not establish that learning is necessary or which version players prefer.
 
-For ROM SHA-256 `3e74e801260ef9fc0cbaac50944a843c9bde03cf86d9f1400c5996b990a86d65`, controller runs finished winning and losing matches and started a fresh match in both modes. The hands-off learned route exercised all nine native decisions against the Rust oracle and finished at frame 1918; the rules route finished at 1339. Both scripted winning routes finished at frames 919 (learned) and 914 (rules). A corrupted policy must fail on its first disagreed decision. [Title](captures/readme/4x/gallery/roof-rally-title.png) and [winning screen](captures/readme/4x/gallery/roof-rally-ending.png).
+For ROM SHA-256 `bbc19b4c201a3237737143610dc23b31cd2e1e54d9370c09acd807cb329686d7`, controller runs finished winning and losing matches and started a fresh match in both primary modes, plus verified the `IMPERFECT` arm bit-exact against `eval_rigor::imperfect_roof_partner` on live serves. The hands-off learned route exercised all nine native decisions against the Rust oracle and finished at frame 1918; the rules route finished at 1299. Both scripted winning routes finished at frames 919 (learned) and 886 (rules). A corrupted policy must fail on its first disagreed decision. [Title](captures/readme/4x/gallery/roof-rally-title.png) and [winning screen](captures/readme/4x/gallery/roof-rally-ending.png).
 
 ## What the partner can predict
 

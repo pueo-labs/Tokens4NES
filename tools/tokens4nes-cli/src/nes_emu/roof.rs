@@ -209,6 +209,58 @@ pub fn verify(root: &Path, captures: Option<&Path>) -> Result<(), String> {
             );
         }
     }
+    // Verify 3rd on-cartridge partner arm (Select twice -> IMPERFECT, 7/9 optimal, #86).
+    let mut imp = NesState::from_bytes(&raw, RunConfig::default())?;
+    for _ in 0..40 {
+        step(&mut imp, 0)?;
+    }
+    step(&mut imp, 32)?; // 0 -> 1 (RULES)
+    step(&mut imp, 32)?;
+    for _ in 0..4 {
+        step(&mut imp, 0)?;
+    }
+    step(&mut imp, 32)?; // 1 -> 2 (IMPERFECT)
+    step(&mut imp, 32)?;
+    for _ in 0..4 {
+        step(&mut imp, 0)?;
+    }
+    if imp.ram[0x1E] != 2 {
+        return Err(format!(
+            "Tin Roof Select x2 did not select IMPERFECT arm: {}",
+            imp.ram[0x1E]
+        ));
+    }
+    let title_row = &imp.nametable[0x370..0x379];
+    if title_row != b"IMPERFECT" {
+        return Err(format!(
+            "Tin Roof title did not display IMPERFECT: {:?}",
+            String::from_utf8_lossy(title_row)
+        ));
+    }
+    step(&mut imp, 16)?; // Start match with IMPERFECT partner
+    let weights = crate::roof::train()?;
+    let mut imp_checked = 0usize;
+    for _ in 0..400 {
+        step(&mut imp, 0)?;
+        if imp.ram[0x10] == 1 && imp.ram[0x18] == 1 {
+            let launch = usize::from(imp.ram[0x13]);
+            let wind = usize::from(imp.ram[0x14]);
+            let cover = usize::from(imp.ram[0x12]);
+            let expected = crate::eval_rigor::imperfect_roof_partner(&weights, launch, wind);
+            if cover != expected {
+                return Err(format!(
+                    "Tin Roof IMPERFECT arm mismatch at ({launch},{wind}): got {cover}, expected {expected}"
+                ));
+            }
+            imp_checked += 1;
+        }
+    }
+    if imp_checked == 0 {
+        return Err("Tin Roof IMPERFECT arm observed 0 serves".into());
+    }
+    println!(
+        "Roof partner arm=IMPERFECT (#86): verified {imp_checked} live serves bit-exact against eval_rigor::imperfect_roof_partner"
+    );
     let mut held = NesState::from_bytes(&raw, RunConfig::default())?;
     for _ in 0..40 {
         step(&mut held, 0)?;

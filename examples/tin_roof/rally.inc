@@ -98,9 +98,10 @@ game_boot:
     lda edge
     and #$20
     beq :+
-    lda rules
-    eor #1
-    sta rules
+    jsr cycle_rules
+    nop
+    nop
+    nop
     jsr draw_title
 :
     lda edge
@@ -141,12 +142,12 @@ draw_title:
     label_at $2344,start_text
     label_at $2364,partner_text
     lda rules
-    bne @rule_name
+    bne @not_learn
     label_at $2370,learn_name
     rts
-@rule_name:
-    label_at $2370,rule_name
-    rts
+@not_learn:
+    jmp draw_other_partner
+    .res 19, $EA
 
 new_match:
     lda #0
@@ -234,9 +235,9 @@ serve:
     sta swing
     lda rules
     beq @learn
-    lda launch
-    sta cover
-    rts
+    jmp non_learned_cover
+    nop
+    nop
 @learn:
     ; Two learned ordinal boundaries predict the landing lane from the
     ; launch lane and the visible pennant. Tables contain feature terms.
@@ -652,3 +653,68 @@ row_hi:
 offsets_x:.byte 0,8,0,8
 offsets_y:.byte 0,0,8,8
 .include "examples/tin_roof/actors.inc"
+
+cycle_rules:
+    inc rules
+    lda rules
+    cmp #3
+    bcc :+
+    lda #0
+    sta rules
+:
+    rts
+
+draw_other_partner:
+    cmp #1
+    beq @rule_lbl
+    label_at $2370,imperfect_name
+    rts
+@rule_lbl:
+    label_at $2370,rule_name
+    rts
+
+non_learned_cover:
+    cmp #1
+    bne @imp
+    lda launch
+    sta cover
+    rts
+@imp:
+    ; Deliberately imperfect arm (rules == 2, #86): runs the learned ordinal
+    ; boundaries, then misses opposite-edge wind extremes (0,2) and (2,0)
+    ; by 1 lane (7/9 optimal).
+    lda #0
+    sta cover
+    ldx launch
+    ldy wind
+    lda roof_low_launch,x
+    clc
+    adc roof_low_wind,y
+    bmi :+
+    inc cover
+:
+    lda roof_high_launch,x
+    clc
+    adc roof_high_wind,y
+    bmi :+
+    inc cover
+:
+    lda launch
+    bne @chk_hi
+    lda wind
+    cmp #2
+    bne @done
+    lda #0
+    sta cover
+    rts
+@chk_hi:
+    cmp #2
+    bne @done
+    lda wind
+    bne @done
+    lda #2
+    sta cover
+@done:
+    rts
+
+imperfect_name: .asciiz "IMPERFECT"
