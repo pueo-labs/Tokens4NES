@@ -7,8 +7,8 @@ This document records the native NES tile/attribute/palette scene predictor, Fas
 Instead of predicting raw pixel grids that fight 16x16 attribute boundaries, the predictor emits native NES structures directly:
 
 - **Scene plan (4 bytes):** `(subject_id, count, palette_id, quality_mode)` binding count words (`ONE`, `TWO`, `THREE`) to 16x16-aligned repeated placements (`col 14`; `8, 20`; `6, 14, 22`) and color words (`GOLD`, `RED`, `BLUE`, `GREEN`) to exact 2-bit attribute palette regions (`0..3`).
-- **Fast mode budget:** `<= 600` NTSC frames (`~10 s`, `<= 16,000,000` CPU cycles) — stamps 16x16-aligned 2x2 metatiles and attribute palette bytes.
-- **Quality mode budget:** `<= 18,000` NTSC frames (`~5 min`, `<= 500,000,000` CPU cycles) — refines the Fast mode nametable **in place** without clearing Fast tiles or altering attribute regions, adding crisp flanking accent/outline tiles (`4 -> 6`, `8 -> 12`, `12 -> 18` active tiles across 1/2/3-subject scenes).
+- **Fast mode budget:** `<= 600` NTSC frames (`~10 s`, `<= 16,000,000` CPU cycles): stamps 16x16-aligned 2x2 metatiles and attribute palette bytes.
+- **Quality mode budget:** `<= 18,000` NTSC frames (`~5 min`, `<= 500,000,000` CPU cycles): refines the Fast mode nametable **in place** without clearing Fast tiles or altering attribute regions, adding crisp flanking accent/outline tiles (`4 -> 6`, `8 -> 12`, `12 -> 18` active tiles across 1/2/3-subject scenes).
 
 ## 2. 6502 SXROM Cartridge Parity & VBlank Proof (T1/T2 Receipt)
 

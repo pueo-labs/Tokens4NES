@@ -8,6 +8,7 @@ redraw=$22
 speaker=$21
 note_len=$23
 note_other_len=$24
+scroll_view=$25
 cur=$10
 len=$11
 preset=$12
@@ -25,6 +26,9 @@ count=$1d
 draft=$0300
 note_buf=$0380
 note_other=$03a0
+hist_last=$0400
+hist_prev=$0420
+hist_other=$0440
 .macro bar row
     at ($2001+row*32)
     lda #$12
@@ -151,13 +155,38 @@ loop:
     lda answer
     beq @keys
     lda edge
+    and #8
+    beq @chk_down
+    lda scroll_view
+    bne @stay_ans
+    lda hist_prev+27
+    beq @stay_ans
+    jsr toggle_scroll
+    jmp @redraw_reply
+@chk_down:
+    lda edge
+    and #4
+    beq @chk_b
+    lda scroll_view
+    beq @stay_ans
+    jsr toggle_scroll
+@redraw_reply:
+    jsr vblank
+    lda #0
+    sta PPUMASK
+    jsr reply
+    jmp refresh
+@chk_b:
+    lda edge
     and #$40
-    bne @back
+    bne @back_cur
     lda edge
     and #$80
-    bne :+
+    bne @new_msg
+@stay_ans:
     jmp loop
-:
+@new_msg:
+    jsr ensure_cur_view
     lda #0
     sta len
     lda answer
@@ -174,6 +203,8 @@ loop:
 @load:
     sta preset
     jsr recall
+@back_cur:
+    jsr ensure_cur_view
 @back:
     lda #0
     sta answer
@@ -195,6 +226,7 @@ loop:
     lda #0
     sta topic
 :
+    jsr save_exchange
     lda #0
     sta tick
     jsr vblank

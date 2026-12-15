@@ -217,6 +217,40 @@ fn replay(rom: &[u8], gallery: &Path) -> Result<(), String> {
     tap(&mut pad, 32)?;
     send_and_clear(&mut pad, &mut c_mara, "MY NOTE", "CAT IS MOSS")?;
 
+    // Per-contact Up/Down exchange scrollback without losing current turn (#137/#129).
+    let mut pad = PadSession::open(rom)?;
+    pad.advance(0, 48)?;
+    let mut c_nib = 0usize;
+    let mut c_mara = 0usize;
+    type_line(&mut pad, &mut c_nib, "6X9")?;
+    tap(&mut pad, 16)?; // Send 6X9 -> 54
+    line(&pad, 5, "6X9")?;
+    line(&pad, 10, "I GET 54.")?;
+    tap(&mut pad, 128)?; // A loads DOUBLE THAT
+    line(&pad, 5, "DOUBLE THAT_")?;
+    tap(&mut pad, 16)?; // Send DOUBLE THAT -> 108
+    line(&pad, 5, "DOUBLE THAT")?;
+    line(&pad, 10, "I GET 108.")?;
+    tap(&mut pad, 8)?; // Up scrolls back to prior exchange (6X9 -> 54)
+    line(&pad, 5, "6X9")?;
+    line(&pad, 10, "I GET 54.")?;
+    tap(&mut pad, 4)?; // Down returns to current turn (DOUBLE THAT -> 108)
+    line(&pad, 5, "DOUBLE THAT")?;
+    line(&pad, 10, "I GET 108.")?;
+    tap(&mut pad, 32)?; // Switch to Mara: her thread has no prior exchange yet
+    type_line(&mut pad, &mut c_mara, "HELLO")?;
+    tap(&mut pad, 16)?;
+    line(&pad, 10, "HEY THERE. I'M MARA.")?;
+    tap(&mut pad, 8)?; // Up on Mara must NOT leak Nib's 6X9 exchange
+    line(&pad, 5, "HELLO")?;
+    line(&pad, 10, "HEY THERE. I'M MARA.")?;
+    tap(&mut pad, 32)?; // Back to Nib: current turn and Up scrollback still intact
+    line(&pad, 5, "DOUBLE THAT")?;
+    line(&pad, 10, "I GET 108.")?;
+    tap(&mut pad, 8)?;
+    line(&pad, 5, "6X9")?;
+    line(&pad, 10, "I GET 54.")?;
+
     println!(
         "Saga Chat controller checks passed through frame {} (model off)",
         pad.frame()

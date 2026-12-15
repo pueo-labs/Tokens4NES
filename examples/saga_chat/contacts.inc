@@ -1,6 +1,7 @@
 ; Select swaps two independent draft, note and reply records, including the
 ; keyboard cursor and last valid value. No conversation memory survives reset.
 swap:
+    jsr ensure_cur_view
     ldx #15
 @state:
     lda cur,x
@@ -31,6 +32,16 @@ swap:
     sta note_other,x
     dex
     bpl @note
+    ldx #63
+@hist:
+    lda hist_last,x
+    pha
+    lda hist_other,x
+    sta hist_last,x
+    pla
+    sta hist_other,x
+    dex
+    bpl @hist
     lda note_len
     pha
     lda note_other_len
@@ -51,6 +62,88 @@ swap:
 @edit:
     jsr editor
     jmp refresh
+
+; Push current completed exchange into hist_last (shifting prior hist_last -> hist_prev).
+save_exchange:
+    ldx #30
+@shift:
+    lda hist_last,x
+    sta hist_prev,x
+    dex
+    bpl @shift
+    ldx #25
+@cp_d:
+    lda draft,x
+    sta hist_last,x
+    dex
+    bpl @cp_d
+    lda len
+    sta hist_last+26
+    lda answer
+    sta hist_last+27
+    lda result
+    sta hist_last+28
+    lda rem_val
+    sta hist_last+29
+    lda topic
+    sta hist_last+30
+    lda #0
+    sta scroll_view
+    rts
+
+ensure_cur_view:
+    lda scroll_view
+    beq @ecv_done
+    jsr toggle_scroll
+@ecv_done:
+    rts
+
+; Swap live exchange state with hist_prev for Up/Down scrollback without losing current turn.
+toggle_scroll:
+    ldx #25
+@ts_d:
+    lda draft,x
+    pha
+    lda hist_prev,x
+    sta draft,x
+    pla
+    sta hist_prev,x
+    dex
+    bpl @ts_d
+    lda len
+    pha
+    lda hist_prev+26
+    sta len
+    pla
+    sta hist_prev+26
+    lda answer
+    pha
+    lda hist_prev+27
+    sta answer
+    pla
+    sta hist_prev+27
+    lda result
+    pha
+    lda hist_prev+28
+    sta result
+    pla
+    sta hist_prev+28
+    lda rem_val
+    pha
+    lda hist_prev+29
+    sta rem_val
+    pla
+    sta hist_prev+29
+    lda topic
+    pha
+    lda hist_prev+30
+    sta topic
+    pla
+    sta hist_prev+30
+    lda scroll_view
+    eor #1
+    sta scroll_view
+    rts
 identity:
     lda speaker
     bne @other
