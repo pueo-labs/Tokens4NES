@@ -531,6 +531,41 @@ reply:
     label_at $2182,chk2
     jmp @footer
 :
+    cmp #16
+    bne :+
+    label_at $2112,tag_card
+    label_at $2142,cnib1
+    label_at $2182,cnib2
+    jmp @footer
+:
+    cmp #17
+    bne :+
+    label_at $2112,tag_card
+    label_at $2142,cmara1
+    label_at $2182,cmara2
+    jmp @footer
+:
+    cmp #18
+    bne :+
+    label_at $2112,tag_card
+    label_at $2142,ccat1
+    label_at $2182,ccat2
+    jmp @footer
+:
+    cmp #19
+    bne :+
+    label_at $2112,tag_card
+    label_at $2142,cnone1
+    label_at $2182,cnone2
+    jmp @footer
+:
+    cmp #20
+    bne :+
+    label_at $2112,calc
+    label_at $2142,chelp1
+    label_at $2182,chelp2
+    jmp @footer
+:
     label_at $2142,unknown
     label_at $2182,try
     jmp @footer
@@ -964,12 +999,12 @@ check_extra:
 @chk_check:
     lda len
     cmp #7
-    bcc @go_parse
+    bcc @chk_card
     ldx #0
 @ck:
     lda draft,x
     cmp cmd_check,x
-    bne @go_parse
+    bne @chk_card
     inx
     cpx #6
     bne @ck
@@ -978,6 +1013,83 @@ check_extra:
     lda #10
     sta live_cnt
     lda #13
+    sta answer
+    rts
+@chk_card:
+    lda len
+    cmp #6
+    bcc @chk_calc
+    ldx #0
+@cd:
+    lda draft,x
+    cmp cmd_card,x
+    bne @chk_calc
+    inx
+    cpx #5
+    bne @cd
+    ; Match CARD NIB (8), CARD MARA (9), CARD CAT (8), else unknown card (19).
+    lda len
+    cmp #8
+    bne @cd_mara
+    lda draft+5
+    cmp #'N'
+    bne @cd_cat
+    lda draft+6
+    cmp #'I'
+    bne @cd_miss
+    lda draft+7
+    cmp #'B'
+    bne @cd_miss
+    lda #16
+    sta answer
+    rts
+@cd_cat:
+    cmp #'C'
+    bne @cd_miss
+    lda draft+6
+    cmp #'A'
+    bne @cd_miss
+    lda draft+7
+    cmp #'T'
+    bne @cd_miss
+    lda #18
+    sta answer
+    rts
+@cd_mara:
+    cmp #9
+    bne @cd_miss
+    lda draft+5
+    cmp #'M'
+    bne @cd_miss
+    lda draft+6
+    cmp #'A'
+    bne @cd_miss
+    lda draft+7
+    cmp #'R'
+    bne @cd_miss
+    lda draft+8
+    cmp #'A'
+    bne @cd_miss
+    lda #17
+    sta answer
+    rts
+@cd_miss:
+    lda #19
+    sta answer
+    rts
+@chk_calc:
+    lda len
+    cmp #4
+    bne @go_parse
+    ldx #0
+@cl:
+    lda draft,x
+    cmp cmd_calc,x
+    bne @go_parse
+    inx
+    cpx #4
+    bne @cl
+    lda #20
     sta answer
     rts
 @go_parse:
@@ -1016,12 +1128,25 @@ stop1: .byte "STOPPED. DRAFT KEPT.",0
 stop2: .byte "PRESS B TO EDIT AGAIN.",0
 chk1: .byte "CHECKED: DRAFT READY.",0
 chk2: .byte "4/4 STEPS VERIFIED.",0
+tag_card: .byte "[CARD]",0
+cnib1: .byte "NIB: GENERAL ASSISTANT.",0
+cnib2: .byte "6502 TOOLS AND NOTES.",0
+cmara1: .byte "MARA: HARBOR SCRIBE.",0
+cmara2: .byte "KEEPS OWN PRIVATE NOTES.",0
+ccat1: .byte "CAT: WHISKERS SENSE AIR",0
+ccat2: .byte "SHIFTS IN THE DARK.",0
+cnone1: .byte "NO CARD FOR THAT TOPIC.",0
+cnone2: .byte "TRY CARD NIB, MARA, CAT.",0
+chelp1: .byte "USE A+B, AXB, A MINUS B,",0
+chelp2: .byte "HALF OF SEVEN, DOUBLE.",0
 cmd_note: .byte "NOTE "
 cmd_mynote: .byte "MY NOTE"
 cmd_share: .byte "SHARE NOTE"
 cmd_half7: .byte "HALF OF SEVEN"
 cmd_minus: .byte " MINUS "
 cmd_check: .byte "CHECK "
+cmd_card: .byte "CARD "
+cmd_calc: .byte "CALC"
 p0: .byte "HELLO",0
 p1: .byte "SIX TIMES NINE",0
 p2: .byte "DOUBLE THAT",0

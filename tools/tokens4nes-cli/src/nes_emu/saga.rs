@@ -302,8 +302,15 @@ fn replay(rom: &[u8], gallery: &Path) -> Result<(), String> {
     let mut c_nib3 = 0usize;
     send_and_clear(&mut pad3, &mut c_nib3, "MY NOTE", "NO NOTE SAVED YET.")?;
 
+    // Sourced card lookups (CARD NIB/MARA/CAT + unknown refusal) & direct CALC help (#129).
+    send_and_clear(&mut pad3, &mut c_nib3, "CARD NIB", "NIB: GENERAL ASSISTANT.")?;
+    send_and_clear(&mut pad3, &mut c_nib3, "CARD MARA", "MARA: HARBOR SCRIBE.")?;
+    send_and_clear(&mut pad3, &mut c_nib3, "CARD CAT", "CAT: WHISKERS SENSE AIR")?;
+    send_and_clear(&mut pad3, &mut c_nib3, "CARD MOON", "NO CARD FOR THAT TOPIC.")?;
+    send_and_clear(&mut pad3, &mut c_nib3, "CALC", "USE A+B, AXB, A MINUS B,")?;
+
     println!(
-        "Saga Chat controller checks passed through frame {} (model off, SC01 battery save verified)",
+        "Saga Chat controller checks passed through frame {} (model off, SC01 battery save + CARD/CALC verified)",
         pad.frame()
     );
     Ok(())
