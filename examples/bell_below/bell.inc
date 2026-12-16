@@ -34,9 +34,15 @@ bb_bell_p  = $1A        ; 2A03 bell timer low byte
 bb_tmp0    = $1B
 bb_tmp1    = $1C
 bb_tmp2    = $1D
-bb_match_p = $1E        ; 2B pointer for substring scan
+bb_match_p  = $1E       ; 2B pointer for substring scan
+bb_q_cls    = $20       ; predicted class 0..2 from q_intent.inc
+bb_q_ok     = $21       ; $01 CRC ok, $EE tampered
+bb_model_on = $33       ; 1=learned int8 question model ON, 0=authored only
+bb_sram_sum = $34
+bb_sram_xor = $35
 
 bb_cmd     = $0300      ; 26-byte editable command buffer (NUL-terminated)
+BB_SRAM    = $6000      ; "BB01" + room, clues, ending, model_on + sum, xor (10B)
 
 game_boot:
     ; Original mountain-dusk palette (slate, parchment, amber bell, pine).
@@ -64,7 +70,10 @@ game_boot:
     sta bb_msg_id
     sta bb_bell_t
     lda #1
+    sta bb_model_on
     sta bb_dirty
+    jsr bb_sram_load
+    jsr bb_room_enter_msg
 
     ; Ring opening dusk bell motif.
     lda #253                    ; A440 on 2A03
@@ -398,8 +407,15 @@ bb_submit_cmd:
     lda #<kw_record
     ldy #>kw_record
     jsr bb_starts_with
-    bcs @unknown
+    bcs @chk_mod
     jmp @do_record
+
+@chk_mod:
+    lda #<kw_model
+    ldy #>kw_model
+    jsr bb_starts_with
+    bcs @unknown
+    jmp @do_model
 
 @unknown:
     ; Distinct failure mode 1: Unknown word (zero penalty).
@@ -456,6 +472,7 @@ bb_submit_cmd:
     lda bb_clues
     ora #$01
     sta bb_clues
+    jsr bb_sram_save
     lda #13                     ; "PAGE 4: A NAME SCRAPED OUT."
     jmp @done_cmd
 @lk_rope:
@@ -475,6 +492,7 @@ bb_submit_cmd:
     lda bb_clues
     ora #$02
     sta bb_clues
+    jsr bb_sram_save
     jsr bb_sfx_clue
     lda #14                     ; "FOUND TORN WAX SEAL ON ROPE!"
     jmp @done_cmd
@@ -492,7 +510,9 @@ bb_submit_cmd:
     lda #<kw_seal
     ldy #>kw_seal
     jsr bb_contains
-    bcs @ambig
+    bcc :+
+    jmp @ambig
+:
     ; Fact-withholding guard: cannot show seal before discovering it!
     lda bb_clues
     and #$02
@@ -508,12 +528,14 @@ bb_submit_cmd:
     lda bb_clues
     ora #$04
     sta bb_clues
+    jsr bb_sram_save
     lda #15                     ; "MAREN: ORIN STOLE MY SEAL!"
     jmp @done_cmd
 @show_orin:
     lda bb_clues
     ora #$08
     sta bb_clues
+    jsr bb_sram_save
     lda #16                     ; "ORIN: MAREN SEALED THE ROPE!"
     jmp @done_cmd
 @no_seal:
@@ -558,6 +580,43 @@ bb_submit_cmd:
     lda #19                     ; "ORIN: ROPE WAS CUT AT DUSK."
     jmp @done_cmd
 @ask_other:
+    ; If learned 198-byte int8 question model is ON, classify novel two-fact phrasing.
+    lda bb_model_on
+    beq @ask_fallback
+    jsr bb_q_classify
+    lda bb_q_cls
+    cmp #1
+    bne @chk_q2
+    ; Class 1 (SEAL_ROPE): withhold if seal not yet discovered!
+    lda bb_clues
+    and #$02
+    bne @q1_ok
+    jmp @no_seal
+@q1_ok:
+    jmp @two_fact
+@chk_q2:
+    cmp #2
+    bne @ask_fallback
+    ; Class 2 (REGISTER_BELL): withhold if register not yet inspected!
+    lda bb_clues
+    and #$01
+    beq @no_reg
+    lda bb_room
+    cmp #1
+    beq @q2_maren
+    cmp #3
+    beq @q2_orin
+    jmp @fail_here
+@q2_maren:
+    lda #29                     ; "MAREN: SCRAPED BEFORE DUSK."
+    jmp @done_cmd
+@q2_orin:
+    lda #30                     ; "ORIN: BELL RANG FOR NO NAME."
+    jmp @done_cmd
+@no_reg:
+    lda #28                     ; "CHECK THE HALL REGISTER."
+    jmp @done_cmd
+@ask_fallback:
     lda #20                     ; "ASK ABOUT SEAL AND ROPE."
     jmp @done_cmd
 @ambig:
@@ -586,9 +645,12 @@ bb_submit_cmd:
     lda #<kw_stranger
     ldy #>kw_stranger
     jsr bb_contains
-    bcs @ambig
+    bcc :+
+    jmp @ambig
+:
     lda #3
     sta bb_ending
+    jsr bb_sram_save
     lda #190                    ; distinct bell tone for STRANGER
     jsr bb_ring_bell
     lda #26                     ; "SIGN: A STRANGER RANG IT."
@@ -596,6 +658,7 @@ bb_submit_cmd:
 @rec_maren:
     lda #1
     sta bb_ending
+    jsr bb_sram_save
     lda #225                    ; distinct bell tone for MAREN
     jsr bb_ring_bell
     lda #24                     ; "SIGN: MAREN KEPT THE WAX."
@@ -603,9 +666,26 @@ bb_submit_cmd:
 @rec_orin:
     lda #2
     sta bb_ending
+    jsr bb_sram_save
     lda #168                    ; distinct bell tone for ORIN
     jsr bb_ring_bell
     lda #25                     ; "SIGN: ORIN RANG FOR NONE."
+    jmp @done_cmd
+@do_model:
+    lda #<kw_off
+    ldy #>kw_off
+    jsr bb_contains
+    bcs @mod_on
+    lda #0
+    sta bb_model_on
+    jsr bb_sram_save
+    lda #31                     ; "MODEL OFF: AUTHORED ONLY."
+    jmp @done_cmd
+@mod_on:
+    lda #1
+    sta bb_model_on
+    jsr bb_sram_save
+    lda #32                     ; "MODEL ON: INT8 198B READY."
     jmp @done_cmd
 @need_clues:
     lda #27                     ; "FIND REGISTER + SEAL FIRST."
@@ -874,6 +954,8 @@ kw_seal:     .byte "SEAL",0
 kw_maren:    .byte "MAREN",0
 kw_orin:     .byte "ORIN",0
 kw_stranger: .byte "STRANGER",0
+kw_model:    .byte "MODEL",0
+kw_off:      .byte "OFF",0
 
 sc0: .byte "LOOK ",0
 sc1: .byte "ASK ",0
@@ -925,10 +1007,104 @@ m24: .byte "RECORDED: MAREN KEPT WAX.",0
 m25: .byte "RECORDED: ORIN RANG BELL.",0
 m26: .byte "RECORDED: STRANGER KEPT.",0
 m27: .byte "FIND REGISTER + SEAL FIRST.",0
+m28: .byte "CHECK THE HALL REGISTER.",0
+m29: .byte "MAREN: SCRAPED BEFORE DUSK.",0
+m30: .byte "ORIN: BELL RANG FOR NO NAME.",0
+m31: .byte "MODEL OFF: AUTHORED ONLY.",0
+m32: .byte "MODEL ON: INT8 198B READY.",0
 
 msg_lo:
     .lobytes m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13
     .lobytes m14,m15,m16,m17,m18,m19,m20,m21,m22,m23,m24,m25,m26,m27
+    .lobytes m28,m29,m30,m31,m32
 msg_hi:
     .hibytes m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13
     .hibytes m14,m15,m16,m17,m18,m19,m20,m21,m22,m23,m24,m25,m26,m27
+    .hibytes m28,m29,m30,m31,m32
+
+; =============================================================================
+; Battery SRAM Persistence ("BB01" at $6000..$6009, 2-byte sum+xor checksum)
+; =============================================================================
+bb_sram_save:
+    lda #'B'
+    sta BB_SRAM+0
+    sta BB_SRAM+1
+    lda #'0'
+    sta BB_SRAM+2
+    lda #'1'
+    sta BB_SRAM+3
+    lda bb_room
+    sta BB_SRAM+4
+    lda bb_clues
+    sta BB_SRAM+5
+    lda bb_ending
+    sta BB_SRAM+6
+    lda bb_model_on
+    sta BB_SRAM+7
+    jsr bb_sram_chk
+    lda bb_sram_sum
+    sta BB_SRAM+8
+    lda bb_sram_xor
+    sta BB_SRAM+9
+    rts
+
+bb_sram_load:
+    lda BB_SRAM+0
+    cmp #'B'
+    bne @bad
+    lda BB_SRAM+1
+    cmp #'B'
+    bne @bad
+    lda BB_SRAM+2
+    cmp #'0'
+    bne @bad
+    lda BB_SRAM+3
+    cmp #'1'
+    bne @bad
+    jsr bb_sram_chk
+    lda bb_sram_sum
+    cmp BB_SRAM+8
+    bne @bad
+    lda bb_sram_xor
+    cmp BB_SRAM+9
+    bne @bad
+    lda BB_SRAM+4
+    cmp #4
+    bcs @bad
+    lda BB_SRAM+6
+    cmp #4
+    bcs @bad
+    lda BB_SRAM+7
+    cmp #2
+    bcs @bad
+    lda BB_SRAM+4
+    sta bb_room
+    lda BB_SRAM+5
+    sta bb_clues
+    lda BB_SRAM+6
+    sta bb_ending
+    lda BB_SRAM+7
+    sta bb_model_on
+@bad:
+    rts
+
+bb_sram_chk:
+    lda #0
+    sta bb_sram_sum
+    lda #$5A
+    sta bb_sram_xor
+    ldx #0
+@lp:
+    lda BB_SRAM,x
+    clc
+    adc bb_sram_sum
+    sta bb_sram_sum
+    lda BB_SRAM,x
+    eor bb_sram_xor
+    sta bb_sram_xor
+    inx
+    cpx #8
+    bne @lp
+    rts
+
+.include "examples/bell_below/q_intent.inc"
