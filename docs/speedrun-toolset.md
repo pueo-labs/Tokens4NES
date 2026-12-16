@@ -166,7 +166,7 @@ The new timing also moved lag frames in games that wait for VBlank by polling PP
 ## Limits and next phases
 
 - **Emulator fidelity.** CPU and PPU timing now match MesenCE 2.2.1 on frame ends, VBlank, the PPUSTATUS race, NMI and OAM DMA. The emulator still renders each frame from end-of-frame state and does not model scroll registers, sprite-0 hit, mapper IRQs, APU channels, open bus or PPU warm-up (MesenCE 2.2.1 does not model warm-up either, so a hardware run of a warm-up-sensitive route needs its own check). Commercial games that wait on sprite-0 hit or an IRQ stall.
-- **Mappers.** NROM, MMC1 and MMC5 now; UxROM, CNROM and MMC3 next, each with MesenCE accuracy tests on freely licensed or in-repo test cartridges.
+- **Mappers.** NROM (0), MMC1 (1), UxROM (2), CNROM (3) and MMC5 (5) now (with snapshot/restore and probe-ROM unit tests in `nes_emu::machine`); MMC3 next, with MesenCE accuracy tests on freely licensed or in-repo test cartridges.
 - **Planner.** A localhost Ollama or in-process Rust backend behind the interface above, with a with-and-without ablation.
 - **RNG manipulation and segment reports.** Input-timing search for RNG outcomes, and per-segment route logs compared against the previous best movie.
 - **Speed.** Route optimization is the next phase: the frame-window optimizer and its tests are in place, and records will be published only for completion categories, with the same Wilson and bootstrap reporting.

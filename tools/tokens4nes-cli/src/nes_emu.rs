@@ -364,6 +364,7 @@ struct NesState {
     ram: [u8; 2048],
     oam: [u8; 256],
     prg_rom: Vec<u8>,
+    chr_rom: Vec<u8>,
     chr_mem: [u8; 8192],
     chr_is_rom: bool,
     prg_ram: Vec<u8>,
@@ -387,6 +388,9 @@ struct NesState {
     mmc5_prg_reg: [u8; 4],
     mmc5_mul_a: u8,
     mmc5_mul_b: u8,
+    // UxROM (Mapper 2) & CNROM (Mapper 3)
+    uxrom_bank: u8,
+    cnrom_bank: u8,
     // PPU
     ppuctrl: u8,
     ppumask: u8,
@@ -481,9 +485,9 @@ impl NesState {
             crate::nes2::require_ntsc(raw)?;
         }
         let mapper = (raw[6] >> 4) | (raw[7] & 0xF0);
-        if mapper != 0 && mapper != 1 && mapper != 5 {
+        if !matches!(mapper, 0 | 1 | 2 | 3 | 5) {
             return Err(format!(
-                "unsupported NES mapper {} (expected 0 NROM, 1 SXROM or 5 MMC5)",
+                "unsupported NES mapper {} (expected 0 NROM, 1 SXROM, 2 UxROM, 3 CNROM or 5 MMC5)",
                 mapper
             ));
         }
@@ -504,11 +508,16 @@ impl NesState {
             return Err("truncated NES ROM".to_string());
         }
         let prg_rom = raw[16..16 + prg_size].to_vec();
+        let chr_rom = if chr_size > 0 {
+            raw[16 + prg_size..16 + prg_size + chr_size].to_vec()
+        } else {
+            Vec::new()
+        };
         let mut chr_mem = [0u8; 8192];
         let chr_is_rom = chr_size > 0;
         if chr_is_rom {
             let copy_len = chr_size.min(8192);
-            chr_mem[..copy_len].copy_from_slice(&raw[16 + prg_size..16 + prg_size + copy_len]);
+            chr_mem[..copy_len].copy_from_slice(&chr_rom[..copy_len]);
         }
         let mut prg_ram = vec![0u8; 32768];
         let mut ram = [0; 2048];
@@ -541,12 +550,13 @@ impl NesState {
             ram,
             oam,
             prg_rom,
+            chr_rom,
             chr_mem,
             chr_is_rom,
             prg_ram,
             exram,
             mapper,
-            nt_vertical: mapper == 0 && raw[6] & 1 != 0,
+            nt_vertical: matches!(mapper, 0 | 2 | 3) && raw[6] & 1 != 0,
             mmc1_sr: 0x10,
             mmc1_ctrl: 0x0C,
             mmc1_chr0: 0,
@@ -561,6 +571,8 @@ impl NesState {
             mmc5_prg_reg: [0x00, 0x00, 0x00, 0xFF],
             mmc5_mul_a: 0xFF,
             mmc5_mul_b: 0xFF,
+            uxrom_bank: 0,
+            cnrom_bank: 0,
             ppuctrl: 0,
             ppumask: 0,
             ppustatus: 0,
@@ -945,12 +957,19 @@ impl NesState {
             return self.prg_ram[rbank * 8192 + ((addr - 0x6000) as usize)];
         }
         if addr >= 0x8000 {
-            return if self.mapper == 0 {
-                self.prg_rom[usize::from(addr - 0x8000) % self.prg_rom.len()]
-            } else if self.mapper == 1 {
-                self.prg_rom[self.sxrom_prg_addr(addr)]
-            } else {
-                self.mmc5_read_8000(addr)
+            return match self.mapper {
+                0 | 3 => self.prg_rom[usize::from(addr - 0x8000) % self.prg_rom.len()],
+                1 => self.prg_rom[self.sxrom_prg_addr(addr)],
+                2 => {
+                    let banks = (self.prg_rom.len() / 16384).max(1);
+                    let bank = if addr < 0xC000 {
+                        usize::from(self.uxrom_bank) % banks
+                    } else {
+                        banks - 1
+                    };
+                    self.prg_rom[bank * 16384 + usize::from(addr & 0x3FFF)]
+                }
+                _ => self.mmc5_read_8000(addr),
             };
         }
         0
@@ -1208,6 +1227,20 @@ impl NesState {
                     self.ram_writes.push((self.frame_count, addr, val));
                 }
                 self.prg_ram[rbank * 8192 + ((addr - 0x6000) as usize)] = val;
+            }
+            return;
+        }
+        if addr >= 0x8000 && self.mapper == 2 {
+            self.uxrom_bank = val;
+            return;
+        }
+        if addr >= 0x8000 && self.mapper == 3 {
+            self.cnrom_bank = val;
+            if !self.chr_rom.is_empty() {
+                let banks = (self.chr_rom.len() / 8192).max(1);
+                let b = usize::from(val) % banks;
+                self.chr_mem
+                    .copy_from_slice(&self.chr_rom[b * 8192..(b + 1) * 8192]);
             }
             return;
         }

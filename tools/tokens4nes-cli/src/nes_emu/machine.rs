@@ -304,4 +304,84 @@ pub(crate) mod tests {
             assert_eq!(m.s.chr_mem[0], 0x99, "CHR-ROM is read-only");
         }
     }
+
+    #[test]
+    fn uxrom_bank_switch_and_snapshot_roundtrip() {
+        // 64 KiB UxROM (Mapper 2, 4 x 16 KiB PRG banks, 8 KiB CHR-RAM).
+        // Fixed bank 3 ($C000) reads $8000 after writing bank 0..3 to $8000,
+        // storing the signature bytes into ZP $40..$43, then spins in NMI.
+        let mut rom = vec![0u8; 16 + 4 * 16384];
+        rom[..8].copy_from_slice(b"NES\x1a\x04\x00\x20\x08"); // 4 PRG banks, 0 CHR, mapper 2
+        for b in 0u8..4 {
+            rom[16 + usize::from(b) * 16384] = 0xB0 + b;
+        }
+        let code: &[u8] = &[
+            0x78, 0xA2, 0xFF, 0x9A, // SEI; LDX #$FF; TXS
+            0xA2, 0x00, // LDX #0
+            // C006: loop X = 0..3
+            0x8E, 0x00, 0x80, // STX $8000 (switch UxROM PRG bank)
+            0xAD, 0x00, 0x80, // LDA $8000 (read signature from bank X)
+            0x95, 0x40, // STA $40,X
+            0xE8, // INX
+            0xE0, 0x04, // CPX #4
+            0xD0, 0xF3, // BNE C006
+            0xA9, 0x02, 0x8D, 0x00, 0x80, // LDA #2; STA $8000 (leave bank 2 active)
+            0xA9, 0x80, 0x8D, 0x00, 0x20, // enable NMI
+            0x4C, 0x1D, 0xC0, // C01D: JMP $C01D
+            // C020: NMI -> read current $8000 into $44 and RTI
+            0xAD, 0x00, 0x80, 0x85, 0x44, 0x40,
+        ];
+        let bank3 = 16 + 3 * 16384;
+        rom[bank3..bank3 + code.len()].copy_from_slice(code);
+        let vecs = 16 + 4 * 16384 - 6;
+        rom[vecs..vecs + 6].copy_from_slice(&[0x20, 0xC0, 0x00, 0xC0, 0x00, 0xC0]);
+
+        let mut m = Machine::open(&rom, None).unwrap();
+        assert_eq!(m.mapper(), 2);
+        m.step(0).unwrap();
+        m.step(0).unwrap();
+        assert_eq!(
+            &m.ram()[0x40..0x44],
+            &[0xB0, 0xB1, 0xB2, 0x78],
+            "banks 0..2 return signatures and bank 3 mirrors fixed $C000 SEI ($78)"
+        );
+        assert_eq!(m.ram()[0x44], 0xB2, "UxROM bank 2 stayed active in NMI");
+
+        let snap = Snapshot::decode(&m.save().encode()).unwrap();
+        // Switch away to bank 0, then restore snapshot and confirm bank 2 is back!
+        m.s.uxrom_bank = 0;
+        m.load(&snap).unwrap();
+        m.step(0).unwrap();
+        assert_eq!(m.ram()[0x44], 0xB2, "Snapshot preserved UxROM bank register");
+    }
+
+    #[test]
+    fn cnrom_chr_bank_switch_and_snapshot_roundtrip() {
+        // 16 KiB PRG + 32 KiB CHR-ROM (4 x 8 KiB banks) CNROM (Mapper 3).
+        let mut rom = vec![0u8; 16 + 16384 + 4 * 8192];
+        rom[..8].copy_from_slice(b"NES\x1a\x01\x04\x30\x08"); // 1 PRG, 4 CHR, mapper 3
+        for b in 0u8..4 {
+            rom[16 + 16384 + usize::from(b) * 8192] = 0xC0 + b;
+        }
+        let code: &[u8] = &[
+            0x78, 0xA2, 0xFF, 0x9A, // SEI; LDX #$FF; TXS
+            0xA9, 0x03, 0x8D, 0x00, 0x80, // LDA #3; STA $8000 (select CHR bank 3)
+            0xA9, 0x80, 0x8D, 0x00, 0x20, // enable NMI
+            0x4C, 0x0E, 0x80, // 800E: JMP $800E
+            0x40, // 8011: RTI
+        ];
+        rom[16..16 + code.len()].copy_from_slice(code);
+        rom[16 + 0x3FFA..16 + 0x4000].copy_from_slice(&[0x11, 0x80, 0x00, 0x80, 0x11, 0x80]);
+
+        let mut m = Machine::open(&rom, None).unwrap();
+        assert_eq!(m.mapper(), 3);
+        m.step(0).unwrap();
+        assert_eq!(m.s.chr_mem[0], 0xC3, "CNROM switched to CHR bank 3");
+        let snap = Snapshot::decode(&m.save().encode()).unwrap();
+        m.s.chr_mem[0] = 0x00;
+        m.s.cnrom_bank = 0;
+        m.load(&snap).unwrap();
+        assert_eq!(m.s.chr_mem[0], 0xC3, "Snapshot preserved CNROM CHR bank");
+        assert_eq!(m.s.cnrom_bank, 3);
+    }
 }

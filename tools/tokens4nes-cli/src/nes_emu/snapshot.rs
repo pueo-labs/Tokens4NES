@@ -25,7 +25,7 @@
 use super::{EmittedToken, NesState, RenderWork};
 
 /// Bumped whenever the byte layout of [`Snapshot::encode`] changes.
-pub const SNAPSHOT_VERSION: u8 = 2;
+pub const SNAPSHOT_VERSION: u8 = 3;
 const MAGIC: &[u8; 4] = b"T4NS";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +52,8 @@ pub struct Snapshot {
     pub(crate) mmc5: [u8; 5],
     pub(crate) mmc5_prg_reg: [u8; 4],
     pub(crate) mmc5_mul: [u8; 2],
+    pub(crate) uxrom_bank: u8,
+    pub(crate) cnrom_bank: u8,
     // PPU
     pub(crate) ppu: [u8; 5],
     pub(crate) ppu_addr: u16,
@@ -99,10 +101,10 @@ impl NesState {
         // either saved here or listed as constant or telemetry.
         let NesState {
             a, x, y, sp, p, pc, cycles, saw_busy, saw_cancel, ram, oam,
-            prg_rom, chr_mem, chr_is_rom: _, prg_ram, exram, mapper, nt_vertical: _,
+            prg_rom, chr_rom: _, chr_mem, chr_is_rom: _, prg_ram, exram, mapper, nt_vertical: _,
             mmc1_sr, mmc1_ctrl, mmc1_chr0, mmc1_chr1, mmc1_prg,
             mmc5_prg_mode, mmc5_ram_pro1, mmc5_ram_pro2, mmc5_exram_mode, mmc5_ram_bank,
-            mmc5_prg_reg, mmc5_mul_a, mmc5_mul_b,
+            mmc5_prg_reg, mmc5_mul_a, mmc5_mul_b, uxrom_bank, cnrom_bank,
             ppuctrl, ppumask, ppustatus, oamaddr, ppu_latch, ppu_addr, ppu_buf,
             nametable, palette, frame_dot, dot_clock, frame_count, nmi_pending, nmi_delayed, frame_len,
             in_nmi, nmi_start_cyc, max_nmi_cyc, max_nmi_frame,
@@ -148,6 +150,8 @@ impl NesState {
             mmc5: [*mmc5_prg_mode, *mmc5_ram_pro1, *mmc5_ram_pro2, *mmc5_exram_mode, *mmc5_ram_bank],
             mmc5_prg_reg: *mmc5_prg_reg,
             mmc5_mul: [*mmc5_mul_a, *mmc5_mul_b],
+            uxrom_bank: *uxrom_bank,
+            cnrom_bank: *cnrom_bank,
             ppu: [*ppuctrl, *ppumask, *ppustatus, *oamaddr, *ppu_latch],
             ppu_addr: *ppu_addr,
             ppu_buf: *ppu_buf,
@@ -201,7 +205,7 @@ impl NesState {
         }
         let Snapshot {
             mapper: _, prg_len: _, a, x, y, sp, p, pc, cycles, ram, oam, chr_mem, prg_ram, exram,
-            mmc1, mmc5, mmc5_prg_reg, mmc5_mul, ppu, ppu_addr, ppu_buf, nametable, palette,
+            mmc1, mmc5, mmc5_prg_reg, mmc5_mul, uxrom_bank, cnrom_bank, ppu, ppu_addr, ppu_buf, nametable, palette,
             frame_dot, dot_clock, frame_count, nmi_pending, nmi_delayed, frame_len, in_nmi, nmi_start_cyc,
             max_nmi_cyc, max_nmi_frame, nmi_cycles, phase_cycles, poll_prev, poll_cycles, vblank_write_peak, late_ppu_writes,
             pad_state, pad_shift, pad_strobe, pad_polls,
@@ -218,6 +222,8 @@ impl NesState {
         [self.mmc5_prg_mode, self.mmc5_ram_pro1, self.mmc5_ram_pro2, self.mmc5_exram_mode, self.mmc5_ram_bank] = *mmc5;
         self.mmc5_prg_reg = *mmc5_prg_reg;
         [self.mmc5_mul_a, self.mmc5_mul_b] = *mmc5_mul;
+        self.uxrom_bank = *uxrom_bank;
+        self.cnrom_bank = *cnrom_bank;
         [self.ppuctrl, self.ppumask, self.ppustatus, self.oamaddr, self.ppu_latch] = *ppu;
         self.ppu_addr = *ppu_addr;
         self.ppu_buf = *ppu_buf;
@@ -319,7 +325,7 @@ impl Snapshot {
     pub fn encode(&self) -> Vec<u8> {
         let Snapshot {
             mapper, prg_len, a, x, y, sp, p, pc, cycles, ram, oam, chr_mem, prg_ram, exram,
-            mmc1, mmc5, mmc5_prg_reg, mmc5_mul, ppu, ppu_addr, ppu_buf, nametable, palette,
+            mmc1, mmc5, mmc5_prg_reg, mmc5_mul, uxrom_bank, cnrom_bank, ppu, ppu_addr, ppu_buf, nametable, palette,
             frame_dot, dot_clock, frame_count, nmi_pending, nmi_delayed, frame_len, in_nmi, nmi_start_cyc,
             max_nmi_cyc, max_nmi_frame, nmi_cycles, phase_cycles, poll_prev, poll_cycles, vblank_write_peak, late_ppu_writes,
             pad_state, pad_shift, pad_strobe, pad_polls,
@@ -346,6 +352,8 @@ impl Snapshot {
         w.bytes(mmc5);
         w.bytes(mmc5_prg_reg);
         w.bytes(mmc5_mul);
+        w.u8(*uxrom_bank);
+        w.u8(*cnrom_bank);
         w.bytes(ppu);
         w.u16(*ppu_addr);
         w.u8(*ppu_buf);
@@ -439,6 +447,8 @@ impl Snapshot {
         let mmc5 = r.arr()?;
         let mmc5_prg_reg = r.arr()?;
         let mmc5_mul = r.arr()?;
+        let uxrom_bank = r.u8()?;
+        let cnrom_bank = r.u8()?;
         let ppu = r.arr()?;
         let ppu_addr = r.u16()?;
         let ppu_buf = r.u8()?;
@@ -509,7 +519,7 @@ impl Snapshot {
         }
         Ok(Snapshot {
             mapper, prg_len, a, x, y, sp, p, pc, cycles, ram, oam, chr_mem, prg_ram, exram,
-            mmc1, mmc5, mmc5_prg_reg, mmc5_mul, ppu, ppu_addr, ppu_buf, nametable, palette,
+            mmc1, mmc5, mmc5_prg_reg, mmc5_mul, uxrom_bank, cnrom_bank, ppu, ppu_addr, ppu_buf, nametable, palette,
             frame_dot, dot_clock, frame_count, nmi_pending, nmi_delayed, frame_len, in_nmi, nmi_start_cyc,
             max_nmi_cyc, max_nmi_frame, nmi_cycles, phase_cycles, poll_prev, poll_cycles, vblank_write_peak, late_ppu_writes,
             pad_state, pad_shift, pad_strobe, pad_polls,

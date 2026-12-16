@@ -1910,12 +1910,12 @@ mod tests {
         let err = nes_emu::run_nes_rom(&zero_prg, nes_emu::RunConfig::default()).err().unwrap();
         assert!(err.contains("0 PRG-ROM"), "unexpected err: {}", err);
 
-        // 2. Unsupported mapper (mapper 3) must be rejected fail-closed
+        // 2. Unsupported mapper (mapper 7 AxROM) must be rejected fail-closed
         let bad_mapper = tmp.join("bad_mapper.nes");
         let mut h2 = vec![0u8; 16 + 16384];
         h2[0..4].copy_from_slice(b"NES\x1a");
         h2[4] = 1;
-        h2[6] = 0x30; // mapper 3
+        h2[6] = 0x70; // mapper 7 (AxROM, unsupported)
         fs::write(&bad_mapper, h2).unwrap();
         let err2 = nes_emu::run_nes_rom(&bad_mapper, nes_emu::RunConfig::default()).err().unwrap();
         assert!(err2.contains("unsupported NES mapper"), "unexpected err: {}", err2);
