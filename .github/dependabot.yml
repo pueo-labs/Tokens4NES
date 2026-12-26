@@ -3,14 +3,18 @@
 version: 2
 updates:
   - package-ecosystem: cargo
-    directory: /tools/tokens4nes-cli
+    directories:
+      - /tools/tokens4nes-cli
+      - /tools/mesen-wav-shim
     schedule:
-      interval: weekly
-  - package-ecosystem: cargo
-    directory: /tools/mesen-wav-shim
-    schedule:
-      interval: weekly
+      interval: daily
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: daily
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
