@@ -224,8 +224,8 @@ impl<'a> Tape<'a> {
                         dot += g * self.w[offset + j] * x;
                     }
                     let corr = dot * inv * inv / (size as f32);
-                    for j in 0..size {
-                        n.grad[j] += inv * (dy[j] * self.w[offset + j] - n.value[j] * corr);
+                    for (j, &gradient) in dy[..size].iter().enumerate() {
+                        n.grad[j] += inv * (gradient * self.w[offset + j] - n.value[j] * corr);
                     }
                 }
                 Op::Gate(a, b) => {

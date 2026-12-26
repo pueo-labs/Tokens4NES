@@ -82,7 +82,7 @@ const BENCHMARK_SUITE: [BenchmarkEntry; 8] = [
         bytes: 262_144,
         parity: "T1/T2/T3",
         tier: ValueTier::V0,
-        claim: "96.67% top-1 on T3 5-prompt gate with Wilson 95% CI [93.6%, 98.3%]",
+        claim: "Five-prompt T3 agreement with Wilson and prompt bootstrap intervals reported by t3",
     },
     BenchmarkEntry {
         modality: "language",
@@ -92,7 +92,7 @@ const BENCHMARK_SUITE: [BenchmarkEntry; 8] = [
         frames_to_first: 487,
         bytes: 65_536,
         parity: "T1/T2",
-        tier: ValueTier::V1,
+        tier: ValueTier::V0,
         claim: "Outperforms uniform baseline on held-out foundry split",
     },
     BenchmarkEntry {
@@ -103,8 +103,8 @@ const BENCHMARK_SUITE: [BenchmarkEntry; 8] = [
         frames_to_first: 16,
         bytes: 16_384,
         parity: "T2",
-        tier: ValueTier::V1,
-        claim: "Outperforms fixed silhouette on held-out tile IoU; human study preregistered",
+        tier: ValueTier::V0,
+        claim: "Seen-subject decoder overlap trails the fixed silhouette in imagine-grade.json",
     },
     BenchmarkEntry {
         modality: "text-to-tiles",
@@ -114,7 +114,7 @@ const BENCHMARK_SUITE: [BenchmarkEntry; 8] = [
         frames_to_first: 1,
         bytes: 1_024,
         parity: "T2",
-        tier: ValueTier::V1,
+        tier: ValueTier::V0,
         claim: "0 differing pixels vs compiled SXROM viewer across 256x240 frame",
     },
     BenchmarkEntry {
@@ -158,7 +158,7 @@ const BENCHMARK_SUITE: [BenchmarkEntry; 8] = [
         frames_to_first: 1,
         bytes: 330,
         parity: "T1/T2",
-        tier: ValueTier::V1,
+        tier: ValueTier::V0,
         claim: "10/11 accuracy with 0 false calls vs 11/11 deterministic rules control",
     },
 ];
@@ -184,12 +184,55 @@ fn verify_preregistration(root: &Path, rel: &str) -> Result<String, String> {
     Ok(sha256_hex(body.as_bytes()))
 }
 
-pub fn check(root: &Path) -> Result<(), String> {
-    // 1. Verify T3 Wilson interval brackets the 232/240 (96.67%) point estimate.
-    let (w_lo, w_hi) = stats::wilson(232, 240, stats::Z95);
-    if !(w_lo > 0.93 && w_lo < 0.945 && w_hi > 0.98 && w_hi < 0.99) {
-        return Err(format!("unexpected T3 Wilson interval: [{w_lo:.4}, {w_hi:.4}]"));
+pub fn check_t2_tables(root: &Path, sx: f64, mmc: f64) -> Result<(), String> {
+    for (file, prefix, value) in [
+        ("README.md", "| T2 token |", format!("{sx:.2} s/token SXROM, {mmc:.2} s/token MMC5")),
+        ("docs/math.md", "| 5 presets x 8 tokens | SXROM", format!("| {sx:.2} s |")),
+        ("docs/math.md", "| 5 presets x 8 tokens | EWROM", format!("| {mmc:.2} s |")),
+        ("docs/verification.md", "| **T1 + T2** Stock SXROM", format!("**{sx:.2} s/tok** mean")),
+        ("docs/verification.md", "| **T1 + T2** Stock MMC5", format!("**{mmc:.2} s/tok** mean")),
+    ] {
+        let text = fs::read_to_string(root.join(file)).map_err(|e| e.to_string())?;
+        let mut rows = text.lines().filter(|line| line.starts_with(prefix));
+        if !rows.next().is_some_and(|line| line.contains(&value)) || rows.next().is_some() {
+            return Err(format!("{file}: expected one {prefix} row with {value}"));
+        }
     }
+    Ok(())
+}
+
+/// The stock CI run supplies actual positions, rather than a second fixture.
+pub fn check_t3_row(readme: &str, hits: usize, n: usize, kl: f64, saturations: usize) -> Result<(), String> {
+    let pct = 100.0 * hits as f64 / n as f64;
+    let expected = format!("PASS, {pct:.2}% top-1 ({hits}/{n}), mean KL {kl:.6} nats, {saturations} saturations");
+    let mut rows = readme.lines().filter(|line| line.starts_with("| T3 fidelity |"));
+    if rows.next().and_then(|line| line.split('|').nth(3)).map(str::trim) != Some(expected.as_str())
+        || rows.next().is_some()
+    {
+        return Err(format!("expected one README T3 fidelity result: {expected}"));
+    }
+    Ok(())
+}
+
+fn check_overlap(json: &str, tier: ValueTier) -> Result<(), String> {
+    let report: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let score = |key: &str| {
+        report["seen_subjects"][key].as_f64().filter(|v| (0.0..=1.0).contains(v))
+            .ok_or_else(|| format!("invalid seen-subject overlap: {key}"))
+    };
+    let decoder = score("decoder")?;
+    let fixed = score("fixed")?;
+    if decoder >= fixed || tier != ValueTier::V0 {
+        return Err(format!("review Imagine claim and tier: decoder {decoder}, fixed {fixed}"));
+    }
+    Ok(())
+}
+
+pub fn check(root: &Path) -> Result<(), String> {
+    let grade = fs::read_to_string(root.join("docs/imagine-grade.json")).map_err(|e| e.to_string())?;
+    let imagine = BENCHMARK_SUITE.iter().find(|e| e.modality == "text-to-tiles" && e.division == "closed")
+        .ok_or("missing closed Imagine benchmark")?;
+    check_overlap(&grade, imagine.tier)?;
 
     // 2. Verify Holm-Bonferroni and Benjamini-Hochberg monotonicity & bounds.
     let raw_p = [0.008, 0.021, 0.045, 0.190];
@@ -274,9 +317,7 @@ pub fn check(root: &Path) -> Result<(), String> {
     validate_claim_wording(ValueTier::V3, "Players prefer this model")?;
 
     println!(
-        "Eval rigor (#86): T3 Wilson 95% CI [{:.2}%, {:.2}%]; Holm/BH verified; Tin Roof 9/9 exhaustive + {}/36 hidden-state independent + imperfect arm {}/9; prereg plans imagine={} roof={}; 4-modality Closed/Open benchmark suite (8 entries) + V3 wording guard PASSED.",
-        w_lo * 100.0,
-        w_hi * 100.0,
+        "Eval rigor (#86): Imagine overlap receipt checked; Holm/BH verified; Tin Roof 9/9 exhaustive + {}/36 hidden-state independent + imperfect arm {}/9; prereg plans imagine={} roof={}; 4-modality Closed/Open benchmark suite (8 entries) + V3 wording guard PASSED.",
         hidden_checks,
         imperfect_correct,
         &h_imagine[..12],
@@ -288,6 +329,34 @@ pub fn check(root: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn published_mapper_means_are_distinct() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        assert!(check_t2_tables(&root, 1.0, 1.0).is_err());
+        assert!(check_t2_tables(&root, 1.0, 2.0).is_err());
+    }
+
+    #[test]
+    fn reject_stale_or_ambiguous_t3_rows() {
+        let row = "| T3 fidelity | reference | PASS, 97.92% top-1 (235/240), mean KL 0.003737 nats, 0 saturations |";
+        let check = |text: &str| check_t3_row(text, 235, 240, 0.003737, 0);
+        check(row).unwrap();
+        assert!(check(&row.replace("235", "232")).is_err());
+        assert!(check(&row.replace("3737", "3738")).is_err());
+        assert!(check(&format!("{row}\n{row}")).is_err());
+        assert!(check("").is_err());
+    }
+
+    #[test]
+    fn overlap_loss_cannot_support_a_win() {
+        let report = r#"{"seen_subjects":{"decoder":0.326,"fixed":0.344}}"#;
+        check_overlap(report, ValueTier::V0).unwrap();
+        assert!(check_overlap(report, ValueTier::V1).is_err());
+        assert!(check_overlap(&report.replace("326", "344"), ValueTier::V0).is_err());
+        assert!(check_overlap(&report.replace("326", "350"), ValueTier::V0).is_err());
+        assert!(check_overlap("{}", ValueTier::V0).is_err());
+    }
 
     #[test]
     fn value_ladder_blocks_v3_wording_on_lower_tiers() {

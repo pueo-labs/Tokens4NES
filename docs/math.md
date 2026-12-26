@@ -310,10 +310,12 @@ Run via `cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- 
 
 | suite | mapper | T1 layer parity | T2 token + CRC-16 parity | cold-boot self-test | avg cycles/tok | avg sec/tok (NTSC) |
 |---|---|---|---|---|---:|---:|
-| 5 presets x 8 tokens | SXROM (MMC1) | 285/285 layers exact | 40/40 tokens exact | PASS | 33.08M | 18.48 s |
-| 5 presets x 8 tokens | EWROM (MMC5) | 285/285 layers exact | 40/40 tokens exact | PASS | 23.45M | 13.10 s |
+| 5 presets x 8 tokens | SXROM (MMC1) | 285/285 layers exact | 40/40 tokens exact | PASS | ~34.36M | 19.20 s |
+| 5 presets x 8 tokens | EWROM (MMC5) | 285/285 layers exact | 40/40 tokens exact | PASS | ~25.20M | 14.08 s |
 | Long context 65 tokens (all 4 PRG-RAM banks 0..3, `bos_only`) | SXROM (MMC1) | 325/325 layers exact | 65/65 tokens exact (`0x2D63`) | PASS | 39.56M | 22.10 s |
 | Long context 65 tokens (all 4 PRG-RAM banks 0..3, `bos_only`) | EWROM (MMC5) | 325/325 layers exact | 65/65 tokens exact (`0x2D63`) | PASS | 27.47M | 15.35 s |
+
+The five-preset means come from the [stock CI run](https://github.com/pueo-labs/Tokens4NES/actions/runs/51876357887/job/160385113399). Approximate cycles use rounded seconds times 1,789,773 Hz. Long-context figures are a separate run.
 
 Real-hardware Stage 6 receipts will be added in a separate section once run on a physical NES or Famicom console.
 
