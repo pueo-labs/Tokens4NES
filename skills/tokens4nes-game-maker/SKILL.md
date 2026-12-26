@@ -83,7 +83,11 @@ If `game-maker verify --json` reports `"ok": false`, read `diagnostics`, fix the
 
 ## Automated Local / BYOK Model Loop (`game-maker create`)
 
-You can also drive the entire scaffold -> customize -> assemble -> emulate -> self-repair loop directly from `tokens4nes-cli` using any local or remote OpenAI-compatible coding model:
+Start offline with `--provider mock`. Use a trusted loopback server for local inference and verify that it does not forward requests. The local adapters accept localhost, 127.0.0.1 or [::1] with a standard chat path. Only a dedicated `--api-key-env TOKENS4NES_LOCAL_KEY` is accepted for local authentication. Custom remote endpoints are unsupported.
+
+The OpenRouter example only previews routing. Review the exact destination, model, idea, repair history and maximum iterations with the user. A key never grants permission. After explicit approval, replace `--preview-route` with `--approve-openrouter-cents N` using the authorized USD cent limit. Use a dedicated `OPENROUTER_API_KEY` with a non-resetting [provider limit](https://openrouter.ai/docs/api/reference/limits) at or below that amount including BYOK. The CLI checks that policy before sending content. The provider enforces the cap. Actual charges remain unknown until reconciled. Source sharing with `--full-asm` also requires `--approve-source`. Never retry on a different route without fresh approval.
+
+You can also drive the entire scaffold -> customize -> assemble -> emulate -> self-repair loop directly from `tokens4nes-cli` using a local OpenAI-compatible coding model or the fixed OpenRouter route:
 
 ```bash
 # Local Ollama (zero cloud spend, private)
@@ -95,16 +99,16 @@ tokens4nes-cli game-maker create \
   --model qwen2.5-coder:14b \
   --out build/moon_garden
 
-# OpenRouter (BYOK via OPENROUTER_API_KEY env var)
+# OpenRouter preview only
 tokens4nes-cli game-maker create \
   --idea "A noir detective switchboard where callers trigger live LLM clues" \
   --name switchboard \
   --genre mystery --palette amber --sram \
-  --provider openrouter \
+  --provider openrouter --preview-route \
   --model qwen/qwen-2.5-coder-32b-instruct \
   --out build/switchboard
 
-# LM Studio / llama.cpp / vLLM (any OpenAI-compatible /v1 endpoint)
+# LM Studio / llama.cpp / vLLM (loopback OpenAI-compatible /v1 endpoint)
 tokens4nes-cli game-maker create \
   --idea "An ambient deep-sea sonar monitor with AI logbook entries" \
   --name deep_sonar \

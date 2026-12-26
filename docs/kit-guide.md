@@ -135,6 +135,10 @@ cli="$kit/tools/tokens4nes-cli/target/release/tokens4nes-cli"
 
 Open `preview.png` at 4x and try `out/rom_clock_sxrom.nes`. Verification checks authored play, cancellation and live generation before publishing. A broken scene leaves the last successful ROM, map and preview in place. The kit supplies assembly includes, linker layout and default model files. Relative source, output, preview and explicit model or tokenizer paths start in your working directory. Use the same tokenizer for both commands.
 
+Start offline with `--provider mock`. Use a trusted loopback server for local inference and verify that it does not forward requests. The local adapters accept localhost, 127.0.0.1 or [::1] with a standard chat path. Only a dedicated `--api-key-env TOKENS4NES_LOCAL_KEY` is accepted for local authentication. Custom remote endpoints are unsupported.
+
+The OpenRouter example only previews routing. Review the exact destination, model, idea, repair history and maximum iterations with the user. A key never grants permission. After explicit approval, replace `--preview-route` with `--approve-openrouter-cents N` using the authorized USD cent limit. Use a dedicated `OPENROUTER_API_KEY` with a non-resetting [provider limit](https://openrouter.ai/docs/api/reference/limits) at or below that amount including BYOK. The CLI checks that policy before sending content. The provider enforces the cap. Actual charges remain unknown until reconciled. Source sharing with `--full-asm` also requires `--approve-source`. Never retry on a different route without fresh approval.
+
 To build a brand-new 6502 LLM NES game with a local coding model (Ollama, LM Studio, llama.cpp, vLLM), OpenRouter, or any coding agent that reads skills, use [skills/tokens4nes-game-maker/SKILL.md](../skills/tokens4nes-game-maker/SKILL.md) together with `tokens4nes-cli game-maker`:
 
 ```bash
@@ -153,12 +157,12 @@ cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
   --provider ollama --model qwen2.5-coder:14b \
   --out build/moon_garden --capture build/moon_garden-output/preview.png
 
-# 3. Or with OpenRouter (reads OPENROUTER_API_KEY via curl stdin config, never in argv)
+# 3. Or with OpenRouter preview (no key or model request)
 cargo run --release --manifest-path tools/tokens4nes-cli/Cargo.toml -- \
   game-maker create \
   --idea "A noir detective switchboard with live 6502 clues" \
   --name switchboard --genre mystery --palette amber --sram \
-  --provider openrouter --model qwen/qwen-2.5-coder-32b-instruct \
+  --provider openrouter --preview-route --model qwen/qwen-2.5-coder-32b-instruct \
   --out build/switchboard --capture build/switchboard-output/preview.png
 ```
 
