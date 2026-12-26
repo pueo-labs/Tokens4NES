@@ -397,8 +397,8 @@ impl FloatTransformer {
                 for t in 0..=pos {
                     let ko = (l * 512 + t) * 32 + kvh;
                     let mut s = 0.0f32;
-                    for d in 0..8 {
-                        s += self.key_cache[ko + d] * qh[d];
+                    for (d, &query) in qh[..8].iter().enumerate() {
+                        s += self.key_cache[ko + d] * query;
                     }
                     att.push((s * scale) as f64);
                 }
@@ -1212,8 +1212,8 @@ impl IntTransformer {
                             continue;
                         }
                         let vbase = ts * 32 + kvh;
-                        for d in 0..8 {
-                            acc_v[d] += pw * (self.v_cache_q[vbase + d] as i64);
+                        for (d, sum) in acc_v.iter_mut().enumerate() {
+                            *sum += pw * (self.v_cache_q[vbase + d] as i64);
                         }
                     }
                     let sh_v = (min_ev as i32) - Q_RES;
@@ -1489,6 +1489,7 @@ pub fn run_t3_fidelity_suite(
     tok_path: &Path,
     tables_dir: &Path,
     steps_per_prompt: usize,
+    published: Option<&Path>,
 ) -> Result<(), String> {
     let tok = Tokenizer::load(tok_path)?;
     let mut f_model = FloatTransformer::load(model_path)?;
@@ -1663,6 +1664,10 @@ pub fn run_t3_fidelity_suite(
     }
     if oth_sat != norm_clip {
         return Err(format!("T3 saturation gate failed: {} outside the RMSNorm output clamp", oth_sat - norm_clip));
+    }
+    if let Some(root) = published {
+        let readme = std::fs::read_to_string(root.join("README.md")).map_err(|e| e.to_string())?;
+        crate::eval_rigor::check_t3_row(&readme, top1_matches, total_pos, kl_mean, res_sat)?;
     }
     println!("T3 FIDELITY GATE PASSED (pure Rust)!");
     Ok(())

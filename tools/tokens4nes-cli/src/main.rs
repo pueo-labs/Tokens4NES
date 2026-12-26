@@ -1304,7 +1304,8 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         }
         "t3" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
-            ref_model::run_t3_fidelity_suite(&model, &tok, &root.join("tables"), 48)
+            let published = args.iter().any(|a| a == "--check-readme").then_some(root.as_path());
+            ref_model::run_t3_fidelity_suite(&model, &tok, &root.join("tables"), 48, published)
         }
         "profile" => cost_model::run_profile(&args[1..]),
         "profile-synth" => synth_geometry::run_profile_synth(&args[1..]),
@@ -1325,7 +1326,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         }
         "t1t2" => {
             let (root, _, tok, _) = parse_model_tok_caps(&args[1..]);
-            verify::verify_t1t2(&root, &tok, &root.join("tables"), 8)
+            verify::verify_t1t2(&root, &tok, &root.join("tables"), 8, args.iter().any(|a| a == "--check-readme"))
         }
         "replay" => {
             let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
@@ -1574,8 +1575,8 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 audit::run_6502_audit(&root)?;
                 build_all_present(&root, &model, &tok)?;
                 t0::run_t0_suite(&root, &tables)?;
-                ref_model::run_t3_fidelity_suite(&model, &tok, &tables, 48)?;
-                verify::verify_t1t2(&root, &tok, &tables, 8)?;
+                ref_model::run_t3_fidelity_suite(&model, &tok, &tables, 48, None)?;
+                verify::verify_t1t2(&root, &tok, &tables, 8, false)?;
                 verify::verify_replay_controls(&root, &tables)?;
                 verify::verify_midnight_signal(&root, &tables, caps)?;
                 verify::verify_kit_games(&root, &tables, caps)?;

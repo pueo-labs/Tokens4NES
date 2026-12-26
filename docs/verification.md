@@ -30,6 +30,8 @@ See [evaluation boundaries](harness-and-evals.md#evaluation-boundaries) for the 
 | Custom Cart Foundry (#2) | `tokens4nes-cli foundry` (`prepare`, `smoke-export`, `eval`) | **PASS** | Offline JSONL family-split + exact/near-copy leakage rejection + 84-token truncation check + deterministic smoke export + custom manifest SHA-256 verification + frozen eval (0 saturations) |
 | Physical NES Silicon | Real NTSC console + period mapper board ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)) | **NOT RUN** | Requires physical board build & console capture |
 
+CI compares the five-preset T2 means with the README, math and verification tables. The T3 stage checks the published top-1 count, percentage, mean KL and residual saturation count against the five-prompt run. For custom models, omit the stock documentation check. The standalone `eval-rigor` check reads the Imagine overlap receipt and rejects a winning tier for a losing comparison.
+
 ## Pure-Rust Verification Commands (Zero Python)
 
 All host utilities, conversion, float/int references, `sim65` T0/audit drivers, cycle-accurate NES 2.0 emulation, controller replay tests, deep ROM preflight, playtest/speedrun bench, ML/systems evals, local runner & constrained agent, MesenCE drivers, PNG capture generation, custom foundry utilities, and hygiene checks live in [tools/tokens4nes-cli/](../tools/tokens4nes-cli/).

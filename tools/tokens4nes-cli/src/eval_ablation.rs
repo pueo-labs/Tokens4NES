@@ -474,8 +474,8 @@ impl<'a> Hybrid<'a> {
                             if pw == 0 {
                                 continue;
                             }
-                            for d in 0..8 {
-                                acc[d] += pw * i64::from(self.vq[ts * 32 + kvh + d]);
+                            for (d, sum) in acc.iter_mut().enumerate() {
+                                *sum += pw * i64::from(self.vq[ts * 32 + kvh + d]);
                             }
                         }
                         let sh = i32::from(min_ev) - Q_RES;

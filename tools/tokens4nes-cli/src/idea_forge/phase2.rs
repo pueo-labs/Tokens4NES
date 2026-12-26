@@ -257,10 +257,11 @@ pub fn encode_qr_v2(text: &str) -> Result<[[bool; QR_SIZE]; QR_SIZE], String> {
         }
     }
     // Timing patterns
-    for i in 8..QR_SIZE - 8 {
-        let dark = i % 2 == 0;
-        m[6][i] = dark;
-        m[i][6] = dark;
+    for (i, pixel) in m[6].iter_mut().enumerate().take(QR_SIZE - 8).skip(8) {
+        *pixel = i % 2 == 0;
+    }
+    for (i, row) in m.iter_mut().enumerate().take(QR_SIZE - 8).skip(8) {
+        row[6] = i % 2 == 0;
     }
     // Dark module
     m[QR_SIZE - 8][8] = true;

@@ -552,10 +552,11 @@ pub fn fit_model(seed: u64) -> Result<IntIntentModel, String> {
             if best != y {
                 bf[y] += 1.0;
                 bf[best] -= 1.0;
-                for f in 0..FEATURE_COUNT {
+                let [target, predicted] = wf.get_disjoint_mut([y, best]).unwrap();
+                for (f, (positive, negative)) in target.iter_mut().zip(predicted).enumerate() {
                     if (feats >> f) & 1 != 0 {
-                        wf[y][f] += 1.0;
-                        wf[best][f] -= 1.0;
+                        *positive += 1.0;
+                        *negative -= 1.0;
                     }
                 }
             }

@@ -415,7 +415,9 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             verb(&["idea-forge", "check"])?;
             verb(&["idea-forge", "phase2"])
         }
-        "build-all" | "t0" | "t3" | "t1t2" | "replay" | "midnight" | "research" | "hygiene" => verb(&[name]),
+        "t3" => verb(&["t3", "--check-readme"]),
+        "t1t2" => verb(&["t1t2", "--check-readme"]),
+        "build-all" | "t0" | "replay" | "midnight" | "research" | "hygiene" => verb(&[name]),
         "preflight" => {
             let mut roms: Vec<PathBuf> = fs::read_dir("build")
                 .map_err(|e| format!("build/: {e}"))?

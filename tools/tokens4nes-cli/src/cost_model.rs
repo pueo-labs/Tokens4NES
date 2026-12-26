@@ -57,12 +57,12 @@ pub fn least_squares(x: &[Vec<f64>], y: &[f64]) -> Result<Vec<f64>, String> {
             return Err("least squares system is singular (terms are not independent)".into());
         }
         a.swap(c, p);
-        for r in 0..k {
-            if r != c {
-                let f = a[r][c] / a[c][c];
-                for j in c..=k {
-                    a[r][j] -= f * a[c][j];
-                }
+        let (before, rest) = a.split_at_mut(c);
+        let (pivot, after) = rest.split_first_mut().unwrap();
+        for row in before.iter_mut().chain(after) {
+            let f = row[c] / pivot[c];
+            for (value, &basis) in row[c..].iter_mut().zip(&pivot[c..]) {
+                *value -= f * basis;
             }
         }
     }

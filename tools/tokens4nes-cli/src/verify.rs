@@ -38,6 +38,7 @@ pub fn verify_t1t2(
     tok_path: &Path,
     tables_dir: &Path,
     max_tokens: usize,
+    check_docs: bool,
 ) -> Result<(), String> {
     let tok = Tokenizer::load(tok_path)?;
     let mut iref = IntTransformer::load(tables_dir)?;
@@ -147,6 +148,9 @@ pub fn verify_t1t2(
         mean_m5,
         mean_sx / mean_m5
     );
+    if check_docs {
+        crate::eval_rigor::check_t2_tables(repo_root, mean_sx, mean_m5)?;
+    }
     verify_dry_settings(&tok, &mut iref, &[("SXROM", &sxrom), ("MMC5", &mmc5)])?;
     Ok(())
 }
