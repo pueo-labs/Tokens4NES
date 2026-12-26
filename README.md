@@ -41,6 +41,8 @@ The model turns controller text into a sketch. The NES finds the silhouette, add
 
 ## Quickstart
 
+On Windows, the publishing tool leaves an empty `.tokens4nes-publish.lock` file in each output directory. Leave it in place so concurrent writers coordinate on the same file.
+
 You need Rust (stable, with `cargo`), `git`, `make` and a C compiler (to build the pinned cc65), and an NES emulator to play, such as [MesenCE](https://github.com/nesdev-org/MesenCE). No Nintendo ROMs, firmware or assets are used.
 
 ```bash

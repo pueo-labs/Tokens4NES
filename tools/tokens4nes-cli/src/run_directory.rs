@@ -13,13 +13,19 @@ impl RunDirectory {
         ))?;
         // A sibling with an old PID may contain a deliberately retained rollback
         // backup or someone else's files. Only Drop cleans our own directory.
-        let mut builder = fs::DirBuilder::new();
+        let builder = fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let builder = {
+            let mut builder = builder;
             use std::os::unix::fs::DirBuilderExt;
             builder.mode(0o700);
-        }
-        for sequence in 0..1024 {
+            builder
+        };
+        // Do not reuse a sibling while another thread is finishing its
+        // deletion. Windows can report AccessDenied during that interval.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        for _ in 0..1024 {
+            let sequence = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let path = parent.join(format!("private-run-{}-{sequence}", std::process::id()));
             match builder.create(&path) {
                 Ok(()) => return Ok(Self(path)),
@@ -51,6 +57,29 @@ impl Drop for RunDirectory {
     }
 }
 
+#[cfg(windows)]
+const LOCK_NAME: &str = ".tokens4nes-publish.lock";
+
+#[cfg(windows)]
+fn publication_handle(parent: &Path) -> std::io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    // Windows cannot lock a directory as an ordinary file. Keep a stable
+    // sidecar across invocations so a waiter always locks the same file.
+    fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .share_mode(3) // FILE_SHARE_READ | FILE_SHARE_WRITE, never delete
+        .custom_flags(0x0020_0000) // FILE_FLAG_OPEN_REPARSE_POINT
+        .open(parent.join(LOCK_NAME))
+}
+
+#[cfg(not(windows))]
+fn publication_handle(parent: &Path) -> std::io::Result<fs::File> {
+    fs::File::open(parent)
+}
+
 // Stage each output on its destination filesystem. Preserve the previous set
 // on a publish error, including errors encountered while preparing a preview.
 // A protected input may be one file or a directory whose direct children are inputs.
@@ -70,6 +99,10 @@ pub(crate) fn publish(
     let mut parents = BTreeSet::new();
     for &(input, output) in files {
         let name = output.file_name().ok_or("output requires a filename")?;
+        #[cfg(windows)]
+        if name.eq_ignore_ascii_case(LOCK_NAME) {
+            return Err(format!("reserved publication lock: {}", output.display()));
+        }
         let parent = output
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -99,7 +132,7 @@ pub(crate) fn publish(
     // locks in path order, including when the capture lives on another volume.
     let mut locks = Vec::new();
     for parent in parents {
-        let lock = fs::File::open(&parent).map_err(|e| e.to_string())?;
+        let lock = publication_handle(&parent).map_err(|e| format!("open publication lock in {}: {e}", parent.display()))?;
         lock.lock()
             .map_err(|e| format!("lock {}: {e}", parent.display()))?;
         locks.push(lock);
@@ -170,6 +203,14 @@ mod tests {
     }
 
     #[test]
+    fn successive_runs_in_one_process_use_distinct_paths() {
+        let scratch = RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let first = RunDirectory::create(&scratch.0).unwrap().0.clone();
+        let second = RunDirectory::create(&scratch.0).unwrap();
+        assert_ne!(first, second.0);
+    }
+
+    #[test]
     fn rollback_restores_committed_files_and_respects_a_late_creator() {
         for replace in [false, true] {
             let scratch = RunDirectory::create(&std::env::temp_dir()).unwrap();
@@ -194,6 +235,22 @@ mod tests {
                 assert_eq!(fs::read(second).unwrap(), b"another writer");
             }
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn competing_publishers_share_one_reserved_lock() {
+        let scratch = RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let first = publication_handle(&scratch.0).unwrap();
+        let second = publication_handle(&scratch.0).unwrap();
+        first.lock().unwrap();
+        assert!(matches!(second.try_lock(), Err(std::fs::TryLockError::WouldBlock)));
+        drop(first);
+        second.try_lock().unwrap();
+        let input = scratch.0.join("input");
+        fs::write(&input, "abc").unwrap();
+        let reserved = scratch.0.join(LOCK_NAME.to_ascii_uppercase());
+        assert!(publish(&[(&input, &reserved)], true, None).is_err());
     }
 
     #[test]
