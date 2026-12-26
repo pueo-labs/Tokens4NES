@@ -1906,76 +1906,115 @@ fn check_key_transport(endpoint: &str, has_key: bool) -> Result<(), String> {
     }
 }
 
-fn resolve_endpoint(provider: &str, custom_endpoint: Option<&str>) -> Result<String, String> {
-    let raw = match custom_endpoint {
-        Some(ep) => ep.trim().to_string(),
-        None => match provider {
-            "ollama" => "http://localhost:11434/v1/chat/completions".to_string(),
-            "openrouter" => "https://openrouter.ai/api/v1/chat/completions".to_string(),
-            "openai" => {
-                return Err("--provider openai requires explicit --endpoint <url> (e.g. http://localhost:1234/v1)".to_string());
-            }
-            "mock" => return Ok("mock://offline".to_string()),
-            other => {
-                return Err(format!(
-                    "unknown provider '{}' (expected: ollama | openrouter | openai | mock)",
-                    other
-                ));
-            }
-        },
+const ROUTER_CHAT: &str = "https://openrouter.ai/api/v1/chat/completions";
+
+fn resolve_endpoint(provider: &str, custom: Option<&str>) -> Result<String, String> {
+    let raw = match (provider, custom) {
+        ("mock", None) => return Ok("mock://offline".into()),
+        ("openrouter", None) => return Ok(ROUTER_CHAT.into()),
+        ("ollama", None) => "http://localhost:11434/v1",
+        ("ollama" | "openai", Some(ep)) => ep,
+        _ => return Err("unsupported provider or endpoint override".into()),
     };
-    if !raw.starts_with("http://") && !raw.starts_with("https://") {
-        return Err(format!(
-            "invalid endpoint '{}': must start with http:// or https://",
-            raw
-        ));
+    let rest = raw
+        .strip_prefix("http://")
+        .or_else(|| raw.strip_prefix("https://"))
+        .ok_or("expected a loopback HTTP(S) endpoint")?;
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = ["localhost", "127.0.0.1", "[::1]"]
+        .into_iter()
+        .find(|host| {
+            authority.strip_prefix(host).is_some_and(|suffix| {
+                suffix.is_empty()
+                    || suffix.strip_prefix(':').is_some_and(|port| {
+                        port.bytes().all(|b| b.is_ascii_digit())
+                            && port.parse::<u16>().is_ok_and(|p| p > 0)
+                    })
+            })
+        });
+    if host.is_none()
+        || !matches!(
+            path,
+            "" | "v1" | "v1/" | "v1/chat/completions" | "chat/completions"
+        )
+    {
+        return Err(
+            "use a loopback host with a standard chat endpoint, or the fixed OpenRouter route"
+                .into(),
+        );
     }
-    if raw.ends_with("/chat/completions") {
-        Ok(raw)
-    } else if raw.ends_with('/') {
-        Ok(format!("{}chat/completions", raw))
+    let base = raw.trim_end_matches('/');
+    Ok(if base.ends_with("/chat/completions") {
+        base.to_owned()
     } else {
-        Ok(format!("{}/chat/completions", raw))
-    }
+        format!("{base}/chat/completions")
+    })
 }
 
-fn extract_json_string_after(haystack: &str, needle: &str) -> Option<String> {
-    let idx = haystack.find(needle)?;
-    let rest = &haystack[idx + needle.len()..];
-    let qstart = rest.find('"')?;
-    let bytes = &rest.as_bytes()[qstart + 1..];
-    let mut out = String::new();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'\\' && i + 1 < bytes.len() {
-            match bytes[i + 1] {
-                b'n' => out.push('\n'),
-                b'r' => out.push('\r'),
-                b't' => out.push('\t'),
-                b'"' => out.push('"'),
-                b'\\' => out.push('\\'),
-                b'/' => out.push('/'),
-                b'u' if i + 5 < bytes.len() => {
-                    if let Ok(hex) = std::str::from_utf8(&bytes[i + 2..i + 6])
-                        && let Ok(code) = u32::from_str_radix(hex, 16)
-                        && let Some(ch) = char::from_u32(code)
-                    {
-                        out.push(ch);
-                    }
-                    i += 6;
-                    continue;
-                }
-                other => out.push(other as char),
-            }
-            i += 2;
-        } else if bytes[i] == b'"' {
-            return Some(out);
-        } else {
-            out.push(bytes[i] as char);
-            i += 1;
-        }
+fn validate_limit(response: &[u8], cents: u32) -> Result<(), String> {
+    let value: serde_json::Value =
+        serde_json::from_slice(response).map_err(|_| "invalid key budget response")?;
+    let data = &value["data"];
+    let max = f64::from(cents) / 100.0;
+    if let (Some(limit), Some(left)) = (data["limit"].as_f64(), data["limit_remaining"].as_f64())
+        && left > 0.0
+        && left <= limit
+        && limit <= max
+        && data.get("limit_reset") == Some(&serde_json::Value::Null)
+        && data["include_byok_in_limit"] == true
+    {
+        return Ok(());
     }
-    None
+    Err("require a dedicated non-resetting key within the approved lifetime cap, including BYOK usage".into())
+}
+
+fn model_http() -> Command {
+    let mut cmd = Command::new("curl");
+    cmd.args([
+        "-q",
+        "--globoff",
+        "--noproxy",
+        "*",
+        "--fail",
+        "--silent",
+        "--max-time",
+        "180",
+        "--max-filesize",
+        "4194304",
+    ])
+    .env_remove("OPENROUTER_API_KEY")
+    .env_remove("TOKENS4NES_LOCAL_KEY")
+    .stderr(Stdio::null())
+    .stdout(Stdio::piped())
+    .stdin(Stdio::piped());
+    cmd
+}
+
+fn check_budget(key: &str, cents: u32) -> Result<(), String> {
+    let mut child = model_http()
+        .args(["--config", "-", "https://openrouter.ai/api/v1/key"])
+        .spawn()
+        .map_err(|_| "budget check unavailable")?;
+    let mut input = child.stdin.take().ok_or("budget check unavailable")?;
+    let wrote = writeln!(input, "header = \"Authorization: Bearer {key}\"");
+    drop(input);
+    let out = child
+        .wait_with_output()
+        .map_err(|_| "budget check unavailable")?;
+    if wrote.is_err() || !out.status.success() {
+        return Err("budget check failed".into());
+    }
+    validate_limit(&out.stdout, cents)
+}
+
+fn response_content(bytes: &[u8]) -> Result<String, String> {
+    let response: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| "invalid provider response")?;
+    response["choices"][0]["message"]["content"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| "model response missing assistant content".into())
 }
 
 fn call_chat_completions(
@@ -2021,7 +2060,7 @@ fn call_chat_completions(
     if let Some(key) = api_key {
         cfg.push_str(&format!("header = \"Authorization: Bearer {}\"\n", key));
     }
-    if endpoint.contains("openrouter.ai") {
+    if endpoint == ROUTER_CHAT {
         cfg.push_str("header = \"X-Title: tokens4nes-game-maker\"\n");
     }
 
@@ -2032,53 +2071,31 @@ fn call_chat_completions(
     fs::write(&tmp_body, &payload)
         .map_err(|e| format!("failed to write temp request body: {}", e))?;
 
-    let mut child = Command::new("curl")
-        .arg("-q") // ignore ~/.curlrc (proxies or traces could expose the key)
-        .arg("-sS")
-        .arg("--max-time")
-        .arg("180")
-        .arg("--max-filesize")
-        .arg("4194304")
+    let mut child = model_http()
         .arg("-K")
         .arg("-")
         .arg("-X")
         .arg("POST")
         .arg("--data-binary")
         .arg(format!("@{}", tmp_body.display()))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| {
             let _ = fs::remove_file(&tmp_body);
             format!("failed to invoke curl: {}", e)
         })?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(cfg.as_bytes());
+    let wrote = child
+        .stdin
+        .take()
+        .ok_or("provider input unavailable")?
+        .write_all(cfg.as_bytes());
+    let out = child
+        .wait_with_output()
+        .map_err(|_| "provider transport interrupted")?;
+    if wrote.is_err() || !out.status.success() {
+        return Err("provider request failed. Check usage before retrying".into());
     }
-    let out = child.wait_with_output().map_err(|e| {
-        let _ = fs::remove_file(&tmp_body);
-        format!("curl wait error: {}", e)
-    })?;
-    let _ = fs::remove_file(&tmp_body);
-
-    if !out.status.success() {
-        return Err(format!(
-            "HTTP request to {} failed: {}",
-            endpoint,
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    let body = String::from_utf8_lossy(&out.stdout).to_string();
-    if let Some(content) = extract_json_string_after(&body, "\"content\":") {
-        Ok(content)
-    } else {
-        Err(format!(
-            "model response missing assistant content (raw: {})",
-            body.chars().take(280).collect::<String>()
-        ))
-    }
+    response_content(&out.stdout)
 }
 
 fn parse_structured_spec(reply: &str, base: &GameSpec) -> (GameSpec, Option<String>) {
@@ -2215,7 +2232,10 @@ SUBCOMMANDS:
   create    --idea <description> --name <slug> [--genre <...>] [--palette scene|green|amber]
             [--voice] [--sram] [--provider ollama|openrouter|openai|mock]
             [--endpoint <url>] [--model <model-id>] [--api-key-env <ENV_VAR>]
-            [--max-iters 4] [--full-asm] [--out <dir>] [--capture <file.png>] [--force] [--json]
+            [--preview-route] [--approve-openrouter-cents N] [--approve-source]\n            [--max-iters 4] [--full-asm] [--out <dir>] [--capture <file.png>] [--force] [--json]
+            Preview without writes, credentials or requests. Only loopback endpoints or fixed
+            OpenRouter are supported. Remote calls require a dedicated lifetime-capped key
+            and explicit approval in USD cents. Source sharing needs separate approval.
             Run a bounded self-healing coding-model loop (Ollama, OpenRouter, LM Studio,
             llama.cpp, or offline --provider mock) that customizes, builds, emulates, and
             auto-repairs a verified 6502 NES 2.0 game.
@@ -2498,6 +2518,9 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
     let mut endpoint: Option<String> = None;
     let mut model_id = "qwen2.5-coder:14b".to_string();
     let mut api_key_env: Option<String> = None;
+    let mut approved_cents: Option<u32> = None;
+    let mut approve_source = false;
+    let mut preview = false;
     let mut max_iters: usize = 4;
     let mut full_asm = false;
     let mut out_dir: Option<PathBuf> = None;
@@ -2540,6 +2563,17 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
                 model_id = args[i + 1].clone();
                 i += 1;
             }
+            "--preview-route" => preview = true,
+            "--approve-source" => approve_source = true,
+            "--approve-openrouter-cents" if i + 1 < args.len() => {
+                let n = args[i + 1]
+                    .parse::<u32>()
+                    .map_err(|_| "invalid cap in cents")?;
+                if n == 0 || approved_cents.replace(n).is_some() {
+                    return Err("specify one positive cap".into());
+                }
+                i += 1;
+            }
             "--api-key-env" if i + 1 < args.len() => {
                 api_key_env = Some(args[i + 1].clone());
                 i += 1;
@@ -2547,8 +2581,10 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
             "--max-iters" if i + 1 < args.len() => {
                 max_iters = args[i + 1]
                     .parse::<usize>()
-                    .map_err(|_| "invalid --max-iters".to_string())?
-                    .clamp(1, 8);
+                    .map_err(|_| "invalid --max-iters".to_string())?;
+                if !(1..=8).contains(&max_iters) {
+                    return Err("--max-iters must be between 1 and 8".into());
+                }
                 i += 1;
             }
             "--full-asm" => full_asm = true,
@@ -2575,25 +2611,53 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
         i += 1;
     }
 
-    let idea_str = idea.ok_or_else(|| "game-maker create requires --idea <description>".to_string())?;
+    let idea_str =
+        idea.ok_or_else(|| "game-maker create requires --idea <description>".to_string())?;
     let slug = sanitize_slug(
         name.as_deref()
             .ok_or_else(|| "game-maker create requires --name <slug>".to_string())?,
     )?;
     let ep = resolve_endpoint(&provider, endpoint.as_deref())?;
-    let api_key = if provider == "openrouter" {
-        let env_name = api_key_env.as_deref().unwrap_or("OPENROUTER_API_KEY");
-        Some(env::var(env_name).map_err(|_| {
-            format!(
-                "provider=openrouter requires environment variable {} to be set",
-                env_name
-            )
-        })?)
-    } else if let Some(env_name) = api_key_env.as_deref() {
-        env::var(env_name).ok()
-    } else {
-        None
+    let key_name = match (provider.as_str(), api_key_env.as_deref()) {
+        ("openrouter", None | Some("OPENROUTER_API_KEY")) => Some("OPENROUTER_API_KEY"),
+        ("ollama" | "openai", Some("TOKENS4NES_LOCAL_KEY")) => Some("TOKENS4NES_LOCAL_KEY"),
+        (_, None) => None,
+        _ => return Err("credential is not scoped to the selected provider".into()),
     };
+    if preview {
+        println!(
+            "{}",
+            serde_json::json!({
+                "provider":provider,"model":model_id,"endpoint":ep,
+                "budget_endpoint":(provider=="openrouter").then_some("https://openrouter.ai/api/v1/key"),
+                "source":full_asm,"payload":"idea, kit instructions, conversation and repair hints",
+                "max_model_calls":if provider=="mock" {0} else {max_iters},
+                "credential":key_name,"approved_cents":approved_cents,"actual_cost":null,"executed":false
+            })
+        );
+        return Ok(());
+    }
+    if provider == "openrouter" {
+        if approved_cents.is_none() || (full_asm && !approve_source) {
+            return Err("preview first. OpenRouter requires --approve-openrouter-cents and source sharing requires --approve-source".into());
+        }
+    } else if approved_cents.is_some() || approve_source {
+        return Err("remote approval flags require OpenRouter".into());
+    }
+    let api_key = key_name
+        .map(|name| env::var(name).map_err(|_| "selected provider credential unavailable"))
+        .transpose()?;
+    if api_key.as_ref().is_some_and(|s| {
+        s.is_empty()
+            || !s
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b'\\'))
+    }) {
+        return Err("invalid provider credential".into());
+    }
+    if let (Some(cents), Some(key)) = (approved_cents, api_key.as_deref()) {
+        check_budget(key, cents)?;
+    }
 
     let work_dir = out_dir.unwrap_or_else(|| repo_root.join("build").join(&slug));
     let tok = Tokenizer::load(&stock_tok).ok();
@@ -2617,6 +2681,9 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
         let reply = if provider == "mock" {
             mock_coding_model_reply(&idea_str, iter)
         } else {
+            if iter > 1 && let (Some(cents),Some(key))=(approved_cents,api_key.as_deref()) {
+                check_budget(key,cents)?;
+            }
             call_chat_completions(&ep, &model_id, api_key.as_deref(), &messages)?
         };
         messages.push(("assistant".to_string(), reply.clone()));
@@ -2673,7 +2740,7 @@ fn cmd_create(args: &[String], repo_root: &Path) -> Result<(), String> {
     let rep = last_rep.unwrap();
     if json {
         println!(
-            "{{\"command\":\"game-maker create\",\"ok\":{},\"provider\":\"{}\",\"iterations\":{},\"worst_nmi_cyc\":{},\"live_tokens\":{},\"dac_writes\":{},\"rom_path\":{},\"diagnostics\":\"{}\"}}",
+            "{{\"command\":\"game-maker create\",\"ok\":{},\"provider\":\"{}\",\"actual_cost\":null,\"iterations\":{},\"worst_nmi_cyc\":{},\"live_tokens\":{},\"dac_writes\":{},\"rom_path\":{},\"diagnostics\":\"{}\"}}",
             rep.ok,
             json_escape(&provider),
             passed_iter.unwrap_or(max_iters),
@@ -2822,9 +2889,146 @@ mod tests {
     }
 
     #[test]
+    fn remote_route_refuses_overrides_and_ambient_credentials() {
+        for provider in ["mock", "openrouter", "unknown", "ollama", "openai"] {
+            assert!(resolve_endpoint(provider, Some("https://example.invalid/v1")).is_err());
+        }
+        for authority in [
+            "localhost.invalid",
+            "localhost@other",
+            "localhost:0",
+            "127.0.0.1:99999",
+            "[::1]:1?x",
+            "localhost:1,2",
+        ] {
+            assert!(resolve_endpoint("openai", Some(&format!("http://{authority}/v1"))).is_err());
+        }
+        assert!(resolve_endpoint("openai", Some("http://[::1]:8181/v1/")).is_ok());
+        assert!(resolve_endpoint("mock", None).is_ok());
+        assert!(resolve_endpoint("unknown", None).is_err());
+    }
+
+    #[test]
+    fn preview_and_refusals_precede_scaffolding() {
+        let tmp = crate::run_directory::RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let run = |args: &[&str]| {
+            let all: Vec<String> = ["--idea", "synthetic", "--name", "fixture"]
+                .into_iter()
+                .chain(args.iter().copied())
+                .map(str::to_string)
+                .collect();
+            cmd_create(&all, &tmp.0)
+        };
+        assert!(run(&["--provider", "openrouter", "--preview-route"]).is_ok());
+        assert!(run(&["--provider", "mock", "--max-iters", "0"]).is_err());
+        assert!(run(&["--provider", "mock", "--max-iters", "9"]).is_err());
+        assert!(run(&["--provider", "openrouter"]).is_err());
+        assert!(
+            run(&[
+                "--provider",
+                "openrouter",
+                "--approve-openrouter-cents",
+                "0"
+            ])
+            .is_err()
+        );
+        assert!(
+            run(&[
+                "--provider",
+                "openrouter",
+                "--full-asm",
+                "--approve-openrouter-cents",
+                "1"
+            ])
+            .is_err()
+        );
+        assert!(run(&["--api-key-env", "OPENROUTER_API_KEY"]).is_err());
+        assert!(run(&["--approve-openrouter-cents", "1"]).is_err());
+        assert!(run(&["--provider", "mock", "--api-key-env", "OTHER"]).is_err());
+        assert_eq!(std::fs::read_dir(&tmp.0).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn require_non_resetting_provider_cap_and_redact_failure_bodies() {
+        let ok = serde_json::json!({"data":{"limit":1.0,"limit_remaining":0.5,"limit_reset":null,"include_byok_in_limit":true}});
+        assert!(validate_limit(ok.to_string().as_bytes(), 100).is_ok());
+        assert!(validate_limit(ok.to_string().as_bytes(), 99).is_err());
+        for (field, value) in [
+            ("limit", serde_json::Value::Null),
+            ("limit_remaining", serde_json::json!(0)),
+            ("limit_remaining", serde_json::json!(2)),
+            ("limit_reset", serde_json::json!("daily")),
+            ("include_byok_in_limit", serde_json::json!(false)),
+        ] {
+            let mut invalid = ok.clone();
+            invalid["data"][field] = value;
+            assert!(validate_limit(invalid.to_string().as_bytes(), 100).is_err());
+        }
+        for body in [
+            b"private-marker".as_slice(),
+            br#"{"error":{"content":"private-marker"}}"#,
+        ] {
+            assert!(
+                !response_content(body)
+                    .unwrap_err()
+                    .contains("private-marker")
+            );
+            assert!(validate_limit(body, 100).is_err());
+        }
+    }
+
+    #[test]
+    fn local_mock_transport_redacts_provider_error() {
+        use std::io::Read;
+        use std::net::TcpListener;
+        use std::time::{Duration, Instant};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = resolve_endpoint(
+            "openai",
+            Some(&format!("http://{}/v1", listener.local_addr().unwrap())),
+        )
+        .unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let wait = std::thread::spawn(move || {
+            let start = Instant::now();
+            let mut stream = loop {
+                if let Ok((s, _)) = listener.accept() {
+                    break s;
+                }
+                assert!(start.elapsed() < Duration::from_secs(10));
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            stream.set_nonblocking(false).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = stream.read(&mut buf).unwrap();
+                assert!(n > 0 && request.len() < 8192);
+                request.extend_from_slice(&buf[..n]);
+            }
+            let text = String::from_utf8(request).unwrap();
+            assert!(text.starts_with("POST /v1/chat/completions "));
+            assert!(!text.to_ascii_lowercase().contains("authorization:"));
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 14\r\nConnection: close\r\n\r\nprivate-marker").unwrap();
+        });
+        let error = call_chat_completions(
+            &endpoint,
+            "fixture",
+            None,
+            &[("user".into(), "synthetic".into())],
+        )
+        .unwrap_err();
+        wait.join().unwrap();
+        assert!(!error.contains("private-marker"));
+    }
+
+    #[test]
     fn extract_json_content_handles_escapes() {
         let sample = r#"{"choices":[{"message":{"role":"assistant","content":"TITLE: NIGHT\nPALETTE: amber"}}]}"#;
-        let got = extract_json_string_after(sample, "\"content\":").unwrap();
+        let got = response_content(sample.as_bytes()).unwrap();
         assert_eq!(got, "TITLE: NIGHT\nPALETTE: amber");
     }
 }
