@@ -89,7 +89,7 @@ const STAGES: &[Stage] = &[
     Stage { name: "readme-captures", job: Job::Verify, setup: false, needs_mesen: false, about: "regenerate the README screenshots from build-all ROMs and match docs/captures/readme byte for byte" },
     Stage { name: "docs-links", job: Job::Verify, setup: false, needs_mesen: false, about: "every relative link, anchor and image in the project Markdown resolves (no network)" },
     Stage { name: "hygiene", job: Job::Verify, setup: false, needs_mesen: false, about: "repository hygiene" },
-    Stage { name: "mesen-fetch", job: Job::Mesen, setup: true, needs_mesen: false, about: "download and unpack MesenCE 2.2.1 with SHA-256 checks (skipped when already pinned)" },
+    Stage { name: "mesen-fetch", job: Job::Mesen, setup: true, needs_mesen: true, about: "download and unpack Linux x64 MesenCE 2.2.1 with SHA-256 checks (skipped when already pinned)" },
     Stage { name: "mesen-build", job: Job::Mesen, setup: false, needs_mesen: true, about: "check the MesenCE executable hash and build every cartridge" },
     Stage { name: "packed-head", job: Job::Mesen, setup: false, needs_mesen: true, about: "packed heads in MesenCE" },
     Stage { name: "mesen-stock", job: Job::Mesen, setup: false, needs_mesen: true, about: "strict stock suite in MesenCE" },
@@ -106,7 +106,7 @@ struct Options {
 }
 
 fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+    std::env::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn usage() -> String {
@@ -165,7 +165,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "local" => {
-            add_cc65_to_path(&opts.cc65_prefix);
             let picked: Vec<&Stage> = STAGES
                 .iter()
                 .filter(|s| match &only {
@@ -175,6 +174,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 .filter(|s| !skip.iter().any(|n| n == s.name))
                 .filter(|s| !(no_mesen && s.needs_mesen))
                 .collect();
+            if picked.is_empty() {
+                return Err("no local stages selected. Check --only, --skip and --no-mesen".into());
+            }
+            add_cc65_to_path(&opts.cc65_prefix, picked.iter().any(|s| s.name == "cc65"));
             run_sequence(&picked, &opts, no_mesen)
         }
         "verify" | "mesen" => {
@@ -183,13 +186,30 @@ pub fn run(args: &[String]) -> Result<(), String> {
             run_sequence(&picked, &opts, false)
         }
         name => match STAGES.iter().find(|s| s.name == name) {
-            Some(stage) => run_stage(stage.name, &opts, false),
+            Some(stage) => {
+                check_host(stage, false, cfg!(all(target_os = "linux", target_arch = "x86_64")))?;
+                run_stage(stage.name, &opts, false)
+            }
             None => Err(format!("unknown ci stage {name}\n{}", usage())),
         },
     }
 }
 
+fn check_host(stage: &Stage, no_mesen: bool, linux_x64: bool) -> Result<(), String> {
+    if !linux_x64 && (stage.needs_mesen || (stage.name == "specialty" && !no_mesen)) {
+        return Err(format!(
+            "ci {} uses the pinned Linux x64 MesenCE build. For the portable stages run cargo t4n ci local --no-mesen",
+            stage.name
+        ));
+    }
+    Ok(())
+}
+
 fn run_sequence(stages: &[&Stage], opts: &Options, no_mesen: bool) -> Result<(), String> {
+    // Reject an incompatible plan before downloading or building anything.
+    for stage in stages {
+        check_host(stage, no_mesen, cfg!(all(target_os = "linux", target_arch = "x86_64")))?;
+    }
     let started = std::time::Instant::now();
     for (i, stage) in stages.iter().enumerate() {
         println!("\n==== ci {} ({}/{}): {} ====", stage.name, i + 1, stages.len(), stage.about);
@@ -229,10 +249,10 @@ fn check_pins() -> Result<(), String> {
     Ok(())
 }
 
-fn add_cc65_to_path(prefix: &Path) {
+fn add_cc65_to_path(prefix: &Path, installing: bool) {
     let bin = prefix.join("bin");
     let path = std::env::var_os("PATH").unwrap_or_default();
-    if !bin.join("ca65").is_file() || std::env::split_paths(&path).any(|p| p == bin) {
+    if (!installing && !cc65_bins(prefix)[0].is_file()) || std::env::split_paths(&path).next().as_ref() == Some(&bin) {
         return;
     }
     let joined = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&path)));
@@ -343,8 +363,13 @@ fn external_starter(parent: &Path) -> Result<(), String> {
     Ok(())
 }
 fn tool(program: &str, args: &[&str]) -> Result<(), String> {
+    tool_in(Path::new("."), program, args)
+}
+
+fn tool_in(dir: &Path, program: &str, args: &[&str]) -> Result<(), String> {
     println!("-- {program} {}", args.join(" "));
     let status = Command::new(program)
+        .current_dir(dir)
         .args(args)
         .status()
         .map_err(|e| format!("cannot run {program}: {e}"))?;
@@ -543,7 +568,7 @@ fn cargo() -> String {
 }
 
 fn cc65_bins(prefix: &Path) -> [PathBuf; 3] {
-    ["ca65", "ld65", "sim65"].map(|t| prefix.join("bin").join(t))
+    ["ca65", "ld65", "sim65"].map(|t| prefix.join("bin").join(format!("{t}{}", std::env::consts::EXE_SUFFIX)))
 }
 
 /// Each tool must run and report the pinned commit, e.g. `ca65 V2.19 - Git 02647328e`.
@@ -583,20 +608,21 @@ fn build_cc65(prefix: &Path) -> Result<(), String> {
     }
     let work = RunDirectory::create(&std::env::temp_dir())?;
     let src = work.0.join("cc65");
-    let s = src.display().to_string();
-    tool("git", &["clone", "--quiet", CC65_REPO, &s])?;
-    tool("git", &["-C", &s, "checkout", "--quiet", CC65_COMMIT])?;
-    let head = Command::new("git").args(["-C", &s, "rev-parse", "HEAD"]).output().map_err(|e| e.to_string())?;
+    // Pass the canonical temporary path as the working directory. Git for
+    // Windows rejects a verbatim Windows path as its clone destination.
+    tool_in(&work.0, "git", &["clone", "--quiet", "-c", "core.abbrev=9", CC65_REPO, "cc65"])?;
+    tool_in(&src, "git", &["checkout", "--quiet", CC65_COMMIT])?;
+    let head = Command::new("git").current_dir(&src).args(["rev-parse", "HEAD"]).output().map_err(|e| e.to_string())?;
     let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
     if head != CC65_COMMIT {
         return Err(format!("cc65 checkout is at {head}, expected {CC65_COMMIT}"));
     }
     let jobs = std::thread::available_parallelism().map_or(2, |n| n.get());
-    tool("make", &["-C", &s, &format!("-j{jobs}"), "ca65", "ld65", "sim65"])?;
+    tool_in(&src, "make", &[&format!("-j{jobs}"), "ca65", "ld65", "sim65"])?;
     let bin = prefix.join("bin");
     fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
-    for t in ["ca65", "ld65", "sim65"] {
-        fs::copy(src.join("bin").join(t), bin.join(t)).map_err(|e| format!("install {t}: {e}"))?;
+    for (from, to) in cc65_bins(&src).into_iter().zip(cc65_bins(prefix)) {
+        fs::copy(&from, &to).map_err(|e| format!("install {} at {}: {e}", from.display(), to.display()))?;
     }
     cc65_pinned(prefix)
 }
@@ -1019,6 +1045,35 @@ fn specialty(mesen: Option<&str>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_plan_skips_the_linux_download_and_keeps_local_specialty() {
+        for stage in STAGES {
+            assert!(check_host(stage, false, true).is_ok());
+            match stage.job {
+                Job::Verify => assert!(check_host(stage, false, false).is_ok()),
+                Job::Mesen => {
+                    let error = check_host(stage, false, false).unwrap_err();
+                    assert!(error.contains(stage.name) && error.contains("--no-mesen"));
+                    assert_eq!(stage.needs_mesen, stage.name != "specialty");
+                    if !stage.needs_mesen {
+                        assert!(check_host(stage, true, false).is_ok());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cc65_paths_use_the_native_executable_suffix() {
+        let prefix = Path::new("tools with spaces");
+        let expected = if cfg!(windows) {
+            ["ca65.exe", "ld65.exe", "sim65.exe"]
+        } else {
+            ["ca65", "ld65", "sim65"]
+        };
+        assert_eq!(cc65_bins(prefix), expected.map(|name| prefix.join("bin").join(name)));
+    }
 
     #[test]
     fn coverage_groups_routes_like_the_old_awk() {
