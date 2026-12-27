@@ -41,9 +41,30 @@ The model turns controller text into a sketch. The NES finds the silhouette, add
 
 ## Quickstart
 
-On Windows, the publishing tool leaves an empty `.tokens4nes-publish.lock` file in each output directory. Leave it in place so concurrent writers coordinate on the same file.
+You need Rust (stable, with `cargo`), Git and an NES emulator to play, such as [MesenCE](https://github.com/nesdev-org/MesenCE). No Nintendo ROMs, firmware or assets are used. The first build of the [pinned cc65 tools](https://github.com/cc65/cc65/tree/02647328e9d19ca765c3b209f619b0320335f2f0) needs GNU Make and a C compiler. A prefix that already passes `cargo t4n ci cc65-path` needs neither.
 
-You need Rust (stable, with `cargo`), `git`, `make` and a C compiler (to build the pinned cc65), and an NES emulator to play, such as [MesenCE](https://github.com/nesdev-org/MesenCE). No Nintendo ROMs, firmware or assets are used.
+### Windows PowerShell
+
+Use Git for Windows and stable Rust with the MSVC linker. For cc65, use MSYS2 with GNU Make and UCRT64 GCC. These commands assume MSYS2 is in `C:\msys64`. The Bell Below trains its tiny question model locally and needs no checkpoint download.
+
+```powershell
+git clone https://github.com/pueo-labs/Tokens4NES.git
+Set-Location Tokens4NES
+$env:MSYSTEM = "UCRT64"
+$env:Path = "C:\msys64\ucrt64\bin;C:\msys64\usr\bin;$env:Path"
+cargo t4n ci cc65
+$env:Path = "$HOME\.local\cc65\bin;$env:Path"
+cargo t4n ci cc65-path
+cargo t4n doctor
+cargo t4n audit
+cargo t4n bell-below build/bell-below
+```
+
+Open `build/bell-below/BellBelow.nes` in an emulator. The command also replays both endings. For the stock story model, run `cargo t4n ci models` and then `cargo t4n playtest-kit build/playtest-kit`. Leave the empty `.tokens4nes-publish.lock` in each output directory so concurrent writers coordinate on the same file.
+
+### Linux and macOS
+
+Use GNU Make with GCC or Clang. On macOS the command line developer tools provide the compiler. The pinned MesenCE download and independent CI replays require Linux x64. The audio reference uses a Linux preload library. On other hosts use `cargo t4n ci local --no-mesen` to omit the emulator stages, including its download. To check the host CLI alone, use `cargo test --locked --manifest-path tools/tokens4nes-cli/Cargo.toml`.
 
 ```bash
 git clone https://github.com/pueo-labs/Tokens4NES.git && cd Tokens4NES

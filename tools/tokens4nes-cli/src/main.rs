@@ -694,7 +694,10 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         i += 1;
     }
 
-    let repo_root = repo_root.canonicalize().map_err(|e|format!("repository root: {e}"))?;
+    // Canonical Windows paths have a verbatim prefix. ca65 appends include
+    // names with forward slashes, which Windows rejects under that prefix.
+    let checkout = repo_root.canonicalize().map_err(|e|format!("repository root: {e}"))?;
+    let repo_root = std::path::absolute(repo_root).map_err(|e|format!("repository root: {e}"))?;
     let (src_rel, cfg_rel, rom_name) = target_spec(&target)?;
     if bake && (student_manifest.is_some() || prefix::prompt(&target).is_none()) {
         return Err("--bake-prefix requires stock signal-chat or low-water on either mapper".into());
@@ -716,7 +719,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         {
             return Err("Idea Forge uses its own title student. Omit model and tokenizer overrides.".into());
         }
-        if repo_root.canonicalize().map_err(|e|e.to_string())? != env::current_dir().map_err(|e|e.to_string())? {
+        if checkout != Path::new(".").canonicalize().map_err(|e|e.to_string())? {
             return Err("build Idea Forge from its checkout so the title corpus and runtime match".into());
         }
         if dry_run {
@@ -842,9 +845,9 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             .arg("-t")
             .arg("none")
             .arg("-I")
-            .arg(&stage_dir)
+            .arg(".")
             .arg("--bin-include-dir")
-            .arg(&stage_dir)
+            .arg(".")
             .arg("-I")
             .arg(&repo_root)
             .arg("--bin-include-dir")
@@ -945,6 +948,9 @@ fn assemble_target_in(repo_root: &Path, target: &str, out_dir: &Path, stage: &Pa
 fn assemble_layout(repo_root: &Path, target: &str, out_dir: &Path, stage: &Path,
     (src_rel, cfg_rel, rom_name): (&str, &str, &str)) -> Result<nes2::Nes2Report, String> {
     fs::create_dir_all(out_dir).map_err(|e| format!("mkdir {}: {}", out_dir.display(), e))?;
+    // The assembler runs in stage and the linker in repo_root. Resolve the
+    // caller's output directory before either changes its working directory.
+    let out_dir = std::path::absolute(out_dir).map_err(|e| e.to_string())?;
     let out_rom = out_dir.join(rom_name);
     let out_obj = out_dir.join(format!("{}.o", target));
     let out_map = out_dir.join(format!("{}.map", target));
@@ -952,9 +958,9 @@ fn assemble_layout(repo_root: &Path, target: &str, out_dir: &Path, stage: &Path,
     let st_ca = Command::new("ca65")
         .current_dir(stage)
         .args(["-t", "none", "-I"])
-        .arg(stage)
+        .arg(".")
         .arg("--bin-include-dir")
-        .arg(stage)
+        .arg(".")
         .arg("-I")
         .arg(repo_root)
         .arg("--bin-include-dir")
@@ -1641,6 +1647,15 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idea_forge_compares_checkout_identity_even_on_windows() {
+        let plan = |root: &str| {
+            cmd_build(&["--target", "idea-forge", "--repo-root", root, "--dry-run"].map(String::from))
+        };
+        plan(".").unwrap();
+        assert!(plan("..").unwrap_err().contains("from its checkout"));
+    }
 
     fn make_valid_sxrom() -> Vec<u8> {
         let mut buf = vec![0u8; 16 + 524_288];
