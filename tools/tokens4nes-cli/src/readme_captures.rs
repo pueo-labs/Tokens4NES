@@ -338,18 +338,32 @@ pub fn check_committed(root: &Path) -> Result<(), String> {
         listed.push(entry["file"].as_str().ok_or("entry without file")?.to_string());
     }
     let readme = fs::read_to_string(root.join("README.md")).map_err(|e| format!("README.md: {e}"))?;
+    let gallery_doc =
+        fs::read_to_string(root.join("docs/captures.md")).map_err(|e| format!("docs/captures.md: {e}"))?;
+    let mut zooms = std::collections::BTreeMap::new();
     for kind in ["images", "verified_elsewhere"] {
         for entry in manifest[kind].as_array().ok_or("missing image list")? {
             let file = entry["file"].as_str().ok_or("missing thumbnail")?;
             let zoom = entry["zoom"]["file"].as_str().ok_or("missing enlarged view")?;
-            if !readme.contains(&format!("]({file})]({zoom})")) {
-                return Err(format!("README screenshot {file} must open {zoom}"));
+            let docs_file = file.strip_prefix("docs/").unwrap_or(file);
+            let docs_zoom = zoom.strip_prefix("docs/").unwrap_or(zoom);
+            let in_readme = readme.contains(&format!("]({file})]({zoom})"));
+            let in_gallery = gallery_doc.contains(&format!("]({docs_file})]({docs_zoom})"));
+            if !in_readme && !in_gallery {
+                return Err(format!(
+                    "manifest screenshot {file} must open {zoom} in README.md or docs/captures.md"
+                ));
             }
+            zooms.insert(file.to_string(), zoom.to_string());
         }
     }
     let embedded = image_targets(&readme);
-    if embedded.is_empty() {
-        return Err("README.md embeds no images".into());
+    let local_targets: Vec<&String> = embedded.iter().filter(|t| !t.starts_with("https://")).collect();
+    if local_targets.is_empty() || local_targets.len() > 2 {
+        return Err(format!(
+            "README.md must embed 1 or 2 local screenshots, found {}",
+            local_targets.len()
+        ));
     }
     for target in &embedded {
         if target.starts_with("https://") {
@@ -361,8 +375,12 @@ pub fn check_committed(root: &Path) -> Result<(), String> {
         if !listed.contains(target) {
             return Err(format!("README.md embeds {target}, which {DIR}/manifest.json does not list"));
         }
+        let zoom = zooms.get(target).ok_or_else(|| format!("missing zoom for {target}"))?;
+        if !readme.contains(&format!("]({target})]({zoom})")) {
+            return Err(format!("README screenshot {target} must open {zoom}"));
+        }
     }
-    let local = embedded.iter().filter(|t| !t.starts_with("https://")).count();
+    let local = local_targets.len();
     for file in fs::read_dir(root.join("docs")).map_err(|e| e.to_string())? {
         let path = file.map_err(|e| e.to_string())?.path();
         if path.extension().and_then(|e| e.to_str()) != Some("md") { continue; }
@@ -431,5 +449,32 @@ mod tests {
         names.sort();
         names.dedup();
         assert_eq!(names.len(), SCENES.len());
+    }
+
+    #[test]
+    fn readme_keeps_at_most_two_local_screenshots_and_gallery_covers_manifest() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let readme = fs::read_to_string(root.join("README.md")).unwrap();
+        let gallery = fs::read_to_string(root.join("docs/captures.md")).unwrap();
+        let manifest: Value =
+            serde_json::from_str(&fs::read_to_string(root.join(DIR).join("manifest.json")).unwrap()).unwrap();
+        let local: Vec<String> = image_targets(&readme)
+            .into_iter()
+            .filter(|t| !t.starts_with("https://"))
+            .collect();
+        assert!((1..=2).contains(&local.len()), "README local screenshots: {local:?}");
+        for kind in ["images", "verified_elsewhere"] {
+            for entry in manifest[kind].as_array().unwrap() {
+                let file = entry["file"].as_str().unwrap();
+                let zoom = entry["zoom"]["file"].as_str().unwrap();
+                let docs_file = file.strip_prefix("docs/").unwrap_or(file);
+                let docs_zoom = zoom.strip_prefix("docs/").unwrap_or(zoom);
+                assert!(
+                    readme.contains(&format!("]({file})]({zoom})"))
+                        || gallery.contains(&format!("]({docs_file})]({docs_zoom})")),
+                    "missing {file} -> {zoom} in README.md and docs/captures.md"
+                );
+            }
+        }
     }
 }
