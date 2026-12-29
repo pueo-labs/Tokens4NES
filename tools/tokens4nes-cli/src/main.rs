@@ -121,7 +121,7 @@ DEVELOPER VERBS:
 
 VERIFICATION VERBS (100% Rust, zero Python):
   audit     Run pure-6502 language-rule auditor under sim65 (+ 6 planted self-tests)
-  scene-check  Profile real title and live nametables, span costs and interrupt deadlines
+  scene-check [--write]  Profile real title and live nametables, span costs and interrupt deadlines
   t0        Run T0 6502 kernel parity & cycle benchmark suite under sim65 -c
   t3        Run T3 integer vs float model fidelity gate (240 positions, 5 prompts)
   build-all Convert + assemble + link + NES 2.0 verify all present ROM targets
@@ -199,7 +199,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
   speedrun  [--seed N] [--budget N] [--json]
             Run zero-cost evolutionary speedrun bench (Midnight Signal + Comet Dispatch, #25)
 {}  hygiene   Run repository hygiene & policy check
-  ci        <stage> | verify | mesen | local [--no-mesen] [--only a,b] [--skip a,b] | list
+  ci        <stage> [--write] | verify | mesen | local [--no-mesen] [--only a,b] [--skip a,b] | list
             Run the CI workflow steps in Rust (`cargo t4n ci list` shows every stage)
   all       Run the complete end-to-end verification pipeline (zero Python)"
 ,
@@ -1544,8 +1544,14 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
             }
         }
         "scene-check" => {
-            let (root, _, _, _) = parse_model_tok_caps(&args[1..]);
-            scene_profile::run(&root)
+            let write = args[1..].iter().any(|a| a == "--write");
+            let filtered: Vec<String> = args[1..]
+                .iter()
+                .filter(|a| a.as_str() != "--write")
+                .cloned()
+                .collect();
+            let (root, _, _, _) = parse_model_tok_caps(&filtered);
+            scene_profile::run(&root, write)
         }
         "chat-preview" => match &args[1..] {
             [dest] => nes_emu::saga::build(Path::new(dest)),
@@ -1602,7 +1608,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 music_deadline::check()?;
                 g2p_tree::check()?;
                 nes_emu::bell_below::check()?;
-                scene_profile::run(&root)?;
+                scene_profile::run(&root, false)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;
                 console_bench::run(&root, &["terminal".into()])?;

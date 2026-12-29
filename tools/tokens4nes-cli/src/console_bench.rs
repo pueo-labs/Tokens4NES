@@ -44,7 +44,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         [kind,dir] if kind=="decisions" => crate::nes_emu::roof::verify(root,Some(Path::new(dir))),
         [kind] if kind == "play" => crate::player::verify(root),
         [kind] if kind == "music" => crate::music_checks::verify(root, false),
-        [kind] if kind == "display" => crate::scene_profile::run(root),
+        [kind] if kind == "display" => crate::scene_profile::run(root, false),
         [kind] if kind == "routes" => crate::playtest::run_playtest_suite(root, true),
         [kind] if kind == "terminal" => {
             terminal(root, &root.join("models/stories260K.bin"), "stock")
