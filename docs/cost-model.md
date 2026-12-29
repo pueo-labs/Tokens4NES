@@ -294,3 +294,26 @@ The division uses no multiplier, so both mappers now run the same quantizer code
 | mean over t = 1..80 | 29.89M | 29.76M | 21.85M | 21.92M |
 
 Whole-token totals mix the quantizer cost with different activations (zero columns skipped by the matvec) and a different token stream, so only the routine rows above isolate the quantizer change.
+
+## Exact early stop for losing vocabulary rows (#158, dropped)
+
+Issue [#158](https://github.com/pueo-labs/Tokens4NES/issues/158) asked whether deterministic greedy selection at the tied 512x64 vocabulary head can reject guaranteed-losing rows early using precomputed per-block weight bounds, finishing at most 10% of full rows with zero changed winners and a net 6502 cycle saving before writing any 6502 prototype. Reproduce on the host integer reference with:
+
+    cargo t4n vocab-early-stop
+
+First, measure the head share. In the 70-token stock profile ([docs/eval-receipts.json](eval-receipts.json)), the entire LM head accounts for **8.88% of SXROM cycles and 8.61% of MMC5 cycles [measured]**. Even eliminating the entire LM head cannot save more than that fraction of a token.
+
+Evaluating the previous winner first and visiting remaining rows in cartridge order with exact integer Q6.9 monotonic upper bounds (keeping lowest-token-ID tie order, with unit-tested equal-score, negative-extreme, and near-tie controls) matched the unmodified greedy reference on **240/240 stock prompt positions** (`RECEIPT_PROMPTS`, 48 steps each) and **394/394 held-out passage positions** (`test/corpus/short-passages.txt`), with **0 changed winners**:
+
+| Split | Config (`block_len`, bound, `prev_first`) | Complete rows | MACs run | Bytes read (base 33,792) | Est. SXROM head delta | Est. MMC5 head delta | Zero-overhead MAC ceiling (SXROM tok) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Stock 5 prompts (240) | `16`, `block_max_w_u8`, `true` | 143.7 (28.1%) | 80.8% | 30,534 | -51.53% | -51.98% | +1.71% |
+| Stock 5 prompts (240) | `8`, `block_max_w_u8`, `true` | 26.2 (5.1%) | 68.0% | 36,329 | -137.08% | -124.69% | +2.84% |
+| Stock 5 prompts (240) | `8`, `block_max_w_u8`, `false` | 58.4 (11.4%) | 74.4% | 38,787 | -152.61% | -140.18% | +2.27% |
+| Stock 5 prompts (240) | `8`, `dual_maxw_l1w`, `true` | 23.4 (4.6%) | 65.8% | 60,956 | -227.15% | -199.77% | +3.04% |
+| Held-out (394) | `16`, `block_max_w_u8`, `true` | 161.2 (31.5%) | 81.7% | 30,841 | -52.89% | -53.41% | +1.62% |
+| Held-out (394) | `8`, `block_max_w_u8`, `true` | 29.5 (5.8%) | 68.6% | 36,520 | -138.04% | -125.71% | +2.79% |
+| Held-out (394) | `8`, `block_max_w_u8`, `false` | 53.0 (10.4%) | 73.4% | 38,393 | -149.95% | -137.51% | +2.36% |
+| Held-out (394) | `8`, `dual_maxw_l1w`, `true` | 24.5 (4.8%) | 66.0% | 61,032 | -227.36% | -200.05% | +3.02% |
+
+**Decision: drop; do not port to 6502.** Although `block_len = 8` with `prev_winner_first` clears the 10% complete-row bar (5.1% stock, 5.8% held-out) with 0 changed winners and small temporary RAM (40 bytes plus a 4 KiB ROM bound table), losing rows still execute 68% of MACs on average before rejecting, read more total bytes (36,329 vs 33,792), and trigger roughly 2,780 Q6.9 bound rescales per token (521 cycles each on SXROM, 375 on MMC5) plus per-block bound multiplies and row-major bank crossings. Bookkeeping makes the LM head 1.5x to 3.3x slower on both mappers, and even an impossible zero-overhead oracle at 68% MACs would save under 2.9% of a whole token. The stock column-major LM head stays unchanged.

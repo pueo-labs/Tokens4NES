@@ -66,6 +66,7 @@ mod ternary;
 mod t0;
 mod tas;
 mod verify;
+mod vocab_early_stop;
 mod voice_checks;
 mod game_checks;
 mod music_checks;
@@ -148,6 +149,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
             Regenerate the README screenshots and manifest.json from build/ ROMs (docs/captures/readme)
   docs-links  Check every relative link, anchor and image in the project Markdown (no network)
   packed-head-check  Compare signed-byte and packed ternary fixture heads on both mappers
+  vocab-early-stop [--json]  Measure exact greedy early-stop pruning on stock vocab rows (#158)
   research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
   eval-registry  Verify the frozen source hashes and print the evaluation registry
   eval-transfer <drawings> <decoder> <CMUdict> <gallery>  Check new nouns and spelling families
@@ -1542,6 +1544,17 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 [flag, binary] if flag == "--mesen" => ternary::run(&root,Some(Path::new(binary))),
                 _ => Err("packed-head-check accepts optional --mesen <path>".into()),
             }
+        }
+        "vocab-early-stop" => {
+            let json = args[1..].iter().any(|a| a == "--json");
+            let filtered: Vec<String> = args[1..]
+                .iter()
+                .filter(|a| a.as_str() != "--json")
+                .cloned()
+                .collect();
+            let (root, _, tok_path, _) = parse_model_tok_caps(&filtered);
+            let tables_dir = root.join("tables");
+            vocab_early_stop::run(&root, &tok_path, &tables_dir, json)
         }
         "scene-check" => {
             let write = args[1..].iter().any(|a| a == "--write");
