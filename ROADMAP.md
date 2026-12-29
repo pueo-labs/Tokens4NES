@@ -18,7 +18,7 @@ Tokens4NES is a reference platform for machine learning on the NES, with example
 
 **Next.**
 
-- [Portable host tools](https://github.com/pueo-labs/Tokens4NES/issues/141). Windows now has a [PowerShell quickstart](README.md#windows-powershell) for the pinned assembler, the auditor and both endings of The Bell Below. Still to check are macOS, the full Windows cartridge kit and release-time host jobs. The independent emulator CI stays on Linux x64.
+- [Portable host tools](https://github.com/pueo-labs/Tokens4NES/issues/141). Windows and macOS now have a scheduled `.github/workflows/host-portable.yml` workflow (plus `workflow_dispatch`, never on pull requests or pushes) that builds pinned cc65 and runs Rust tests, strict Clippy, the 6502 auditor, both endings of The Bell Below, docs-links and hygiene. The independent emulator CI stays on Linux x64.
 
 - [Low Water Night Run](docs/low-water.md) has four playable deliveries on both boards. Expand the authored chapter and observe how players learn the three actions before comparing optional recollections ([#128](https://github.com/pueo-labs/Tokens4NES/issues/128)).
 

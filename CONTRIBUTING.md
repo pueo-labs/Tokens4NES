@@ -39,7 +39,7 @@ Every cargo command in `ci` and the `cargo t4n` alias runs with `--locked`, so `
 ## What is not Rust
 
 - `test/emu/mesen_driver.lua`, the one generic MesenCE driver. The hygiene check rejects any other tracked script.
-- `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.cargo/config.toml` and `tools/deny.toml`, which are configuration and hold no step logic.
+- `.github/workflows/ci.yml`, `.github/workflows/host-portable.yml`, `.github/dependabot.yml`, `.cargo/config.toml` and `tools/deny.toml`, which are configuration and hold no step logic.
 - External tools that the Rust commands run but that this repository does not write or store: cc65's `ca65`, `ld65` and `sim65` (built from a pinned commit with the system `git`, `make` and C compiler), MesenCE (downloaded from its official release), `cargo` and `rustc`, `curl` for pinned downloads and, on the CI runner only, `apt-get` for the SDL2 runtime.
 
 ## Pull requests

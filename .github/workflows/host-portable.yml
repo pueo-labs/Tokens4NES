@@ -1,0 +1,76 @@
+# Issue #141 phase 2. Build and test the Rust host tools and pinned cc65 on Windows and macOS.
+# Runs on a daily schedule and manual dispatch only, never on pull requests or pushes.
+# Linux pull-request CI and MesenCE verification remain in ci.yml.
+name: Host tools on Windows and macOS
+
+on:
+  schedule:
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Build and test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    env:
+      CC65_COMMIT: 02647328e9d19ca765c3b209f619b0320335f2f0
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache Rust cargo dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-portable-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/tokens4nes-cli/Cargo.lock') }}
+
+      - name: Verify host Rust toolchain
+        run: cargo t4n ci toolchain
+
+      - name: Cache pinned cc65 toolchain (ca65, ld65, sim65)
+        id: cc65-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/cc65
+          key: cc65-portable-${{ runner.os }}-${{ runner.arch }}-${{ env.CC65_COMMIT }}
+
+      - name: Build pinned cc65 from source on cache miss
+        if: steps.cc65-cache.outputs.cache-hit != 'true'
+        run: cargo t4n ci cc65
+
+      - name: Add pinned cc65 to PATH and verify versions
+        run: cargo t4n ci cc65-path
+
+      - name: Rust CLI Unit Tests and Release Build
+        run: cargo t4n ci rust
+
+      - name: Clippy with warnings denied on portable host crates
+        run: cargo t4n ci clippy
+
+      - name: Doctor and Pure-6502 Language-Rule Auditor
+        run: cargo t4n doctor
+
+      - name: Run 6502 Auditor
+        run: cargo t4n audit
+
+      - name: Build and replay The Bell Below
+        run: cargo t4n bell-below build/bell-below
+
+      - name: Markdown links, anchors and images resolve (no network)
+        run: cargo t4n ci docs-links
+
+      - name: Repository Hygiene Check (pure Rust)
+        run: cargo t4n ci hygiene

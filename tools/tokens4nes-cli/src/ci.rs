@@ -399,6 +399,10 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
         }
         "clippy" => {
             for manifest in CRATES {
+                if !cfg!(target_os = "linux") && manifest.contains("mesen-wav-shim") {
+                    println!("-- [SKIP] clippy on {manifest} (Linux LD_PRELOAD shim)");
+                    continue;
+                }
                 tool(&cargo(), &["clippy", "--locked", "--all-targets", "--manifest-path", manifest, "--", "-D", "warnings"])?;
             }
             Ok(())
@@ -558,6 +562,10 @@ fn advisories() -> Result<(), String> {
         }
     }
     for manifest in CRATES {
+        if !cfg!(target_os = "linux") && manifest.contains("mesen-wav-shim") {
+            println!("-- [SKIP] cargo-deny on {manifest} (Linux LD_PRELOAD shim)");
+            continue;
+        }
         tool(&cargo(), &["deny", "--manifest-path", manifest, "--config", "tools/deny.toml", "--locked", "check"])?;
     }
     Ok(())
@@ -618,7 +626,33 @@ fn build_cc65(prefix: &Path) -> Result<(), String> {
         return Err(format!("cc65 checkout is at {head}, expected {CC65_COMMIT}"));
     }
     let jobs = std::thread::available_parallelism().map_or(2, |n| n.get());
-    tool_in(&src, "make", &[&format!("-j{jobs}"), "ca65", "ld65", "sim65"])?;
+    let mut make_cmd = Command::new("make");
+    make_cmd.current_dir(&src).args([&format!("-j{jobs}"), "ca65", "ld65", "sim65"]);
+    #[cfg(windows)]
+    {
+        let mut dirs: Vec<PathBuf> = [
+            r"C:\msys64\ucrt64\bin",
+            r"C:\msys64\mingw64\bin",
+            r"C:\msys64\usr\bin",
+        ]
+        .into_iter()
+        .map(PathBuf::from)
+        .filter(|d| d.is_dir())
+        .collect();
+        if !dirs.is_empty() {
+            let current = std::env::var_os("PATH").unwrap_or_default();
+            dirs.extend(std::env::split_paths(&current));
+            if let Ok(joined) = std::env::join_paths(dirs) {
+                make_cmd.env("PATH", joined);
+            }
+            make_cmd.env("MSYSTEM", "UCRT64");
+        }
+    }
+    println!("-- make -j{jobs} ca65 ld65 sim65");
+    let status = make_cmd.status().map_err(|e| format!("cannot run make: {e}"))?;
+    if !status.success() {
+        return Err(format!("make -j{jobs} ca65 ld65 sim65 failed ({status})"));
+    }
     let bin = prefix.join("bin");
     fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
     for (from, to) in cc65_bins(&src).into_iter().zip(cc65_bins(prefix)) {
