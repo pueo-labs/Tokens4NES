@@ -21,8 +21,8 @@ A `.sav` file is the whole 32 KiB of PRG-RAM, banks 0 to 3 in order, as emulator
 | 0 | 1 | Commit byte: `$A5` once the slot is complete |
 | 1 | 2 | Magic `T4` |
 | 3 | 1 | Format version, 1 |
-| 4 | 1 | Kind: 1 picture, 2 song, 3 story, 4 idea card |
-| 5 | 1 | Cartridge: 1 Imagine, 2 Pulse Deck, 3 Idea Forge |
+| 4 | 1 | Kind: 1 picture, 2 song, 3 story, 4 idea card, 5 typed fact ledger |
+| 5 | 1 | Cartridge: 1 Imagine, 2 Pulse Deck, 3 Idea Forge, 4 Fact Ledger |
 | 6 | 1 | Sequence number, wrapping |
 | 7 | 2 | Payload length, little-endian |
 | 9 | 2 | CRC-16, little-endian |
@@ -43,6 +43,8 @@ The newest valid slot is the one whose sequence number is ahead of every other i
 **Story (kind 3, host format).** A token count (up to 255) followed by 9-bit token IDs packed least-significant bit first. `save export --tokenizer models/tok512.bin` decodes it to UTF-8 text with the stock tokenizer. No shipped cartridge writes stories yet. The format is fixed now so a text cartridge can add a gallery without a new host tool.
 
 **Idea card (kind 4, Idea Forge, 15 to 31 bytes).** The seed (2 bytes, little-endian), the 12-byte card record exactly as the cartridge keeps it in its card table (genre, verb, setting, hero, adjective, twist, AI, critic mask, title word 1, title word 2, flags, revisions; see [idea-forge.md](idea-forge.md)), the length of the typed words (0 to 16) and the words in ASCII capitals and spaces. Every line of the card is rebuilt from these bytes, so a card reads the same after a power cycle and `save export --tokenizer models/tok512.bin` writes it as `slot-NN.txt`. The seed and words replay the whole run of ten cards on the cartridge or in `tokens4nes-cli idea-forge plan`.
+
+**Typed fact (kind 5, Fact Ledger, 6 to 32 bytes).** A 6-byte header (`key`, `scope`, `fact_type`, `flags`, `source`, `value_len`) followed by up to 26 value bytes (`U8`, `U16_LE`, `MASK8`, or printable ASCII `TEXT_ASCII`). Built by [src/save/ledger.inc](../src/save/ledger.inc) on top of `gallery.inc` so 6502 code resolves supersession, clears, share snapshots, and compiles a CRC-checked `FL_CARD_V1` state card. `save export --cart fact-ledger` decodes each slot to `fact` JSON in `manifest.json` and `slot-NN.txt`, and `save import` rebuilds it with fresh CRCs. See [fact-ledger.md](fact-ledger.md).
 
 ## Where the gallery lives
 
@@ -68,6 +70,7 @@ The 128-byte slot at `$6F80` already holds each cartridge's settings records and
 | Imagine | 1 (`$6000-$7F7F`) | 24 x 336 | 24 pictures | none: Imagine runs no language model and uses only bank 0 |
 | Pulse Deck | 3 (`$6000-$7FFF`) | 64 x 128 | 64 songs | none: a jam job uses 2 prompt and 4 generated positions, all in bank 0. Bank 3 holds positions 60 to 83. The runtime limit is unchanged. |
 | Idea Forge | 3 (`$6000-$6FFF`) | 64 x 64 | 64 cards | none: a title job stops at position 11, inside bank 0. Bank 3 holds positions 60 to 83. |
+| Fact Ledger (`src/save/ledger.inc`) | 3 (`$6000-$6FFF`) | 64 x 64 | 64 typed facts | none on model-off cartridges or model-on cartridges capped at or below position 60 (or behind an asserted 65-position cap). |
 
 Assembly-time assertions keep both choices honest: Pulse Deck fails to assemble if `PD_PROMPT_LEN + PD_MAX_GEN` exceeds 60, and the library fails if a gallery overruns its 8 KiB bank or a payload overruns its slot. A cartridge that needs its whole context should keep its saves in the 128-byte slot or not offer a gallery.
 
@@ -76,7 +79,7 @@ Assembly-time assertions keep both choices honest: Pulse Deck fails to assemble 
 - **Between frames.** Imagine writes from its main loop, which has no NMI work, right after the vblank wait. Pulse Deck's NMI only records the chord. Its main thread services the request after the model job has stopped, waits for the next frame tick, then writes. A 70-byte song with its CRC takes well under one frame. A picture save spans a few frames with the screen unchanged.
 - **Commit last.** The writer clears the commit byte, writes the header and payload while folding each byte into the CRC, stores the CRC, and only then writes `$A5`. It then reads the whole slot back and checks it again and reports a failure (`SAVE FAILED` or `FAILED`) if it does not pass. A reset or power loss at any point leaves the previous newest slot valid, and the cut slot reads as damaged.
 - **Write protection.** On MMC1 the cartridge sets the PRG register's RAM-disable bit (bit 4 of `$E000`, MMC1B and later) whenever it is not using PRG-RAM: Imagine while it waits for vblank in the editor and the picture view, Pulse Deck whenever AUTO-JAM is off and no job runs. The gallery bank is mapped only inside a save or load and bank 0 is mapped back before returning. The Rust emulator models the disable bit: a disabled read returns open bus and a disabled write is dropped. A unit test checks both.
-- **MMC5.** No MMC5 cartridge has a gallery yet. An MMC5 port would select the gallery bank through `$5113`, write `$02` to `$5102` and `$01` to `$5103` only around the save, and write `$00` to both afterwards so that stray writes are ignored.
+- **MMC5.** The typed fact ledger harness ([examples/fact_ledger/rom_mmc5.s](../examples/fact_ledger/rom_mmc5.s)) is the first EWROM gallery: it selects PRG-RAM bank 3 through `$5113`, unlocks writes with `$5102 = $02` and `$5103 = $01` only inside `sv_map_write`, keeps writes locked during `sv_map_read`, and writes `$00` to `$5102` and `$5103` in `sv_unmap` so stray writes are ignored while idle.
 
 ## Host tool
 
@@ -87,7 +90,7 @@ tokens4nes-cli save check imagine
 tokens4nes-cli save check pulse-deck
 ```
 
-`save export` finds every gallery with a valid slot, or the one named by `--cart imagine|pulse-deck|idea-forge`. It writes:
+`save export` finds every gallery with a valid slot, or the one named by `--cart imagine|pulse-deck|idea-forge|fact-ledger`. It writes:
 
 - `slot-NN.png`, the 128 by 128 picture with the saved palette and attributes in the emulator's NES palette, and `slot-NN-4x.png`, the same scaled 4x with nearest neighbor.
 - `slot-NN.wav` for a song when `--rom` names the Pulse Deck ROM: 44.1 kHz, 16-bit mono with the NES-001 filter. The tool boots the ROM with the `.sav` in the Rust console, loads the slot with SELECT+B, and renders `--loops` passes (default 2) of the loop with the [APU synthesizer](apu-synth.md) from the register writes that playback made.
