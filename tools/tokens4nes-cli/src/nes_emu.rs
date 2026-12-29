@@ -1899,6 +1899,105 @@ fn run_state(mut s: NesState) -> Result<RunResult, String> {
     })
 }
 
+/// Execution trace for the 6502 fact-ledger verification harness (#150).
+pub struct LedgerExecTrace {
+    pub prg_ram: Vec<u8>,
+    pub marks: Vec<(u8, u64)>,
+    pub prg_ram_locked: bool,
+}
+
+/// Run a fact-ledger harness ROM until its `"FL01"` receipt lands in PRG-RAM
+/// bank 0 (`$6000..$6003`) and `sv_unmap` locks PRG-RAM, recording exact CPU
+/// cycle timestamps whenever `mark_addr` changes value.
+pub fn run_ledger_trace(
+    rom: &[u8],
+    sram_in: Option<Vec<u8>>,
+    mark_addr: u16,
+    max_frames: u32,
+) -> Result<LedgerExecTrace, String> {
+    let mut s = NesState::from_bytes(
+        rom,
+        RunConfig {
+            max_frames,
+            sram_in,
+            ..Default::default()
+        },
+    )?;
+    let mut marks = Vec::new();
+    let mut prev_mark = s.ram[(mark_addr as usize) & 0x7FF];
+    let mut saw_receipt_at: Option<usize> = None;
+    let mut post_steps = 0usize;
+    let mut step_idx = 0usize;
+    let max_cycles = u64::from(max_frames) * CYCLES_PER_FRAME;
+    while !s.done && s.cycles < max_cycles {
+        s.step_cpu();
+        step_idx += 1;
+        let cur_mark = s.ram[(mark_addr as usize) & 0x7FF];
+        if cur_mark != prev_mark {
+            marks.push((cur_mark, s.cycles));
+            prev_mark = cur_mark;
+        }
+        if saw_receipt_at.is_none() && &s.prg_ram[0..4] == b"FL01" {
+            saw_receipt_at = Some(step_idx);
+        } else if saw_receipt_at.is_some() {
+            post_steps += 1;
+            if post_steps >= 120 {
+                break;
+            }
+        }
+    }
+    let prg_ram_locked = match s.mapper {
+        1 => (s.mmc1_prg & 0x10) != 0,
+        5 => s.mmc5_ram_pro1 != 0x02 || s.mmc5_ram_pro2 != 0x01,
+        _ => false,
+    };
+    Ok(LedgerExecTrace {
+        prg_ram: s.prg_ram,
+        marks,
+        prg_ram_locked,
+    })
+}
+
+/// Step a fact-ledger write ROM instruction-by-instruction and capture a full
+/// 32 KiB `.sav` snapshot after every single byte store that mutates PRG-RAM
+/// bank 3 (`0x6000..0x8000` in the `.sav` image).
+pub fn capture_bank3_store_snapshots(
+    rom: &[u8],
+    sram_in: Vec<u8>,
+    max_frames: u32,
+) -> Result<(Vec<Vec<u8>>, Vec<u8>), String> {
+    let mut s = NesState::from_bytes(
+        rom,
+        RunConfig {
+            max_frames,
+            sram_in: Some(sram_in),
+            ..Default::default()
+        },
+    )?;
+    let bank3 = 3 * 8192..4 * 8192;
+    let mut prev_bank3 = s.prg_ram[bank3.clone()].to_vec();
+    let mut snapshots = Vec::new();
+    let mut saw_receipt = false;
+    let mut post_steps = 0usize;
+    let max_cycles = u64::from(max_frames) * CYCLES_PER_FRAME;
+    while !s.done && s.cycles < max_cycles {
+        s.step_cpu();
+        if s.prg_ram[bank3.clone()] != prev_bank3 {
+            snapshots.push(s.prg_ram.clone());
+            prev_bank3.copy_from_slice(&s.prg_ram[bank3.clone()]);
+        }
+        if !saw_receipt && &s.prg_ram[0..4] == b"FL01" {
+            saw_receipt = true;
+        } else if saw_receipt {
+            post_steps += 1;
+            if post_steps >= 120 {
+                break;
+            }
+        }
+    }
+    Ok((snapshots, s.prg_ram))
+}
+
 #[cfg(test)]
 mod sprite_tests {
     use super::*;

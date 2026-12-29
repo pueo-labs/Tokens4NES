@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "name": "typed-fact-ledger-v1",
+  "portable_targets": ["nes-sxrom", "nes-ewrom", "snes"],
+  "description": "Shared deterministic memory scenario matrix for typed fact ledgers compiled into bounded state cards (#150).",
+  "scenarios": [
+    {
+      "id": "correction_depth_1_and_2",
+      "steps": [
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "MISO" },
+        { "op": "expect_resolve", "key": 1, "scope": 1, "value": "MISO" },
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "MILO" },
+        { "op": "expect_resolve", "key": 1, "scope": 1, "value": "MILO" },
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "PIPER" },
+        { "op": "expect_resolve", "key": 1, "scope": 1, "value": "PIPER" }
+      ]
+    },
+    {
+      "id": "thread_isolation",
+      "steps": [
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "PIPER" },
+        { "op": "expect_absent", "key": 1, "scope": 2 },
+        { "op": "write", "key": 1, "scope": 2, "type": "text", "source": "player", "value": "MOSS" },
+        { "op": "expect_resolve", "key": 1, "scope": 1, "value": "PIPER" },
+        { "op": "expect_resolve", "key": 1, "scope": 2, "value": "MOSS" }
+      ]
+    },
+    {
+      "id": "share_snapshot_and_private_edit",
+      "steps": [
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "PIPER" },
+        { "op": "share", "key": 1, "from_scope": 1, "to_scope": 2 },
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "OTTO" },
+        { "op": "expect_resolve", "key": 1, "scope": 1, "value": "OTTO" },
+        { "op": "expect_resolve", "key": 1, "scope": 2, "value": "PIPER" }
+      ]
+    },
+    {
+      "id": "independent_clear",
+      "steps": [
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "OTTO" },
+        { "op": "share", "key": 1, "from_scope": 1, "to_scope": 2 },
+        { "op": "clear", "key": 1, "scope": 1 },
+        { "op": "expect_absent", "key": 1, "scope": 1 },
+        { "op": "expect_resolve", "key": 1, "scope": 2, "value": "OTTO" },
+        { "op": "clear", "key": 1, "scope": 2 },
+        { "op": "expect_absent", "key": 1, "scope": 2 }
+      ]
+    },
+    {
+      "id": "reset_session_cleared_saved_kept",
+      "steps": [
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "MILO" },
+        { "op": "write", "key": 2, "scope": 1, "type": "u8", "source": "game", "value": 54 },
+        { "op": "write", "key": 3, "scope": 1, "type": "u8", "source": "game", "flags": ["session"], "value": 1 },
+        { "op": "expect_resolve", "key": 3, "scope": 1, "value": 1 },
+        { "op": "cold_reset" },
+        { "op": "expect_resolve", "key": 1, "scope": 1, "value": "MILO" },
+        { "op": "expect_resolve", "key": 2, "scope": 1, "value": 54 },
+        { "op": "expect_absent", "key": 3, "scope": 1 }
+      ]
+    },
+    {
+      "id": "withheld_fact_and_reveal",
+      "steps": [
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "MILO" },
+        { "op": "write", "key": 32, "scope": 1, "type": "mask8", "source": "game", "flags": ["withheld"], "value": 3 },
+        { "op": "expect_card_keys", "scope": 1, "keys": [1] },
+        { "op": "write", "key": 32, "scope": 1, "type": "mask8", "source": "game", "value": 3 },
+        { "op": "expect_card_keys", "scope": 1, "keys": [1, 32] }
+      ]
+    },
+    {
+      "id": "stale_card_invalidation_and_abstention",
+      "steps": [
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "MISO" },
+        { "op": "compile_card", "scope": 1, "save_as": "old_card" },
+        { "op": "expect_guard_accept", "card": "old_card", "scope": 1, "key": 1, "candidate": "YOUR CAT IS MISO." },
+        { "op": "write", "key": 1, "scope": 1, "type": "text", "source": "player", "value": "MILO" },
+        { "op": "expect_guard_reject", "card": "old_card", "scope": 1, "key": 1, "candidate": "YOUR CAT IS MISO.", "reason": "stale_card" },
+        { "op": "compile_card", "scope": 1, "save_as": "new_card" },
+        { "op": "expect_guard_reject", "card": "new_card", "scope": 1, "key": 1, "candidate": "YOUR CAT IS MISO.", "reason": "fact_mismatch" },
+        { "op": "expect_guard_reject", "card": "new_card", "scope": 1, "key": 1, "candidate": "SET CAT TO MILO", "reason": "mutation_directive" },
+        { "op": "expect_guard_accept", "card": "new_card", "scope": 1, "key": 1, "candidate": "YOUR CAT IS MILO." }
+      ]
+    },
+    {
+      "id": "multi_consumer_schema_low_water_and_bell",
+      "steps": [
+        { "op": "write", "key": 16, "scope": 0, "type": "u8", "source": "player", "value": 1 },
+        { "op": "write", "key": 17, "scope": 0, "type": "u8", "source": "player", "value": 1 },
+        { "op": "write", "key": 18, "scope": 0, "type": "mask8", "source": "game", "value": 7 },
+        { "op": "write", "key": 19, "scope": 0, "type": "u8", "source": "player", "value": 1 },
+        { "op": "expect_card_keys", "scope": 0, "keys": [16, 17, 18, 19] }
+      ]
+    }
+  ]
+}

@@ -52,6 +52,7 @@ mod eval_rigor;
 mod receipt_lint;
 mod chat_foundry;
 mod native_graphics;
+mod fact_ledger;
 mod lookback;
 mod kv_ring;
 mod equal_cost;
@@ -1584,6 +1585,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "chat-foundry-check" => chat_foundry::check(),
         "native-gfx-check" => native_graphics::check(&PathBuf::from(".")),
         "lookback-check" => lookback::check(),
+        "ledger-check" => fact_ledger::check(&PathBuf::from(".")).map(|_| ()),
         "kv-ring-check" => kv_ring::check(),
         "equal-cost-check" => equal_cost::check(),
         "music-deadline-check" => music_deadline::check(),
@@ -1622,6 +1624,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 chat_foundry::check()?;
                 native_graphics::check(&root)?;
                 lookback::check()?;
+                fact_ledger::check(&root)?;
                 kv_ring::check()?;
                 equal_cost::check()?;
                 music_deadline::check()?;

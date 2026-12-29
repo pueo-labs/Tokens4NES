@@ -16,7 +16,8 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - [Cycle cost model](cost-model.md): per-routine profile of the stock cartridges, fitted matvec and attention cost models with held-out errors, and a per-token cycle breakdown.
 - [6502 game-AI kit guide](kit-guide.md): runtime ABI, memory map, vblank rules and the Notice Board starter.
 - [Wait companion](wait-companion.md): Nib, the sprite character that acts out the model's real progress, its routines, costs and T2 receipts.
-- [Battery save gallery](save-format.md): keep Imagine pictures, Pulse Deck songs and Idea Forge cards on the cartridge, export them to PNG, WAV and JSON, or import edited files.
+- [Battery save gallery](save-format.md): keep Imagine pictures, Pulse Deck songs, Idea Forge cards and typed fact ledger slots on the cartridge, export them to PNG, WAV, text and JSON, or import edited files.
+- [Typed fact ledger and state card compiler](fact-ledger.md): gallery kind 5 typed fact ledger in `src/save/ledger.inc`, `FL_CARD_V1` compiler, shared scenarios, every-store power-cut sweeps and SXROM/EWROM measurements (#150).
 - [2A03 APU synthesizer](apu-synth.md): renders any cartridge passage from the Rust emulator to a 44.1 kHz WAV with a cycle-driven APU, measured against MesenCE 2.2.1.
 
 ## Models and evals

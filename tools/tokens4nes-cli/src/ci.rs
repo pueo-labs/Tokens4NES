@@ -602,6 +602,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             crate::chat_foundry::check()?;
             crate::native_graphics::check(Path::new("."))?;
             crate::lookback::check()?;
+            crate::fact_ledger::check(Path::new("."))?;
             crate::kv_ring::check()?;
             crate::equal_cost::check()?;
             crate::music_deadline::check()?;

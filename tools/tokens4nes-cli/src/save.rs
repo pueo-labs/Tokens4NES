@@ -23,6 +23,7 @@ pub const KIND_PICTURE: u8 = 1;
 pub const KIND_SONG: u8 = 2;
 pub const KIND_STORY: u8 = 3;
 pub const KIND_CARD: u8 = 4;
+pub const KIND_FACT: u8 = 5;
 
 /// Where one cartridge keeps its gallery inside the 32 KiB image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,7 +54,13 @@ pub const PULSE_DECK: Gallery =
 /// cartridge never reaches (`examples/idea_forge/screens.inc`).
 pub const IDEA_FORGE: Gallery =
     Gallery { cart: 3, name: "idea_forge", kind: KIND_CARD, bank: 3, slots: 64, stride: 64, max_len: CARD_MAX };
-pub const GALLERIES: [Gallery; 3] = [IMAGINE, PULSE_DECK, IDEA_FORGE];
+/// Typed fact ledger: PRG-RAM bank 3 $6000-$6FFF (`src/save/ledger.inc`, kind 5).
+pub const FACT_LEDGER: Gallery =
+    Gallery { cart: 4, name: "fact_ledger", kind: KIND_FACT, bank: 3, slots: 64, stride: 64, max_len: FACT_MAX };
+pub const GALLERIES: [Gallery; 4] = [IMAGINE, PULSE_DECK, IDEA_FORGE, FACT_LEDGER];
+
+/// Typed fact ledger payload cap: 6-byte header + up to 26-byte value (`src/save/ledger.inc`).
+pub const FACT_MAX: usize = 6 + 26;
 
 /// Card payload: seed (2, little-endian), the 12-byte card record, typed length,
 /// typed text (0-16 bytes). See docs/save-format.md.
@@ -528,7 +535,7 @@ fn galleries_in(sav: &[u8], forced: Option<Gallery>) -> Result<Vec<Gallery>, Str
         .filter(|g| (0..g.slots).any(|s| matches!(read_slot(sav, g, s), Slot::Valid { .. })))
         .collect();
     if found.is_empty() {
-        return Err("no valid gallery slot found; pass --cart imagine, --cart pulse-deck or --cart idea-forge to list damaged slots".into());
+        return Err("no valid gallery slot found; pass --cart imagine, --cart pulse-deck, --cart idea-forge or --cart fact-ledger to list damaged slots".into());
     }
     Ok(found)
 }
@@ -556,7 +563,7 @@ pub fn export(sav: &[u8], out: &Path, opts: &ExportOptions) -> Result<Value, Str
                 }
                 Slot::Valid { seq, crc, payload } => {
                     entry.insert("status".into(), json!("valid"));
-                    entry.insert("kind".into(), json!(["", "picture", "song", "story", "card"][usize::from(g.kind)]));
+                    entry.insert("kind".into(), json!(["", "picture", "song", "story", "card", "fact"][usize::from(g.kind)]));
                     entry.insert("seq".into(), json!(seq));
                     entry.insert("length".into(), json!(payload.len()));
                     entry.insert("crc16".into(), json!(format!("{crc:04X}")));
@@ -612,6 +619,13 @@ pub fn export(sav: &[u8], out: &Path, opts: &ExportOptions) -> Result<Value, Str
                                 let text: String = rows.values().map(|r| format!("{}\n", r.trim_end())).collect();
                                 entry.insert("text".into(), json!(write_file(out, &format!("{stem}.txt"), text.as_bytes())?));
                             }
+                        }
+                        KIND_FACT => {
+                            let fact = crate::fact_ledger::FactRecord::decode(&payload)
+                                .map_err(|e| format!("fact slot {}: {e}", slot + 1))?;
+                            entry.insert("fact".into(), fact.to_json());
+                            let summary = format!("{}\n", fact.format_line());
+                            entry.insert("text".into(), json!(write_file(out, &format!("{stem}.txt"), summary.as_bytes())?));
                         }
                         k => return Err(format!("unknown payload kind {k}")),
                     }
@@ -680,6 +694,8 @@ pub fn import(dir: &Path, base: Option<&[u8]>) -> Result<Vec<u8>, String> {
                 let words = s["words"].as_str().unwrap_or("").to_string();
                 SavedCard { seed, card: card.try_into().unwrap(), words }.encode()?
             }
+            KIND_FACT => crate::fact_ledger::FactRecord::from_json(&s["fact"])
+                .and_then(|f| f.encode().map_err(|e| e.to_string()))?,
             _ => {
                 let ids = s["tokens"].as_array().ok_or("missing tokens")?;
                 pack_story(&ids.iter().map(|t| t.as_u64().unwrap_or(512) as u16).collect::<Vec<_>>())?
@@ -699,7 +715,7 @@ fn read_sav(path: &str) -> Result<Vec<u8>, String> {
 }
 
 pub fn cmd(args: &[String]) -> Result<(), String> {
-    let usage = "usage:\n  tokens4nes-cli save export <file.sav> <out-dir> [--rom <rom.nes>] [--cart imagine|pulse-deck] [--tokenizer tok512.bin] [--loops N]\n  tokens4nes-cli save import <export-dir> <out.sav> [--base <file.sav>]\n  tokens4nes-cli save check imagine|pulse-deck [--shots <dir>]";
+    let usage = "usage:\n  tokens4nes-cli save export <file.sav> <out-dir> [--rom <rom.nes>] [--cart imagine|pulse-deck|idea-forge|fact-ledger] [--tokenizer tok512.bin] [--loops N]\n  tokens4nes-cli save import <export-dir> <out.sav> [--base <file.sav>]\n  tokens4nes-cli save check imagine|pulse-deck [--shots <dir>]";
     let mut pos = Vec::new();
     let (mut rom, mut cart, mut tokenizer, mut base, mut loops, mut shots) = (None, None, None, None, 2u32, None::<PathBuf>);
     let mut it = args.iter().skip(1);
