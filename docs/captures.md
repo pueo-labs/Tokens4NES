@@ -2,7 +2,23 @@
 
 ## README frames
 
-The screenshots on the [project README](../README.md) live in [captures/readme](captures/readme). `cargo t4n captures readme` renders them from the `build-all` ROMs with fixed controller scripts, and [their manifest](captures/readme/manifest.json) records each script, frame, PNG digest and ROM SHA-256. The `specialty` CI stage regenerates both the [original cat](captures/imagine/cat.png) and the [layered cat](captures/studio/cat.png). `cargo t4n ci readme-captures` fails if any committed frame or ROM digest no longer matches.
+The [project README](../README.md) highlights Midnight Signal and Imagine. All nine featured cartridge frames live in [captures/readme](captures/readme) and the Imagine galleries below. `cargo t4n captures readme` renders them from the `build-all` ROMs with fixed controller scripts, and [their manifest](captures/readme/manifest.json) records each script, frame, PNG digest and ROM SHA-256. The `specialty` CI stage regenerates both the [original cat](captures/imagine/cat.png) and the [layered cat](captures/studio/cat.png). `cargo t4n ci readme-captures` fails if any committed frame or ROM digest no longer matches.
+
+| Midnight Signal | Nib on Midnight Desk | Imagine |
+| :---: | :---: | :---: |
+| [![Midnight Signal title: a gold lighthouse beam over a blue coastline](captures/readme/midnight-signal.png)](captures/readme/4x/midnight-signal.png) | [![Nib sketching under Midnight Desk while the model thinks, layer 1 of 5](captures/readme/nib-midnight-desk.png)](captures/readme/4x/nib-midnight-desk.png) | [![Imagine's drawing for the typed prompt CAT](captures/studio/cat.png)](captures/readme/4x/studio/cat.png) |
+| **Pulse Deck** | **Second Shift** | **Tin Roof Rally** |
+| [![Pulse Deck, a 2A03 dance groovebox with save and load chords](captures/readme/pulse-deck.png)](captures/readme/4x/pulse-deck.png) | [![Second Shift's dance floor and sequencer](captures/readme/second-shift.png)](captures/readme/4x/second-shift.png) | [![Doubles rally on a rooftop court at sunset](captures/readme/tin-roof-rally.png)](captures/readme/4x/tin-roof-rally.png) |
+| **TURTLE** | **Low Water Village** | **Idea Forge** |
+| [![Moonlit pond where the turtle ponders while the narrator thinks](captures/readme/turtle.png)](captures/readme/4x/turtle.png) | [![Waterfront homes and a ferry landing](captures/readme/low-water.png)](captures/readme/4x/low-water.png) | [![Idea card FAIR RALLY, a race through an old mine, while Nib drafts the next title](captures/readme/idea-forge.png)](captures/readme/4x/idea-forge.png) |
+
+### How the NES draws the cat
+
+The model turns controller text into a sketch. The NES finds the silhouette, adds fill, scales the subject and packs the result into background tiles. Try STRIPED CAT or FROG OVER CAR in [Imagine Studio](studio.md). Unfamiliar subjects still give mixed results.
+
+| Original decoder | Layered decoder |
+| --- | --- |
+| [![Original CAT with an uneven outline](captures/imagine/cat.png)](captures/readme/4x/imagine/cat.png) | [![Layered CAT with two ears and long whiskers](captures/studio/cat.png)](captures/readme/4x/studio/cat.png) |
 
 ## New cartridge galleries
 
