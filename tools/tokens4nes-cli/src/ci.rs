@@ -10,6 +10,7 @@
 
 use crate::nes2::sha256_hex;
 use crate::run_directory::RunDirectory;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -99,10 +100,101 @@ const STAGES: &[Stage] = &[
     Stage { name: "specialty", job: Job::Mesen, setup: false, needs_mesen: false, about: "train and verify specialty cartridges against committed receipts and galleries (MesenCE replays unless --no-mesen)" },
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PinnedKind {
+    Json,
+    Tree,
+    File,
+    MarkdownBlock,
+}
+
+struct PinnedOutput {
+    path: &'static str,
+    stage: &'static str,
+    command: &'static str,
+    kind: PinnedKind,
+}
+
+/// Every committed receipt, capture tree, frame, and provenance block compared by `ci`.
+const PINNED_OUTPUTS: &[PinnedOutput] = &[
+    PinnedOutput { path: "docs/companion-chat.json", stage: "kit", command: "cargo t4n ci kit --write", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/companion/desk", stage: "kit", command: "cargo t4n ci kit --write", kind: PinnedKind::Tree },
+    PinnedOutput { path: "test/corpus/registry.json", stage: "evals", command: "cargo t4n ci evals --write", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/eval-receipts.json", stage: "evals", command: "cargo t4n ci evals --write", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/game-art", stage: "evals", command: "cargo t4n scene-check --write", kind: PinnedKind::Tree },
+    PinnedOutput { path: "docs/captures.md", stage: "evals", command: "cargo t4n scene-check --write", kind: PinnedKind::MarkdownBlock },
+    PinnedOutput { path: "docs/verification.md", stage: "mesen-kit", command: "cargo t4n ci mesen-kit --write --mesen <path>", kind: PinnedKind::MarkdownBlock },
+    PinnedOutput { path: "docs/captures/readme", stage: "readme-captures", command: "cargo t4n ci readme-captures --write", kind: PinnedKind::Tree },
+    PinnedOutput { path: "docs/imagine-pixels.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/imagine-grade.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/stroke-controls.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/imagine", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Tree },
+    PinnedOutput { path: "docs/companion-imagine.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/companion/imagine", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Tree },
+    PinnedOutput { path: "docs/transfer.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/transfer", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Tree },
+    PinnedOutput { path: "docs/imagine-refinement.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/imagine-refined-pixels.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/imagine-refinement/bicycle.png", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::File },
+    PinnedOutput { path: "docs/captures/imagine-refinement/cat.png", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::File },
+    PinnedOutput { path: "docs/captures/imagine-refinement/whale.png", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::File },
+    PinnedOutput { path: "docs/studio-pixels.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/studio", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Tree },
+    PinnedOutput { path: "docs/studio-grade.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/studio-nib.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/companion/studio", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Tree },
+    PinnedOutput { path: "docs/voice-study.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/voice-booth-replay.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/voice-booth", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Tree },
+    PinnedOutput { path: "docs/game-image-replay.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/game-speech-replay.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/game-components", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Tree },
+    PinnedOutput { path: "docs/studio-prints.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/studio-prints", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Tree },
+    PinnedOutput { path: "docs/captures/tile-study/report.json", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/captures/tile-study", stage: "specialty", command: "cargo t4n ci specialty --write --no-mesen", kind: PinnedKind::Tree },
+];
+
+/// JSON keys whose changes represent build/provenance digest drift rather than content changes.
+/// Content-bearing digests (pixels_sha256, tile_stream_sha256, model_sha256, etc.) are excluded.
+const PROVENANCE_KEYS: &[&str] = &[
+    "rom_sha256",
+    "sxrom_rom_sha256",
+    "mmc5_rom_sha256",
+    "packed_tables_sha256",
+    "emulator_source_sha256",
+    "controller_driver_sha256",
+    "plan_commit",
+];
+
+fn pinned_command(path: &str, expected_kind: PinnedKind) -> Result<&'static str, String> {
+    PINNED_OUTPUTS
+        .iter()
+        .find(|p| p.path == path && p.kind == expected_kind)
+        .map(|p| p.command)
+        .ok_or_else(|| format!("unregistered pinned output: {path}"))
+}
+
+fn check_write_allowed(write: bool, in_ci: bool, stage_name: Option<&str>) -> Result<(), String> {
+    if !write {
+        return Ok(());
+    }
+    if in_ci {
+        return Err("ci --write is not allowed in CI (GITHUB_ACTIONS is set)".into());
+    }
+    if let Some(name) = stage_name
+        && !PINNED_OUTPUTS.iter().any(|p| p.stage == name)
+    {
+        return Err(format!("ci {name} has no pinned outputs to regenerate with --write"));
+    }
+    Ok(())
+}
+
 struct Options {
     mesen: Option<PathBuf>,
     cc65_prefix: PathBuf,
     mesen_prefix: PathBuf,
+    write: bool,
 }
 
 fn home() -> PathBuf {
@@ -111,7 +203,7 @@ fn home() -> PathBuf {
 
 fn usage() -> String {
     let mut text = String::from(
-        "usage:\n  tokens4nes-cli ci <stage> [--mesen <path>] [--cc65-prefix <dir>] [--mesen-prefix <dir>]\n  tokens4nes-cli ci verify | mesen          run one CI job's stages in order\n  tokens4nes-cli ci local [--no-mesen] [--only a,b] [--skip a,b] [--with-setup] [--mesen <path>]\n  tokens4nes-cli ci list\n\nstages:\n",
+        "usage:\n  tokens4nes-cli ci <stage> [--write] [--no-mesen] [--mesen <path>] [--cc65-prefix <dir>] [--mesen-prefix <dir>]\n  tokens4nes-cli ci verify | mesen          run one CI job's stages in order\n  tokens4nes-cli ci local [--no-mesen] [--only a,b] [--skip a,b] [--with-setup] [--mesen <path>]\n  tokens4nes-cli ci list\n\nstages:\n",
     );
     for s in STAGES {
         let job = if s.job == Job::Verify { "verify" } else { "mesen " };
@@ -127,6 +219,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         mesen: None,
         cc65_prefix: home().join(".local/cc65"),
         mesen_prefix: home().join(".local/mesen"),
+        write: false,
     };
     let mut positional = Vec::new();
     let mut only: Option<Vec<String>> = None;
@@ -143,6 +236,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             "--skip" => skip.extend(value()?.split(',').map(str::to_owned)),
             "--no-mesen" => no_mesen = true,
             "--with-setup" => with_setup = true,
+            "--write" => opts.write = true,
             "-h" | "--help" => {
                 print!("{}", usage());
                 return Ok(());
@@ -151,6 +245,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             _ => positional.push(a.clone()),
         }
     }
+    let in_ci = std::env::var_os("GITHUB_ACTIONS").is_some();
     for name in only.iter().flatten().chain(&skip) {
         if !STAGES.iter().any(|s| s.name == name) {
             return Err(format!("unknown ci stage {name}\n{}", usage()));
@@ -165,6 +260,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "local" => {
+            if opts.write {
+                return Err("ci --write applies to one stage at a time (for example: cargo t4n ci kit --write)".into());
+            }
             let picked: Vec<&Stage> = STAGES
                 .iter()
                 .filter(|s| match &only {
@@ -181,14 +279,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
             run_sequence(&picked, &opts, no_mesen)
         }
         "verify" | "mesen" => {
+            if opts.write {
+                return Err(format!("ci {what} cannot use --write; run one stage locally"));
+            }
             let job = if what == "verify" { Job::Verify } else { Job::Mesen };
             let picked: Vec<&Stage> = STAGES.iter().filter(|s| s.job == job && !s.setup).collect();
             run_sequence(&picked, &opts, false)
         }
         name => match STAGES.iter().find(|s| s.name == name) {
             Some(stage) => {
-                check_host(stage, false, cfg!(all(target_os = "linux", target_arch = "x86_64")))?;
-                run_stage(stage.name, &opts, false)
+                check_write_allowed(opts.write, in_ci, Some(stage.name))?;
+                check_host(stage, no_mesen, cfg!(all(target_os = "linux", target_arch = "x86_64")))?;
+                run_stage(stage.name, &opts, no_mesen)
             }
             None => Err(format!("unknown ci stage {name}\n{}", usage())),
         },
@@ -421,8 +523,8 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             let run = RunDirectory::create(&std::env::temp_dir())?;
             let gallery = run.0.join("companion");
             capture(&["console-bench", "companion-chat", &gallery.display().to_string()], &run.0.join("companion.json"))?;
-            same_json("docs/companion-chat.json", &run.0.join("companion.json"))?;
-            same_tree(Path::new("docs/captures/companion/desk"), &gallery)
+            check_pinned_json("docs/companion-chat.json", &run.0.join("companion.json"), opts.write)?;
+            check_pinned_tree("docs/captures/companion/desk", &gallery, opts.write)
         }
         "idea-forge" => {
             let scratch = RunDirectory::create(&std::env::temp_dir())?;
@@ -477,10 +579,10 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             let scratch = RunDirectory::create(&std::env::temp_dir())?;
             let file = scratch.0.join("registry.json");
             capture(&["eval-registry"], &file)?;
-            same_json("test/corpus/registry.json", &file)?;
+            check_pinned_json("test/corpus/registry.json", &file, opts.write)?;
             let receipt = scratch.0.join("receipt.json");
             verb(&["eval", "--out", receipt.to_str().ok_or("invalid evaluation path")?])?;
-            same_json("docs/eval-receipts.json", &receipt)?;
+            check_pinned_json("docs/eval-receipts.json", &receipt, opts.write)?;
             verb(&["game-maker", "create", "--idea", "Starlight Harbor", "--name", "ci_gm_smoke", "--genre", "cozy", "--voice", "--sram", "--provider", "mock", "--out", "build/ci_gm_smoke", "--force"])?;
             external_starter(&scratch.0)?;
             crate::nes_emu::saga::check()?;
@@ -498,7 +600,11 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             crate::music_deadline::check()?;
             crate::g2p_tree::check()?;
             crate::nes_emu::bell_below::check()?;
-            verb(&["scene-check"])?;
+            if opts.write {
+                verb(&["scene-check", "--write"])?;
+            } else {
+                verb(&["scene-check"])?;
+            }
             verb(&["starter-check"])?;
             fs::remove_dir_all("build/ci_gm_smoke").map_err(|e| format!("remove build/ci_gm_smoke: {e}"))
         }
@@ -516,19 +622,18 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             append_step_summary(&report)?;
             let coverage = kit_coverage(&report);
             fs::write("build/kit-coverage.md", &coverage).map_err(|e| e.to_string())?;
-            let doc = fs::read_to_string("docs/verification.md").map_err(|e| e.to_string())?;
-            same_text("docs/verification.md kit-coverage block", &documented_coverage(&doc)?, "build/kit-coverage.md", &coverage)
+            check_pinned_kit_coverage("docs/verification.md", &coverage, opts.write)
         }
         "mesen-route" => verb(&["route", "mesen-gate", "--mesen", m]),
         "readme-captures" => {
             let run = RunDirectory::create(&std::env::temp_dir())?;
             let out = run.0.join("readme");
             verb(&["captures", "readme", "--out", &out.display().to_string()])?;
-            same_tree(Path::new(crate::readme_captures::DIR), &out)?;
+            check_pinned_tree("docs/captures/readme", &out, opts.write)?;
             crate::readme_captures::check_committed(Path::new("."))
         }
         "docs-links" => verb(&["docs-links"]),
-        "specialty" => specialty(if no_mesen { None } else { Some(m) }),
+        "specialty" => specialty(if no_mesen { None } else { Some(m) }, opts.write),
         other => Err(format!("unknown ci stage {other}")),
     }
 }
@@ -982,14 +1087,208 @@ pub(crate) fn same_tree(expected: &Path, actual: &Path) -> Result<(), String> {
     ))
 }
 
-fn same_json(expected: &str, actual: &Path) -> Result<(), String> {
-    same_file(Path::new(expected), actual)
+fn replace_documented_coverage(doc: &str, coverage: &str) -> Result<String, String> {
+    let begin = "<!-- kit-coverage-begin -->";
+    let end = "<!-- kit-coverage-end -->";
+    let mut out = String::with_capacity(doc.len() + coverage.len());
+    let mut inside = false;
+    let mut found = false;
+    for line in doc.split_inclusive('\n') {
+        if line.contains(begin) {
+            out.push_str(line);
+            let eol = if line.ends_with("\r\n") { "\r\n" } else { "\n" };
+            for cov_line in coverage.lines() {
+                out.push_str(cov_line);
+                out.push_str(eol);
+            }
+            inside = true;
+            found = true;
+            continue;
+        }
+        if line.contains(end) {
+            inside = false;
+            out.push_str(line);
+            continue;
+        }
+        if !inside {
+            out.push_str(line);
+        }
+    }
+    if found && !inside {
+        Ok(out)
+    } else {
+        Err("docs/verification.md has no balanced kit-coverage block".into())
+    }
+}
+
+fn diff_json_values(
+    key: Option<&str>,
+    expected: &serde_json::Value,
+    actual: &serde_json::Value,
+    prov: &mut BTreeMap<String, usize>,
+    content: &mut usize,
+) {
+    if expected == actual {
+        return;
+    }
+    match (expected, actual) {
+        (serde_json::Value::Object(a), serde_json::Value::Object(b)) => {
+            for (k, av) in a {
+                match b.get(k) {
+                    Some(bv) => diff_json_values(Some(k), av, bv, prov, content),
+                    None => *content += 1,
+                }
+            }
+            for k in b.keys() {
+                if !a.contains_key(k) {
+                    *content += 1;
+                }
+            }
+        }
+        (serde_json::Value::Array(a), serde_json::Value::Array(b)) if a.len() == b.len() => {
+            for (av, bv) in a.iter().zip(b) {
+                diff_json_values(key, av, bv, prov, content);
+            }
+        }
+        _ => {
+            if let Some(k) = key
+                && PROVENANCE_KEYS.contains(&k)
+            {
+                *prov.entry(k.to_string()).or_insert(0) += 1;
+            } else {
+                *content += 1;
+            }
+        }
+    }
+}
+
+fn classify_json_diff(expected_bytes: &[u8], actual_bytes: &[u8]) -> Option<String> {
+    let expected: serde_json::Value = serde_json::from_slice(expected_bytes).ok()?;
+    let actual: serde_json::Value = serde_json::from_slice(actual_bytes).ok()?;
+    let mut prov = BTreeMap::new();
+    let mut content = 0usize;
+    diff_json_values(None, &expected, &actual, &mut prov, &mut content);
+    if content == 0 && prov.is_empty() {
+        return Some("formatting only: parsed JSON values are identical".into());
+    }
+    if content == 0 {
+        let total: usize = prov.values().sum();
+        let keys: Vec<&str> = prov.keys().map(String::as_str).collect();
+        return Some(format!(
+            "provenance only: content equal; only {} changed in {} {}",
+            keys.join(", "),
+            total,
+            if total == 1 { "entry" } else { "entries" }
+        ));
+    }
+    let prov_total: usize = prov.values().sum();
+    if prov_total == 0 {
+        Some(format!("content changed ({content} field(s) differ)"))
+    } else {
+        Some(format!(
+            "content changed ({content} content field(s), {prov_total} provenance field(s) differ)"
+        ))
+    }
+}
+
+fn sync_file(dest: &Path, src: &Path) -> Result<(), String> {
+    if let Some(parent) = dest.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    let data = fs::read(src).map_err(|e| format!("{}: {e}", src.display()))?;
+    fs::write(dest, data).map_err(|e| format!("{}: {e}", dest.display()))?;
+    println!("wrote: {}", dest.display());
+    Ok(())
+}
+
+fn sync_tree(dest: &Path, src: &Path) -> Result<(), String> {
+    fs::create_dir_all(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    let src_entries = tree(src)?;
+    let dest_entries = tree(dest)?;
+    for (rel, is_dir) in &src_entries {
+        let target = dest.join(rel);
+        if *is_dir {
+            fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
+        } else {
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+            }
+            let data = fs::read(src.join(rel)).map_err(|e| format!("{}: {e}", rel.display()))?;
+            fs::write(&target, data).map_err(|e| format!("{}: {e}", target.display()))?;
+        }
+    }
+    for (rel, is_dir) in dest_entries.iter().rev() {
+        if !src_entries.iter().any(|(s, sd)| s == rel && sd == is_dir) {
+            let stale = dest.join(rel);
+            if *is_dir {
+                let _ = fs::remove_dir_all(&stale);
+            } else {
+                fs::remove_file(&stale).map_err(|e| format!("{}: {e}", stale.display()))?;
+            }
+        }
+    }
+    println!("wrote tree: {} ({} entries)", dest.display(), src_entries.len());
+    Ok(())
+}
+
+fn check_pinned_json(path: &str, actual: &Path, write: bool) -> Result<(), String> {
+    let command = pinned_command(path, PinnedKind::Json)?;
+    let expected = Path::new(path);
+    if write {
+        return sync_file(expected, actual);
+    }
+    match same_file(expected, actual) {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            let classification = fs::read(expected)
+                .ok()
+                .zip(fs::read(actual).ok())
+                .and_then(|(a, b)| classify_json_diff(&a, &b));
+            match classification {
+                Some(note) => Err(format!("{err}\nclassification: {note}\nto regenerate and review: {command}")),
+                None => Err(format!("{err}\nto regenerate and review: {command}")),
+            }
+        }
+    }
+}
+
+fn check_pinned_file(path: &str, actual: &Path, write: bool) -> Result<(), String> {
+    let command = pinned_command(path, PinnedKind::File)?;
+    let expected = Path::new(path);
+    if write {
+        return sync_file(expected, actual);
+    }
+    same_file(expected, actual).map_err(|err| format!("{err}\nto regenerate and review: {command}"))
+}
+
+fn check_pinned_tree(path: &str, actual: &Path, write: bool) -> Result<(), String> {
+    let command = pinned_command(path, PinnedKind::Tree)?;
+    let expected = Path::new(path);
+    if write {
+        return sync_tree(expected, actual);
+    }
+    same_tree(expected, actual).map_err(|err| format!("{err}\nto regenerate and review: {command}"))
+}
+
+fn check_pinned_kit_coverage(path: &str, coverage: &str, write: bool) -> Result<(), String> {
+    let command = pinned_command(path, PinnedKind::MarkdownBlock)?;
+    let doc = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    if write {
+        let updated = replace_documented_coverage(&doc, coverage)?;
+        fs::write(path, updated).map_err(|e| format!("{path}: {e}"))?;
+        println!("wrote: {path} (kit-coverage block)");
+        return Ok(());
+    }
+    same_text("docs/verification.md kit-coverage block", &documented_coverage(&doc)?, "build/kit-coverage.md", coverage)
+        .map_err(|err| format!("{err}\nto regenerate and review: {command}"))
 }
 
 /// The specialty step: train the picture decoder and fetch the pinned CMUdict,
 /// rebuild the specialty cartridges, replay them in the Rust console against the
 /// committed receipts and galleries, and (with MesenCE) replay them independently.
-fn specialty(mesen: Option<&str>) -> Result<(), String> {
+fn specialty(mesen: Option<&str>, write: bool) -> Result<(), String> {
     let run = RunDirectory::create(&std::env::temp_dir())?;
     let w = |name: &str| run.0.join(name).display().to_string();
     let replay = |args: &[&str]| -> Result<(), String> {
@@ -1008,30 +1307,31 @@ fn specialty(mesen: Option<&str>) -> Result<(), String> {
     verb(&["build", "--target", "imagine", "--image-model", &decoder, "--out-dir", "build", "--force"])?;
     capture(&["console-bench", "imagine", &decoder, &w("gallery")], &run.0.join("pixels.json"))?;
     capture(&["imagine", "grade", &drawings, &decoder], &run.0.join("grade.json"))?;
-    same_json("docs/imagine-pixels.json", &run.0.join("pixels.json"))?;
-    same_json("docs/imagine-grade.json", &run.0.join("grade.json"))?;
+    check_pinned_json("docs/imagine-pixels.json", &run.0.join("pixels.json"), write)?;
+    check_pinned_json("docs/imagine-grade.json", &run.0.join("grade.json"), write)?;
     capture(&["raster-controls", &drawings], &run.0.join("stroke-controls.json"))?;
-    same_json("docs/stroke-controls.json", &run.0.join("stroke-controls.json"))?;
-    same_tree(Path::new("docs/captures/imagine"), &run.0.join("gallery"))?;
+    check_pinned_json("docs/stroke-controls.json", &run.0.join("stroke-controls.json"), write)?;
+    check_pinned_tree("docs/captures/imagine", &run.0.join("gallery"), write)?;
     capture(&["console-bench", "companion-imagine", &decoder, &w("companion")], &run.0.join("companion.json"))?;
-    same_json("docs/companion-imagine.json", &run.0.join("companion.json"))?;
-    same_tree(Path::new("docs/captures/companion/imagine"), &run.0.join("companion"))?;
+    check_pinned_json("docs/companion-imagine.json", &run.0.join("companion.json"), write)?;
+    check_pinned_tree("docs/captures/companion/imagine", &run.0.join("companion"), write)?;
     verb(&["save", "check", "imagine"])?;
     replay(&["mesen-imagine", &decoder])?;
     fetch_pinned(CMUDICT_URL, Path::new(&dict), CMUDICT_BYTES, crate::voice_model::DIGEST, 90)?;
     capture(&["eval-transfer", &drawings, &decoder, &dict, &w("transfer-gallery")], &run.0.join("transfer.json"))?;
-    same_json("docs/transfer.json", &run.0.join("transfer.json"))?;
-    same_tree(Path::new("docs/captures/transfer"), &run.0.join("transfer-gallery"))?;
+    check_pinned_json("docs/transfer.json", &run.0.join("transfer.json"), write)?;
+    check_pinned_tree("docs/captures/transfer", &run.0.join("transfer-gallery"), write)?;
     capture(&["imagine", "refine", &drawings, &refined], &run.0.join("refinement.json"))?;
-    same_json("docs/imagine-refinement.json", &run.0.join("refinement.json"))?;
+    check_pinned_json("docs/imagine-refinement.json", &run.0.join("refinement.json"), write)?;
     verb(&["build", "--target", "imagine", "--image-model", &refined, "--out-dir", "build", "--force"])?;
     capture(&["console-bench", "imagine", &refined, &w("refined-gallery")], &run.0.join("refined-pixels.json"))?;
-    same_json("docs/imagine-refined-pixels.json", &run.0.join("refined-pixels.json"))?;
-    for subject in ["bicycle", "cat", "whale"] {
-        same_file(
-            &Path::new("docs/captures/imagine-refinement").join(format!("{subject}.png")),
-            &run.0.join("refined-gallery").join(format!("{subject}.png")),
-        )?;
+    check_pinned_json("docs/imagine-refined-pixels.json", &run.0.join("refined-pixels.json"), write)?;
+    for (pinned, subject) in [
+        ("docs/captures/imagine-refinement/bicycle.png", "bicycle"),
+        ("docs/captures/imagine-refinement/cat.png", "cat"),
+        ("docs/captures/imagine-refinement/whale.png", "whale"),
+    ] {
+        check_pinned_file(pinned, &run.0.join("refined-gallery").join(format!("{subject}.png")), write)?;
     }
     replay(&["mesen-imagine", &refined])?;
 
@@ -1041,39 +1341,39 @@ fn specialty(mesen: Option<&str>) -> Result<(), String> {
     verb(&["imagine", "illustrate", &drawings, &studio])?;
     verb(&["build", "--target", "imagine", "--image-model", &studio, "--out-dir", "build", "--force"])?;
     capture(&["console-bench", "imagine", &studio, &w("studio-gallery")], &run.0.join("studio-pixels.json"))?;
-    same_json("docs/studio-pixels.json", &run.0.join("studio-pixels.json"))?;
-    same_tree(Path::new("docs/captures/studio"), &run.0.join("studio-gallery"))?;
+    check_pinned_json("docs/studio-pixels.json", &run.0.join("studio-pixels.json"), write)?;
+    check_pinned_tree("docs/captures/studio", &run.0.join("studio-gallery"), write)?;
     capture(&["imagine", "grade", &drawings, &studio], &run.0.join("studio-grade.json"))?;
-    same_json("docs/studio-grade.json", &run.0.join("studio-grade.json"))?;
+    check_pinned_json("docs/studio-grade.json", &run.0.join("studio-grade.json"), write)?;
     capture(&["console-bench", "companion-imagine", &studio, &w("studio-nib")], &run.0.join("studio-nib.json"))?;
-    same_json("docs/studio-nib.json", &run.0.join("studio-nib.json"))?;
-    same_tree(Path::new("docs/captures/companion/studio"), &run.0.join("studio-nib"))?;
+    check_pinned_json("docs/studio-nib.json", &run.0.join("studio-nib.json"), write)?;
+    check_pinned_tree("docs/captures/companion/studio", &run.0.join("studio-nib"), write)?;
     verb(&["save", "check", "imagine"])?;
     replay(&["mesen-imagine", &studio])?;
 
     capture(&["voice-study", &dict], &run.0.join("study.json"))?;
-    same_json("docs/voice-study.json", &run.0.join("study.json"))?;
+    check_pinned_json("docs/voice-study.json", &run.0.join("study.json"), write)?;
     verb(&["build", "--target", "voice-booth", "--voice-dictionary", &dict, "--out-dir", "build", "--force"])?;
     capture(&["console-bench", "voice", &dict, &w("voice-gallery")], &run.0.join("replay.json"))?;
-    same_json("docs/voice-booth-replay.json", &run.0.join("replay.json"))?;
-    same_tree(Path::new("docs/captures/voice-booth"), &run.0.join("voice-gallery"))?;
+    check_pinned_json("docs/voice-booth-replay.json", &run.0.join("replay.json"), write)?;
+    check_pinned_tree("docs/captures/voice-booth", &run.0.join("voice-gallery"), write)?;
     replay(&["mesen-booth", &dict])?;
 
     verb(&["build", "--target", "game-image", "--image-model", &decoder, "--out-dir", "build", "--force"])?;
     verb(&["build", "--target", "game-speech", "--voice-dictionary", &dict, "--out-dir", "build", "--force"])?;
     capture(&["console-bench", "game-image", &decoder, &w("game-gallery")], &run.0.join("game-image.json"))?;
     capture(&["console-bench", "game-speech", &dict, &w("game-gallery")], &run.0.join("game-speech.json"))?;
-    same_json("docs/game-image-replay.json", &run.0.join("game-image.json"))?;
-    same_json("docs/game-speech-replay.json", &run.0.join("game-speech.json"))?;
-    same_tree(Path::new("docs/captures/game-components"), &run.0.join("game-gallery"))?;
+    check_pinned_json("docs/game-image-replay.json", &run.0.join("game-image.json"), write)?;
+    check_pinned_json("docs/game-speech-replay.json", &run.0.join("game-speech.json"), write)?;
+    check_pinned_tree("docs/captures/game-components", &run.0.join("game-gallery"), write)?;
     replay(&["mesen-game-components", &decoder, &dict])?;
     verb(&["build", "--target", "game-image", "--image-model", &studio, "--out-dir", "build", "--force"])?;
     capture(&["console-bench", "game-image", &studio, &w("prints")], &run.0.join("prints.json"))?;
-    same_json("docs/studio-prints.json", &run.0.join("prints.json"))?;
-    same_tree(Path::new("docs/captures/studio-prints"), &run.0.join("prints"))?;
+    check_pinned_json("docs/studio-prints.json", &run.0.join("prints.json"), write)?;
+    check_pinned_tree("docs/captures/studio-prints", &run.0.join("prints"), write)?;
     capture(&["console-bench", "tiles", &w("tile-gallery")], &run.0.join("tile-study.json"))?;
-    same_json("docs/captures/tile-study/report.json", &run.0.join("tile-study.json"))?;
-    same_tree(Path::new("docs/captures/tile-study"), &run.0.join("tile-gallery"))
+    check_pinned_json("docs/captures/tile-study/report.json", &run.0.join("tile-study.json"), write)?;
+    check_pinned_tree("docs/captures/tile-study", &run.0.join("tile-gallery"), write)
 }
 
 #[cfg(test)]
@@ -1203,5 +1503,107 @@ mod tests {
             let arm = [format!("\"{name}\" =>"), format!("\"{name}\" |"), format!("| \"{name}\"")];
             assert!(arm.iter().any(|a| source.contains(a.as_str())), "{name} has no runner");
         }
+    }
+
+    #[test]
+    fn every_pinned_output_is_registered_unique_and_present() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut paths = Vec::new();
+        for entry in PINNED_OUTPUTS {
+            assert!(
+                STAGES.iter().any(|s| s.name == entry.stage),
+                "unknown stage {} for {}",
+                entry.stage,
+                entry.path
+            );
+            assert!(
+                entry.command.contains("--write"),
+                "pinned output {} command lacks --write: {}",
+                entry.path,
+                entry.command
+            );
+            let full = root.join(entry.path);
+            match entry.kind {
+                PinnedKind::Tree => assert!(full.is_dir(), "missing pinned dir {}", entry.path),
+                PinnedKind::Json | PinnedKind::File | PinnedKind::MarkdownBlock => {
+                    assert!(full.is_file(), "missing pinned file {}", entry.path)
+                }
+            }
+            paths.push(entry.path);
+        }
+        let mut sorted = paths.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), paths.len(), "duplicate pinned output path");
+
+        // Every check_pinned_* call site in ci.rs must reference a registered path.
+        let source = include_str!("ci.rs");
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        for (marker, kind) in [
+            ("check_pinned_json(\"", PinnedKind::Json),
+            ("check_pinned_tree(\"", PinnedKind::Tree),
+            ("check_pinned_kit_coverage(\"", PinnedKind::MarkdownBlock),
+        ] {
+            for part in code.split(marker).skip(1) {
+                let path = part.split('"').next().unwrap();
+                assert!(
+                    pinned_command(path, kind).is_ok(),
+                    "unregistered path in {marker}: {path}"
+                );
+            }
+        }
+        assert!(
+            !code.contains("same_json("),
+            "bare same_json call remains in ci.rs"
+        );
+    }
+
+    #[test]
+    fn json_diff_separates_provenance_drift_from_content_changes() {
+        let base = br#"{"carts":[{"rom":"a","rom_sha256":"1111","tokens":[1,2]},{"rom":"b","rom_sha256":"2222","tokens":[3,4]}],"packed_tables_sha256":"aaaa"}"#;
+        let prov_only = br#"{"carts":[{"rom":"a","rom_sha256":"9999","tokens":[1,2]},{"rom":"b","rom_sha256":"8888","tokens":[3,4]}],"packed_tables_sha256":"aaaa"}"#;
+        let msg = classify_json_diff(base, prov_only).unwrap();
+        assert!(
+            msg.contains("provenance only") && msg.contains("rom_sha256") && msg.contains("2 entries"),
+            "{msg}"
+        );
+
+        let pixel_change = br#"{"cases":[{"pixels_sha256":"1111"}],"rom_sha256":"aaaa"}"#;
+        let pixel_diff = br#"{"cases":[{"pixels_sha256":"2222"}],"rom_sha256":"bbbb"}"#;
+        let msg2 = classify_json_diff(pixel_change, pixel_diff).unwrap();
+        assert!(
+            msg2.contains("content changed") && msg2.contains("1 content field(s)"),
+            "{msg2}"
+        );
+    }
+
+    #[test]
+    fn write_mode_refuses_ci_and_syncs_files_trees_and_coverage() {
+        assert!(check_write_allowed(true, true, Some("kit")).unwrap_err().contains("GITHUB_ACTIONS"));
+        assert!(check_write_allowed(true, false, Some("rust")).unwrap_err().contains("no pinned outputs"));
+        assert!(check_write_allowed(true, false, Some("kit")).is_ok());
+
+        let run = RunDirectory::create(&std::env::temp_dir()).unwrap();
+        let src_file = run.0.join("src.json");
+        let dst_file = run.0.join("nested/dst.json");
+        fs::write(&src_file, b"{\"ok\":true}\n").unwrap();
+        sync_file(&dst_file, &src_file).unwrap();
+        assert_eq!(fs::read(&dst_file).unwrap(), b"{\"ok\":true}\n");
+
+        let src_tree = run.0.join("src_tree");
+        let dst_tree = run.0.join("dst_tree");
+        fs::create_dir_all(src_tree.join("sub")).unwrap();
+        fs::write(src_tree.join("sub/fresh.png"), [9, 8, 7]).unwrap();
+        fs::create_dir_all(dst_tree.join("old_dir")).unwrap();
+        fs::write(dst_tree.join("old_dir/stale.png"), [1]).unwrap();
+        sync_tree(&dst_tree, &src_tree).unwrap();
+        assert!(same_tree(&dst_tree, &src_tree).is_ok());
+
+        let doc = "head\n<!-- kit-coverage-begin -->\n| old | x |\n<!-- kit-coverage-end -->\ntail\n";
+        let updated = replace_documented_coverage(doc, "| new | y |\n").unwrap();
+        assert_eq!(
+            updated,
+            "head\n<!-- kit-coverage-begin -->\n| new | y |\n<!-- kit-coverage-end -->\ntail\n"
+        );
     }
 }

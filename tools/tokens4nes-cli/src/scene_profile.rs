@@ -105,7 +105,7 @@ fn check_pressure(setup: u64, cell: u64) -> Result<(), String> {
 }
 
 /// Render player-sized samples directly from the final PPU output.
-fn game_gallery(root: &Path) -> Result<(), String> {
+fn game_gallery(root: &Path, write: bool) -> Result<(), String> {
     use crate::nes_emu::PadSession;
     let output = root.join("build/game-art");
     let mut gallery_rows = Vec::new();
@@ -156,22 +156,122 @@ fn game_gallery(root: &Path) -> Result<(), String> {
         let name = format!("{cart}.png");
         gallery_rows.push(format!("| [{cart}](captures/readme/4x/gallery/game-art/{name}) | {end} | {used} | `{}` |",sha256_hex(&rom)));
         fs::write(output.join(&name), &screen).map_err(|e| e.to_string())?;
-        let published = fs::read(root.join("docs/captures/game-art").join(&name))
-            .map_err(|e| format!("cannot read published {name}: {e}"))?;
-        if screen != published {
-            return Err(format!("{cart} differs from its published frame; inspect build/game-art/{name}"));
+        let published_path = root.join("docs/captures/game-art").join(&name);
+        if write {
+            if let Some(parent) = published_path.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            fs::write(&published_path, &screen).map_err(|e| e.to_string())?;
+            println!("wrote: docs/captures/game-art/{name}");
+        } else {
+            let published = fs::read(&published_path)
+                .map_err(|e| format!("cannot read published {name}: {e}"))?;
+            if screen != published {
+                return Err(format!(
+                    "{cart} differs from its published frame; inspect build/game-art/{name}\ncontent changed: frame pixels differ\nto regenerate and review: cargo t4n scene-check --write"
+                ));
+            }
         }
     }
-    let gallery = fs::read_to_string(root.join("docs/captures.md")).map_err(|e| e.to_string())?;
-    let rows: Vec<_> = gallery.lines().filter(|l| l.starts_with("| [") && l.contains("](captures/readme/4x/gallery/game-art/")).collect();
+    let captures_md = root.join("docs/captures.md");
+    let gallery = fs::read_to_string(&captures_md).map_err(|e| e.to_string())?;
+    let rows: Vec<_> = gallery.lines().filter(|l| is_game_art_row(l)).collect();
     if rows != gallery_rows {
-        return Err(format!("game art provenance differs from the measured gallery:\n{}",gallery_rows.join("\n")));
+        if write {
+            let updated = replace_game_art_rows(&gallery, &gallery_rows)?;
+            fs::write(&captures_md, updated).map_err(|e| e.to_string())?;
+            println!("wrote: docs/captures.md (game-art provenance rows)");
+        } else {
+            let summary = classify_game_art_rows(&rows, &gallery_rows);
+            return Err(format!(
+                "game art provenance differs from the measured gallery ({summary}):\n{}\nto regenerate and review: cargo t4n scene-check --write",
+                gallery_rows.join("\n")
+            ));
+        }
     }
     Ok(())
 }
 
-pub fn run(root: &Path) -> Result<(), String> {
-    game_gallery(root)?;
+fn is_game_art_row(line: &str) -> bool {
+    line.starts_with("| [") && line.contains("](captures/readme/4x/gallery/game-art/")
+}
+
+fn row_prefix_without_digest(row: &str) -> Option<&str> {
+    let cols: Vec<&str> = row.split('|').collect();
+    if cols.len() >= 5 {
+        let end = row.rfind('|')?;
+        let prev = row[..end].rfind('|')?;
+        Some(row[..prev].trim())
+    } else {
+        None
+    }
+}
+
+fn classify_game_art_rows(committed: &[&str], measured: &[String]) -> String {
+    if committed.len() != measured.len() {
+        return format!(
+            "content changed: row count differs ({} committed vs {} measured)",
+            committed.len(),
+            measured.len()
+        );
+    }
+    let mut digest_only = 0usize;
+    let mut content_changed = 0usize;
+    for (&old, new) in committed.iter().zip(measured) {
+        if old == new {
+            continue;
+        }
+        if row_prefix_without_digest(old) == row_prefix_without_digest(new) {
+            digest_only += 1;
+        } else {
+            content_changed += 1;
+        }
+    }
+    if content_changed == 0 && digest_only > 0 {
+        format!(
+            "provenance only: all {} frames match; only rom_sha256 changed in {digest_only} row(s)",
+            measured.len()
+        )
+    } else {
+        format!("content changed in {content_changed} row(s), rom_sha256 changed in {digest_only} row(s)")
+    }
+}
+
+fn replace_game_art_rows(doc: &str, measured: &[String]) -> Result<String, String> {
+    let mut out = String::with_capacity(doc.len() + 256);
+    let mut replaced = false;
+    let mut in_block = false;
+    for line in doc.split_inclusive('\n') {
+        let bare = line.trim_end_matches(['\r', '\n']);
+        let eol = &line[bare.len()..];
+        if is_game_art_row(bare) {
+            if !replaced {
+                let line_ending = if eol.is_empty() { "\n" } else { eol };
+                for row in measured {
+                    out.push_str(row);
+                    out.push_str(line_ending);
+                }
+                replaced = true;
+            }
+            in_block = true;
+        } else {
+            if in_block {
+                in_block = false;
+            }
+            out.push_str(line);
+        }
+    }
+    if !replaced {
+        return Err("docs/captures.md has no game-art provenance rows to update".into());
+    }
+    Ok(out)
+}
+
+pub fn run(root: &Path, write: bool) -> Result<(), String> {
+    if write && std::env::var_os("GITHUB_ACTIONS").is_some() {
+        return Err("scene-check --write is not allowed in CI (GITHUB_ACTIONS is set)".into());
+    }
+    game_gallery(root, write)?;
     let (setup, cell) = crate::t0::span_costs(root)?;
     check_pressure(setup, cell)?;
     println!("sim65 page-local span setup {setup} cycles, {cell} cycles per cell");
@@ -290,4 +390,46 @@ pub fn run(root: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn game_art_row_diff_separates_provenance_from_content() {
+        let old = [
+            "| [low_water_sxrom](captures/readme/4x/gallery/game-art/low_water_sxrom.png) | 260 | 10 | `aaaa` |",
+            "| [museum_sxrom](captures/readme/4x/gallery/game-art/museum_sxrom.png) | 248 | 8 | `bbbb` |",
+        ];
+        let digest_change = vec![
+            "| [low_water_sxrom](captures/readme/4x/gallery/game-art/low_water_sxrom.png) | 260 | 10 | `cccc` |".into(),
+            old[1].into(),
+        ];
+        let summary = classify_game_art_rows(&old, &digest_change);
+        assert!(
+            summary.contains("provenance only") && summary.contains("1 row(s)"),
+            "{summary}"
+        );
+
+        let content_change = vec![
+            "| [low_water_sxrom](captures/readme/4x/gallery/game-art/low_water_sxrom.png) | 260 | 11 | `cccc` |".into(),
+            old[1].into(),
+        ];
+        let summary2 = classify_game_art_rows(&old, &content_change);
+        assert!(summary2.contains("content changed in 1 row(s)"), "{summary2}");
+    }
+
+    #[test]
+    fn replace_game_art_rows_updates_only_provenance_lines() {
+        let doc = "# Captures\n\n| Build | Frame | Colors | ROM |\n| --- | --- | --- | --- |\n| [low_water_sxrom](captures/readme/4x/gallery/game-art/low_water_sxrom.png) | 260 | 10 | `old1` |\n| [museum_sxrom](captures/readme/4x/gallery/game-art/museum_sxrom.png) | 248 | 8 | `old2` |\n\nFooter.\n";
+        let fresh = vec![
+            "| [low_water_sxrom](captures/readme/4x/gallery/game-art/low_water_sxrom.png) | 260 | 10 | `new1` |".into(),
+            "| [museum_sxrom](captures/readme/4x/gallery/game-art/museum_sxrom.png) | 248 | 8 | `new2` |".into(),
+        ];
+        let updated = replace_game_art_rows(doc, &fresh).unwrap();
+        assert!(updated.contains("`new1`") && updated.contains("`new2`"));
+        assert!(!updated.contains("`old1`") && updated.ends_with("\n\nFooter.\n"));
+        assert!(replace_game_art_rows("# Empty\n", &fresh).is_err());
+    }
 }
