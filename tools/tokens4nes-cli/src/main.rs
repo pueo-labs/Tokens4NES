@@ -67,6 +67,7 @@ mod scene_profile;
 mod ternary;
 mod t0;
 mod tas;
+mod typing_prefill;
 mod verify;
 mod vocab_early_stop;
 mod voice_checks;
@@ -104,6 +105,8 @@ DEVELOPER VERBS:
                      intermission-club | intermission-club-mmc5 | low-water | low-water-mmc5 | nowhere-am | turtle | turtle-mmc5 |
                      pulse-deck | second-shift | pi-harness
   prefix-check  Verify stock and baked signal-chat and low-water after build-all
+  typing-prefill-check [--json]
+            Verify typing-time incremental prompt prefill, pause speculation, and staggered reveal (#146)
   foundry   prepare | smoke-export | eval | train-check
             verify-run <run-dir> <corpus.jsonl> <tokenizer> [--card | --check <receipt.json>]
             train --corpus <jsonl> --out <new-dir> [--warm-start <stock>] [--seed N]
@@ -1302,6 +1305,10 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "pack" => cmd_pack(&args[1..]),
         "convert" => cmd_convert(&args[1..]),
         "prefix-check" => prefix::check(),
+        "typing-prefill-check" => {
+            let emit_json = args[1..].iter().any(|a| a == "--json");
+            typing_prefill::check(&PathBuf::from("."), emit_json).map(|_| ())
+        }
         "build" => cmd_build(&args[1..]),
         "foundry" => cmd_foundry(&args[1..]),
         "audit" => {

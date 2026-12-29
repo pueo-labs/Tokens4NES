@@ -1823,6 +1823,33 @@ impl PadSession {
     pub fn max_nmi_cycles(&self) -> (u64, u32) {
         (self.0.max_nmi_cyc, self.0.max_nmi_frame)
     }
+    pub fn nametable(&self) -> &[u8; 2048] {
+        &self.0.nametable
+    }
+    pub fn tokens(&self) -> &[EmittedToken] {
+        &self.0.tokens
+    }
+    pub fn clear_tokens(&mut self) {
+        self.0.tokens.clear();
+    }
+    pub fn advance_preserving_tokens(&mut self, mask: u8, frames: u32) -> Result<(), String> {
+        let end = self
+            .frame()
+            .checked_add(frames)
+            .ok_or("session frame overflow")?;
+        self.0.pad_state = mask;
+        while self.frame() < end && !self.0.done {
+            self.0.step_cpu();
+        }
+        self.release();
+        if let Some(reason) = &self.0.fail_msg {
+            return Err(reason.clone());
+        }
+        if self.frame() < end {
+            return Err("cartridge stopped".into());
+        }
+        Ok(())
+    }
     pub fn screen(&self) -> Result<Vec<u8>, String> {
         png_rgb24::<1>(&self.pixels())
     }
