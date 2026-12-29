@@ -1,8 +1,28 @@
 //! Standalone NES cartridge experiment. The stock inference path is untouched.
-use crate::nes_emu::{run_nes_rom, RunConfig};
+use crate::nes_emu::{RunConfig, run_nes_rom};
 use std::{fmt::Write, fs, path::Path, process::Command};
 
-const ROWS: usize = 512;
+const HEAD_ROWS: usize = 512;
+
+#[derive(Clone, Copy)]
+struct PanelSpec {
+    rows: usize,
+    width: usize,
+    group: usize,
+    mmc5: bool,
+    lookup: bool,
+    group_major: bool,
+    measure_phases: bool,
+}
+
+#[derive(Clone, Copy)]
+struct PanelResult {
+    weight_bytes: usize,
+    bank_changes: usize,
+    total_cycles: u64,
+    build_cycles: u64,
+    dot_cycles: u64,
+}
 
 fn assemble(command: &mut Command) -> Result<(), String> {
     let output = command.output().map_err(|e| e.to_string())?;
@@ -12,24 +32,47 @@ fn assemble(command: &mut Command) -> Result<(), String> {
     Ok(())
 }
 
-fn panel(
-    root: &Path,
-    width: usize,
-    group: usize,
-    mmc5: bool,
-    lookup: bool,
-    mesen: Option<&Path>,
-) -> Result<(usize, usize, u64), String> {
+fn encode_group(chunk: &[i8], group: usize) -> u8 {
+    if group == 1 {
+        chunk[0] as u8
+    } else {
+        chunk.iter().rev().fold(0u8, |acc, &w| {
+            acc * 3
+                + match w {
+                    -1 => 2,
+                    0 => 0,
+                    _ => 1,
+                }
+        })
+    }
+}
+
+fn panel(root: &Path, spec: PanelSpec, mesen: Option<&Path>) -> Result<PanelResult, String> {
+    let PanelSpec {
+        rows,
+        width,
+        group,
+        mmc5,
+        lookup,
+        group_major,
+        measure_phases,
+    } = spec;
     let mapper = if mmc5 { "mmc5" } else { "sxrom" };
-    let mode = if lookup { "lookup" } else { "direct" };
+    let mode = if group_major {
+        "group-major"
+    } else if lookup {
+        "lookup"
+    } else {
+        "direct"
+    };
     let scratch = crate::run_directory::RunDirectory::create(&root.join("build"))?;
     let dir = &scratch.0;
     let x: Vec<i8> = (0..width).map(|i| (i * 41 + 128) as i8).collect();
     let stride = width.div_ceil(group);
-    let mut packed = Vec::new();
-    let mut expected = Vec::new();
+    let mut row_codes = Vec::with_capacity(rows * stride);
+    let mut expected = Vec::with_capacity(rows * 2);
     let mut rng = 0x4b7a_50c1u32;
-    for row in 0..ROWS {
+    for row in 0..rows {
         let weights: Vec<i8> = (0..width)
             .map(|_| {
                 rng ^= rng << 13;
@@ -50,32 +93,64 @@ fn panel(
             .sum();
         expected.extend(dot.to_le_bytes());
         for chunk in weights.chunks(group) {
-            let encoded = if group == 1 {
-                chunk[0] as u8
-            } else {
-                chunk.iter().rev().fold(0u8, |acc, &w| {
-                    acc * 3
-                        + match w {
-                            -1 => 2,
-                            0 => 0,
-                            _ => 1,
-                        }
-                })
-            };
-            packed.push(encoded);
+            row_codes.push(encode_group(chunk, group));
         }
     }
+
+    let (packed, bank_count, per_bank, last, chunk_rows, chunk_count, chunk_bytes) = if group_major
+    {
+        let chunk_rows = rows.min(256);
+        if !rows.is_multiple_of(chunk_rows) {
+            return Err(format!("group-major rows {rows} must divide evenly into chunks"));
+        }
+        let chunk_count = rows / chunk_rows;
+        let chunk_bytes = stride * chunk_rows;
+        if chunk_bytes > 16384 {
+            return Err(format!("chunk {chunk_bytes} bytes exceeds 16 KiB bank"));
+        }
+        let mut gm = Vec::with_capacity(rows * stride);
+        for chunk in 0..chunk_count {
+            let base = chunk * chunk_rows;
+            for g in 0..stride {
+                for r in 0..chunk_rows {
+                    gm.push(row_codes[(base + r) * stride + g]);
+                }
+            }
+        }
+        let chunks_per_bank = 16384 / chunk_bytes;
+        let bank_count = chunk_count.div_ceil(chunks_per_bank);
+        (
+            gm,
+            bank_count,
+            chunk_rows,
+            chunk_rows,
+            chunk_rows,
+            chunk_count,
+            chunk_bytes,
+        )
+    } else {
+        let per_bank = 16384 / stride;
+        let bank_count = rows.div_ceil(per_bank);
+        let last = rows - (bank_count - 1) * per_bank;
+        (row_codes, bank_count, per_bank, last, 0, 0, 0)
+    };
+
+    let act_len = if lookup { stride * group } else { width };
+    let mut act_padded = x.clone();
+    act_padded.resize(act_len, 0);
+
     let save =
         |name: &str, bytes: &[u8]| fs::write(dir.join(name), bytes).map_err(|e| e.to_string());
     fs::create_dir(dir.join("tables")).map_err(|e| e.to_string())?;
     save("tables/weights.bin", &packed)?;
     save(
         "tables/activation.bin",
-        &x.iter().map(|&v| v as u8).collect::<Vec<_>>(),
+        &act_padded.iter().map(|&v| v as u8).collect::<Vec<_>>(),
     )?;
     save(
         "tables/sign.bin",
-        &x.iter()
+        &act_padded
+            .iter()
             .map(|&v| if v < 0 { 255 } else { 0 })
             .collect::<Vec<_>>(),
     )?;
@@ -85,21 +160,39 @@ fn panel(
     save("tables/header.bin", header)?;
     let mut entry =
         String::from(".setcpu \"6502\"\n.segment \"NES2HDR\"\n.incbin \"tables/header.bin\"\n");
-    let per_bank = 16384 / stride;
-    let bank_count = ROWS.div_ceil(per_bank);
-    for bank in 0..bank_count {
-        let first = bank * per_bank;
-        let count = (ROWS - first).min(per_bank);
-        writeln!(
-            entry,
-            ".segment \"BANK{bank:02}\"\n.incbin \"tables/weights.bin\", {}, {}",
-            first * stride,
-            count * stride
-        )
-        .unwrap();
+    if group_major {
+        let chunks_per_bank = 16384 / chunk_bytes;
+        for bank in 0..bank_count {
+            let first_chunk = bank * chunks_per_bank;
+            let count_chunks = (chunk_count - first_chunk).min(chunks_per_bank);
+            writeln!(
+                entry,
+                ".segment \"BANK{bank:02}\"\n.incbin \"tables/weights.bin\", {}, {}",
+                first_chunk * chunk_bytes,
+                count_chunks * chunk_bytes
+            )
+            .unwrap();
+        }
+    } else {
+        for bank in 0..bank_count {
+            let first = bank * per_bank;
+            let count = (rows - first).min(per_bank);
+            writeln!(
+                entry,
+                ".segment \"BANK{bank:02}\"\n.incbin \"tables/weights.bin\", {}, {}",
+                first * stride,
+                count * stride
+            )
+            .unwrap();
+        }
     }
-    let last = ROWS - (bank_count - 1) * per_bank;
-    let body = format!("WIDTH = {width}\nGROUP = {group}\nUSE_LOOKUP = {}\nMMC5_PROFILE = {}\nBANK_COUNT = {bank_count}\nBANK_ROWS = {per_bank}\nLAST_ROWS = {last}\n.include \"src/bench/packed_head.inc\"",u8::from(lookup),u8::from(mmc5));
+    let body = format!(
+        "WIDTH = {width}\nGROUP = {group}\nUSE_LOOKUP = {}\nGROUP_MAJOR = {}\nMEASURE_PHASES = {}\nMMC5_PROFILE = {}\nBANK_COUNT = {bank_count}\nBANK_ROWS = {per_bank}\nLAST_ROWS = {last}\nCHUNK_ROWS = {chunk_rows}\nCHUNK_COUNT = {chunk_count}\nCHUNK_BYTES = {chunk_bytes}\n.include \"src/bench/packed_head.inc\"",
+        u8::from(lookup),
+        u8::from(group_major),
+        u8::from(measure_phases),
+        u8::from(mmc5)
+    );
     for fixed in if mmc5 { &["B"][..] } else { &["A", "B"][..] } {
         writeln!(
             entry,
@@ -144,8 +237,10 @@ fn panel(
         },
     )?;
     if lookup {
-        for (block, values) in x.as_chunks::<4>().0.iter().enumerate() {
-            for code in 0..81usize {
+        let lut_n = if group == 3 { 27usize } else { 81usize };
+        let lut_stride = lut_n * 2;
+        for (block, values) in act_padded.chunks_exact(group).enumerate() {
+            for code in 0..lut_n {
                 let mut digits = code;
                 let sum: i16 = values
                     .iter()
@@ -155,38 +250,118 @@ fn panel(
                         i16::from(value) * [0, 1, -1][digit]
                     })
                     .sum();
-                let offset = 1024 + block * 162 + code;
-                if [r.prg_ram[offset], r.prg_ram[offset + 81]] != sum.to_le_bytes() {
+                let offset = 1024 + block * lut_stride + code;
+                if [r.prg_ram[offset], r.prg_ram[offset + lut_n]] != sum.to_le_bytes() {
                     return Err(format!("wrong native lookup entry {block}/{code}"));
                 }
             }
         }
     }
-    let banks: Vec<_> = r.ram_writes.iter().map(|w| w.2).collect();
+    let banks: Vec<_> = r
+        .ram_writes
+        .iter()
+        .filter(|w| w.1 == 0x47)
+        .map(|w| w.2)
+        .collect();
     if r.cpu_ram[0x4f] != 255
         || r.prg_ram[..expected.len()] != expected
         || banks != (0..bank_count as u8).collect::<Vec<_>>()
     {
-        return Err(format!("{mapper} width {width} group {group}: wrong bank path, completion or row sums ({banks:?})"));
+        return Err(format!(
+            "{mapper} {rows}x{width} group {group} {mode}: wrong bank path, completion or row sums ({banks:?})"
+        ));
     }
-    if let Some(binary) = mesen {
+    let (build_cycles, dot_cycles) = if measure_phases {
+        (r.phase_cycles[1], r.phase_cycles[2])
+    } else {
+        (0, 0)
+    };
+    if let Some(binary) = mesen
+        && rows == HEAD_ROWS
+    {
         crate::mesen::check_packed_head(root, binary, &dir.join("head.nes"), width, false)?;
-        if lookup && width == 172 {
+        if lookup && width == 172 && !group_major && !measure_phases {
             crate::mesen::check_packed_head(root, binary, &dir.join("head.nes"), width, true)?;
         }
     }
-    println!("{mapper} width {width} group {group} {mode}: kernel parity PASS, 512/512 signed accumulators exact, {} weight bytes, {} bank changes, {} reset-through-completion CPU cycles", packed.len(),bank_count-1,r.total_cycles);
-    Ok((packed.len(), bank_count - 1, r.total_cycles))
+    if measure_phases {
+        let cpw = r.total_cycles as f64 / (rows * width) as f64;
+        println!(
+            "{mapper} {rows}x{width} group {group} {mode}: kernel parity PASS ({rows}/{rows} exact), {} B, {} bank changes, build {build_cycles}, dot {dot_cycles}, total {} ({cpw:.2} cyc/w)",
+            packed.len(),
+            bank_count - 1,
+            r.total_cycles,
+        );
+    } else {
+        println!(
+            "{mapper} width {width} group {group} {mode}: kernel parity PASS, {rows}/{rows} signed accumulators exact, {} weight bytes, {} bank changes, {} reset-through-completion CPU cycles",
+            packed.len(),
+            bank_count - 1,
+            r.total_cycles
+        );
+    }
+    Ok(PanelResult {
+        weight_bytes: packed.len(),
+        bank_changes: bank_count - 1,
+        total_cycles: r.total_cycles,
+        build_cycles,
+        dot_cycles,
+    })
+}
+
+fn check_doc_table(doc: &str, tag: &str, actual: &str) -> Result<(), String> {
+    let open = format!("<!-- {tag} -->");
+    let close = format!("<!-- /{tag} -->");
+    let (_, table) = doc
+        .split_once(&open)
+        .ok_or_else(|| format!("missing {tag} table in docs/math.md"))?;
+    let (stored, _) = table
+        .split_once(&close)
+        .ok_or_else(|| format!("unterminated {tag} table in docs/math.md"))?;
+    if stored.trim().lines().skip(2).collect::<Vec<_>>().join("\n") != actual {
+        return Err(format!(
+            "{tag} measurements differ from docs/math.md\n{actual}"
+        ));
+    }
+    Ok(())
 }
 
 pub fn run(root: &Path, mesen: Option<&Path>) -> Result<(), String> {
-    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    let canon = root.canonicalize().map_err(|e| e.to_string())?;
+    let root = match canon.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(stripped) => std::path::PathBuf::from(stripped),
+        None => canon,
+    };
     let mut rows = Vec::new();
     for width in [64, 172] {
         for (group, lookup) in [(1, false), (2, false), (4, false), (4, true), (5, false)] {
-            let (bytes, banks, sx) = panel(&root, width, group, false, lookup, mesen)?;
-            let (mbytes, mbanks, mm) = panel(&root, width, group, true, lookup, mesen)?;
-            if (bytes, banks) != (mbytes, mbanks) {
+            let sx = panel(
+                &root,
+                PanelSpec {
+                    rows: HEAD_ROWS,
+                    width,
+                    group,
+                    mmc5: false,
+                    lookup,
+                    group_major: false,
+                    measure_phases: false,
+                },
+                mesen,
+            )?;
+            let mm = panel(
+                &root,
+                PanelSpec {
+                    rows: HEAD_ROWS,
+                    width,
+                    group,
+                    mmc5: true,
+                    lookup,
+                    group_major: false,
+                    measure_phases: false,
+                },
+                mesen,
+            )?;
+            if (sx.weight_bytes, sx.bank_changes) != (mm.weight_bytes, mm.bank_changes) {
                 return Err("mapper weight layout differs".into());
             }
             let label = if group == 1 {
@@ -198,22 +373,89 @@ pub fn run(root: &Path, mesen: Option<&Path>) -> Result<(), String> {
                 )
             };
             rows.push(format!(
-                "| {width} | {label} | {bytes} | {banks} | {sx} | {mm} |"
+                "| {width} | {label} | {} | {} | {} | {} |",
+                sx.weight_bytes, sx.bank_changes, sx.total_cycles, mm.total_cycles
             ));
         }
     }
-    let doc = fs::read_to_string(root.join("docs/math.md")).map_err(|e| e.to_string())?;
-    let (_, table) = doc
-        .split_once("<!-- packed-head-results -->")
-        .ok_or("missing packed-head table")?;
-    let (stored, _) = table
-        .split_once("<!-- /packed-head-results -->")
-        .ok_or("unterminated packed-head table")?;
-    let actual = rows.join("\n");
-    if stored.trim().lines().skip(2).collect::<Vec<_>>().join("\n") != actual {
-        return Err(format!(
-            "packed-head measurements differ from docs/math.md\n{actual}"
-        ));
+
+    // Issue #149: compare row-major 4-trit, group-major 4-trit, and group-major 3-trit
+    // across 512x64, 512x172, 172x64 (FFN up), and 64x172 (FFN down) on both mappers.
+    let mut gm_rows = Vec::new();
+    for (shape_rows, width) in [(512, 64), (512, 172), (172, 64), (64, 172)] {
+        let mut row_major_sx = 0u64;
+        let mut row_major_mm = 0u64;
+        let mut best_gm_sx = u64::MAX;
+        let mut best_gm_mm = u64::MAX;
+        for (label, group, group_major) in [
+            ("Row-major, 4 trits", 4usize, false),
+            ("Group-major, 4 trits", 4usize, true),
+            ("Group-major, 3 trits", 3usize, true),
+        ] {
+            // Only send the new group-major 512-row ROMs to MesenCE here (row-major 512-row was checked above).
+            let mesen_opt = if group_major { mesen } else { None };
+            let sx = panel(
+                &root,
+                PanelSpec {
+                    rows: shape_rows,
+                    width,
+                    group,
+                    mmc5: false,
+                    lookup: true,
+                    group_major,
+                    measure_phases: true,
+                },
+                mesen_opt,
+            )?;
+            let mm = panel(
+                &root,
+                PanelSpec {
+                    rows: shape_rows,
+                    width,
+                    group,
+                    mmc5: true,
+                    lookup: true,
+                    group_major,
+                    measure_phases: true,
+                },
+                mesen_opt,
+            )?;
+            if (sx.weight_bytes, sx.bank_changes) != (mm.weight_bytes, mm.bank_changes) {
+                return Err("group-major mapper weight layout differs".into());
+            }
+            if !group_major {
+                row_major_sx = sx.total_cycles;
+                row_major_mm = mm.total_cycles;
+            } else {
+                best_gm_sx = best_gm_sx.min(sx.total_cycles);
+                best_gm_mm = best_gm_mm.min(mm.total_cycles);
+            }
+            let cpw_sx = sx.total_cycles as f64 / (shape_rows * width) as f64;
+            let cpw_mm = mm.total_cycles as f64 / (shape_rows * width) as f64;
+            gm_rows.push(format!(
+                "| {shape_rows}x{width} | {label} | {} | {} | {} | {} | {} ({cpw_sx:.2}/w) | {} | {} | {} ({cpw_mm:.2}/w) |",
+                sx.weight_bytes,
+                sx.bank_changes,
+                sx.build_cycles,
+                sx.dot_cycles,
+                sx.total_cycles,
+                mm.build_cycles,
+                mm.dot_cycles,
+                mm.total_cycles,
+            ));
+        }
+        // Issue #149 gate: best group-major layout must be >= 1.5x cheaper at both FFN shapes.
+        if ((shape_rows, width) == (172, 64) || (shape_rows, width) == (64, 172))
+            && (best_gm_sx * 3 > row_major_sx * 2 || best_gm_mm * 3 > row_major_mm * 2)
+        {
+            return Err(format!(
+                "shape {shape_rows}x{width} missed 1.5x speedup gate: SXROM {row_major_sx}->{best_gm_sx}, MMC5 {row_major_mm}->{best_gm_mm}"
+            ));
+        }
     }
+
+    let doc = fs::read_to_string(root.join("docs/math.md")).map_err(|e| e.to_string())?;
+    check_doc_table(&doc, "packed-head-results", &rows.join("\n"))?;
+    check_doc_table(&doc, "ternary-group-major-results", &gm_rows.join("\n"))?;
     Ok(())
 }

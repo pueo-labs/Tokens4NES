@@ -423,6 +423,33 @@ Digits 0, 1 and 2 encode zero, plus one and minus one. The first activation uses
 
 Parity is at kernel level on both mapper ROMs. The Rust NES emulator checks every signed row against a Rust dot product, each visited weight bank, and every entry in each generated lookup table. Counts include reset, mapper setup, building the table, storing results and signaling completion. Lookup is faster on these full synthetic heads. Direct five-trit packing uses the fewest weight bytes. Neither result measures game quality or full-model tokens per second. Run `packed-head-check --mesen /path/to/Mesen` for the independent arithmetic replay and the deliberately wrong last row on both mappers.
 
+### Group-major ternary lookup benchmark (#149)
+
+To price ternary layers at both head (`512x64`, `512x172`) and FFN (`172x64`, `64x172`) shapes without changing the baseline table above, `packed-head-check` also measures unrolled group-major 4-trit (`81` entries, `162` bytes/group) and 3-trit (`27` entries, `54` bytes/group) lookup kernels in [src/bench/ternary_lookup.inc](../src/bench/ternary_lookup.inc) alongside the row-major 4-trit loop, separating LUT build cycles from dot+store cycles through `ZP_PHASE` (`$44`).
+
+Bounds for the group-major layouts: rows are partitioned into chunks of at most 256 (`512` uses two 256-row chunks; `172` and `64` use one chunk), with weights laid out group-major per chunk (`chunk_rows * groups <= 14,848 <= 16,384` bytes per 16 KiB PRG bank). For 3-trit packing, widths `64` and `172` pad the final group with two zero activations (`22` groups = `66` padded inputs, `1,188` B LUT at `$6400..$68A3`; `58` groups = `174` padded inputs, `3,132` B LUT at `$6400..$703B`). Every 3-trit partial sum has magnitude at most `3 * 128 = 384`, every 4-trit partial sum at most `4 * 128 = 512`, and every signed 16-bit row sum stays bounded by `172 * 128 = 22,016 <= 32,767`. Per-row output scaling is excluded from this accumulator-only kernel bench.
+
+<!-- ternary-group-major-results -->
+
+| Shape | Layout | Weight bytes | Bank changes | SXROM build | SXROM dot | SXROM total (cyc/w) | MMC5 build | MMC5 dot | MMC5 total (cyc/w) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512x64 | Row-major, 4 trits | 8192 | 0 | 70406 | 793860 | 864479 (26.38/w) | 70406 | 793860 | 864438 (26.38/w) |
+| 512x64 | Group-major, 4 trits | 8192 | 0 | 70406 | 236154 | 306773 (9.36/w) | 70406 | 236155 | 306733 (9.36/w) |
+| 512x64 | Group-major, 3 trits | 11264 | 0 | 33984 | 313980 | 348177 (10.63/w) | 33984 | 313980 | 348136 (10.62/w) |
+| 512x172 | Row-major, 4 trits | 22016 | 1 | 189203 | 2045348 | 2234764 (25.38/w) | 189351 | 2045262 | 2234785 (25.38/w) |
+| 512x172 | Group-major, 4 trits | 22016 | 1 | 189331 | 600410 | 789954 (8.97/w) | 189307 | 600324 | 789803 (8.97/w) |
+| 512x172 | Group-major, 3 trits | 29696 | 1 | 89672 | 795033 | 884918 (10.05/w) | 89648 | 794947 | 884767 (10.05/w) |
+| 172x64 | Row-major, 4 trits | 2752 | 0 | 70406 | 266721 | 337340 (30.64/w) | 70406 | 266721 | 337299 (30.64/w) |
+| 172x64 | Group-major, 4 trits | 2752 | 0 | 70406 | 80247 | 150866 (13.71/w) | 70406 | 80248 | 150826 (13.70/w) |
+| 172x64 | Group-major, 3 trits | 3784 | 0 | 33984 | 106655 | 140852 (12.80/w) | 33984 | 106655 | 140811 (12.79/w) |
+| 64x172 | Row-major, 4 trits | 2752 | 0 | 189203 | 255592 | 445008 (40.43/w) | 189351 | 255592 | 445115 (40.44/w) |
+| 64x172 | Group-major, 4 trits | 2752 | 0 | 189331 | 75208 | 264752 (24.05/w) | 189307 | 75208 | 264687 (24.04/w) |
+| 64x172 | Group-major, 3 trits | 3712 | 0 | 89672 | 99515 | 189400 (17.21/w) | 89648 | 99515 | 189335 (17.20/w) |
+
+<!-- /ternary-group-major-results -->
+
+On both SXROM and MMC5 (kernel-level parity, Rust NES 2.0 emulator; MesenCE verifies the 512-row builds when `--mesen` is passed), group-major 4-trit cuts total head cost by 2.82x to 2.83x (`8.97` to `9.36` cycles/weight), while group-major 3-trit wins both FFN shapes (`12.80` cycles/weight at `172x64`, 2.40x faster; `17.21` cycles/weight at `64x172`, 2.35x faster) because halving the LUT build outweighs the extra groups when row count is small. Both FFN shapes clear the 1.5x gate in [#149](https://github.com/pueo-labs/Tokens4NES/issues/149).
+
 ## Tin Roof Rally landing policy
 
 Two integer perceptrons predict ordered lane boundaries. Each signed score adds one of three launch contributions and one of three wind contributions. The trained model stores six bytes per boundary. The builder verifies every combination against its physical landing and the controller suite checks all nine native predictions. Each training run checks signed byte addition for all 18 scores before evaluation. The host also fits reversed wind using clamp(launch - (wind - 1), 0, 2) with both inputs in 0 to 2. The unclamped result is between -1 and 3 in either direction. [Training cases and match evidence](tin-roof-rally.md).
