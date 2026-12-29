@@ -18,6 +18,7 @@ mod convert;
 mod corpus_eval;
 mod eval_ablation;
 mod cost_model;
+mod crt_diorama;
 mod evals;
 mod foundry;
 mod holdout;
@@ -152,6 +153,8 @@ VERIFICATION VERBS (100% Rust, zero Python):
   chat-preview <new-dir>    Build and replay the model-off Saga Chat interface study
   captures  readme [--out <dir>]
             Regenerate the README screenshots and manifest.json from build/ ROMs (docs/captures/readme)
+  crt-diorama check | render | session [--scene <name>] [--scale <1..4>] [--out-dir <dir>] [--json]
+            Exploratory host-only CRT diorama around an unchanged verified NES 256x240 frame (#143)
   docs-links  Check every relative link, anchor and image in the project Markdown (no network)
   packed-head-check  Compare signed-byte and packed ternary fixture heads on both mappers
   ternary-cost-check [--json]  Fit group-major ternary op cost on both mappers, check <=2% held-out CV & controls (#149)
@@ -1609,6 +1612,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "music-deadline-check" => music_deadline::check(),
         "g2p-tree-check" => g2p_tree::check(),
         "bell-below" => nes_emu::bell_below::cmd(&args[1..]),
+        "crt-diorama" => crt_diorama::cmd(&PathBuf::from("."), &args[1..]),
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
             starter_checks::run(&root, &model, &tok)

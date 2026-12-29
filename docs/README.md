@@ -59,6 +59,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - Game maker and agent skill: `tokens4nes-cli game-maker` and [its skill](../skills/tokens4nes-game-maker/SKILL.md), described in [the kit guide](kit-guide.md#6-agentic-nes-game-maker-tokens4nes-cli-game-maker--skill).
 - Controller sessions and replays: `tokens4nes-cli player` and the [published sessions](kit-guide.md#replay-the-published-controller-sessions).
 - README screenshots: `cargo t4n captures readme`, recorded in [the capture manifest](captures/readme/manifest.json).
+- Exploratory host-only CRT diorama showcase: `cargo t4n crt-diorama`, described in [the CRT diorama guide](crt-diorama.md).
 - Speedrun and route tools, groundwork for a later stage: observe a ROM, complete it with savestate search, and record and verify tool-assisted movies, with completion rates per method on this repository's cartridges. [Speedrun toolset](speedrun-toolset.md), [movie format](movie-format.md) and [its skill](../skills/tokens4nes-speedrun/SKILL.md).
 
 ## Research
