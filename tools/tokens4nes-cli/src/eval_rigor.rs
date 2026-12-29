@@ -1,10 +1,11 @@
-//! Evaluation rigor verifier (#86):
-//! - Value ladder (V0..V3) claim-wording enforcement
+//! Evaluation rigor verifier (#86, #151):
+//! - Value ladder (V0..V3) claim-wording and V1 beats-control enforcement
 //! - Holm-Bonferroni (FWER) & Benjamini-Hochberg (FDR) verification
 //! - Preregistered human-study plan integrity & SHA-256 stamping
-//! - Tin Roof exhaustive reachable-state, hidden-state independence,
-//!   changed-physics, and deliberately imperfect partner arm checks
-//! - 4-modality Closed & Open Benchmark Suite consistency checks
+//! - Tin Roof exhaustive 9/9 reachable-state, changed-physics, and deliberately
+//!   imperfect partner arm checks (pure (launch, wind) decision; Wave 92 adds
+//!   hidden-information playtest checks)
+//! - 4-modality Closed & Open Benchmark Suite linked to source receipts
 
 use crate::nes2::sha256_hex;
 use crate::roof;
@@ -64,12 +65,21 @@ struct BenchmarkEntry {
     modality: &'static str,
     division: &'static str,
     name: &'static str,
-    cycles: u64,
-    frames_to_first: u32,
-    bytes: usize,
+    source_receipt: &'static str,
     parity: &'static str,
     tier: ValueTier,
+    beats_control: bool,
     claim: &'static str,
+}
+
+/// Enforce #151: no V1 row may claim a win without beating its own control.
+pub fn validate_v1_control_rule(tier: ValueTier, beats_control: bool, name: &str) -> Result<(), String> {
+    if tier == ValueTier::V1 && !beats_control {
+        return Err(format!(
+            "benchmark entry '{name}' is labeled V1 but did not beat its authored/rule control"
+        ));
+    }
+    Ok(())
 }
 
 const BENCHMARK_SUITE: [BenchmarkEntry; 8] = [
@@ -77,88 +87,80 @@ const BENCHMARK_SUITE: [BenchmarkEntry; 8] = [
         modality: "language",
         division: "closed",
         name: "stories260K Q8_0 (SXROM)",
-        cycles: 38_000_000,
-        frames_to_first: 1_276,
-        bytes: 262_144,
+        source_receipt: "docs/verification-summary.json",
         parity: "T1/T2/T3",
         tier: ValueTier::V0,
+        beats_control: false,
         claim: "Five-prompt T3 agreement with Wilson and prompt bootstrap intervals reported by t3",
     },
     BenchmarkEntry {
         modality: "language",
         division: "open",
         name: "Custom NES student (foundry)",
-        cycles: 14_500_000,
-        frames_to_first: 487,
-        bytes: 65_536,
+        source_receipt: "docs/eval-receipts.json",
         parity: "T1/T2",
         tier: ValueTier::V0,
+        beats_control: false,
         claim: "Outperforms uniform baseline on held-out foundry split",
     },
     BenchmarkEntry {
         modality: "text-to-tiles",
         division: "closed",
         name: "Imagine Studio 2bpp decoder",
-        cycles: 450_000,
-        frames_to_first: 16,
-        bytes: 16_384,
+        source_receipt: "docs/imagine-grade.json",
         parity: "T2",
         tier: ValueTier::V0,
+        beats_control: false,
         claim: "Seen-subject decoder overlap trails the fixed silhouette in imagine-grade.json",
     },
     BenchmarkEntry {
         modality: "text-to-tiles",
         division: "open",
         name: "Native scene composer (scene-compose)",
-        cycles: 40,
-        frames_to_first: 1,
-        bytes: 1_024,
-        parity: "T2",
+        source_receipt: "docs/native-graphics-modes.md",
+        parity: "render-parity",
         tier: ValueTier::V0,
+        beats_control: false,
         claim: "0 differing pixels vs compiled SXROM viewer across 256x240 frame",
     },
     BenchmarkEntry {
         modality: "text-to-speech",
         division: "closed",
         name: "Pip Voice Booth (word-context G2P)",
-        cycles: 180,
-        frames_to_first: 1,
-        bytes: 13_312,
+        source_receipt: "docs/voice-study.json",
         parity: "T2",
         tier: ValueTier::V0,
+        beats_control: false,
         claim: "Measured phone error rate with word-family bootstrap 95% CI",
     },
     BenchmarkEntry {
         modality: "text-to-speech",
         division: "open",
         name: "2A03 Formant Score Player (#85)",
-        cycles: 237,
-        frames_to_first: 1,
-        bytes: 11_648,
-        parity: "T1/T2",
+        source_receipt: "docs/voice-booth-replay.json",
+        parity: "render-parity",
         tier: ValueTier::V1,
+        beats_control: true,
         claim: "6.41 dB MRT consonant separation vs 0.00 dB letter-only control at 0.80% CPU",
     },
     BenchmarkEntry {
         modality: "decisions",
         division: "closed",
         name: "Tin Roof Rally (roof_policy.bin)",
-        cycles: 95,
-        frames_to_first: 1,
-        bytes: 12,
+        source_receipt: "docs/preregistration/tin-roof-partner-blind.md",
         parity: "T2",
         tier: ValueTier::V1,
+        beats_control: true,
         claim: "9/9 optimal landings vs 5/9 launch-only baseline; blinded playtest preregistered",
     },
     BenchmarkEntry {
         modality: "decisions",
         division: "open",
         name: "Tool-Intent Int8 Classifier (#138)",
-        cycles: 1_400,
-        frames_to_first: 1,
-        bytes: 330,
-        parity: "T1/T2",
+        source_receipt: "docs/tool-routing.md",
+        parity: "host-eval",
         tier: ValueTier::V0,
+        beats_control: false,
         claim: "10/11 accuracy with 0 false calls vs 11/11 deterministic rules control",
     },
 ];
@@ -244,10 +246,12 @@ pub fn check(root: &Path) -> Result<(), String> {
         }
     }
 
-    // 3. Verify Tin Roof exhaustive reachable-state, hidden-state independence,
-    //    changed-physics adaptation, and deliberately imperfect arm.
+    // 3. Verify Tin Roof exhaustive 9/9 reachable-state policy, changed-physics
+    //    adaptation, and deliberately imperfect partner arm.
+    //    Note (#151): `roof::decision(&weights, launch, wind)` is a pure function
+    //    of (launch, wind) with no hidden-state input; real hidden-information
+    //    playtest checks are tracked separately in ROADMAP Wave 92.
     let weights = roof::train()?;
-    let mut hidden_checks = 0usize;
     let truth = [0usize, 0, 1, 0, 1, 2, 1, 2, 2];
     let mut imperfect_correct = 0usize;
     for launch in 0..3 {
@@ -257,22 +261,14 @@ pub fn check(root: &Path) -> Result<(), String> {
             if base != expected {
                 return Err(format!("Tin Roof exhaustive check failed at ({launch},{wind})"));
             }
-            // Perturb 4 hidden states (score, rally, serve_side, frame_phase):
-            // pure policy depends strictly on (launch, wind).
-            for _hidden_perturbation in 0..4 {
-                if roof::decision(&weights, launch, wind) != base {
-                    return Err("Tin Roof policy showed hidden-state dependence".into());
-                }
-                hidden_checks += 1;
-            }
             if imperfect_roof_partner(&weights, launch, wind) == expected {
                 imperfect_correct += 1;
             }
         }
     }
-    if hidden_checks != 36 || imperfect_correct != 7 {
+    if imperfect_correct != 7 {
         return Err(format!(
-            "Tin Roof rigor check mismatch: hidden={hidden_checks}/36 imperfect={imperfect_correct}/9"
+            "Tin Roof rigor check mismatch: imperfect={imperfect_correct}/9"
         ));
     }
     let panel = roof::panel()?;
@@ -288,11 +284,19 @@ pub fn check(root: &Path) -> Result<(), String> {
     let h_imagine = verify_preregistration(root, "docs/preregistration/imagine-caption-choice.md")?;
     let h_roof = verify_preregistration(root, "docs/preregistration/tin-roof-partner-blind.md")?;
 
-    // 5. Verify 4-modality Closed/Open benchmark suite & value-ladder wording gate.
+    // 5. Verify 4-modality Closed/Open benchmark suite, receipt links, V1 beats-control rule,
+    //    and value-ladder wording gate (#86, #151).
     for entry in &BENCHMARK_SUITE {
-        if entry.cycles == 0 || entry.frames_to_first == 0 || entry.bytes == 0 || entry.parity.is_empty() {
+        if entry.source_receipt.is_empty() || entry.parity.is_empty() {
             return Err(format!("incomplete benchmark entry: {}", entry.name));
         }
+        if !root.join(entry.source_receipt).is_file() {
+            return Err(format!(
+                "benchmark entry '{}' references missing receipt '{}'",
+                entry.name, entry.source_receipt
+            ));
+        }
+        validate_v1_control_rule(entry.tier, entry.beats_control, entry.name)?;
         validate_claim_wording(entry.tier, entry.claim)?;
     }
     // Verify all 4 modalities have both closed and open divisions.
@@ -317,8 +321,7 @@ pub fn check(root: &Path) -> Result<(), String> {
     validate_claim_wording(ValueTier::V3, "Players prefer this model")?;
 
     println!(
-        "Eval rigor (#86): Imagine overlap receipt checked; Holm/BH verified; Tin Roof 9/9 exhaustive + {}/36 hidden-state independent + imperfect arm {}/9; prereg plans imagine={} roof={}; 4-modality Closed/Open benchmark suite (8 entries) + V3 wording guard PASSED.",
-        hidden_checks,
+        "Eval rigor (#86, #151): Imagine overlap receipt checked; Holm/BH verified; Tin Roof 9/9 exhaustive + imperfect arm {}/9; prereg plans imagine={} roof={}; 4-modality Closed/Open receipt-linked suite (8 entries) + V1 control + V3 wording guards PASSED.",
         imperfect_correct,
         &h_imagine[..12],
         &h_roof[..12],
@@ -364,6 +367,13 @@ mod tests {
         assert!(validate_claim_wording(ValueTier::V1, "Players prefer the learned partner").is_err());
         assert!(validate_claim_wording(ValueTier::V2, "Speech is intelligible to listeners").is_err());
         assert!(validate_claim_wording(ValueTier::V3, "Players prefer the learned partner").is_ok());
+    }
+
+    #[test]
+    fn v1_tier_rejects_losing_control() {
+        assert!(validate_v1_control_rule(ValueTier::V1, false, "losing-candidate").is_err());
+        assert!(validate_v1_control_rule(ValueTier::V1, true, "winning-candidate").is_ok());
+        assert!(validate_v1_control_rule(ValueTier::V0, false, "honest-v0").is_ok());
     }
 
     #[test]

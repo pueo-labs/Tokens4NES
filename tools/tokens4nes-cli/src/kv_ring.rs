@@ -1,8 +1,8 @@
 //! Attention-Sink + KV-Ring Multi-Wrap Verification on Both SXROM & MMC5 (#108).
 //!
-//! Proves the #108 adoption gate: generate past 84 positions (220 positions =
+//! Proves the #108 ring-buffer layout fixture: advance past 84 positions (220 positions =
 //! 2 full cache wraps + 56 steps) with 4 pinned attention sinks [0..3] and an
-//! 80-slot circular ring [4..83], verifying bit-exact T1/T2 parity across:
+//! 80-slot circular ring [4..83], verifying bit-exact `synthetic-fixture` parity across:
 //!   - Rust integer reference
 //!   - Pure-6502 SXROM (MMC1) cartridge
 //!   - Pure-6502 MMC5 (EWROM) cartridge

@@ -10,11 +10,11 @@ Instead of predicting raw pixel grids that fight 16x16 attribute boundaries, the
 - **Fast mode budget:** `<= 600` NTSC frames (`~10 s`, `<= 16,000,000` CPU cycles): stamps 16x16-aligned 2x2 metatiles and attribute palette bytes.
 - **Quality mode budget:** `<= 18,000` NTSC frames (`~5 min`, `<= 500,000,000` CPU cycles): refines the Fast mode nametable **in place** without clearing Fast tiles or altering attribute regions, adding crisp flanking accent/outline tiles (`4 -> 6`, `8 -> 12`, `12 -> 18` active tiles across 1/2/3-subject scenes).
 
-## 2. 6502 SXROM Cartridge Parity & VBlank Proof (T1/T2 Receipt)
+## 2. 6502 SXROM Cartridge Render Parity & VBlank Proof (`render-parity`)
 
 Compiling `examples/native_gfx/rom.s` + `examples/native_gfx/render_6502.inc` with generated `scene_plans.inc` and running under `nes_emu`:
 
-- **Parity tier:** T1/T2 bit-exact 6502 vs Rust reference across all 6 scenes (`64` nametable bytes + `8` attribute bytes per scene = `72` bytes/scene in PRG-RAM, plus live 2C02 PPU nametable verification at `$2180..$21BF`).
+- **Parity tier:** `render-parity` (bit-exact 6502 vs Rust reference across all 6 rendered scenes: `64` nametable bytes + `8` attribute bytes per scene = `72` bytes/scene in PRG-RAM, plus live 2C02 PPU nametable verification at `$2180..$21BF`; not a model layer or token parity receipt).
 - **VBlank safety:** Single-NMI nametable + attribute upload verified well within the `2,273`-cycle NTSC VBlank budget.
 - **Negative control:** Flipping a palette ID in `scene_plans.inc` is rejected by the parity verifier.
 

@@ -11,7 +11,7 @@
 //!   with zero 16x16 attribute clashes, and anytime B-cancel returns the best
 //!   pass so far).
 //! - Compiles `examples/native_gfx/rom.s`, runs it under `nes_emu`, and proves
-//!   T1/T2 bit-exact 72-byte (64 NT + 8 ATTR) parity on all scenes + measured
+//!   `render-parity` bit-exact 72-byte (64 NT + 8 ATTR) parity on all scenes + measured
 //!   VBlank NMI upload cycles + tamper negative control rejected.
 
 use crate::nes2::sha256_hex;

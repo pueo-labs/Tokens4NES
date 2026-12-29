@@ -49,6 +49,7 @@ mod tool_routing;
 mod region;
 mod formant_speech;
 mod eval_rigor;
+mod receipt_lint;
 mod chat_foundry;
 mod native_graphics;
 mod lookback;
@@ -1576,6 +1577,10 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "region-check" => region::check(),
         "formant-check" => formant_speech::check(&PathBuf::from(".")),
         "eval-rigor" => eval_rigor::check(&PathBuf::from(".")),
+        "receipt-lint" => {
+            let write = args[1..].iter().any(|a| a == "--write");
+            receipt_lint::check(&PathBuf::from("."), write)
+        }
         "chat-foundry-check" => chat_foundry::check(),
         "native-gfx-check" => native_graphics::check(&PathBuf::from(".")),
         "lookback-check" => lookback::check(),
@@ -1613,6 +1618,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 region::check()?;
                 formant_speech::check(&root)?;
                 eval_rigor::check(&root)?;
+                receipt_lint::check(&root, false)?;
                 chat_foundry::check()?;
                 native_graphics::check(&root)?;
                 lookback::check()?;

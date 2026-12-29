@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0",
+  "wave": "Wave 80",
+  "source_receipt": "docs/eval-receipts.json",
+  "sxrom_rom_sha256": "0ed48ea4e20de0c4ca80f2d8d67406fc7763d1c894bb303c3113b6d24d5bddfe",
+  "mmc5_rom_sha256": "3f8c6468919bf0ee80efe0b918641936ed1e4dbc70842c7f4a1c656f2f932d0d",
+  "rows": [
+    {
+      "tier": "T0",
+      "label": "T0 kernel",
+      "what_must_match": "Each 6502 kernel against the integer reference under `sim65 -c`",
+      "workload": "sim65 kernel parity + matvec_qsq",
+      "forward_pass": "src/kernels/",
+      "status": "PASS",
+      "matvec_qsq_cycles_per_mac": 64.45
+    },
+    {
+      "tier": "T1",
+      "label": "T1 layer",
+      "what_must_match": "Per-layer activations of the built ROMs",
+      "workload": "5 presets x 8 tokens x 5 layers + norms",
+      "forward_pass": "src/model/forward.inc",
+      "sxrom_rom_sha256": "0ed48ea4e20de0c4ca80f2d8d67406fc7763d1c894bb303c3113b6d24d5bddfe",
+      "mmc5_rom_sha256": "3f8c6468919bf0ee80efe0b918641936ed1e4dbc70842c7f4a1c656f2f932d0d",
+      "status": "PASS",
+      "layers_matched": 285,
+      "layers_total": 285
+    },
+    {
+      "tier": "T2",
+      "label": "T2 token",
+      "what_must_match": "Generated token IDs and running CRC-16",
+      "workload": "5 presets x 8 tokens (SXROM + MMC5)",
+      "forward_pass": "src/model/forward.inc",
+      "sxrom_rom_sha256": "0ed48ea4e20de0c4ca80f2d8d67406fc7763d1c894bb303c3113b6d24d5bddfe",
+      "mmc5_rom_sha256": "3f8c6468919bf0ee80efe0b918641936ed1e4dbc70842c7f4a1c656f2f932d0d",
+      "status": "PASS",
+      "tokens_matched": 40,
+      "tokens_total": 40,
+      "sxrom_mean_s_per_tok": 19.20,
+      "mmc5_mean_s_per_tok": 14.08,
+      "sxrom_range_s_per_tok": [12.94, 19.56],
+      "ewrom_range_s_per_tok": [9.48, 14.47]
+    },
+    {
+      "tier": "T3",
+      "label": "T3 fidelity",
+      "what_must_match": "Integer reference against the float model",
+      "workload": "5 prompts, 240 positions (host integer vs float)",
+      "forward_pass": "tools/tokens4nes-cli/src/ref_model.rs",
+      "status": "PASS",
+      "top1_hits": 235,
+      "top1_total": 240,
+      "mean_kl_nats": 0.003737,
+      "saturations": 0
+    }
+  ],
+  "non_model_parity_receipts": [
+    {
+      "name": "kv-ring",
+      "tier": "synthetic-fixture",
+      "doc": "docs/kv-ring.md",
+      "source": "tools/tokens4nes-cli/src/kv_ring.rs",
+      "note": "Synthetic 1-byte key ring (k = 3p+7) on SXROM and MMC5; does not execute src/model/forward.inc"
+    },
+    {
+      "name": "native-graphics-modes",
+      "tier": "render-parity",
+      "doc": "docs/native-graphics-modes.md",
+      "source": "tools/tokens4nes-cli/src/native_graphics.rs",
+      "note": "64-byte nametable and 8-byte attribute parity across 6 rendered scenes on SXROM; not model T1/T2"
+    }
+  ]
+}

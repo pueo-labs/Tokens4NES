@@ -106,12 +106,14 @@ The Rust converter quantizes a checkpoint into 16 KiB PRG banks under the intege
 
 The cartridge must match a host integer reference bit for bit, and that reference must stay close to the float model by a published margin. Results below are from the Rust NES 2.0 emulator and `sim65`; MesenCE 2.2.1 replays the stock and game suites independently. No physical console run is claimed yet ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)).
 
+<!-- verification-summary -->
 | Tier | What must match | Current result |
 | --- | --- | --- |
 | T0 kernel | Each 6502 kernel against the integer reference under `sim65 -c` | PASS, bit exact; quarter-square matvec 64.45 cycles per MAC |
 | T1 layer | Per-layer activations of the built ROMs | PASS, 285/285 layers on SXROM and MMC5 |
 | T2 token | Generated token IDs and running CRC-16 | PASS, 40/40 tokens per mapper; 19.20 s/token SXROM, 14.08 s/token MMC5 (mean, T2 exact) |
 | T3 fidelity | Integer reference against the float model | PASS, 97.92% top-1 (235/240), mean KL 0.003737 nats, 0 saturations |
+<!-- /verification-summary -->
 
 [Verification receipts](docs/verification.md), [harness and evals](docs/harness-and-evals.md), [parity](ROADMAP.md#the-parity-ladder) and [evidence of value](ROADMAP.md#the-value-ladder).
 
