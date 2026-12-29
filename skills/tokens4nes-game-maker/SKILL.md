@@ -18,7 +18,7 @@ Use this skill whenever designing, scaffolding, customizing, debugging, or verif
    - Keep worst-case `nmi_handler` execution strictly under **2,273 cycles** (NTSC VBlank). Split multi-row nametable redraws across frames using dirty-bit flags!
    - Never run division loops or heavy computation inside `nmi_handler`; compute display values in the main loop.
    - Support instant `B`-button layer-boundary cancellation by writing `1` to `ZP_RT_CANCEL_REQ` (`$A7`) from `nmi_handler`.
-6. **Design around 15 to 22 s/token:** Keep the 60 Hz 6502 game loop deterministic and responsive; invoke `stories260K` in bounded 4-to-12-token bursts for diegetic color, dialogue, music mutation, or agent actions, always with a working `MODEL: OFF` authored fallback.
+6. **Design around Wave 80 stock token timing (12.94 to 19.56 s/token SXROM, 9.48 to 14.47 s/token EWROM; five-preset means 19.20 / 14.08 s/token, T2 exact):** Keep the 60 Hz 6502 game loop deterministic and responsive; invoke `stories260K` in bounded 4-to-12-token bursts for diegetic color, dialogue, music mutation, or agent actions, always with a working `MODEL: OFF` authored fallback.
 7. **No committed binaries or weights:** Never commit `.nes`, `.bin`, `.sav`, `.pt`, `.gguf`, or `.py`.
 
 ## Memory Map & Runtime ABI (`TOKENS4NES_ABI_VER = $01`)

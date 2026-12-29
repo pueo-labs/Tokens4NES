@@ -121,6 +121,8 @@ const PINNED_OUTPUTS: &[PinnedOutput] = &[
     PinnedOutput { path: "docs/captures/companion/desk", stage: "kit", command: "cargo t4n ci kit --write", kind: PinnedKind::Tree },
     PinnedOutput { path: "test/corpus/registry.json", stage: "evals", command: "cargo t4n ci evals --write", kind: PinnedKind::Json },
     PinnedOutput { path: "docs/eval-receipts.json", stage: "evals", command: "cargo t4n ci evals --write", kind: PinnedKind::Json },
+    PinnedOutput { path: "docs/verification-summary.json", stage: "evals", command: "cargo t4n receipt-lint --write", kind: PinnedKind::Json },
+    PinnedOutput { path: "README.md", stage: "evals", command: "cargo t4n receipt-lint --write", kind: PinnedKind::MarkdownBlock },
     PinnedOutput { path: "docs/captures/game-art", stage: "evals", command: "cargo t4n scene-check --write", kind: PinnedKind::Tree },
     PinnedOutput { path: "docs/captures.md", stage: "evals", command: "cargo t4n scene-check --write", kind: PinnedKind::MarkdownBlock },
     PinnedOutput { path: "docs/verification.md", stage: "mesen-kit", command: "cargo t4n ci mesen-kit --write --mesen <path>", kind: PinnedKind::MarkdownBlock },
@@ -548,7 +550,11 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
         }
         "t3" => verb(&["t3", "--check-readme"]),
         "t1t2" => verb(&["t1t2", "--check-readme"]),
-        "build-all" | "t0" | "replay" | "midnight" | "research" | "hygiene" => verb(&[name]),
+        "build-all" | "t0" | "replay" | "midnight" | "research" => verb(&[name]),
+        "hygiene" => {
+            verb(&["hygiene"])?;
+            crate::receipt_lint::check(Path::new("."), false)
+        }
         "preflight" => {
             let mut roms: Vec<PathBuf> = fs::read_dir("build")
                 .map_err(|e| format!("build/: {e}"))?
@@ -592,6 +598,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             crate::region::check()?;
             crate::formant_speech::check(Path::new("."))?;
             crate::eval_rigor::check(Path::new("."))?;
+            crate::receipt_lint::check(Path::new("."), opts.write)?;
             crate::chat_foundry::check()?;
             crate::native_graphics::check(Path::new("."))?;
             crate::lookback::check()?;

@@ -10,7 +10,7 @@ See [evaluation boundaries](harness-and-evals.md#evaluation-boundaries) for the 
 
 | Verification Tier | Target | Status | Measured Result |
 | --- | --- | --- | --- |
-| Language-rule audit | Pure 6502 `tools/audit/auditor.s` under `sim65` | **PASS** | 0 violations across every `src/` and `examples/` assembly file (110 when last counted); 6/6 planted violations caught (`R1`..`R5`) |
+| Language-rule audit | Pure 6502 `tools/audit/auditor.s` under `sim65` | **PASS** | 0 violations across every `src/` and `examples/` assembly file (checked live by `cargo t4n audit`); 6/6 planted violations caught (`R1`..`R5`) |
 | Converter reproducibility | Rust `tokens4nes-cli convert` (`stories260K.bin` + `tok512.bin`) | **PASS** | SHA-256 verified (`b0a507e7...` / `037cb335...`); 2 runs byte-identical; 20 PRG banks, master CRC-16 `0x9ADF` (Wave 80 tables), mean Frobenius err `0.610%` |
 | Deep ROM Preflight (#29) | `tokens4nes-cli rom-check` across the built NES 2.0 ROMs | **PASS** | **CI checks every top-level build image** (`PF01`..`PF05`: NES 2.0 header, SXROM mirror & MMC5 Mode 3 `$E000-$FFFF` boot vectors, map residency, manifest digests, honest `not_checked` boundaries) |
 | **T0** kernel + Kit ABI (#22) | All 6502 kernels (`src/kernels/`) + `tokens4nes_rt.inc` under `sim65 -c` | **PASS** | Bit-for-bit exact vs pure-Rust `IntTransformer`; `quantize_vec_i16` also exact vs an independent rational `round(v / t)` on 198 vectors (27,567 elements, all 16 block shifts, every rounding boundary, 512 exact ties, 189 clamps, both signs); `matvec_qsq` = **64.45 cycles/MAC**; `#22` ABI lifecycle exact (`not-ready`, `badarg`, `ctx-full`, `busy-preserve`, `read-once`, `cancel`, `256-wrap`) |
@@ -30,7 +30,7 @@ See [evaluation boundaries](harness-and-evals.md#evaluation-boundaries) for the 
 | Custom Cart Foundry (#2) | `tokens4nes-cli foundry` (`prepare`, `smoke-export`, `eval`) | **PASS** | Offline JSONL family-split + exact/near-copy leakage rejection + 84-token truncation check + deterministic smoke export + custom manifest SHA-256 verification + frozen eval (0 saturations) |
 | Physical NES Silicon | Real NTSC console + period mapper board ([#3](https://github.com/pueo-labs/Tokens4NES/issues/3)) | **NOT RUN** | Requires physical board build & console capture |
 
-CI compares the five-preset T2 means with the README, math and verification tables. The T3 stage checks the published top-1 count, percentage, mean KL and residual saturation count against the five-prompt run. For custom models, omit the stock documentation check. The standalone `eval-rigor` check reads the Imagine overlap receipt and rejects a winning tier for a losing comparison.
+CI compares the five-preset T2 means with the README, math and verification tables. The T3 stage checks the published top-1 count, percentage, mean KL and residual saturation count against the five-prompt run. `cargo t4n receipt-lint` (wired into `ci evals` and `ci hygiene`) generates and checks the `README.md` verification table from [docs/verification-summary.json](verification-summary.json), verifies SXROM and MMC5 ROM digests against [docs/eval-receipts.json](eval-receipts.json), and enforces non-model parity tier labels (`synthetic-fixture`, `render-parity`) and skill consistency. For custom models, omit the stock documentation check. The standalone `eval-rigor` check reads the Imagine overlap receipt and rejects any `V1` tier entry that fails to beat its control.
 
 ## Pure-Rust Verification Commands (Zero Python)
 
