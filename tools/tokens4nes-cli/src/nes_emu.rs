@@ -1823,6 +1823,15 @@ impl PadSession {
     pub fn max_nmi_cycles(&self) -> (u64, u32) {
         (self.0.max_nmi_cyc, self.0.max_nmi_frame)
     }
+    pub fn apu_timed(&self) -> &[(u64, u16, u8)] {
+        &self.0.apu_timed
+    }
+    pub fn total_cycles(&self) -> u64 {
+        self.0.cycles
+    }
+    pub fn exram(&self) -> &[u8] {
+        &self.0.exram
+    }
     pub fn nametable(&self) -> &[u8; 2048] {
         &self.0.nametable
     }

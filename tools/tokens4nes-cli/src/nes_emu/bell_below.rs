@@ -19,13 +19,13 @@ const Q_CLASSES: usize = 3; // 0=OTHER, 1=SEAL_ROPE, 2=REGISTER_BELL
 const Q_FEATURES: usize = 64;
 const Q_MARGIN: i16 = 20;
 
-struct BellQModel {
+pub(crate) struct BellQModel {
     weights: [[i8; Q_FEATURES]; Q_CLASSES],
     bias: [i16; Q_CLASSES],
 }
 
 impl BellQModel {
-    fn score(&self, feat: u64) -> [i16; Q_CLASSES] {
+    pub(crate) fn score(&self, feat: u64) -> [i16; Q_CLASSES] {
         let mut s = self.bias;
         for (c, row) in self.weights.iter().enumerate() {
             for (f, &w) in row.iter().enumerate() {
@@ -37,7 +37,7 @@ impl BellQModel {
         s
     }
 
-    fn predict(&self, text: &str) -> usize {
+    pub(crate) fn predict(&self, text: &str) -> usize {
         let s = self.score(extract_features(text));
         let mut best_c = 0usize;
         let mut best = s[0];
@@ -58,7 +58,7 @@ impl BellQModel {
         }
     }
 
-    fn emit_inc(&self) -> String {
+    pub(crate) fn emit_inc(&self) -> String {
         let mut raw = Vec::with_capacity(Q_CLASSES * Q_FEATURES + Q_CLASSES * 2);
         for row in &self.weights {
             for &w in row {
@@ -101,7 +101,7 @@ impl BellQModel {
 
 /// Fit the 198-byte quantized int8 two-fact question classifier on a family-disjoint
 /// training panel (verify held-out novel phrasings separately).
-fn fit_question_model() -> Result<BellQModel, String> {
+pub(crate) fn fit_question_model() -> Result<BellQModel, String> {
     let train: &[(&str, usize)] = &[
         // Class 0: OTHER / unrelated
         ("WHO ARE YOU", 0),
