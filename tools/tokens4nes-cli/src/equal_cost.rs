@@ -4,7 +4,9 @@
 //! held-out split, reporting held-out bits-per-byte (BPB) with 95% cluster
 //! bootstrap intervals, exact bank bytes, and 6502 cycle budgets:
 //!   1. N-gram backoff table (direct hash table, ~85 cycles/token)
-//!   2. Ternary 1.58-bit packed predictor (5 trits/byte, add/sub only)
+//!   2. Ternary 1.58-bit packed predictor (5 trits/byte, add/sub only; full-layer
+//!      6502 group-major lookup cost measured in Wave 81 / #149 at 8.97..17.21
+//!      accum cyc/w, 14.9..21.1 all-in cyc/w at cn1 via `ternary-cost-check`)
 //!   3. Q8_0 int8 predictor (1 byte/weight, multiply-accumulate)
 
 use crate::stats;

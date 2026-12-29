@@ -26,7 +26,7 @@ ROW_SAV = $1C
     GROUPS = (WIDTH + 2) / 3
 .else
     LUT_N = 81
-    GROUPS = WIDTH / 4
+    GROUPS = (WIDTH + 3) / 4
 .endif
 LUT_STRIDE = LUT_N * 2
 ACT_LEN = GROUPS * GROUP
