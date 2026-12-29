@@ -23,8 +23,31 @@ reset:
     lda #$60
     sta DEST+1
 .if USE_LOOKUP
-    jsr build_lookup
+.if MEASURE_PHASES
+    lda #1
+    sta ZP_PHASE
 .endif
+    jsr build_lookup
+.if MEASURE_PHASES
+    lda #2
+    sta ZP_PHASE
+.endif
+.endif
+.if GROUP_MAJOR
+    .if BANK_COUNT = 1
+        lda #0
+        jsr mapper_set_prg_bank
+        .repeat CHUNK_COUNT, chunk
+            dot_chunk_gm $8000 + chunk * CHUNK_BYTES, CHUNK_ROWS
+        .endrepeat
+    .else
+        .repeat BANK_COUNT, bank
+            lda #bank
+            jsr mapper_set_prg_bank
+            jsr dot_chunk_gm_bank
+        .endrepeat
+    .endif
+.else
 .repeat BANK_COUNT, bank
     lda #bank
     jsr mapper_set_prg_bank
@@ -50,7 +73,17 @@ reset:
         .endrepeat
     .endif
 .endrepeat
+.endif
+.if MEASURE_PHASES
+    lda #3
+    sta ZP_PHASE
+.endif
     lda #$ff
     sta $4f
 halt: jmp halt
+.if GROUP_MAJOR .and (BANK_COUNT > 1)
+dot_chunk_gm_bank:
+    dot_chunk_gm $8000, CHUNK_ROWS
+    rts
+.endif
 irq: rti
