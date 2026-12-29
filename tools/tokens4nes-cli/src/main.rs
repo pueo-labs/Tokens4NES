@@ -64,6 +64,7 @@ mod preflight;
 mod profiler;
 mod ref_model;
 mod starter_checks;
+mod story_vignette;
 mod scene_profile;
 mod ternary;
 mod t0;
@@ -108,6 +109,8 @@ DEVELOPER VERBS:
   prefix-check  Verify stock and baked signal-chat and low-water after build-all
   typing-prefill-check [--json]
             Verify typing-time incremental prompt prefill, pause speculation, and staggered reveal (#146)
+  story-vignette-check [--json]
+            Build and verify the animated NES story vignette on SXROM and MMC5 (#154)
   foundry   prepare | smoke-export | eval | train-check
             verify-run <run-dir> <corpus.jsonl> <tokenizer> [--card | --check <receipt.json>]
             train --corpus <jsonl> --out <new-dir> [--warm-start <stock>] [--seed N]
@@ -1312,6 +1315,10 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "typing-prefill-check" => {
             let emit_json = args[1..].iter().any(|a| a == "--json");
             typing_prefill::check(&PathBuf::from("."), emit_json).map(|_| ())
+        }
+        "story-vignette-check" => {
+            let emit_json = args[1..].iter().any(|a| a == "--json");
+            story_vignette::check(&PathBuf::from("."), emit_json).map(|_| ())
         }
         "build" => cmd_build(&args[1..]),
         "foundry" => cmd_foundry(&args[1..]),

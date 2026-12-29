@@ -19,6 +19,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 - [Battery save gallery](save-format.md): keep Imagine pictures, Pulse Deck songs, Idea Forge cards and typed fact ledger slots on the cartridge, export them to PNG, WAV, text and JSON, or import edited files.
 - [Typed fact ledger and state card compiler](fact-ledger.md): gallery kind 5 typed fact ledger in `src/save/ledger.inc`, `FL_CARD_V1` compiler, shared scenarios, every-store power-cut sweeps and SXROM/EWROM measurements (#150).
 - [Typing-time prefill and progressive letter reveal](typing-prefill-reveal.md): incremental prompt KV prefill during typing with `tok512` BPE LCP rollback, hidden pause speculation, epoch-gated staggered reveal and SXROM/EWROM measurements (#146).
+- [Animated NES story vignette](story-vignette.md): pure-6502 4.0-second dusk belfry animation concurrent with sliced 198-byte int8 classification, live text reveal, 1-frame `B`-cancel, battery SRAM and unbroken 2A03 APU audio on SXROM and EWROM (#154).
 - [2A03 APU synthesizer](apu-synth.md): renders any cartridge passage from the Rust emulator to a 44.1 kHz WAV with a cycle-driven APU, measured against MesenCE 2.2.1.
 
 ## Models and evals
