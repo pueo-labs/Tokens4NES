@@ -317,3 +317,35 @@ Evaluating the previous winner first and visiting remaining rows in cartridge or
 | Held-out (394) | `8`, `dual_maxw_l1w`, `true` | 24.5 (4.8%) | 66.0% | 61,032 | -227.36% | -200.05% | +3.02% |
 
 **Decision: drop; do not port to 6502.** Although `block_len = 8` with `prev_winner_first` clears the 10% complete-row bar (5.1% stock, 5.8% held-out) with 0 changed winners and small temporary RAM (40 bytes plus a 4 KiB ROM bound table), losing rows still execute 68% of MACs on average before rejecting, read more total bytes (36,329 vs 33,792), and trigger roughly 2,780 Q6.9 bound rescales per token (521 cycles each on SXROM, 375 on MMC5) plus per-block bound multiplies and row-major bank crossings. Bookkeeping makes the LM head 1.5x to 3.3x slower on both mappers, and even an impossible zero-overhead oracle at 68% MACs would save under 2.9% of a whole token. The stock column-major LM head stays unchanged.
+
+## Group-major ternary op fit and candidate predictions (#149)
+
+Issue [#149](https://github.com/pueo-labs/Tokens4NES/issues/149) replaces the stale row-major lookup price (`25.4` to `26.4` accumulator cycles/weight; `c_w = 72` to `73` in the language brief) with measured 6502 group-major 4-trit (`81`-entry LUT) and 3-trit (`27`-entry LUT) lookup fits in `synth_geometry.rs` (Wave 81, `cargo t4n ternary-cost-check` and `cargo t4n profile-synth`, kernel-level parity on the Rust NES 2.0 emulator; no ternary cartridge ROM exists yet and no parity tier is claimed for whole-token predictions).
+
+### Fitted 6502 coefficients and held-out validation [fit vs measured]
+
+Fitted by relative least squares over the 16-shape synthetic 6502 grid (`rows`, `cols` in `{32, 64, 128, 172}`, `groups = ceil(cols / group)`, 100% row-sum, LUT, and bank-switch parity on both mappers, plus `4/4` fail-closed planted negative controls for weight bit-flip, LUT byte corruption, sign swap, and `width = 257` accumulator overflow):
+
+| mapper | layout | build (`a*g + b`) | dot+store (`a*r*g + b*r + c*g + d`) | shape-out worst | row-out worst | col-out worst | held-out 512x64 / 512x172 |
+|---|---|---|---:|---:|---:|---:|---:|
+| SXROM | Group-major, 4 trits | `4401.59*g + 7.0` | `26.49*r*g + 41.7*r - 6.4*g + 45.1` | 0.354% | 0.463% | 0.185% | +0.69% / +0.46% |
+| SXROM | Group-major, 3 trits | `1544.94*g + 18.2` | `26.26*r*g + 41.0*r - 7.0*g + 53.6` | 0.628% | 0.755% | 0.305% | +0.75% / +0.56% |
+| MMC5 | Group-major, 4 trits | `4400.86*g + 13.7` | `26.49*r*g + 41.7*r - 6.4*g + 45.2` | 0.351% | 0.463% | 0.169% | +0.68% / +0.47% |
+| MMC5 | Group-major, 3 trits | `1544.39*g + 25.0` | `26.26*r*g + 41.0*r - 7.0*g + 53.6` | 0.629% | 0.755% | 0.288% | +0.74% / +0.57% |
+
+Every held-out shape, row count, column count, and 512-row head extrapolation clears the `<= 2.0%` gate in [#149](https://github.com/pueo-labs/Tokens4NES/issues/149) by more than 2.6x on both mappers.
+
+### Per-row scaling and candidate predictions at t = 24 [predicted]
+
+Adding the Wave 80 measured `matvec_rescale_rows` fit (`517.9*rows - 6` SXROM, `371.7*rows - 21` MMC5 [fit]) gives the conservative full block-float ternary layer cost; a shift-only power-of-2 rescale (`80*rows` [estimate]) gives the lower bound. Sharing the input-dependent LUT across `Q/K/V` and `W1/W3` and picking the cheaper of 3-trit or 4-trit per layer yields:
+
+| candidate (t = 24) | mapper | int8 [predicted] | ternary-FFN (full rescale, shared LUT) | ternary-FFN (shift est., shared LUT) | all-ternary (full rescale, shared LUT) | all-ternary (shift est., shared LUT) | all-ternary `c_w` (full / shift) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| A stories260K | SXROM | 15.61 s | 10.63 s (1.47x) | 10.10 s (1.55x) | 7.75 s (2.01x) | 6.84 s (2.28x) | 19.89 / 13.96 cyc/w |
+| A stories260K | MMC5 | 11.52 s | 8.35 s (1.38x) | 8.00 s (1.44x) | 6.51 s (1.77x) | 5.90 s (1.95x) | 17.91 / 13.96 cyc/w |
+| **cn1 proposal** | **SXROM** | **10.26 s** | **7.33 s (1.40x)** | **7.00 s (1.47x)** | **5.37 s (1.91x)** | **4.77 s (2.15x)** | **21.06 / 14.90 cyc/w** |
+| **cn1 proposal** | **MMC5** | **7.53 s** | **5.68 s (1.33x)** | **5.45 s (1.38x)** | **4.43 s (1.70x)** | **4.03 s (1.87x)** | **19.00 / 14.90 cyc/w** |
+| F ternary 2x-wide | SXROM | 31.88 s | 18.23 s (1.75x) | 17.28 s (1.85x) | 13.29 s (2.40x) | 11.90 s (2.68x) | 16.08 / 12.22 cyc/w |
+| F ternary 2x-wide | MMC5 | 23.10 s | 14.32 s (1.61x) | 13.69 s (1.69x) | 11.19 s (2.07x) | 10.26 s (2.25x) | 14.79 / 12.22 cyc/w |
+
+At `cn1`, the E5 ternary-FFN arm clears the `1.3x` speedup kill rule on both SXROM (`1.40x` to `1.47x`) and MMC5 (`1.33x` to `1.38x`) even while paying full Wave 80 block-float per-row rescaling. Re-pricing `F` (`2x` wider ternary) cuts its predicted SXROM latency from the brief's `28.7 s` estimate to `11.9` to `13.3 s`. Quality at `d = 64` remains an open experimental question for E5; these figures only establish the measured 6502 cycle price.

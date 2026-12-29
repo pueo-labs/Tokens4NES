@@ -154,6 +154,7 @@ VERIFICATION VERBS (100% Rust, zero Python):
             Regenerate the README screenshots and manifest.json from build/ ROMs (docs/captures/readme)
   docs-links  Check every relative link, anchor and image in the project Markdown (no network)
   packed-head-check  Compare signed-byte and packed ternary fixture heads on both mappers
+  ternary-cost-check [--json]  Fit group-major ternary op cost on both mappers, check <=2% held-out CV & controls (#149)
   vocab-early-stop [--json]  Measure exact greedy early-stop pruning on stock vocab rows (#158)
   research  Run Waves 13-15 Signal Chat, Prompt Painter & Signal Voice suite
   eval-registry  Verify the frozen source hashes and print the evaluation registry
@@ -1553,6 +1554,16 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 [flag, binary] if flag == "--mesen" => ternary::run(&root,Some(Path::new(binary))),
                 _ => Err("packed-head-check accepts optional --mesen <path>".into()),
             }
+        }
+        "ternary-cost-check" => {
+            let json = args[1..].iter().any(|a| a == "--json");
+            let filtered: Vec<String> = args[1..]
+                .iter()
+                .filter(|a| a.as_str() != "--json")
+                .cloned()
+                .collect();
+            let (root, _, _, _) = parse_model_tok_caps(&filtered);
+            synth_geometry::run_ternary_cost_check(&root, json)
         }
         "vocab-early-stop" => {
             let json = args[1..].iter().any(|a| a == "--json");

@@ -3,6 +3,50 @@ use crate::nes_emu::{RunConfig, run_nes_rom};
 use std::{fmt::Write, fs, path::Path, process::Command};
 
 const HEAD_ROWS: usize = 512;
+const PRG_RAM_LUT_BUDGET: usize = 0x2000 - 0x0400; // $6400..$7FFF = 7,168 bytes
+
+const NES2_SXROM_HEADER: [u8; 16] = [
+    0x4E, 0x45, 0x53, 0x1A, 0x20, 0x00, 0x12, 0x08, 0x00, 0x00, 0x90, 0x07, 0x00, 0x00, 0x00, 0x00,
+];
+const NES2_MMC5_HEADER: [u8; 16] = [
+    0x4E, 0x45, 0x53, 0x1A, 0x20, 0x01, 0x52, 0x08, 0x00, 0x00, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00,
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TernaryMeasure {
+    pub rows: usize,
+    pub cols: usize,
+    pub group: usize,
+    pub mmc5: bool,
+    pub weight_bytes: usize,
+    pub bank_changes: usize,
+    pub build_cycles: u64,
+    pub dot_cycles: u64,
+    pub total_cycles: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PlantedFault {
+    None,
+    WeightBitFlip,
+    LutCorruptByte,
+    SignSwap,
+}
+
+/// Exact worst-case signed 16-bit ternary accumulator magnitude for `width` int8 inputs.
+/// Fails closed if `width * 128` could overflow `i16::MAX` (32,767).
+pub fn max_abs_ternary_sum(width: usize) -> Result<i16, String> {
+    let bound = width
+        .checked_mul(128)
+        .ok_or_else(|| format!("ternary width {width} overflows bound calculation"))?;
+    if bound > i16::MAX as usize {
+        return Err(format!(
+            "ternary width {width} max |sum| = {bound} exceeds signed 16-bit accumulator limit {}",
+            i16::MAX
+        ));
+    }
+    Ok(bound as i16)
+}
 
 #[derive(Clone, Copy)]
 struct PanelSpec {
@@ -13,6 +57,8 @@ struct PanelSpec {
     lookup: bool,
     group_major: bool,
     measure_phases: bool,
+    quiet: bool,
+    fault: PlantedFault,
 }
 
 #[derive(Clone, Copy)]
@@ -32,16 +78,28 @@ fn assemble(command: &mut Command) -> Result<(), String> {
     Ok(())
 }
 
-fn encode_group(chunk: &[i8], group: usize) -> u8 {
+fn encode_group(chunk: &[i8], group: usize, swap_sign: bool) -> u8 {
     if group == 1 {
         chunk[0] as u8
     } else {
         chunk.iter().rev().fold(0u8, |acc, &w| {
             acc * 3
                 + match w {
-                    -1 => 2,
+                    -1 => {
+                        if swap_sign {
+                            1
+                        } else {
+                            2
+                        }
+                    }
                     0 => 0,
-                    _ => 1,
+                    _ => {
+                        if swap_sign {
+                            2
+                        } else {
+                            1
+                        }
+                    }
                 }
         })
     }
@@ -56,7 +114,13 @@ fn panel(root: &Path, spec: PanelSpec, mesen: Option<&Path>) -> Result<PanelResu
         lookup,
         group_major,
         measure_phases,
+        quiet,
+        fault,
     } = spec;
+    max_abs_ternary_sum(width)?;
+    if rows == 0 || rows > HEAD_ROWS {
+        return Err(format!("ternary rows {rows} must be in 1..={HEAD_ROWS}"));
+    }
     let mapper = if mmc5 { "mmc5" } else { "sxrom" };
     let mode = if group_major {
         "group-major"
@@ -69,9 +133,19 @@ fn panel(root: &Path, spec: PanelSpec, mesen: Option<&Path>) -> Result<PanelResu
     let dir = &scratch.0;
     let x: Vec<i8> = (0..width).map(|i| (i * 41 + 128) as i8).collect();
     let stride = width.div_ceil(group);
+    if lookup {
+        let lut_n = if group == 3 { 27usize } else { 81usize };
+        let lut_bytes = stride * lut_n * 2;
+        if lut_bytes > PRG_RAM_LUT_BUDGET {
+            return Err(format!(
+                "ternary {group}-trit LUT at width {width} needs {lut_bytes} B > {PRG_RAM_LUT_BUDGET} B PRG-RAM"
+            ));
+        }
+    }
     let mut row_codes = Vec::with_capacity(rows * stride);
     let mut expected = Vec::with_capacity(rows * 2);
     let mut rng = 0x4b7a_50c1u32;
+    let swap_sign = fault == PlantedFault::SignSwap;
     for row in 0..rows {
         let weights: Vec<i8> = (0..width)
             .map(|_| {
@@ -93,47 +167,52 @@ fn panel(root: &Path, spec: PanelSpec, mesen: Option<&Path>) -> Result<PanelResu
             .sum();
         expected.extend(dot.to_le_bytes());
         for chunk in weights.chunks(group) {
-            row_codes.push(encode_group(chunk, group));
+            row_codes.push(encode_group(chunk, group, swap_sign));
         }
     }
 
-    let (packed, bank_count, per_bank, last, chunk_rows, chunk_count, chunk_bytes) = if group_major
-    {
-        let chunk_rows = rows.min(256);
-        if !rows.is_multiple_of(chunk_rows) {
-            return Err(format!("group-major rows {rows} must divide evenly into chunks"));
-        }
-        let chunk_count = rows / chunk_rows;
-        let chunk_bytes = stride * chunk_rows;
-        if chunk_bytes > 16384 {
-            return Err(format!("chunk {chunk_bytes} bytes exceeds 16 KiB bank"));
-        }
-        let mut gm = Vec::with_capacity(rows * stride);
-        for chunk in 0..chunk_count {
-            let base = chunk * chunk_rows;
-            for g in 0..stride {
-                for r in 0..chunk_rows {
-                    gm.push(row_codes[(base + r) * stride + g]);
+    let (mut packed, bank_count, per_bank, last, chunk_rows, chunk_count, chunk_bytes) =
+        if group_major {
+            let chunk_rows = rows.min(256);
+            if !rows.is_multiple_of(chunk_rows) {
+                return Err(format!(
+                    "group-major rows {rows} must divide evenly into chunks"
+                ));
+            }
+            let chunk_count = rows / chunk_rows;
+            let chunk_bytes = stride * chunk_rows;
+            if chunk_bytes > 16384 {
+                return Err(format!("chunk {chunk_bytes} bytes exceeds 16 KiB bank"));
+            }
+            let mut gm = Vec::with_capacity(rows * stride);
+            for chunk in 0..chunk_count {
+                let base = chunk * chunk_rows;
+                for g in 0..stride {
+                    for r in 0..chunk_rows {
+                        gm.push(row_codes[(base + r) * stride + g]);
+                    }
                 }
             }
-        }
-        let chunks_per_bank = 16384 / chunk_bytes;
-        let bank_count = chunk_count.div_ceil(chunks_per_bank);
-        (
-            gm,
-            bank_count,
-            chunk_rows,
-            chunk_rows,
-            chunk_rows,
-            chunk_count,
-            chunk_bytes,
-        )
-    } else {
-        let per_bank = 16384 / stride;
-        let bank_count = rows.div_ceil(per_bank);
-        let last = rows - (bank_count - 1) * per_bank;
-        (row_codes, bank_count, per_bank, last, 0, 0, 0)
-    };
+            let chunks_per_bank = 16384 / chunk_bytes;
+            let bank_count = chunk_count.div_ceil(chunks_per_bank);
+            (
+                gm,
+                bank_count,
+                chunk_rows,
+                chunk_rows,
+                chunk_rows,
+                chunk_count,
+                chunk_bytes,
+            )
+        } else {
+            let per_bank = 16384 / stride;
+            let bank_count = rows.div_ceil(per_bank);
+            let last = rows - (bank_count - 1) * per_bank;
+            (row_codes, bank_count, per_bank, last, 0, 0, 0)
+        };
+    if fault == PlantedFault::WeightBitFlip && !packed.is_empty() {
+        packed[0] ^= 0x01;
+    }
 
     let act_len = if lookup { stride * group } else { width };
     let mut act_padded = x.clone();
@@ -154,10 +233,18 @@ fn panel(root: &Path, spec: PanelSpec, mesen: Option<&Path>) -> Result<PanelResu
             .map(|&v| if v < 0 { 255 } else { 0 })
             .collect::<Vec<_>>(),
     )?;
-    let stock =
-        fs::read(root.join(format!("build/tokens4nes_{mapper}.nes"))).map_err(|e| e.to_string())?;
-    let header = stock.get(..16).ok_or("missing stock NES 2.0 header")?;
-    save("tables/header.bin", header)?;
+    let stock_path = root.join(format!("build/tokens4nes_{mapper}.nes"));
+    let header_buf: Vec<u8> = if let Ok(stock) = fs::read(&stock_path) {
+        stock
+            .get(..16)
+            .ok_or("missing stock NES 2.0 header")?
+            .to_vec()
+    } else if mmc5 {
+        NES2_MMC5_HEADER.to_vec()
+    } else {
+        NES2_SXROM_HEADER.to_vec()
+    };
+    save("tables/header.bin", &header_buf)?;
     let mut entry =
         String::from(".setcpu \"6502\"\n.segment \"NES2HDR\"\n.incbin \"tables/header.bin\"\n");
     if group_major {
@@ -228,7 +315,7 @@ fn panel(root: &Path, spec: PanelSpec, mesen: Option<&Path>) -> Result<PanelResu
             .arg(root.join(format!("cfg/{mapper}.cfg")))
             .args(["head.o", "-o", "head.nes"]),
     )?;
-    let r = run_nes_rom(
+    let mut r = run_nes_rom(
         &dir.join("head.nes"),
         RunConfig {
             max_frames: 2000,
@@ -236,6 +323,9 @@ fn panel(root: &Path, spec: PanelSpec, mesen: Option<&Path>) -> Result<PanelResu
             ..Default::default()
         },
     )?;
+    if fault == PlantedFault::LutCorruptByte {
+        r.prg_ram[1024 + 1] ^= 0x01;
+    }
     if lookup {
         let lut_n = if group == 3 { 27usize } else { 81usize };
         let lut_stride = lut_n * 2;
@@ -284,21 +374,23 @@ fn panel(root: &Path, spec: PanelSpec, mesen: Option<&Path>) -> Result<PanelResu
             crate::mesen::check_packed_head(root, binary, &dir.join("head.nes"), width, true)?;
         }
     }
-    if measure_phases {
-        let cpw = r.total_cycles as f64 / (rows * width) as f64;
-        println!(
-            "{mapper} {rows}x{width} group {group} {mode}: kernel parity PASS ({rows}/{rows} exact), {} B, {} bank changes, build {build_cycles}, dot {dot_cycles}, total {} ({cpw:.2} cyc/w)",
-            packed.len(),
-            bank_count - 1,
-            r.total_cycles,
-        );
-    } else {
-        println!(
-            "{mapper} width {width} group {group} {mode}: kernel parity PASS, {rows}/{rows} signed accumulators exact, {} weight bytes, {} bank changes, {} reset-through-completion CPU cycles",
-            packed.len(),
-            bank_count - 1,
-            r.total_cycles
-        );
+    if !quiet {
+        if measure_phases {
+            let cpw = r.total_cycles as f64 / (rows * width) as f64;
+            println!(
+                "{mapper} {rows}x{width} group {group} {mode}: kernel parity PASS ({rows}/{rows} exact), {} B, {} bank changes, build {build_cycles}, dot {dot_cycles}, total {} ({cpw:.2} cyc/w)",
+                packed.len(),
+                bank_count - 1,
+                r.total_cycles,
+            );
+        } else {
+            println!(
+                "{mapper} width {width} group {group} {mode}: kernel parity PASS, {rows}/{rows} signed accumulators exact, {} weight bytes, {} bank changes, {} reset-through-completion CPU cycles",
+                packed.len(),
+                bank_count - 1,
+                r.total_cycles
+            );
+        }
     }
     Ok(PanelResult {
         weight_bytes: packed.len(),
@@ -307,6 +399,99 @@ fn panel(root: &Path, spec: PanelSpec, mesen: Option<&Path>) -> Result<PanelResu
         build_cycles,
         dot_cycles,
     })
+}
+
+/// Canonicalize `root` without Windows `\\?\` prefix so ca65/ld65 resolve include paths cleanly.
+pub(crate) fn clean_root(root: &Path) -> Result<std::path::PathBuf, String> {
+    let canon = root.canonicalize().map_err(|e| e.to_string())?;
+    Ok(match canon.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(stripped) => std::path::PathBuf::from(stripped),
+        None => canon,
+    })
+}
+
+/// Assemble, execute, and bit-exact verify a group-major 3-trit or 4-trit ternary
+/// lookup ROM on SXROM or MMC5 for arbitrary shape `(rows, width)`.
+pub fn measure_group_major(
+    root: &Path,
+    rows: usize,
+    width: usize,
+    group: usize,
+    mmc5: bool,
+) -> Result<TernaryMeasure, String> {
+    if group != 3 && group != 4 {
+        return Err(format!(
+            "group-major ternary lookup requires group 3 or 4, got {group}"
+        ));
+    }
+    let root = clean_root(root)?;
+    let res = panel(
+        &root,
+        PanelSpec {
+            rows,
+            width,
+            group,
+            mmc5,
+            lookup: true,
+            group_major: true,
+            measure_phases: true,
+            quiet: true,
+            fault: PlantedFault::None,
+        },
+        None,
+    )?;
+    Ok(TernaryMeasure {
+        rows,
+        cols: width,
+        group,
+        mmc5,
+        weight_bytes: res.weight_bytes,
+        bank_changes: res.bank_changes,
+        build_cycles: res.build_cycles,
+        dot_cycles: res.dot_cycles,
+        total_cycles: res.total_cycles,
+    })
+}
+
+/// Run 4 fail-closed planted negative controls on real 6502 group-major ternary verification:
+///   NC1: weight table single-bit flip caught by exact row-sum parity
+///   NC2: PRG-RAM LUT single-byte corruption caught by native LUT verification
+///   NC3: sign/group encoding swap (+1 <-> -1) caught by exact row-sum parity
+///   NC4: accumulator overflow guard rejects width 257 (32,896 > 32,767)
+pub fn verify_planted_negative_controls(root: &Path) -> Result<usize, String> {
+    let root = clean_root(root)?;
+    for (name, fault) in [
+        ("NC1 weight bit-flip", PlantedFault::WeightBitFlip),
+        ("NC2 LUT byte corruption", PlantedFault::LutCorruptByte),
+        ("NC3 sign/group encoding swap", PlantedFault::SignSwap),
+    ] {
+        let res = panel(
+            &root,
+            PanelSpec {
+                rows: 32,
+                width: 64,
+                group: 4,
+                mmc5: false,
+                lookup: true,
+                group_major: true,
+                measure_phases: true,
+                quiet: true,
+                fault,
+            },
+            None,
+        );
+        if res.is_ok() {
+            return Err(format!(
+                "planted negative control {name} was unexpectedly accepted"
+            ));
+        }
+    }
+    if max_abs_ternary_sum(257).is_ok() {
+        return Err(
+            "planted negative control NC4 accumulator overflow (width 257) was accepted".into(),
+        );
+    }
+    Ok(4)
 }
 
 fn check_doc_table(doc: &str, tag: &str, actual: &str) -> Result<(), String> {
@@ -327,11 +512,7 @@ fn check_doc_table(doc: &str, tag: &str, actual: &str) -> Result<(), String> {
 }
 
 pub fn run(root: &Path, mesen: Option<&Path>) -> Result<(), String> {
-    let canon = root.canonicalize().map_err(|e| e.to_string())?;
-    let root = match canon.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
-        Some(stripped) => std::path::PathBuf::from(stripped),
-        None => canon,
-    };
+    let root = clean_root(root)?;
     let mut rows = Vec::new();
     for width in [64, 172] {
         for (group, lookup) in [(1, false), (2, false), (4, false), (4, true), (5, false)] {
@@ -345,6 +526,8 @@ pub fn run(root: &Path, mesen: Option<&Path>) -> Result<(), String> {
                     lookup,
                     group_major: false,
                     measure_phases: false,
+                    quiet: false,
+                    fault: PlantedFault::None,
                 },
                 mesen,
             )?;
@@ -358,6 +541,8 @@ pub fn run(root: &Path, mesen: Option<&Path>) -> Result<(), String> {
                     lookup,
                     group_major: false,
                     measure_phases: false,
+                    quiet: false,
+                    fault: PlantedFault::None,
                 },
                 mesen,
             )?;
@@ -404,6 +589,8 @@ pub fn run(root: &Path, mesen: Option<&Path>) -> Result<(), String> {
                     lookup: true,
                     group_major,
                     measure_phases: true,
+                    quiet: false,
+                    fault: PlantedFault::None,
                 },
                 mesen_opt,
             )?;
@@ -417,6 +604,8 @@ pub fn run(root: &Path, mesen: Option<&Path>) -> Result<(), String> {
                     lookup: true,
                     group_major,
                     measure_phases: true,
+                    quiet: false,
+                    fault: PlantedFault::None,
                 },
                 mesen_opt,
             )?;
@@ -457,5 +646,21 @@ pub fn run(root: &Path, mesen: Option<&Path>) -> Result<(), String> {
     let doc = fs::read_to_string(root.join("docs/math.md")).map_err(|e| e.to_string())?;
     check_doc_table(&doc, "packed-head-results", &rows.join("\n"))?;
     check_doc_table(&doc, "ternary-group-major-results", &gm_rows.join("\n"))?;
+    let nc = verify_planted_negative_controls(&root)?;
+    println!("packed-head-check planted negative controls: {nc}/{nc} caught");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ternary_accumulator_overflow_guard_enforces_i16_bound() {
+        assert_eq!(max_abs_ternary_sum(64).unwrap(), 8_192);
+        assert_eq!(max_abs_ternary_sum(172).unwrap(), 22_016);
+        assert_eq!(max_abs_ternary_sum(255).unwrap(), 32_640);
+        assert!(max_abs_ternary_sum(256).is_err());
+        assert!(max_abs_ternary_sum(257).is_err());
+    }
 }

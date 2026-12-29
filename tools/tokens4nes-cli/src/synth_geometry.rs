@@ -16,6 +16,7 @@ use crate::nes2::sha256_hex;
 use crate::nes_emu::{run_nes_image, RunConfig, NTSC_CLOCK_HZ};
 use crate::profiler::*;
 use crate::ref_model::{IntTransformer, QView};
+use crate::ternary::{self, TernaryMeasure};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -811,6 +812,608 @@ fn grid_jobs(quick: bool) -> (Vec<usize>, Vec<usize>, Vec<f64>) {
     }
 }
 
+/// Fitted group-major ternary lookup op model for one mapper and group width (3 or 4 trits).
+/// `groups = cols.div_ceil(group)`.
+/// - `build_coef = [a_b, b_b]` for `a_b * groups + b_b`
+/// - `dot_coef = [a_d, b_d, c_d, d_d]` for `a_d * rows * groups + b_d * rows + c_d * groups + d_d`
+/// - `total_coef = [a, b, c, d]` for `a * rows * groups + b * rows + c * groups + d`
+#[derive(Clone, Debug)]
+pub(crate) struct TernaryGroupFit {
+    pub group: usize,
+    pub build_coef: Vec<f64>,
+    pub dot_coef: Vec<f64>,
+    pub total_coef: Vec<f64>,
+    pub shape_worst_pct: f64,
+    pub shape_mean_pct: f64,
+    pub row_worst_pct: f64,
+    pub col_worst_pct: f64,
+    pub head_512_errors: Vec<(String, f64)>,
+}
+
+impl TernaryGroupFit {
+    pub(crate) fn groups_for(&self, cols: usize) -> f64 {
+        cols.div_ceil(self.group) as f64
+    }
+
+    pub(crate) fn predict_build(&self, cols: usize) -> f64 {
+        let g = self.groups_for(cols);
+        cm::dot(&self.build_coef, &[g, 1.0])
+    }
+
+    pub(crate) fn predict_dot_chunk(&self, rows: usize, cols: usize) -> f64 {
+        let (r, g) = (rows as f64, self.groups_for(cols));
+        cm::dot(&self.dot_coef, &[r * g, r, g, 1.0])
+    }
+
+    /// Predict dot+store cycles for `rows`, partitioning >256 rows into <=256-row chunks.
+    pub(crate) fn predict_dot(&self, rows: usize, cols: usize) -> f64 {
+        let mut rem = rows;
+        let mut cyc = 0.0;
+        while rem > 0 {
+            let chunk = rem.min(256);
+            cyc += self.predict_dot_chunk(chunk, cols);
+            rem -= chunk;
+        }
+        cyc
+    }
+
+    /// Predict accumulator-only op (`build + dot`) for a standalone matrix.
+    pub(crate) fn predict_accum(&self, rows: usize, cols: usize) -> f64 {
+        self.predict_build(cols) + self.predict_dot(rows, cols)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct TernaryMapperFits {
+    pub g4: TernaryGroupFit,
+    pub g3: TernaryGroupFit,
+    /// Measured `matvec_rescale_rows` fit `[a_rows, b_const]` for full block-float per-row scaling.
+    pub full_rescale: [f64; 2],
+    /// Lower-bound shift-only per-row scaling estimate (`80 * rows`, no multiply).
+    pub shift_rescale_per_row: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TernaryRescaleKind {
+    FullBlockFloat,
+    ShiftOnlyEstimate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TernaryPlacement {
+    FfnOnly,
+    AllMatvecs,
+}
+
+impl TernaryMapperFits {
+    fn rescale_cycles(&self, rows: usize, kind: TernaryRescaleKind) -> f64 {
+        let r = rows as f64;
+        match kind {
+            TernaryRescaleKind::FullBlockFloat => (self.full_rescale[0] * r + self.full_rescale[1]).max(0.0),
+            TernaryRescaleKind::ShiftOnlyEstimate => self.shift_rescale_per_row * r,
+        }
+    }
+
+    /// Pick the cheaper group width (3-trit or 4-trit) for one matrix or a group of matrices
+    /// sharing one input activation vector (`shared_rows` lists each matrix's row count).
+    pub(crate) fn best_shared_accum(&self, shared_rows: &[usize], cols: usize) -> (usize, f64) {
+        let c4 = self.g4.predict_build(cols)
+            + shared_rows.iter().map(|&r| self.g4.predict_dot(r, cols)).sum::<f64>();
+        let c3 = self.g3.predict_build(cols)
+            + shared_rows.iter().map(|&r| self.g3.predict_dot(r, cols)).sum::<f64>();
+        if c3 < c4 { (3, c3) } else { (4, c4) }
+    }
+
+    /// Predict total cycles for a single standalone ternary layer `(rows, cols)` including scaling.
+    pub(crate) fn predict_layer(
+        &self,
+        rows: usize,
+        cols: usize,
+        rescale: TernaryRescaleKind,
+    ) -> (usize, f64) {
+        let (grp, accum) = self.best_shared_accum(&[rows], cols);
+        (grp, accum + self.rescale_cycles(rows, rescale))
+    }
+}
+
+fn ternary_features(rows: usize, cols: usize, group: usize) -> Vec<f64> {
+    let (r, g) = (rows as f64, cols.div_ceil(group) as f64);
+    vec![r * g, r, g, 1.0]
+}
+
+struct TernaryCvSummary {
+    worst_pct: f64,
+    mean_pct: f64,
+    per_group: Vec<(String, f64)>,
+}
+
+fn ternary_leave_group_out(
+    obs: &[TernaryMeasure],
+    key: &dyn Fn(&TernaryMeasure) -> String,
+) -> Result<TernaryCvSummary, String> {
+    let mut keys: Vec<String> = obs.iter().map(key).collect();
+    keys.sort();
+    keys.dedup();
+    let mut errs = Vec::with_capacity(keys.len());
+    for k in keys {
+        let (test, train): (Vec<&TernaryMeasure>, Vec<&TernaryMeasure>) =
+            obs.iter().partition(|o| key(o) == k);
+        let x: Vec<Vec<f64>> = train
+            .iter()
+            .map(|o| ternary_features(o.rows, o.cols, o.group))
+            .collect();
+        let y: Vec<f64> = train
+            .iter()
+            .map(|o| (o.build_cycles + o.dot_cycles) as f64)
+            .collect();
+        let coef = fit(&x, &y, true)?;
+        let pred: f64 = test
+            .iter()
+            .map(|o| cm::dot(&coef, &ternary_features(o.rows, o.cols, o.group)))
+            .sum();
+        let meas: f64 = test
+            .iter()
+            .map(|o| (o.build_cycles + o.dot_cycles) as f64)
+            .sum();
+        errs.push((k, (pred - meas) / meas * 100.0));
+    }
+    let mean = errs.iter().map(|e| e.1.abs()).sum::<f64>() / errs.len().max(1) as f64;
+    let worst = errs.iter().map(|e| e.1.abs()).fold(0.0f64, f64::max);
+    Ok(TernaryCvSummary {
+        worst_pct: worst,
+        mean_pct: mean,
+        per_group: errs,
+    })
+}
+
+pub(crate) fn fit_ternary_group(
+    group: usize,
+    grid_obs: &[TernaryMeasure],
+    head_512_obs: &[TernaryMeasure],
+) -> Result<(TernaryGroupFit, Value), String> {
+    let bx: Vec<Vec<f64>> = grid_obs
+        .iter()
+        .map(|o| vec![o.cols.div_ceil(group) as f64, 1.0])
+        .collect();
+    let by: Vec<f64> = grid_obs.iter().map(|o| o.build_cycles as f64).collect();
+    let build_coef = fit(&bx, &by, true)?;
+
+    let dx: Vec<Vec<f64>> = grid_obs
+        .iter()
+        .map(|o| ternary_features(o.rows, o.cols, group))
+        .collect();
+    let dy: Vec<f64> = grid_obs.iter().map(|o| o.dot_cycles as f64).collect();
+    let dot_coef = fit(&dx, &dy, true)?;
+
+    let ty: Vec<f64> = grid_obs
+        .iter()
+        .map(|o| (o.build_cycles + o.dot_cycles) as f64)
+        .collect();
+    let total_coef = fit(&dx, &ty, true)?;
+
+    let shape_cv = ternary_leave_group_out(grid_obs, &|o| format!("{}x{}", o.rows, o.cols))?;
+    let row_cv = ternary_leave_group_out(grid_obs, &|o| format!("rows={:03}", o.rows))?;
+    let col_cv = ternary_leave_group_out(grid_obs, &|o| format!("cols={:03}", o.cols))?;
+    let (shape_worst_pct, shape_mean_pct, shape_errs) =
+        (shape_cv.worst_pct, shape_cv.mean_pct, shape_cv.per_group);
+    let (row_worst_pct, row_errs) = (row_cv.worst_pct, row_cv.per_group);
+    let (col_worst_pct, col_errs) = (col_cv.worst_pct, col_cv.per_group);
+
+    let mut fit_rec = TernaryGroupFit {
+        group,
+        build_coef,
+        dot_coef,
+        total_coef,
+        shape_worst_pct,
+        shape_mean_pct,
+        row_worst_pct,
+        col_worst_pct,
+        head_512_errors: Vec::new(),
+    };
+    for h in head_512_obs {
+        let pred = fit_rec.predict_accum(h.rows, h.cols);
+        let meas = (h.build_cycles + h.dot_cycles) as f64;
+        let pct = (pred - meas) / meas * 100.0;
+        fit_rec
+            .head_512_errors
+            .push((format!("{}x{}", h.rows, h.cols), pct));
+    }
+
+    let report = json!({
+        "group_trits": group,
+        "observations": grid_obs.len(),
+        "build_model": "a*groups + b",
+        "build_coefficients": fit_rec.build_coef.iter().map(|v| round3(*v)).collect::<Vec<_>>(),
+        "dot_model": "a*rows*groups + b*rows + c*groups + d",
+        "dot_coefficients": fit_rec.dot_coef.iter().map(|v| round3(*v)).collect::<Vec<_>>(),
+        "total_model": "a*rows*groups + b*rows + c*groups + d",
+        "total_coefficients": fit_rec.total_coef.iter().map(|v| round3(*v)).collect::<Vec<_>>(),
+        "leave_one_shape_out_worst_abs_pct": round3(shape_worst_pct),
+        "leave_one_shape_out_mean_abs_pct": round3(shape_mean_pct),
+        "leave_one_row_count_out_worst_abs_pct": round3(row_worst_pct),
+        "leave_one_col_count_out_worst_abs_pct": round3(col_worst_pct),
+        "within_2_pct_gate": shape_worst_pct <= 2.0 && row_worst_pct <= 2.0 && col_worst_pct <= 2.0,
+        "leave_one_shape_out": shape_errs.iter().map(|(k, p)| json!({"shape": k, "pct": round3(*p)})).collect::<Vec<_>>(),
+        "leave_one_row_count_out": row_errs.iter().map(|(k, p)| json!({"rows": k, "pct": round3(*p)})).collect::<Vec<_>>(),
+        "leave_one_col_count_out": col_errs.iter().map(|(k, p)| json!({"cols": k, "pct": round3(*p)})).collect::<Vec<_>>(),
+        "held_out_512_head_extrapolation": fit_rec.head_512_errors.iter().map(|(k, p)| json!({"shape": k, "pct": round3(*p)})).collect::<Vec<_>>(),
+    });
+    Ok((fit_rec, report))
+}
+
+fn measure_ternary_mapper(
+    repo: &Path,
+    mmc5: bool,
+    label: &'static str,
+    full_rescale: [f64; 2],
+    quick: bool,
+) -> Result<(TernaryMapperFits, Value), String> {
+    let grid: &[usize] = if quick {
+        &[32, 64, 128, 172]
+    } else {
+        &[32, 48, 64, 96, 128, 172]
+    };
+    let mut g4_obs = Vec::new();
+    let mut g3_obs = Vec::new();
+    for &r in grid {
+        for &c in grid {
+            g4_obs.push(ternary::measure_group_major(repo, r, c, 4, mmc5)?);
+            g3_obs.push(ternary::measure_group_major(repo, r, c, 3, mmc5)?);
+        }
+    }
+    let g4_head = vec![
+        ternary::measure_group_major(repo, 512, 64, 4, mmc5)?,
+        ternary::measure_group_major(repo, 512, 172, 4, mmc5)?,
+    ];
+    let g3_head = vec![
+        ternary::measure_group_major(repo, 512, 64, 3, mmc5)?,
+        ternary::measure_group_major(repo, 512, 172, 3, mmc5)?,
+    ];
+    let (g4, g4_json) = fit_ternary_group(4, &g4_obs, &g4_head)?;
+    let (g3, g3_json) = fit_ternary_group(3, &g3_obs, &g3_head)?;
+    for f in [&g4, &g3] {
+        if f.shape_worst_pct > 2.0 || f.row_worst_pct > 2.0 || f.col_worst_pct > 2.0 {
+            return Err(format!(
+                "{label} group-major {}-trit fit exceeded #149 2.0% held-out gate: shape={:.3}%, row={:.3}%, col={:.3}%",
+                f.group, f.shape_worst_pct, f.row_worst_pct, f.col_worst_pct
+            ));
+        }
+        for (shape, err) in &f.head_512_errors {
+            if err.abs() > 2.0 {
+                return Err(format!(
+                    "{label} group-major {}-trit 512-row extrapolation {shape} exceeded 2.0% gate: {err:.3}%",
+                    f.group
+                ));
+            }
+        }
+    }
+    let fits = TernaryMapperFits {
+        g4,
+        g3,
+        full_rescale,
+        shift_rescale_per_row: 80.0,
+    };
+    let summary = json!({
+        "mapper": label,
+        "parity": "kernel-level parity on Rust NES 2.0 emulator (100% row sums, LUT entries, and bank switches exact)",
+        "grid_dims": grid,
+        "full_rescale_per_row_fit": [round3(full_rescale[0]), round3(full_rescale[1])],
+        "shift_rescale_per_row_estimate": 80.0,
+        "group_major_4trit": g4_json,
+        "group_major_3trit": g3_json,
+    });
+    Ok((fits, summary))
+}
+
+/// Predict whole-token cycles for geometry `g` when FFN or all matvecs use group-major
+/// ternary lookup kernels (`best` of 3-trit / 4-trit per matrix or shared-input group).
+pub(crate) fn predict_token_ternary(
+    g: &Geometry,
+    u: &Units,
+    tf: &TernaryMapperFits,
+    t: usize,
+    placement: TernaryPlacement,
+    shared_lut: bool,
+    rescale: TernaryRescaleKind,
+) -> (f64, f64, f64) {
+    let (int8_total, parts) = predict_token(g, u, t);
+    let int8_matvec = parts
+        .iter()
+        .find(|p| p.0 == "matvec ops")
+        .map_or(0.0, |p| p.1);
+    let form = u.op_form.unwrap_or(Form::Full);
+    let int8_op = |r: usize, c: usize| {
+        let (rf, cf) = (r as f64, c as f64);
+        cm::dot(&u.op, &form.features(rf, cf, cf * u.nz_frac))
+    };
+
+    let (d, q, kv, h) = (g.d, g.q(), g.kv, g.ffn);
+    let mut new_matvec = 0.0;
+    for _ in 0..g.layers {
+        match placement {
+            TernaryPlacement::FfnOnly => {
+                // Attention projections stay int8.
+                new_matvec += int8_op(q, d) + int8_op(kv, d) + int8_op(kv, d) + int8_op(d, q);
+            }
+            TernaryPlacement::AllMatvecs => {
+                if shared_lut {
+                    let (_, acc) = tf.best_shared_accum(&[q, kv, kv], d);
+                    new_matvec += acc
+                        + tf.rescale_cycles(q, rescale)
+                        + 2.0 * tf.rescale_cycles(kv, rescale);
+                } else {
+                    new_matvec += tf.predict_layer(q, d, rescale).1
+                        + 2.0 * tf.predict_layer(kv, d, rescale).1;
+                }
+                new_matvec += tf.predict_layer(d, q, rescale).1;
+            }
+        }
+        // FFN projections: W1 (h x d), W3 (h x d), W2 (d x h).
+        if shared_lut {
+            let (_, acc) = tf.best_shared_accum(&[h, h], d);
+            new_matvec += acc + 2.0 * tf.rescale_cycles(h, rescale);
+        } else {
+            new_matvec += 2.0 * tf.predict_layer(h, d, rescale).1;
+        }
+        new_matvec += tf.predict_layer(d, h, rescale).1;
+    }
+
+    // Tied classifier head (V x d).
+    match placement {
+        TernaryPlacement::FfnOnly => {
+            for c in 0..g.vocab.div_ceil(128) {
+                new_matvec += int8_op((g.vocab - c * 128).min(128), d);
+            }
+        }
+        TernaryPlacement::AllMatvecs => {
+            let (_, acc) = tf.best_shared_accum(&[g.vocab], d);
+            new_matvec += acc + tf.rescale_cycles(g.vocab, rescale);
+        }
+    }
+
+    let main_delta = new_matvec - int8_matvec;
+    let total = int8_total + main_delta / (1.0 - u.nmi_share);
+    let total_weights: usize = g.matvecs().iter().map(|&(r, c)| r * c).sum();
+    let eff_cw = new_matvec / total_weights.max(1) as f64;
+    (total, new_matvec, eff_cw)
+}
+
+/// Wave 80 measured stock units (`docs/cost-model.md`) for standalone `ternary-cost-check`
+/// when running without the external `stories260K` checkpoint.
+fn wave80_reference_units(mmc5: bool) -> Units {
+    if !mmc5 {
+        Units {
+            op_form: Some(Form::Full),
+            op: vec![64.31, -0.60, 576.9, 76.4, 52.6, -55.0],
+            nz_frac: 0.966,
+            quant: vec![381.1, 129.0],
+            swiglu: vec![1298.0, -153.0],
+            rope: vec![8958.0, -119.0],
+            softmax: vec![128.9, 466.3, 495.0],
+            att: vec![90_453.0, 856.0, 422_000.0],
+            mul8: 86.9,
+            norm_per_call: 112_023.0,
+            sampling: 38_000.0,
+            bank: 44_000.0,
+            other: 85_000.0,
+            nmi_share: 0.061,
+            density: vec![0.88; 84],
+        }
+    } else {
+        Units {
+            op_form: Some(Form::Full),
+            op: vec![45.30, -0.80, 458.5, 46.5, 57.6, -89.0],
+            nz_frac: 0.966,
+            quant: vec![382.4, 127.0],
+            swiglu: vec![982.6, -163.0],
+            rope: vec![6200.0, -114.0],
+            softmax: vec![128.9, 466.3, 495.0],
+            att: vec![66_091.0, 584.0, 336_000.0],
+            mul8: 28.0,
+            norm_per_call: 92_012.0,
+            sampling: 38_000.0,
+            bank: 26_000.0,
+            other: 85_000.0,
+            nmi_share: 0.061,
+            density: vec![0.88; 84],
+        }
+    }
+}
+
+fn ternary_candidate_table(u: &Units, tf: &TernaryMapperFits) -> Value {
+    let mut rows = Vec::new();
+    let f_wide = Geometry {
+        name: "F ternary 2x-wide",
+        vocab: 256,
+        d: 96,
+        layers: 6,
+        heads: 4,
+        head_dim: 24,
+        kv: 24,
+        ffn: 256,
+    };
+    let geoms: Vec<Geometry> = candidates()
+        .into_iter()
+        .filter(|g| g.name.starts_with("A ") || g.name.starts_with("cn1"))
+        .chain(std::iter::once(f_wide))
+        .collect();
+    for g in &geoms {
+        let (int8_c, _) = predict_token(g, u, 24);
+        let (ffn_full_indep, _, cw_ffn_fi) = predict_token_ternary(
+            g,
+            u,
+            tf,
+            24,
+            TernaryPlacement::FfnOnly,
+            false,
+            TernaryRescaleKind::FullBlockFloat,
+        );
+        let (ffn_full_sh, _, cw_ffn_fs) = predict_token_ternary(
+            g,
+            u,
+            tf,
+            24,
+            TernaryPlacement::FfnOnly,
+            true,
+            TernaryRescaleKind::FullBlockFloat,
+        );
+        let (ffn_shift_sh, _, cw_ffn_ss) = predict_token_ternary(
+            g,
+            u,
+            tf,
+            24,
+            TernaryPlacement::FfnOnly,
+            true,
+            TernaryRescaleKind::ShiftOnlyEstimate,
+        );
+        let (all_full_sh, _, cw_all_fs) = predict_token_ternary(
+            g,
+            u,
+            tf,
+            24,
+            TernaryPlacement::AllMatvecs,
+            true,
+            TernaryRescaleKind::FullBlockFloat,
+        );
+        let (all_shift_sh, _, cw_all_ss) = predict_token_ternary(
+            g,
+            u,
+            tf,
+            24,
+            TernaryPlacement::AllMatvecs,
+            true,
+            TernaryRescaleKind::ShiftOnlyEstimate,
+        );
+        rows.push(json!({
+            "name": g.name,
+            "t": 24,
+            "int8_s": round3(int8_c / NTSC_CLOCK_HZ),
+            "ternary_ffn_full_rescale_indep_s": round3(ffn_full_indep / NTSC_CLOCK_HZ),
+            "ternary_ffn_full_rescale_shared_s": round3(ffn_full_sh / NTSC_CLOCK_HZ),
+            "ternary_ffn_shift_rescale_shared_s": round3(ffn_shift_sh / NTSC_CLOCK_HZ),
+            "all_ternary_full_rescale_shared_s": round3(all_full_sh / NTSC_CLOCK_HZ),
+            "all_ternary_shift_rescale_shared_s": round3(all_shift_sh / NTSC_CLOCK_HZ),
+            "ffn_speedup_full_indep": round3(int8_c / ffn_full_indep),
+            "ffn_speedup_full_shared": round3(int8_c / ffn_full_sh),
+            "ffn_speedup_shift_shared": round3(int8_c / ffn_shift_sh),
+            "all_speedup_full_shared": round3(int8_c / all_full_sh),
+            "all_speedup_shift_shared": round3(int8_c / all_shift_sh),
+            "eff_cw_ffn_full_indep": round3(cw_ffn_fi),
+            "eff_cw_ffn_full_shared": round3(cw_ffn_fs),
+            "eff_cw_ffn_shift_shared": round3(cw_ffn_ss),
+            "eff_cw_all_full_shared": round3(cw_all_fs),
+            "eff_cw_all_shift_shared": round3(cw_all_ss),
+        }));
+    }
+    json!(rows)
+}
+
+/// Standalone fast Stage 2 check for `#149`: runs the 6502 group-major 4-trit & 3-trit
+/// shape grid on both SXROM and MMC5, verifies <= 2.0% held-out shape/row/col/head CV,
+/// verifies all 4 planted negative controls, and prints the `cn1`/E5/#109 pricing table.
+pub fn run_ternary_cost_check(repo: &Path, json_out: bool) -> Result<(), String> {
+    let mut reports = Vec::new();
+    for (mmc5, label, full_rescale) in [
+        (false, "SXROM", [517.9, -6.0]),
+        (true, "MMC5", [371.7, -21.0]),
+    ] {
+        let (fits, mut rep) = measure_ternary_mapper(repo, mmc5, label, full_rescale, true)?;
+        let u = wave80_reference_units(mmc5);
+        let cands = ternary_candidate_table(&u, &fits);
+        rep["candidates_t24"] = cands.clone();
+        if !json_out {
+            println!(
+                "{label} group-major ternary fit (#149, 16 grid shapes + 2 head shapes, 100% kernel parity):"
+            );
+            println!(
+                "  4-trit: build={:.2}*g+{:.1}, dot={:.2}*r*g+{:.1}*r+{:.1}*g+{:.1} | CV worst shape={:.3}% (mean {:.3}%) row={:.3}% col={:.3}% | 512-head={:?}",
+                fits.g4.build_coef[0],
+                fits.g4.build_coef[1],
+                fits.g4.dot_coef[0],
+                fits.g4.dot_coef[1],
+                fits.g4.dot_coef[2],
+                fits.g4.dot_coef[3],
+                fits.g4.shape_worst_pct,
+                fits.g4.shape_mean_pct,
+                fits.g4.row_worst_pct,
+                fits.g4.col_worst_pct,
+                fits.g4
+                    .head_512_errors
+                    .iter()
+                    .map(|(k, v)| format!("{k}:{v:+.2}%"))
+                    .collect::<Vec<_>>()
+            );
+            println!(
+                "  3-trit: build={:.2}*g+{:.1}, dot={:.2}*r*g+{:.1}*r+{:.1}*g+{:.1} | CV worst shape={:.3}% (mean {:.3}%) row={:.3}% col={:.3}% | 512-head={:?}",
+                fits.g3.build_coef[0],
+                fits.g3.build_coef[1],
+                fits.g3.dot_coef[0],
+                fits.g3.dot_coef[1],
+                fits.g3.dot_coef[2],
+                fits.g3.dot_coef[3],
+                fits.g3.shape_worst_pct,
+                fits.g3.shape_mean_pct,
+                fits.g3.row_worst_pct,
+                fits.g3.col_worst_pct,
+                fits.g3
+                    .head_512_errors
+                    .iter()
+                    .map(|(k, v)| format!("{k}:{v:+.2}%"))
+                    .collect::<Vec<_>>()
+            );
+            for (r, c, tag) in [(128, 64, "cn1 FFN up"), (64, 128, "cn1 FFN down"), (172, 64, "stock FFN up"), (64, 172, "stock FFN down")] {
+                let (g_f, cyc_f) = fits.predict_layer(r, c, TernaryRescaleKind::FullBlockFloat);
+                let (g_s, cyc_s) = fits.predict_layer(r, c, TernaryRescaleKind::ShiftOnlyEstimate);
+                let w = (r * c) as f64;
+                println!(
+                    "  layer {r}x{c} ({tag}): best {g_f}-trit full-rescale={:.0} ({:.2} cyc/w), {g_s}-trit shift-est={:.0} ({:.2} cyc/w)",
+                    cyc_f,
+                    cyc_f / w,
+                    cyc_s,
+                    cyc_s / w
+                );
+            }
+            if let Some(arr) = cands.as_array() {
+                for row in arr {
+                    println!(
+                        "  [predicted t=24] {:<22} int8={}s | tern-FFN(full/sh)={}s ({}x) | tern-FFN(shift/sh)={}s ({}x) | all-tern(full/sh)={}s ({}x, c_w={}) | all-tern(shift/sh)={}s ({}x, c_w={})",
+                        row["name"].as_str().unwrap_or(""),
+                        row["int8_s"],
+                        row["ternary_ffn_full_rescale_shared_s"],
+                        row["ffn_speedup_full_shared"],
+                        row["ternary_ffn_shift_rescale_shared_s"],
+                        row["ffn_speedup_shift_shared"],
+                        row["all_ternary_full_rescale_shared_s"],
+                        row["all_speedup_full_shared"],
+                        row["eff_cw_all_full_shared"],
+                        row["all_ternary_shift_rescale_shared_s"],
+                        row["all_speedup_shift_shared"],
+                        row["eff_cw_all_shift_shared"],
+                    );
+                }
+            }
+        }
+        reports.push(rep);
+    }
+    let nc = ternary::verify_planted_negative_controls(repo)?;
+    if json_out {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "command": "ternary-cost-check",
+                "planted_negative_controls_caught": nc,
+                "mappers": reports,
+            }))
+            .map_err(|e| e.to_string())?
+        );
+    } else {
+        println!(
+            "ternary-cost-check PASS: SXROM+MMC5 4-trit & 3-trit held-out CV <= 2.0%, 512-row head extrapolation <= 2.0%, {nc}/{nc} planted negative controls caught"
+        );
+    }
+    Ok(())
+}
+
 pub fn run_profile_synth(args: &[String]) -> Result<(), String> {
     let mut repo = std::env::current_dir().map_err(|e| e.to_string())?;
     let (mut out, mut work, mut stock_tokens, mut seeds, mut quick) = (None, None, 24usize, 1u64, false);
@@ -894,6 +1497,22 @@ pub fn run_profile_synth(args: &[String]) -> Result<(), String> {
                 "kind": "model prediction, no ROM exists, no parity tier", "at": rows}));
         }
         let mut report = report;
+        let resc_coef = coefs(&report["rescale_per_row_synthetic"]);
+        let full_rescale = if resc_coef.len() == 2 {
+            [resc_coef[0], resc_coef[1]]
+        } else if mapper == "mmc5" {
+            [371.7, -21.0]
+        } else {
+            [517.9, -6.0]
+        };
+        let (tfits, mut trep) =
+            measure_ternary_mapper(&repo, mapper == "mmc5", label, full_rescale, quick)?;
+        trep["candidates_t24"] = ternary_candidate_table(&units, &tfits);
+        println!(
+            "  {label} ternary op fit (#149): 4-trit shape-CV worst {:.3}%, 3-trit shape-CV worst {:.3}% (<= 2.0% gate PASS)",
+            tfits.g4.shape_worst_pct, tfits.g3.shape_worst_pct
+        );
+        report["ternary"] = trep;
         report["synthetic_ops_raw"] = json!(data.ops.iter().map(|o| json!([o.rows, o.cols, o.nz, o.zero_frac, o.cycles, o.rescale, round3(o.mean_shift)])).collect::<Vec<_>>());
         report["synthetic_vector_raw"] = json!(data.vecs.iter().map(|v| json!([v.kernel, v.len, v.nnz, v.cycles])).collect::<Vec<_>>());
         mappers.push(report);
@@ -1043,5 +1662,82 @@ mod tests {
         let att = |g: &Geometry| predict_token(g, &u, 24).1.iter().find(|p| p.0.starts_with("attention")).unwrap().1;
         let per_dim = ATT_DOT_GLUE + ATT_VSUM_GLUE + 2.0 * u.mul8;
         assert!((att(&wide) - att(g) - 5.0 * 8.0 * 24.0 * 8.0 * per_dim).abs() < 1e-6);
+    }
+
+    #[test]
+    fn ternary_fit_recovers_exact_coefficients_and_prices_cn1_below_int8() {
+        let mut g4_obs = Vec::new();
+        let mut g3_obs = Vec::new();
+        for &r in &[32usize, 64, 128, 172] {
+            for &c in &[32usize, 64, 128, 172] {
+                let g4 = c.div_ceil(4) as u64;
+                let g3 = c.div_ceil(3) as u64;
+                let b4 = 4400 * g4 + 20;
+                let d4 = 26 * r as u64 * g4 + 45 * r as u64 + 120;
+                g4_obs.push(TernaryMeasure {
+                    rows: r,
+                    cols: c,
+                    group: 4,
+                    mmc5: false,
+                    weight_bytes: r * g4 as usize,
+                    bank_changes: 0,
+                    build_cycles: b4,
+                    dot_cycles: d4,
+                    total_cycles: b4 + d4,
+                });
+                let b3 = 1545 * g3 + 20;
+                let d3 = 26 * r as u64 * g3 + 45 * r as u64 + 120;
+                g3_obs.push(TernaryMeasure {
+                    rows: r,
+                    cols: c,
+                    group: 3,
+                    mmc5: false,
+                    weight_bytes: r * g3 as usize,
+                    bank_changes: 0,
+                    build_cycles: b3,
+                    dot_cycles: d3,
+                    total_cycles: b3 + d3,
+                });
+            }
+        }
+        let (f4, _) = fit_ternary_group(4, &g4_obs, &[]).unwrap();
+        let (f3, _) = fit_ternary_group(3, &g3_obs, &[]).unwrap();
+        assert!(f4.shape_worst_pct < 1e-4, "f4 worst {}", f4.shape_worst_pct);
+        assert!(f3.shape_worst_pct < 1e-4, "f3 worst {}", f3.shape_worst_pct);
+        let tf = TernaryMapperFits {
+            g4: f4,
+            g3: f3,
+            full_rescale: [517.9, -6.0],
+            shift_rescale_per_row: 80.0,
+        };
+        // At small row counts (64x172 FFN down), 3-trit wins over 4-trit due to half LUT build.
+        assert_eq!(tf.best_shared_accum(&[64], 172).0, 3);
+        // At large row counts (512x64 head), 4-trit wins over 3-trit due to fewer groups per row.
+        assert_eq!(tf.best_shared_accum(&[512], 64).0, 4);
+        let cn1 = candidates()
+            .into_iter()
+            .find(|g| g.name.starts_with("cn1"))
+            .unwrap();
+        let u = wave80_reference_units(false);
+        let (int8_c, _) = predict_token(&cn1, &u, 24);
+        let (ffn_c, _, _) = predict_token_ternary(
+            &cn1,
+            &u,
+            &tf,
+            24,
+            TernaryPlacement::FfnOnly,
+            true,
+            TernaryRescaleKind::FullBlockFloat,
+        );
+        let (all_c, _, _) = predict_token_ternary(
+            &cn1,
+            &u,
+            &tf,
+            24,
+            TernaryPlacement::AllMatvecs,
+            true,
+            TernaryRescaleKind::FullBlockFloat,
+        );
+        assert!(all_c < ffn_c && ffn_c < int8_c);
     }
 }
