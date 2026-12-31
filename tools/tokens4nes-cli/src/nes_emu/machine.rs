@@ -102,6 +102,26 @@ impl Machine {
         self.s.max_nmi_cyc
     }
 
+    /// MMC5 1 KiB internal ExRAM ($5C00-$5FFF).
+    pub fn exram(&self) -> &[u8] {
+        &self.s.exram
+    }
+
+    /// Active MMC5 ExRAM mode register ($5104 bits 1..0).
+    pub fn mmc5_exram_mode(&self) -> u8 {
+        self.s.mmc5_exram_mode
+    }
+
+    /// Latest CPU cycle offset into VBlank of a PPU write while rendering was on.
+    pub fn vblank_write_peak(&self) -> u64 {
+        self.s.vblank_write_peak
+    }
+
+    /// Count of PPU writes that landed outside VBlank while rendering was on.
+    pub fn late_ppu_writes(&self) -> u32 {
+        self.s.late_ppu_writes
+    }
+
     #[cfg(test)]
     pub fn pad_polls(&self) -> u64 {
         self.s.pad_polls
