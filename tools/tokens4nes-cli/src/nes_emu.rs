@@ -740,18 +740,33 @@ impl NesState {
             px.copy_from_slice(&bg_col);
         }
 
+        let mmc5_ext_attr = self.mapper == 5 && self.mmc5_exram_mode == 1;
         if (self.ppumask & 0x08) != 0 {
+            let chr_src = if !self.chr_rom.is_empty() {
+                self.chr_rom.as_slice()
+            } else {
+                self.chr_mem.as_slice()
+            };
+            let banks_4k = (chr_src.len() / 4096).max(1);
             for ty in 0..30usize {
                 for tx in 0..32usize {
-                    let tile = self.nametable[nt_base + ty * 32 + tx] as usize;
-                    let attr = self.nametable[nt_base + 960 + (ty / 4) * 8 + (tx / 4)];
-                    let shift =
-                        (if (ty & 2) != 0 { 4 } else { 0 }) + (if (tx & 2) != 0 { 2 } else { 0 });
-                    let pal = ((attr >> shift) & 0x03) as usize;
-                    let chr_off = bg_chr_base + tile * 16;
+                    let nt_idx = ty * 32 + tx;
+                    let tile = self.nametable[nt_base + nt_idx] as usize;
+                    let (pal, p_slice, chr_off) = if mmc5_ext_attr {
+                        let ex = self.exram[nt_idx];
+                        let pal = ((ex >> 6) & 0x03) as usize;
+                        let bank = usize::from(ex & 0x3F) % banks_4k;
+                        (pal, chr_src, bank * 4096 + tile * 16)
+                    } else {
+                        let attr = self.nametable[nt_base + 960 + (ty / 4) * 8 + (tx / 4)];
+                        let shift =
+                            (if (ty & 2) != 0 { 4 } else { 0 }) + (if (tx & 2) != 0 { 2 } else { 0 });
+                        let pal = ((attr >> shift) & 0x03) as usize;
+                        (pal, self.chr_mem.as_slice(), (bg_chr_base + tile * 16) & 0x1FFF)
+                    };
                     for py in 0..8usize {
-                        let p0 = self.chr_mem[(chr_off + py) & 0x1FFF];
-                        let p1 = self.chr_mem[(chr_off + py + 8) & 0x1FFF];
+                        let p0 = p_slice[chr_off + py];
+                        let p1 = p_slice[chr_off + py + 8];
                         for px in 0..8usize {
                             let bit = 7 - px;
                             let ci = (((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1)) as usize;
@@ -937,7 +952,11 @@ impl NesState {
                 return (((self.mmc5_mul_a as u16) * (self.mmc5_mul_b as u16)) >> 8) as u8;
             }
             if (0x5C00..0x6000).contains(&addr) {
-                return self.exram[(addr - 0x5C00) as usize];
+                return if self.mmc5_exram_mode >= 2 {
+                    self.exram[(addr - 0x5C00) as usize]
+                } else {
+                    (addr >> 8) as u8
+                };
             }
         }
         if (0x6000..0x8000).contains(&addr) {
@@ -1202,8 +1221,27 @@ impl NesState {
                 0x5205 => { self.mmc5_mul_a = val; return; }
                 0x5206 => { self.mmc5_mul_b = val; return; }
                 0x5C00..=0x5FFF => {
-                    if self.mmc5_exram_mode == 2 {
-                        self.exram[(addr - 0x5C00) as usize] = val;
+                    let idx = (addr - 0x5C00) as usize;
+                    match self.mmc5_exram_mode {
+                        0 | 1 => {
+                            // Real MMC5 silicon: in modes 0/1, CPU writes to ExRAM
+                            // only latch during active rendering; writes during VBlank
+                            // or forced blanking write $00. Safe VBlank updates must
+                            // switch $5104 to mode 2 before writing and restore mode 1.
+                            self.ppu_catch_up();
+                            let vbl_clear = if self.pal {
+                                PAL_VBLANK_CLEAR_DOT
+                            } else {
+                                VBLANK_CLEAR_DOT
+                            };
+                            let in_vblank = (VBLANK_SET_DOT..vbl_clear).contains(&self.frame_dot);
+                            let rendering_on = (self.ppumask & 0x18) != 0;
+                            self.exram[idx] = if rendering_on && !in_vblank { val } else { 0x00 };
+                        }
+                        2 => {
+                            self.exram[idx] = val;
+                        }
+                        _ => {}
                     }
                     return;
                 }
@@ -2275,6 +2313,72 @@ mod ppu_timing_tests {
         assert_eq!(s.cycles, RESET_CYCLES);
         assert_eq!(s.dot_clock, 3 * RESET_CYCLES);
         assert_eq!(s.frame_dot, POWER_ON_DOT + 3 * RESET_CYCLES);
+    }
+
+    #[test]
+    fn mmc5_exram_mode1_selects_per_tile_palette_and_chr_bank() {
+        // Build a minimal 512 KiB PRG + 8 KiB CHR-ROM MMC5 image.
+        let mut rom = vec![0u8; 16 + 512 * 1024 + 8192];
+        rom[..16].copy_from_slice(&[
+            b'N', b'E', b'S', 0x1A, 32, 1, 0x52, 0x08, 0, 0, 0x90, 0, 0, 0, 0, 0,
+        ]);
+        let chr_base = 16 + 512 * 1024;
+        // Bank 0 tile 1: solid color index 1 (lo=$FF, hi=$00).
+        rom[chr_base + 16..chr_base + 24].fill(0xFF);
+        // Bank 1 ($1000) tile 1: solid color index 2 (lo=$00, hi=$FF).
+        rom[chr_base + 4096 + 24..chr_base + 4096 + 32].fill(0xFF);
+
+        let mut s = NesState::from_bytes(&rom, RunConfig::default()).unwrap();
+        s.ppumask = 0x0A; // background + left-8px enabled
+        s.palette[0] = 0x0F;
+        s.palette[1] = 0x11; // pal 0 color 1
+        s.palette[2] = 0x21; // pal 0 color 2
+        s.palette[5] = 0x16; // pal 1 color 1
+        s.palette[9] = 0x2A; // pal 2 color 1
+        s.palette[10] = 0x37; // pal 2 color 2
+
+        // Place tile 1 at two adjacent 8x8 cells (2, 0) and (3, 0) inside the SAME 16x16 block.
+        s.nametable[2] = 1;
+        s.nametable[3] = 1;
+        s.nametable[960] = 0x00; // standard 16x16 attribute selects palette 0 for both
+
+        // Write ExRAM via safe Mode 2 ($5104 = $02):
+        // tile (2, 0): palette 1, CHR bank 0 -> 0x40
+        // tile (3, 0): palette 2, CHR bank 1 -> 0x81
+        s.cpu_write(0x5104, 0x02);
+        s.cpu_write(0x5C02, 0x40);
+        s.cpu_write(0x5C03, 0x81);
+        assert_eq!(s.cpu_read(0x5C02), 0x40);
+        assert_eq!(s.cpu_read(0x5C03), 0x81);
+
+        let px = |st: &NesState, x: usize, y: usize| -> [u8; 3] {
+            let i = (y * 256 + x) * 3;
+            st.render_rgb24()[i..i + 3].try_into().unwrap()
+        };
+
+        // Mode 2 rendering falls back to standard 16x16 attributes (palette 0, bank 0 for both).
+        assert_eq!(px(&s, 2 * 8, 0), NES_PAL_RGB[0x11]);
+        assert_eq!(px(&s, 3 * 8, 0), NES_PAL_RGB[0x11]);
+
+        // Switch to ExRAM Mode 1 ($5104 = $01): per-8x8 palette and 4 KiB CHR bank take effect.
+        s.cpu_write(0x5104, 0x01);
+        assert_eq!(px(&s, 2 * 8, 0), NES_PAL_RGB[0x16], "tile (2,0) pal 1 bank 0 color 1");
+        assert_eq!(px(&s, 3 * 8, 0), NES_PAL_RGB[0x37], "tile (3,0) pal 2 bank 1 color 2");
+
+        // Mode 1 is not CPU-readable (open bus high address byte).
+        assert_eq!(s.cpu_read(0x5C02), 0x5C);
+
+        // Mode 1 writes during forced blanking or VBlank write $00 (hardware quirk).
+        s.ppumask = 0x00;
+        s.cpu_write(0x5C02, 0xC0);
+        s.cpu_write(0x5104, 0x02);
+        assert_eq!(s.cpu_read(0x5C02), 0x00, "Mode 1 write during blanking must zero the byte");
+
+        // Mode 3 is read-only: reads succeed, writes are ignored.
+        s.cpu_write(0x5C02, 0x40);
+        s.cpu_write(0x5104, 0x03);
+        s.cpu_write(0x5C02, 0xFF);
+        assert_eq!(s.cpu_read(0x5C02), 0x40, "Mode 3 must block CPU writes");
     }
 }
 

@@ -333,6 +333,8 @@ pub fn check(root: &Path, write: bool) -> Result<(), String> {
         ("tools/tokens4nes-cli/src/kv_ring.rs", "synthetic-fixture"),
         ("docs/native-graphics-modes.md", "render-parity"),
         ("tools/tokens4nes-cli/src/native_graphics.rs", "render-parity"),
+        ("docs/mmc5-exram-profile.md", "render-parity"),
+        ("tools/tokens4nes-cli/src/scene_composer.rs", "render-parity"),
     ] {
         let text = fs::read_to_string(root.join(rel))
             .map_err(|e| format!("read {rel}: {e}"))?;
