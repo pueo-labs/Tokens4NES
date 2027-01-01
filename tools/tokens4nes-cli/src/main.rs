@@ -2,6 +2,7 @@
 //!
 //! All maintained host utilities and test suites live here in pure Rust (6502 on cart, Rust on host).
 
+mod bell_cart;
 mod agent;
 mod apu;
 mod apu_reference;
@@ -1619,6 +1620,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
         "music-deadline-check" => music_deadline::check(),
         "g2p-tree-check" => g2p_tree::check(),
         "bell-below" => nes_emu::bell_below::cmd(&args[1..]),
+        "bell-cart" => bell_cart::cmd(&args[1..]),
         "crt-diorama" => crt_diorama::cmd(&PathBuf::from("."), &args[1..]),
         "starter-check" => {
             let (root, model, tok, _) = parse_model_tok_caps(&args[1..]);
