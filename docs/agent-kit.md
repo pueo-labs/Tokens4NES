@@ -1,6 +1,6 @@
 # Agent Kit: one native agent framework for six machines
 
-Date: 2027-01-01. Status: design only. Nothing here has been built or run.
+Date: 2027-01-01. Status: the Rust side is built and tested in `tools/tokens4nes-cli/src/t4/agent/`. No native code exists yet, so code sizes and times are still estimates. Where the first build corrected this design, [section 12](#12-corrections-from-the-first-build) is the rule.
 
 Labels used below:
 
@@ -799,7 +799,37 @@ Start-up images for Amiga, C64 and GBA come first where they have not landed.
 
 ## 11. What was not checked
 
-- No build, emulator or physical machine was used. Every time and code size for the kit is an estimate.
+- No emulator or physical machine was used. Every time and code size for the kit is an estimate.
 - Repository results were read, not repeated.
 - The November 2026 compaction paper and the 2023 generative agents paper were read only as abstracts.
 - Whether the C64 can keep its music going during stock disk access was not tested.
+
+## 12. Corrections from the first build
+
+Building the Rust side showed where the text above was wrong or silent. These rules replace it. The code and its recorded runs are the exact reference.
+
+**Corrected**
+
+- A goal that has a `done` rule gets one last step after its plan is finished, so the closing words are a recorded step. Other goals stop as soon as the goal is met.
+- Rule row tool value 6 means "call the next plan line". Values 1 to 5 stay as written.
+- The source line of each rule is stored in a separate table, two bytes per row.
+- `pol_begin` also receives a read-only view of the plan, the agent and the board.
+- After a power cut, going on runs the whole request again under the same operation number. Nothing is saved twice. The app says it was cut off, and does not claim to know which step it had reached.
+- In the gardener example, Pim and Ode agree about the four exits given. They differ after the next one. A tie keeps the older opinion.
+- On a board, whoever won the last round does not speak first in the next.
+- A note with a heading and no value saves the heading alone.
+
+**Decided where the text was silent**
+
+- The no-change limit is two repeats. `pass` stops with reason 8.
+- If the world changes while a question or an answer is waiting, the run stops with reason 10 and the app starts a new one.
+- The second result of a tool is in byte `b` of its event. 255 means a data event follows.
+- A post uses kit tool number 192 and takes two events.
+- The session number is kept in a hidden record with key 255.
+- In one tick the order is cancel, time limit, then state. Consent and the tool's own check run again just before it starts and just before it commits.
+
+**Still open**
+
+- The character profile has no card, but card events carry a card checksum. Native test builds need a 64 byte scratch card, or the event needs another value.
+- The number of ticks for observing and the rule rows per tick are guesses until native code is measured. Recorded runs must be made again if they change.
+- No maker has followed written steps yet. A guide comes with the first native version.
