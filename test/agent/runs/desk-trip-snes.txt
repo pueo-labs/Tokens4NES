@@ -1,0 +1,23 @@
+t4 run 1
+name desk-trip-snes
+example desk
+machine snes
+start seed 1 epoch 40 drag 0
+header 5434545201040aa801002900110003ef
+event 0100000001088403 # BEGIN agent 0 step 0 a 1 b 8 value 900 after 0
+event 0200000001430000 # INPUT agent 0 step 0 TEXT b 67 value 0 after 0
+event 0f484f57204d414e # DATA [48, 4f, 57, 20, 4d, 41, 4e] HOW MAN
+event 0f59204441595320 # DATA [59, 20, 44, 41, 59, 53, 20] Y DAYS
+event 0f46524f4d203320 # DATA [46, 52, 4f, 4d, 20, 33, 20] FROM 3
+event 0f4d415243482054 # DATA [4d, 41, 52, 43, 48, 20, 54] MARCH T
+event 0f4f203132204a55 # DATA [4f, 20, 31, 32, 20, 4a, 55] O 12 JU
+event 0f4e452c20444956 # DATA [4e, 45, 2c, 20, 44, 49, 56] NE, DIV
+event 0f49444520425920 # DATA [49, 44, 45, 20, 42, 59, 20] IDE BY
+event 0f372c204e4f5445 # DATA [37, 2c, 20, 4e, 4f, 54, 45] 7, NOTE
+event 0f20495420415320 # DATA [20, 49, 54, 20, 41, 53, 20]  IT AS
+event 0f54524950000000 # DATA [54, 52, 49, 50, 00, 00, 00] TRIP...
+event 030100000101e0f6 # CARD agent 0 step 1 a 1 b 1 value -2336 after 0
+event 0401010005020c00 # PROPOSAL agent 0 step 1 CANNOT b 2 value 12 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 0501010000000000 # CHECK agent 0 step 1 OK b 0 value 0 after 1
+event 0c01010003012900 # END agent 0 step 1 CANNOT b 1 value 41 after 1

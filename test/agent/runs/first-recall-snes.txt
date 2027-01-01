@@ -1,0 +1,22 @@
+t4 run 1
+name first-recall-snes
+example first
+machine snes
+start seed 1 epoch 0 drag 0
+have "TEA: GREEN"
+header 543454520104139a010001000f0053cf
+event 0100000001068403 # BEGIN agent 0 step 0 a 1 b 6 value 900 after 0
+event 02000000010b0000 # INPUT agent 0 step 0 TEXT b 11 value 0 after 0
+event 0f57484154204953 # DATA [57, 48, 41, 54, 20, 49, 53] WHAT IS
+event 0f20544541000000 # DATA [20, 54, 45, 41, 00, 00, 00]  TEA...
+event 0301000001011398 # CARD agent 0 step 1 a 1 b 1 value -26605 after 0
+event 0401010001130b00 # PROPOSAL agent 0 step 1 CALL b 19 value 11 after 1
+event 0f00000000010100 # DATA [00, 00, 00, 00, 01, 01, 00] .......
+event 050101000000a10c # CHECK agent 0 step 1 OK b 0 value 3233 after 1
+event 070101001301a10c # TOOL agent 0 step 1 a 19 b 1 value 3233 after 1
+event 080101000000000a # RESULT agent 0 step 1 OK b 0 value 2560 after 1
+event 030201000102f0fb # CARD agent 0 step 2 a 1 b 2 value -1040 after 1
+event 0402010004000a00 # PROPOSAL agent 0 step 2 DONE b 0 value 10 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 0502010000000000 # CHECK agent 0 step 2 OK b 0 value 0 after 1
+event 0c02010001020100 # END agent 0 step 2 DONE b 2 value 1 after 1

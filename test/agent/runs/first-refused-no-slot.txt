@@ -1,0 +1,16 @@
+t4 run 1
+name first-refused-no-slot
+example first
+machine nes
+start seed 1 epoch 0 drag 0
+have "TEA: GREEN"
+header 543454520101139a010001000900d099
+event 0100000001068403 # BEGIN agent 0 step 0 a 1 b 6 value 900 after 0
+event 02000000010e0000 # INPUT agent 0 step 0 TEXT b 14 value 0 after 0
+event 0f44495649444520 # DATA [44, 49, 56, 49, 44, 45, 20] DIVIDE
+event 0f39302042592037 # DATA [39, 30, 20, 42, 59, 20, 37] 90 BY 7
+event 0301010001018b7f # CARD agent 0 step 1 a 1 b 1 value 32651 after 1
+event 04010100010d0b00 # PROPOSAL agent 0 step 1 CALL b 13 value 11 after 1
+event 0f1f010000020100 # DATA [1f, 01, 00, 00, 02, 01, 00] .......
+event 0501010004011ea9 # CHECK agent 0 step 1 NO_SLOT b 1 value -22242 after 1
+event 0c01000004010100 # END agent 0 step 1 REFUSED b 1 value 1 after 0

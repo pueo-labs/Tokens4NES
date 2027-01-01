@@ -1,0 +1,20 @@
+t4 run 1
+name garden-locked
+example garden
+machine nes
+start seed 1 epoch 0 drag 0
+header 54345452010171a2010001000e0065fb
+event 0100000001027800 # BEGIN agent 0 step 0 a 1 b 2 value 120 after 0
+event 0200000003150100 # INPUT agent 0 step 0 CUE b 21 value 1 after 0
+event 0200000003010000 # INPUT agent 0 step 0 CUE b 1 value 0 after 0
+event 0301010001017562 # CARD agent 0 step 1 a 1 b 1 value 25205 after 1
+event 0401010001810e00 # PROPOSAL agent 0 step 1 CALL b 129 value 14 after 1
+event 0f03000000010100 # DATA [03, 00, 00, 00, 01, 01, 00] .......
+event 050101000000f837 # CHECK agent 0 step 1 OK b 0 value 14328 after 1
+event 07010100810af837 # TOOL agent 0 step 1 a 129 b 10 value 14328 after 1
+event 0801010000000000 # RESULT agent 0 step 1 OK b 0 value 0 after 1
+event 0302020001028912 # CARD agent 0 step 2 a 1 b 2 value 4745 after 2
+event 0402010001820f00 # PROPOSAL agent 0 step 2 CALL b 130 value 15 after 1
+event 0f02000000010100 # DATA [02, 00, 00, 00, 01, 01, 00] .......
+event 0502010023012ad9 # CHECK agent 0 step 2 BLOCKED b 1 value -9942 after 1
+event 0c02000004020100 # END agent 0 step 2 REFUSED b 2 value 1 after 0

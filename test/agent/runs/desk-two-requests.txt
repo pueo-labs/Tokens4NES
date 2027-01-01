@@ -1,0 +1,50 @@
+t4 run 1
+name desk-two-requests
+example desk
+machine c64
+start seed 1 epoch 40 drag 0
+header 5434545201030aa8010029002c00f316
+event 0100000001088403 # BEGIN agent 0 step 0 a 1 b 8 value 900 after 0
+event 02000000010f0000 # INPUT agent 0 step 0 TEXT b 15 value 0 after 0
+event 0f44495649444520 # DATA [44, 49, 56, 49, 44, 45, 20] DIVIDE
+event 0f31303020425920 # DATA [31, 30, 30, 20, 42, 59, 20] 100 BY
+event 0f38000000000000 # DATA [38, 00, 00, 00, 00, 00, 00] 8......
+event 0301000001010b4b # CARD agent 0 step 1 a 1 b 1 value 19211 after 0
+event 04010100010d0a00 # PROPOSAL agent 0 step 1 CALL b 13 value 10 after 1
+event 0f00010000020100 # DATA [00, 01, 00, 00, 02, 01, 00] .......
+event 0501010000005a6c # CHECK agent 0 step 1 OK b 0 value 27738 after 1
+event 070101000d005a6c # TOOL agent 0 step 1 a 13 b 0 value 27738 after 1
+event 0801010000040c00 # RESULT agent 0 step 1 OK b 4 value 12 after 1
+event 0302010001027f1f # CARD agent 0 step 2 a 1 b 2 value 8063 after 1
+event 0402010004000900 # PROPOSAL agent 0 step 2 DONE b 0 value 9 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 0502010000000000 # CHECK agent 0 step 2 OK b 0 value 0 after 1
+event 0c02010001022900 # END agent 0 step 2 DONE b 2 value 41 after 1
+event 0100010001088403 # BEGIN agent 0 step 0 a 1 b 8 value 900 after 1
+event 02000000011f0000 # INPUT agent 0 step 0 TEXT b 31 value 0 after 0
+event 0f44495649444520 # DATA [44, 49, 56, 49, 44, 45, 20] DIVIDE
+event 0f39392042592039 # DATA [39, 39, 20, 42, 59, 20, 39] 99 BY 9
+event 0f2c204e4f544520 # DATA [2c, 20, 4e, 4f, 54, 45, 20] , NOTE
+event 0f49542041532045 # DATA [49, 54, 20, 41, 53, 20, 45] IT AS E
+event 0f47475300000000 # DATA [47, 47, 53, 00, 00, 00, 00] GGS....
+event 030100000103f4d5 # CARD agent 0 step 1 a 1 b 3 value -10764 after 0
+event 04010100010d0a00 # PROPOSAL agent 0 step 1 CALL b 13 value 10 after 1
+event 0f00010000020100 # DATA [00, 01, 00, 00, 02, 01, 00] .......
+event 050101000000bf38 # CHECK agent 0 step 1 OK b 0 value 14527 after 1
+event 070101000d00bf38 # TOOL agent 0 step 1 a 13 b 0 value 14527 after 1
+event 0801010000000b00 # RESULT agent 0 step 1 OK b 0 value 11 after 1
+event 03020100010405f1 # CARD agent 0 step 2 a 1 b 4 value -3835 after 1
+event 0402010001120a00 # PROPOSAL agent 0 step 2 CALL b 18 value 10 after 1
+event 0f04000000010100 # DATA [04, 00, 00, 00, 01, 01, 00] .......
+event 0502010000005a6b # CHECK agent 0 step 2 OK b 0 value 27482 after 1
+event 0602000001125a6b # CONSENT agent 0 step 2 ASKED b 18 value 27482 after 0
+event 0202020002010000 # INPUT agent 0 step 2 PAD b 1 value 0 after 2
+event 0602000002125a6b # CONSENT agent 0 step 2 YES b 18 value 27482 after 0
+event 0702010012035a6b # TOOL agent 0 step 2 a 18 b 3 value 27482 after 1
+event 0802010000000000 # RESULT agent 0 step 2 OK b 0 value 0 after 1
+event 090200000105d42b # MEMORY agent 0 step 2 a 1 b 5 value 11220 after 0
+event 03030100010527c1 # CARD agent 0 step 3 a 1 b 5 value -16089 after 1
+event 0403010004000900 # PROPOSAL agent 0 step 3 DONE b 0 value 9 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 0503010000000000 # CHECK agent 0 step 3 OK b 0 value 0 after 1
+event 0c03010001032a00 # END agent 0 step 3 DONE b 3 value 42 after 1
