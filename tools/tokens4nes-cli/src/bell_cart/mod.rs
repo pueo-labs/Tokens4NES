@@ -59,9 +59,9 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
         #[cfg(target_os = "linux")]
         Some("play") => check::play_core(std::path::Path::new(args.get(1).ok_or("play CORE ROM")?), std::path::Path::new(args.get(2).ok_or("play CORE ROM")?)),
         #[cfg(target_os = "linux")]
-        Some("shot") => shot(&args[1..]),
+        Some("shot") if args.len() >= 5 => shot(&args[1..]),
         #[cfg(target_os = "linux")]
-        Some("film") => film(&args[1..]),
+        Some("film") if args.len() >= 5 => film(&args[1..]),
         _ => Err("usage: bell-cart build DIR | check | preview DIR | play CORE ROM | shot CORE ROM OUT FRAMES [PRESSES] [RAM] | film CORE ROM DIR EVERY".into()),
     }
 }

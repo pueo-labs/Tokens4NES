@@ -866,6 +866,13 @@ picker:
     jmp @draw
 
 draw_picks:
+    lda #0                  ; nine words or fewer get air between the rows
+    ldx pick_n
+    cpx #10
+    bcs @tight
+    lda #1
+@tight:
+    sta pick_gap
     lda #17
     jsr blank_row
     lda pick_top
@@ -874,6 +881,12 @@ draw_picks:
     sta k2
 @row:
     jsr clear_line
+    lda pick_gap
+    beq @words
+    lda k2
+    lsr a
+    bcs @line
+@words:
     lda #0
     sta k3
 @w:
@@ -891,6 +904,7 @@ draw_picks:
     lda k3
     cmp #3
     bne @w
+@line:
     lda k2
     jsr send_line
     inc k2
@@ -949,6 +963,10 @@ pick_pointer:
     asl a
     asl a
     asl a
+    ldx pick_gap
+    beq @near
+    asl a
+@near:
     clc
     adc #143
     sta OAM+4
@@ -976,6 +994,8 @@ keyboard:
     sta line
     sta kb_cur
     sta speaker
+    lda #16                 ; the letters start right below, so give them air
+    jsr blank_row
     jsr clear_text
     lda #3
     sta ui_mode
@@ -1063,6 +1083,10 @@ keyboard:
     jmp @wait
 
 kb_leave:
+    lda kb_mode             ; an ending has no status row to put back
+    bne @bare
+    jsr draw_status
+@bare:
     lda #$F8
     sta OAM+4
     lda #0

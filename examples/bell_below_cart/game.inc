@@ -1711,7 +1711,8 @@ notes:
     jsr send_line
 @any:
     jsr note_wait
-    bcs @r
+    bcc *+5
+    jmp @r
     jsr clear_text
     ptr16 p0, str_folk
     jsr note_title
@@ -1753,6 +1754,7 @@ notes:
     bne @p
     jsr note_wait
     bcs @r
+    jsr draw_status
     ldx #0
 @h:
     stx k0
@@ -1778,7 +1780,7 @@ note_title:
     ldx #2
     jsr line_str
     jsr line_amber
-    lda #17
+    lda #16                 ; in place of the status, which play draws again
     jmp send_line
 
 note_wait:

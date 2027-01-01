@@ -134,6 +134,7 @@ h_noun     = $A1
 note_i     = $A2
 save_seq   = $A3
 pad_rep    = $A4    ; frames a direction has been held
+pick_gap   = $A5    ; 1 when a word list is short enough for a blank row between
 
 linebuf   = $05A0   ; 32 bytes
 picks     = $05C0   ; 40 bytes
