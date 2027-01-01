@@ -146,11 +146,13 @@ impl Finding {
         for (i, fix) in self.fixes.iter().enumerate() {
             let evidence = match &fix.evidence {
                 Some(evidence) => evidence.sentence(),
-                None => "Try this, saving not worked out.".into(),
+                None if self.evidence.is_some() => "Try this, saving not worked out.".into(),
+                // Nothing was measured, so there is no saving to speak of.
+                None => String::new(),
             };
             row(
                 &format!("Fix {}", i + 1),
-                &format!("{}  {evidence}", fix.text),
+                format!("{}  {evidence}", fix.text).trim_end(),
             );
         }
         row("Again", self.again.as_deref().unwrap_or_default());
