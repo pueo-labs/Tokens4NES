@@ -1182,6 +1182,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    if args[0] == "t4" { return t4::main(&args[1..]); }
     match dispatch(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {

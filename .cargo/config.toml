@@ -5,3 +5,5 @@
 # --locked makes Cargo.lock authoritative: a stale lockfile fails instead of changing.
 [alias]
 t4n = "run --locked --release --quiet --manifest-path tools/tokens4nes-cli/Cargo.toml --"
+# `cargo t4 <verb>` is the maker tools, with the same verbs in every Tokens4 kit.
+t4 = "run --locked --release --quiet --manifest-path tools/tokens4nes-cli/Cargo.toml -- t4"
