@@ -311,8 +311,8 @@ pub fn page(font: &[u8]) -> (Vec<u8>, Sprites) {
         add(&mut page, name, &art(rows));
     }
     add(&mut page, "S_BOAT", &art(&BOAT));
-    for (name, a) in [("S_PEOPLE", MAREN), ("S_ORIN", ORIN), ("S_SABLE", SABLE), ("S_EDDA", EDDA)] {
-        add(&mut page, name, &art(&a));
-    }
+    // One block: the cartridge finds a person's six tiles by number.
+    let people: Vec<Tile> = [MAREN, ORIN, SABLE, EDDA].iter().flat_map(|a| art(a)).collect();
+    add(&mut page, "S_PEOPLE", &people);
     (page, Sprites { names })
 }

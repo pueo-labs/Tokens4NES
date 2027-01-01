@@ -1,6 +1,6 @@
 //! Assemble pictures, tables and text into the cartridge's PRG banks.
 use super::paint::{Canvas, cut, encode, reduce};
-use super::{figures, scenes, story};
+use super::{figures, music, scenes, story};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -170,6 +170,9 @@ pub fn build(out: &Path) -> Result<PathBuf, String> {
     save("phase.bin", &ph)?;
     save("amp.bin", &(0..scenes::TITLE_LINES).map(|i| 1 + (i / 24) as u8).collect::<Vec<_>>())?;
 
+    let (score, size) = music::emit()?;
+    println!("score {size} bytes");
+    fs::write(tables.join("music.inc"), &score).map_err(|e| e.to_string())?;
     let case = tables_for_story(&mut banks)?;
     fs::write(tables.join("story.inc"), &case).map_err(|e| e.to_string())?;
     fs::write(tables.join("scenes.inc"), &inc).map_err(|e| e.to_string())?;

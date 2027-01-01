@@ -97,7 +97,7 @@ pub const SYNONYMS: &[(&str, &str)] = &[
     ("THE", "."), ("A", "."), ("AN", "."), ("AT", "."), ("TO", "."), ("ABOUT", "."), ("ON", "."), ("OF", "."), ("IN", "."), ("AND", "."), ("WITH", "."),
     ("FOR", "."), ("FROM", "."), ("MY", "."), ("YOUR", "."), ("HER", "."), ("HIS", "."), ("YOU", "."), ("I", "."), ("IT", "."), ("THAT", "."), ("THIS", "."),
     ("UP", "."), ("DOWN", "."), ("UNDER", "."), ("BELOW", "."), ("PLEASE", "."), ("BY", "."), ("ARE", "."), ("WERE", "."), ("HAD", "."), ("HAVE", "."),
-    ("RANG", "BELL"), ("RUNG", "BELL"), ("WROTE", "MINUTES"), ("LAST", "."), ("NIGHT", "."), ("ME", "."), ("SHE", "."), ("HE", "."), ("THEY", "."),
+    ("LIT", "LIGHT"), ("BURNS", "LIGHT"), ("OPENED", "GATE"), ("CUT", "STONE"), ("LOST", "FLOOD"), ("DIED", "FLOOD"), ("STOPPED", "BELL"), ("RANG", "BELL"), ("RUNG", "BELL"), ("WROTE", "MINUTES"), ("LAST", "."), ("NIGHT", "."), ("ME", "."), ("SHE", "."), ("HE", "."), ("THEY", "."),
 ];
 
 /// Things worth a look in each place, in the order of `PLACES`.

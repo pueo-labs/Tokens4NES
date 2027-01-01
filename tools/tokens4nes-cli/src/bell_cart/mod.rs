@@ -3,7 +3,9 @@ pub mod cart;
 pub mod figures;
 #[cfg(target_os = "linux")]
 pub mod libretro;
+pub mod music;
 pub mod paint;
+pub mod replay;
 pub mod scenes;
 pub mod story;
 
@@ -54,6 +56,8 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
         }
         #[cfg(target_os = "linux")]
         Some("shot") => shot(&args[1..]),
+        #[cfg(target_os = "linux")]
+        Some("film") => film(&args[1..]),
         _ => Err("usage: bell-cart preview DIR".into()),
     }
 }
@@ -83,5 +87,31 @@ fn shot(a: &[String]) -> Result<(), String> {
             println!("{lo:04X}: {:02X?}", &ram[lo..lo + n]);
         }
     }
+    Ok(())
+}
+
+/// Development helper: film CORE ROM OUTDIR EVERY. Plays the whole-truth route
+/// and keeps one frame in EVERY.
+#[cfg(target_os = "linux")]
+fn film(a: &[String]) -> Result<(), String> {
+    let core = libretro::Core::open(std::path::Path::new(&a[0]), std::path::Path::new(&a[1]), None)?;
+    let mut p = replay::Player::new(core)?;
+    let (out, every) = (a[2].clone(), a[3].parse::<usize>().map_err(|e| e.to_string())?);
+    p.watch = Some(Box::new(move |c: &libretro::Core, n| {
+        if n % every == 0 {
+            let (w, h, px) = c.frame();
+            let mut f = format!("P6\n{w} {h}\n255\n").into_bytes();
+            f.extend(px);
+            let _ = std::fs::write(format!("{out}/{n:06}.ppm"), f);
+        }
+    }));
+    let end = p.begin().and_then(|()| {
+        for l in replay::WHOLE {
+            p.act(l)?;
+            println!("{l}: turn {} place {} frame {}", p.get("st_turn")?, p.get("st_place")?, p.log.len());
+        }
+        p.close("SHE DID NOT STOP")
+    });
+    println!("ending {end:?} frames {} sync_miss {} lag {}", p.log.len(), p.get("sync_miss")?, p.get("lag")?);
     Ok(())
 }

@@ -119,11 +119,11 @@ wait_frame:
 
 ; Collect pad presses since the last call into A and pad_hold.
 take_pad:
-    sei
     lda pad_edge
     ldx #0
     stx pad_edge
     sta pad_hold
+    lda pad_hold
     rts
 
 ; -----------------------------------------------------------------------------
