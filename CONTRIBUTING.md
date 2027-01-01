@@ -36,6 +36,12 @@ Every cargo command in `ci` and the `cargo t4n` alias runs with `--locked`, so `
 - `ci readme-captures` regenerates every screenshot the README embeds from the `build-all` ROMs into a temporary directory and fails if any committed image in [docs/captures/readme](docs/captures/readme) differs byte for byte, if [the manifest](docs/captures/readme/manifest.json) names a ROM digest other than the one `build-all` produced, or if the README embeds an image the manifest does not list. After a change that alters a pictured screen, run `cargo t4n captures readme` and commit the new frames with the change.
 - `ci docs-links` checks that every relative link, heading anchor (GitHub slug rules) and image in README.md, ROADMAP.md, PRINCIPLES.md, AGENTS.md, CONTRIBUTING.md and `docs/**/*.md` resolves. External links are not fetched; they must be well-formed `https://` URLs.
 
+## Maker tools and shared files
+
+`cargo t4` is the start of the maker tools, with the same verbs in every Tokens4 kit. `cargo t4 help` says which are built, and `cargo t4 doctor` says what is installed. Each verb is one file in [tools/tokens4nes-cli/src/t4](tools/tokens4nes-cli/src/t4).
+
+The files in [t4/shelf](tools/tokens4nes-cli/src/t4/shelf) belong to this repository and are copied unchanged into the other kits. They use the standard library only, name no machine, and are formatted with rustfmt. [shared/sources.tsv](shared/sources.tsv) records the Git blob ID of each one, and both `cargo t4 doctor` and the hygiene check fail when a file and its line disagree. After a wanted edit, put the new ID from `git hash-object PATH` in that list. A kit that copies them runs `cargo t4 doctor --shelf PATH` to compare itself with a checkout of this one, and adds `--take` to copy what is newer. A file marked `changed` needs a reason and is never overwritten.
+
 ## What is not Rust
 
 - `test/emu/mesen_driver.lua`, the one generic MesenCE driver. The hygiene check rejects any other tracked script.
