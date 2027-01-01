@@ -706,7 +706,7 @@ say_unknown:
 @r:
     rts
 
-; Wait for A or B with the turning mark showing.
+; Wait for A or B with the turning mark showing. pressed = the buttons.
 page_wait:
     lda #2
     jsr face_patch
@@ -732,6 +732,7 @@ page_wait:
     lda #240
     sta OAM+7
     jsr take_pad
+    sta pressed             ; the caller may ask which button it was
     and #BTN_A|BTN_B|BTN_START
     beq @l
     lda #$F8

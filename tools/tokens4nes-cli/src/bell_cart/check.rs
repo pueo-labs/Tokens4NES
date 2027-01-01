@@ -7,7 +7,7 @@
 //! 3. Play it again in each full emulator core installed on this machine. A
 //!    missing core is reported as skipped, never as a pass.
 //! 4. Known-bad copies must fail the same checks.
-use super::replay::{BAR, BOARD, Console, PICK, Player, START, WHOLE};
+use super::replay::{BAR, BOARD, Console, PAGE, PICK, Player, START, WHOLE};
 use super::story::{self, FACTS, NOUNS, PLACES, Rule, TOOLS, VERBS, WORLD, flag, noun};
 use crate::nes_emu::{PadSession, RunConfig};
 use crate::run_directory::RunDirectory;
@@ -124,6 +124,22 @@ fn memory_and_words<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     ensure(heard[5 + bell / 8] >> (bell % 8) & 1 == 1, || "Orin forgot what was asked".into())
 }
 
+/// B closes the notebook and puts the pen down. A writes.
+fn second_thoughts<C: Console>(p: &mut Player<C>) -> Result<(), String> {
+    p.begin()?;
+    p.until(&[BAR], 400)?;
+    p.tap(START)?;
+    p.until(&[PAGE], 300)?;
+    p.tap(super::replay::B)?;
+    p.frames(0, 40)?;
+    ensure(p.get("ui_mode")? == BAR, || "B did not close the notebook".into())?;
+    p.act("GO HALL")?;
+    let screen = p.write_and_answer("NOBODY", super::replay::B)?;
+    ensure(screen == BAR && p.get("ending")? == 0, || "B at the warning still wrote the record".into())?;
+    p.write_and_answer("NOBODY", super::replay::A)?;
+    ensure(p.get("ending")? == 2, || "A at the warning did not write the record".into())
+}
+
 fn last_deeds<C: Console>(p: &Player<C>) -> Result<Vec<[u8; 5]>, String> {
     Ok(p.bytes("trace", 40)?.as_chunks::<5>().0.to_vec())
 }
@@ -211,6 +227,7 @@ fn saves(rom: &[u8]) -> Result<(), String> {
     p.begin()?;
     p.route(&["GO HALL", "LOOK REGISTER"])?;
     let older = p.bytes("st", 101)?;
+    let before = p.c.sram()?;
     p.act("ASK BELL")?;
     let newer = p.bytes("st", 101)?;
     let sram = p.c.sram()?;
@@ -233,6 +250,16 @@ fn saves(rom: &[u8]) -> Result<(), String> {
     // Find the newest slot and damage it: the one before must be used.
     let (a, b) = (sram[3], sram[0x103]);
     let newest = if b.wrapping_sub(a) < 0x80 { 0x100 } else { 0 };
+    // Cut the power after each of these bytes of the last save, in the order the
+    // program writes them. Only the last byte makes the new slot count.
+    let order: Vec<usize> = [0, 1, 3, 4, 5].into_iter().chain(8..136).chain([2, 1, 0]).collect();
+    for done in [0, 1, 2, 3, 5, 6, 70, 132, 133, 134, 135] {
+        let mut cut = before.clone();
+        for (i, at) in order[..done].iter().enumerate() {
+            cut[newest + at] = if i < 2 { 0 } else { sram[newest + at] };
+        }
+        back(cut, Some(&older)).map_err(|e| format!("power cut after {done} bytes: {e}"))?;
+    }
     let mut torn = sram.clone();
     torn[newest] = 0;
     back(torn, Some(&older)).map_err(|e| format!("power cut during a save: {e}"))?;
@@ -359,6 +386,7 @@ pub fn check() -> Result<(), String> {
     six_nights(&mut p)?;
     println!("  in-repo core: six endings by controller in {} frames", p.log.len());
     memory_and_words(&mut player()?).map_err(|e| format!("memory and words: {e}"))?;
+    second_thoughts(&mut player()?).map_err(|e| format!("second thoughts: {e}"))?;
     // Memory holds noise when a real console is switched on.
     let noisy = PadSession::open_with_config(&rom, RunConfig { power_seed: Some(140), ..Default::default() })?;
     townsfolk(&mut Player::new(noisy)?).map_err(|e| format!("townsfolk: {e}"))?;

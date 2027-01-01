@@ -260,6 +260,23 @@ impl<C: Console> Player<C> {
         }
         self.read()
     }
+    /// Choose WRITE and a word, read the warning, then answer it with `pad`.
+    pub fn write_and_answer(&mut self, word: &str, pad: u8) -> Result<u8, String> {
+        self.until(&[BAR], 400)?;
+        self.point("bar_cur", super::story::verb("WRITE") - 1, 6)?;
+        self.tap(A)?;
+        self.until(&[PICK], 300)?;
+        self.frames(0, 6)?;
+        let n = usize::from(self.get("pick_n")?);
+        let k = self.bytes("picks", n)?.iter().position(|&x| x == super::story::noun(word)).ok_or("the word is not offered")?;
+        self.point("pick_cur", k as u8, 3)?;
+        self.tap(A)?;
+        self.until(&[PAGE], 600)?;
+        self.tap(A)?;
+        self.until(&[PAGE], 600)?;
+        self.tap(pad)?;
+        self.read()
+    }
     /// One line of a route: "say ..." types it, anything else picks it.
     pub fn act(&mut self, line: &str) -> Result<u8, String> {
         let r = if let Some(text) = line.strip_prefix("say ") {
