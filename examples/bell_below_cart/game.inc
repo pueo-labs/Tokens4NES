@@ -256,6 +256,8 @@ bar:
     jsr help_line
     lda #1
     sta ui_mode
+    lda #0
+    sta pad_edge            ; a press meant for the text is not a choice
 @wait:
     jsr bar_pointer
     jsr idle_frame
@@ -1024,6 +1026,13 @@ no_rule:
     jmp say_line
 
 do_rule:
+    ; The stone in the yard shows what an earlier night wrote there.
+    ldx #23
+@st:
+    lda mt_stone,x
+    sta unknown,x
+    dex
+    bpl @st
     ; Copy what we need before another bank is mapped.
     ldy #7
     lda (rule),y
@@ -1227,10 +1236,14 @@ mark_heard:
 hear_topics:
     lda cmd_a
     beq @r
+    jsr set_flag            ; a word you typed is a word you know
+    lda cmd_a
     ldx cmd_who
     jsr mark_heard
     lda cmd_b
     beq @r
+    jsr set_flag
+    lda cmd_b
     ldx cmd_who
     jmp mark_heard
 @r:
@@ -1480,7 +1493,21 @@ draw_place:
 @r:
     lda #0
     sta flake+15
+    lda st_place
+    cmp #PL_YARD
+    bne @q
+    lda #FL_LITSTONE
+    jsr has_flag
+    beq @q
+    ldx #3                  ; Edda's candle at the foot of the stone
+@c:
+    lda candle,x
+    sta OAM+152,x
+    dex
+    bpl @c
+@q:
     rts
+candle: .byte 105, S_CANDLE, 0, 124
 
 ; Person k0 into six sprites at OAM,X.
 draw_person:
@@ -1825,6 +1852,10 @@ finish:
     sta mt_stone+23
     jsr save_game
     jsr clear_text
+    lda #24
+    jsr blank_row
+    lda #27
+    jsr blank_row
     jsr clear_line
     ; Centered under the stone.
     lda #32
@@ -2010,14 +2041,14 @@ animate:
 ; strings the program itself needs
 str_plain:      .byte "AROUND", 0
 str_hello:      .byte "HELLO", 0
-str_help_bar:   .byte "A CHOOSE SELECT TYPE", 0
-str_help_who:   .byte "WHO?   A CHOOSE  B BACK", 0
-str_help_one:   .byte "A CHOOSE  B BACK", 0
-str_help_two:   .byte "A ASK IT  SELECT ADD A WORD", 0
-str_help_type:  .byte "START SAY IT SELECT COMPLETE", 0
-str_help_stone: .byte "START CARVE IT   B RUB OUT", 0
-str_help_notes: .byte "A MORE  B CLOSE", 0
-str_help_card:  .byte "A BACK TO THE SHORE", 0
+str_help_bar:   .byte "A choose   SELECT type", 0
+str_help_who:   .byte "Who?   A choose   B back", 0
+str_help_one:   .byte "A choose   B back", 0
+str_help_two:   .byte "A ask   SELECT add a word", 0
+str_help_type:  .byte "START say it  SELECT finish", 0
+str_help_stone: .byte "START carve it   B rub out", 0
+str_help_notes: .byte "A more   B close", 0
+str_help_card:  .byte "A back to the shore", 0
 str_keys:       .byte "   SPACE    ERASE    SAY", 0
 str_know:       .byte "WHAT I KNOW", 0
 str_folk:       .byte "WHO WAS WHERE", 0
@@ -2047,8 +2078,8 @@ place_song:     .byte 1, 2, 3, 2, 3, 3, 1
 end_scene:      .byte SC_HALL, SC_SHORE, SC_SQUARE, SC_SQUARE, SC_SQUARE, SC_SLUICE
 end_song:       .byte 3, 3, 3, 1, 4, 4
 end_bit:        .byte 1, 2, 4, 8, 16, 32
-fire_mid:       .byte $16, $17, $16, $26
-fire_hot:       .byte $27, $37, $28, $27
+fire_mid:       .byte $16, $17, $16, $16
+fire_hot:       .byte $27, $37, $27, $27
 fall_dark:      .byte $0C, $0C, $1C, $0C
 fall_mid:       .byte $1C, $2C, $0C, $1C
 flake_x:        .byte 14, 50, 91, 120, 160, 189, 214, 243

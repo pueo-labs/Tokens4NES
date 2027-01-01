@@ -313,6 +313,9 @@ tool_do:
 @snatch:
     lda #FL_SEALGONE
     jsr set_flag
+    ldx mind                ; done, and calmer for it
+    dec np_alarm,x
+    dec np_alarm,x
     lda #LN_SNATCH
     jmp seen_here
 @walk:

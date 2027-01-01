@@ -1,7 +1,6 @@
 //! Portraits, sprites and interface tiles. All drawn here.
 use super::paint::{Canvas, Tile, cut, encode, hash};
 
-pub const PORTRAIT: u8 = 0x80;
 pub const PORTRAITS: usize = 5;
 /// Tiles that change when a portrait talks or blinks.
 pub const PATCH: [usize; 6] = [14, 15, 20, 21, 26, 27];
@@ -235,14 +234,12 @@ const BOAT: [&str; 16] = [
     ".....111111111111111111111111111111",
     "", "",
 ];
-const SMALL: [(&str, [&str; 8]); 7] = [
+const SMALL: [(&str, [&str; 8]); 5] = [
     ("S_DOT", ["3", "", "", "", "", "", "", ""]),
     ("S_POINT", ["11", "1221", "123321", "12333321", "123321", "1221", "11", ""]),
     ("S_NEXT", ["", "", "2222222", ".23332", "..232", "...2", "", ""]),
-    ("S_SPARK", ["", "", "...3", "..323", "...3", "", "", ""]),
     ("S_CANDLE", ["...3", "...3", "..323", "..323", "...2", "..333", "..332", "..332"]),
-    ("S_BELL", ["...11", "..1221", ".123321", ".123321", ".123321", "12333221", "12222221", "...11"]),
-    ("S_FLAKE", ["3", "3", "3", "3", "", "", "", ""]),
+    ("S_FLAKE", ["33", "", "", "", "", "", "", ""]),
 ];
 
 pub struct Sprites {
@@ -284,8 +281,8 @@ pub fn page(font: &[u8]) -> (Vec<u8>, Sprites) {
     // Frame pieces. 1 rule, 2 left end, 3 right end, 4 thin rule, 5 prompt,
     // 6 filled pip, 7 empty pip, 8 space key left, 9 middle, 10 right, 11 amber dot.
     put(&mut page, 1, &solid(&|_, y| match y { 3 => 2, 5 => 1, _ => 0 }));
-    put(&mut page, 2, &solid(&|x, y| if x.abs_diff(4) + y.abs_diff(4) < 3 { 2 } else if x > 4 && y == 3 { 2 } else if x > 4 && y == 5 { 1 } else { 0 }));
-    put(&mut page, 3, &solid(&|x, y| if x.abs_diff(3) + y.abs_diff(4) < 3 { 2 } else if x < 3 && y == 3 { 2 } else if x < 3 && y == 5 { 1 } else { 0 }));
+    put(&mut page, 2, &solid(&|x, y| if x.abs_diff(4) + y.abs_diff(4) < 3 || (x > 4 && y == 3) { 2 } else if x > 4 && y == 5 { 1 } else { 0 }));
+    put(&mut page, 3, &solid(&|x, y| if x.abs_diff(3) + y.abs_diff(4) < 3 || (x < 3 && y == 3) { 2 } else if x < 3 && y == 5 { 1 } else { 0 }));
     put(&mut page, 4, &solid(&|x, y| u8::from(y == 4 && x % 4 < 2)));
     put(&mut page, 5, &solid(&|x, y| if x >= 2 && x - 2 <= 3usize.saturating_sub(y.abs_diff(3)) && y < 7 { 2 } else { 0 }));
     put(&mut page, 6, &solid(&|x, y| if x.abs_diff(3) + y.abs_diff(3) < 4 { 3 } else { 0 }));

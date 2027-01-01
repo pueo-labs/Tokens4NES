@@ -1,9 +1,8 @@
 //! The places of Venn. Every picture is 256x128 except the title, which
 //! fills the screen.
-use super::paint::{Canvas, Palettes, W, hash, mist, ridge, word};
+use super::paint::{Canvas, Palettes, hash, mist, ridge, word};
 
 pub const SCENE_H: usize = 128;
-pub const SCENE_ROWS: usize = 16;
 pub const LAMP: [u8; 4] = [0x0F, 0x07, 0x27, 0x37];
 const NIGHT: [u8; 4] = [0x0F, 0x01, 0x11, 0x31];
 const DROWNED: [u8; 4] = [0x0F, 0x0B, 0x1B, 0x3B];
@@ -13,7 +12,7 @@ const TEAL: [u8; 4] = [0x0F, 0x0C, 0x1C, 0x3C];
 
 /// First raster line of the water, and how many lines it covers.
 pub const TITLE_WATER: usize = 128;
-pub const TITLE_LINES: usize = 72;
+pub const TITLE_LINES: usize = 64;
 pub const SHORE_WATER: usize = 80;
 pub const SHORE_LINES: usize = 48;
 
@@ -48,8 +47,9 @@ fn sky(c: &mut Canvas, h: i32, moon: Option<(i32, i32)>) {
         for y in -10..=10i32 {
             for x in -10..=10i32 {
                 if x * x + y * y <= 104 {
-                    let crater = hash(x / 3, y / 3, 5) > 0.72 && x * x + y * y < 64;
-                    c.glow(mx + x, my + y, 0, if crater || x + y > 11 { 0.67 } else { 1.0 });
+                    let sea = [(-3, -3, 7), (3, 2, 5), (-2, 5, 2), (4, -5, 2)].iter().any(|&(a, b, r)| (x - a).pow(2) + (y - b).pow(2) <= r);
+                    let limb = (x + 3).pow(2) + (y + 3).pow(2) > 132;
+                    c.glow(mx + x, my + y, 0, if sea || limb { 0.67 } else { 1.0 });
                 }
             }
         }
@@ -92,6 +92,7 @@ fn house(c: &mut Canvas, x: i32, base: i32, w: i32, h: i32, ramp: u8, lamp: u8, 
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bell_tower(c: &mut Canvas, x: i32, base: i32, h: i32, ramp: u8, lamp: u8, v: f32, lit: bool) {
     let w = 18;
     c.fill(x, base - h, w, h, ramp, |px, _| if px < x + 6 { v * 1.5 } else { v * 0.8 });
@@ -156,6 +157,8 @@ pub fn title() -> Scene {
     c.rect(0, 128, 256, 112, 0, 0.0);
     let mut d = Canvas::new(128);
     drowned(&mut d, 104, 128, true);
+    // Only what the water can reach is worth tiles.
+    d.rect(0, TITLE_LINES as i32 + 8, 256, 128, 2, 0.0);
     let mut under = Canvas::new(240);
     under.flip_from(127, &d);
     Scene { name: "TITLE", pal, top: c, under: Some(under) }
@@ -218,6 +221,7 @@ fn cobbles(c: &mut Canvas, y0: i32, y1: i32, ramp: u8, v: f32) {
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bricks(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, ramp: u8, v: f32, size: (i32, i32)) {
     c.fill(x, y, w, h, ramp, |px, py| {
         let row = (py - y).div_euclid(size.1);
@@ -227,6 +231,7 @@ fn bricks(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, ramp: u8, v: f32, size
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn planks(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, ramp: u8, v: f32, pitch: i32) {
     c.fill(x, y, w, h, ramp, |px, py| {
         let k = (px - x).rem_euclid(pitch);
@@ -383,6 +388,8 @@ pub fn belfry() -> Scene {
         let k = (x - 128) * 20 / (y - 88);
         if k.rem_euclid(12) == 0 { 0.1 } else { 0.42 + 0.12 * hash(k.div_euclid(12), 1, 9) }
     });
+    // The loft behind the bell is dark, so the bronze reads cleanly.
+    c.rect(96, 17, 64, 79, 3, 0.0);
     bell(&mut c, 128, 20, 0);
     // Rope, knot and the wax.
     for y in 74..126 {
@@ -390,7 +397,7 @@ pub fn belfry() -> Scene {
         c.set(129, y, 3, if y % 3 == 1 { 0.2 } else { 0.5 });
     }
     c.disc(128.5, 104.0, 4.5, 4.0, 3, |x, y| if (x + y).abs() < 0.3 { 0.3 } else { 0.85 });
-    c.light(0.66, &[(128.0, 84.0, 84.0, 0.75, 3)]);
+    c.light(0.7, &[(128.0, 112.0, 60.0, 0.55, 3)]);
     Scene { name: "BELFRY", pal, top: c, under: None }
 }
 
@@ -399,13 +406,13 @@ pub fn bell(c: &mut Canvas, cx: i32, top: i32, lean: i32) {
     let l = lean as f32 / 10.0;
     for y in 0..52 {
         let t = y as f32 / 51.0;
-        let half = if y < 7 { 5.0 + y as f32 * 1.6 } else { 16.0 + 6.0 * t + if t > 0.75 { (t - 0.75) * 40.0 } else { 0.0 } };
+        let half = if y < 7 { 7.0 + (y as f32 * 13.0).sqrt() } else { 17.0 + 5.0 * t + if t > 0.62 { (t - 0.62).powi(2) * 58.0 } else { 0.0 } };
         let off = l * y as f32 * 0.5;
         for x in -(half as i32)..=(half as i32) {
             let n = x as f32 / half;
             let shine = (1.0 - (n + 0.35).abs() * 1.3).max(0.08);
             let band = (36..38).contains(&y) || (9..11).contains(&y);
-            let v = if band { 0.15 } else { 0.25 + 0.75 * shine };
+            let v = if band { 0.2 } else if y > 48 { 0.9 - 0.3 * n } else { 0.3 + 0.7 * shine };
             c.glow(cx + x + off as i32, top + y, 3, v);
         }
     }
@@ -419,7 +426,7 @@ pub fn stove() -> Scene {
     let mut c = Canvas::new(SCENE_H);
     planks(&mut c, 0, 0, 256, 100, 1, 0.48, 20);
     for i in 0..5 {
-        c.fill(0, 3 + i * 1, 256, 1, 1, |_, _| 0.2);
+        c.fill(0, 3 + i, 256, 1, 1, |_, _| 0.2);
         c.fill(i * 62 - 6, 0, 10, 14, 1, |_, _| 0.75);
     }
     c.rect(0, 14, 256, 4, 1, 0.8);
@@ -513,18 +520,22 @@ pub fn yard() -> Scene {
             c.rect(x + 4, y + 9 + r * 4, w - 8, 1, 2, 0.1);
         }
     }
-    stone(&mut c, 112, 72, 34, 46, 0.72);
-    c.rect(104, 116, 50, 6, 2, 0.55);
+    stone(&mut c, 112, 66, 32, 50, 0.74);
+    c.rect(112, 114, 32, 6, 2, 0.5);
     // The line cut for a name, empty.
-    c.rect(119, 92, 20, 1, 2, 0.2);
+    c.rect(118, 88, 20, 1, 2, 0.1);
+    c.rect(118, 97, 20, 1, 2, 0.1);
     for x in 0..256 {
         if hash(x, 1, 51) > 0.6 {
             let h = 2 + (hash(x, 2, 51) * 5.0) as i32;
             c.rect(x, 136 - h - (hash(x, 3, 51) * 8.0) as i32, 1, h, 1, 0.5);
         }
     }
-    c.rect(150, 112, 4, 6, 3, 0.9);
-    c.light(0.82, &[(152.0, 108.0, 52.0, 0.7, 3)]);
+    // A lantern left on the grass.
+    c.rect(149, 104, 7, 11, 3, 0.0);
+    c.lamp(150, 106, 5, 7, 3, 1.0);
+    c.lamp(151, 101, 3, 3, 3, 0.67);
+    c.light(0.82, &[(152.0, 108.0, 44.0, 0.37, 3)]);
     Scene { name: "YARD", pal, top: c, under: None }
 }
 
@@ -603,9 +614,9 @@ pub fn sluice() -> Scene {
 
 /// Lower Venn after the water is drawn down. Only the true record opens it.
 pub fn street() -> Scene {
-    let pal = [[0x0F, 0x03, 0x14, 0x36], DROWNED, SLATE, LAMP];
+    let pal = [[0x0F, 0x11, 0x21, 0x36], DROWNED, SLATE, LAMP];
     let mut c = Canvas::new(SCENE_H);
-    c.fill(0, 0, 256, 74, 0, |_, y| 0.15 + 0.75 * (y as f32 / 74.0).powf(1.4));
+    c.fill(0, 0, 256, 74, 0, |_, y| 0.40 + 0.56 * (y as f32 / 74.0).powf(1.2));
     hills(&mut c, 78, 40.0, 11, 0, 0.2, false);
     for &(x, w, h) in &[(-6, 42, 48), (40, 30, 36), (190, 30, 38), (222, 42, 52)] {
         bricks(&mut c, x, 88 - h, w, h, 1, 0.5, (8, 5));
@@ -644,8 +655,16 @@ pub fn all() -> Vec<Scene> {
     vec![title(), shore(), square(), hall(), belfry(), stove(), yard(), sluice(), street()]
 }
 
+/// Cells that must survive tile merging untouched: the title lettering, above
+/// the water and below it. Second-picture cells follow the first picture's.
+pub fn pinned(s: &Scene) -> Vec<usize> {
+    if s.name != "TITLE" {
+        return Vec::new();
+    }
+    (0..8 * 32).chain((30 + 9) * 32..(30 + 15) * 32).collect()
+}
+
 pub fn rows(s: &Scene) -> usize {
     s.top.h / 8
 }
 
-pub const _WIDTH: usize = W;

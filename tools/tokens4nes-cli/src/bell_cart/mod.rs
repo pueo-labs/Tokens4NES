@@ -1,5 +1,6 @@
 //! The Bell Below, the finished cartridge (#140).
 pub mod cart;
+pub mod check;
 pub mod figures;
 #[cfg(target_os = "linux")]
 pub mod libretro;
@@ -24,7 +25,7 @@ pub fn preview(dir: &std::path::Path) -> Result<(), String> {
             cells.extend(cut(&upx, rows));
             at.extend(uat);
         }
-        let r = reduce(&cells, 256, &[]);
+        let r = reduce(&cells, 256, &scenes::pinned(&s));
         println!("{:8} tiles {} -> {} worst {}", s.name, r.before, r.tiles.len(), r.worst);
         for (k, name) in ["", "-under"].iter().enumerate() {
             if k * n >= r.map.len() {
@@ -54,11 +55,14 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
             println!("{}", rom.display());
             Ok(())
         }
+        Some("check") => check::check(),
+        #[cfg(target_os = "linux")]
+        Some("play") => check::play_core(std::path::Path::new(args.get(1).ok_or("play CORE ROM")?), std::path::Path::new(args.get(2).ok_or("play CORE ROM")?)),
         #[cfg(target_os = "linux")]
         Some("shot") => shot(&args[1..]),
         #[cfg(target_os = "linux")]
         Some("film") => film(&args[1..]),
-        _ => Err("usage: bell-cart preview DIR".into()),
+        _ => Err("usage: bell-cart build DIR | check | preview DIR | play CORE ROM | shot CORE ROM OUT FRAMES [PRESSES] [RAM] | film CORE ROM DIR EVERY".into()),
     }
 }
 

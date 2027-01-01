@@ -157,7 +157,7 @@ fn place_or_person(w: &str) -> u8 {
 }
 
 /// A compact row: "VERB WHO A B", "need need !not t3", "set set +1 c1 act".
-fn r(head: &str, when: &str, then: &str, text: &'static str) -> Rule {
+pub fn r(head: &str, when: &str, then: &str, text: &'static str) -> Rule {
     let h: Vec<&str> = head.split(' ').collect();
     let n = |w: Option<&&str>| match w {
         None | Some(&"-") => 0,

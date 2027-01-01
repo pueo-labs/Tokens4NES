@@ -89,7 +89,7 @@ extern "C" fn on_env(cmd: u32, d: *mut c_void) -> bool {
                     // Plain square pixels: no television filter, no cropping.
                     let all: Vec<&str> = text.split_once("; ").map_or("", |x| x.1).split('|').collect();
                     let key = CStr::from_ptr((*p).key).to_string_lossy();
-                    let want = if key.contains("overscan") { "disabled" } else if key == "nestopia_blargg_ntsc_filter" { "disabled" } else { value };
+                    let want = if key.contains("overscan") || key == "nestopia_blargg_ntsc_filter" { "disabled" } else { value };
                     let value = if all.contains(&want) { want } else { value };
                     let value = CString::new(value).unwrap_or_default();
                     s.options.push((CStr::from_ptr((*p).key).to_owned(), value));

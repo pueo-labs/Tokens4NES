@@ -329,6 +329,7 @@ pub fn reduce(cells: &[Tile], limit: usize, keep: &[usize]) -> Reduced {
 }
 
 /// Large capital letters for the title, drawn as thick strokes on a 5x7 cell.
+#[allow(clippy::too_many_arguments)]
 pub fn letter(c: &mut Canvas, ch: char, x: i32, y: i32, size: (i32, i32), ramp: u8, v: impl Fn(i32, i32) -> f32, flip: bool) {
     let (w, h) = size;
     let t = (w / 4).max(3);
@@ -405,6 +406,7 @@ pub fn letter(c: &mut Canvas, ch: char, x: i32, y: i32, size: (i32, i32), ramp: 
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn word(c: &mut Canvas, text: &str, x: i32, y: i32, size: (i32, i32), gap: i32, ramp: u8, v: impl Fn(i32, i32) -> f32 + Copy, flip: bool) {
     let mut at = x;
     for ch in text.chars() {

@@ -6,7 +6,6 @@ use crate::nes_emu::PadSession;
 use std::collections::HashMap;
 
 pub const A: u8 = 0x80;
-pub const B: u8 = 0x40;
 pub const SELECT: u8 = 0x20;
 pub const START: u8 = 0x10;
 pub const UP: u8 = 0x08;
@@ -68,12 +67,14 @@ pub fn symbols() -> Result<HashMap<String, usize>, String> {
     Ok(map)
 }
 
+/// Called with the console and the frame number after every frame.
+pub type Watch<C> = Box<dyn FnMut(&C, usize)>;
+
 pub struct Player<C: Console> {
     pub c: C,
     sym: HashMap<String, usize>,
     pub log: Vec<u8>,
-    /// Called with the frame number after every frame, for captures.
-    pub watch: Option<Box<dyn FnMut(&C, usize)>>,
+    pub watch: Option<Watch<C>>,
 }
 
 pub const TITLE: u8 = 0;

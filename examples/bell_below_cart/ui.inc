@@ -298,6 +298,7 @@ help_line:
     jsr clear_line
     ldx #2
     jsr line_str
+    jsr line_amber          ; buttons are capitals, so they alone turn amber
     lda #27
     jmp send_line
 
