@@ -423,10 +423,7 @@ choose:
     ptr16 p0, str_help_one
     lda cmd_verb
     cmp #V_ASK
-    beq @two
-    cmp #V_THINK
     bne @help
-@two:
     ptr16 p0, str_help_two
 @help:
     jsr help_line

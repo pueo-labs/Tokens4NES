@@ -30,7 +30,7 @@ This repository ships no platform holder's logo, lockout code or firmware, and n
 1. The title water: a clean mirror, with no sparkle at the right edge. The last write of each line is meant to land in horizontal blank. If pixels tear at either edge, note the console and board.
 2. The line between picture and text at line 128. It should not jitter.
 3. Save, switch off for a minute, and continue.
-4. Hold RESET for the save: on some consoles power falls slowly. Use RESET while you switch off, as with any battery cartridge.
+4. Hold RESET while you switch off, as with any battery cartridge, then check that the night is still there. The save is also meant to survive without that.
 5. Listen to the bell stroke and the fifth song. They have been measured in emulators but nobody has listened to them.
 
 ## Known limits
