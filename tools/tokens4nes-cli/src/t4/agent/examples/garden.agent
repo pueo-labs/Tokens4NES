@@ -1,0 +1,44 @@
+t4 agent 1
+# Fast and often wrong: believes the newest exit.
+role pim "Pim"
+  says "That was MY turnip."
+  label rules
+  tools think walk dig note-exit place-sign save-garden erase-garden
+  standing save-garden
+  limit steps 2 ticks 120 question 300
+  claims expire 3
+  beliefs exit1 exit2 exit3 exit4
+goal stop-thief
+  slots scene here theory newest
+  done when scene is caught
+  rule scene is gone and target is nothing -> call think newest
+  rule scene is gone -> call walk theory
+  rule scene is arrived -> call dig here
+  rule scene is escaped -> call note-exit newest
+  rule scene is back -> call walk newest
+  rule scene is next-round and flags is 1 -> call place-sign
+  rule else -> pass
+goal keep-garden
+  slots scene
+  done when scene is kept
+  rule else -> call save-garden
+goal clear-garden
+  slots scene
+  done when scene is cleared
+  rule else -> call erase-garden
+
+# Thorough: counts all four exits.
+role ode "Ode"
+  says "Let us look at the records."
+  label rules
+  tools think walk note-exit
+  limit steps 2 ticks 120
+  claims expire 3
+  beliefs exit1 exit2 exit3 exit4
+goal stop-thief
+  slots scene theory usual newest
+  done when scene is caught
+  rule scene is gone and target is nothing -> call think usual
+  rule scene is gone -> call walk theory
+  rule scene is escaped -> call note-exit newest
+  rule else -> pass

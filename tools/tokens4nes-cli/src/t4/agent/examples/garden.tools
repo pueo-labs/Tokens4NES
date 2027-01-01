@@ -1,0 +1,42 @@
+t4 tools 1
+word left-fence 1
+word shed 2
+word gate 3
+# What just happened in the garden.
+word gone 1
+word arrived 2
+word escaped 3
+word back 4
+word next-round 5
+word caught 7
+word kept 8
+word cleared 9
+tool think 129 "Have a theory"
+  takes place
+  effect session undo
+  runs tool_think
+tool walk 130 "Walk"
+  takes place
+  effect session cancel
+  slices 4
+  runs tool_walk
+tool dig 131 "Dig a hole"
+  takes place
+  effect session sound
+  slices 4
+  runs tool_dig
+tool note-exit 132 "Note an exit"
+  takes place
+  effect session
+  runs tool_note_exit
+tool place-sign 133 "Place a sign"
+  effect session
+  runs tool_place_sign
+tool save-garden 134 "Keep the garden"
+  effect lasting
+  asks "Keep this garden?"
+  runs tool_save_garden
+tool erase-garden 135 "Erase the garden"
+  effect lasting erases
+  asks "Erase the whole garden?"
+  runs tool_erase_garden
