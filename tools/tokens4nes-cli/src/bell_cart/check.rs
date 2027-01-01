@@ -7,7 +7,7 @@
 //! 3. Play it again in each full emulator core installed on this machine. A
 //!    missing core is reported as skipped, never as a pass.
 //! 4. Known-bad copies must fail the same checks.
-use super::replay::{BAR, Console, Player, WHOLE};
+use super::replay::{BAR, BOARD, Console, PICK, Player, START, WHOLE};
 use super::story::{self, FACTS, NOUNS, PLACES, Rule, TOOLS, VERBS, WORLD, flag, noun};
 use crate::nes_emu::{PadSession, RunConfig};
 use crate::run_directory::RunDirectory;
@@ -170,11 +170,42 @@ fn townsfolk<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     ensure(p.bytes("np_place", 4)?[2] == place("SLUICE"), || "the hold never wore off".into())
 }
 
+/// Somebody leans on every button. The town must still be there afterwards.
+fn masher<C: Console>(p: &mut Player<C>, seed: u32) -> Result<(), String> {
+    let mut x = seed;
+    for _ in 0..3000 {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        // Any mix of buttons, opposite directions included.
+        p.frames(x as u8 & (x >> 8) as u8, 1 + (x >> 16) as usize % 9)?;
+    }
+    let (place, turn, trust) = (p.get("st_place")?, p.get("st_turn")?, p.bytes("np_trust", 4)?);
+    ensure(place < 7 && turn <= 48 && trust.iter().all(|t| *t < 10), || format!("odd state: place {place} turn {turn} trust {trust:?}"))?;
+    // Whatever was on screen, sensible presses lead back to a prompt.
+    for _ in 0..60 {
+        p.frames(0, 30)?;
+        match p.get("ui_mode")? {
+            BAR => return p.act("LOOK -").map(|_| ()),
+            PICK => p.tap(super::replay::B)?,
+            BOARD => {
+                p.tap(super::replay::A)?;
+                p.frames(0, 10)?;
+                p.tap(START)?;
+            }
+            _ => {
+                p.frames(super::replay::A, 30)?;
+                p.frames(0, 200)?;
+            }
+        }
+    }
+    Err(format!("mashing left the cartridge without a prompt, on screen {}", p.get("ui_mode")?))
+}
+
 // ------------------------------------------------------------------ saves ---
 
 /// Play, pull the plug, and come back to the same minute.
-fn saves(rom: &[u8], dir: &Path) -> Result<(), String> {
-    let _ = dir;
+fn saves(rom: &[u8]) -> Result<(), String> {
     let open = |sram: Vec<u8>| PadSession::open_with_sram(rom, sram).and_then(Player::new);
     let mut p = Player::new(PadSession::open(rom)?)?;
     p.begin()?;
@@ -331,8 +362,11 @@ pub fn check() -> Result<(), String> {
     // Memory holds noise when a real console is switched on.
     let noisy = PadSession::open_with_config(&rom, RunConfig { power_seed: Some(140), ..Default::default() })?;
     townsfolk(&mut Player::new(noisy)?).map_err(|e| format!("townsfolk: {e}"))?;
-    saves(&rom, &dir.0)?;
-    println!("  in-repo core: typed and picked input, memory, townsfolk, STOP and damaged saves");
+    for seed in [1, 77] {
+        masher(&mut player()?, seed).map_err(|e| format!("masher {seed}: {e}"))?;
+    }
+    saves(&rom)?;
+    println!("  in-repo core: typed and picked input, memory, townsfolk, STOP, mashed buttons and damaged saves");
     println!("  in-repo core: {}", sound(&rom)?);
 
     let mut bad = Player::new(PadSession::open(&nameless(&rom)?)?)?;

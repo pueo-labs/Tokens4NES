@@ -73,17 +73,22 @@ title:
     lda #0
     sta ui_mode
     sta hold_t
+    sta toll_wait
     lda #2
     ldy #126
     jsr show
     jsr fade_in
 @l:
     jsr wait_frame
-    ; The town tolls for the first time two seconds in, then now and again.
+    ; The town tolls for the first time two seconds in, then once for each time through the tune.
     inc hold_t
     lda hold_t
     cmp #150
     bne @nt
+    dec toll_wait
+    bpl @nt
+    lda #9                  ; about forty seconds, once through the tune
+    sta toll_wait
     lda ring_state
     bne @nt
     jsr ring_open
@@ -316,10 +321,10 @@ bar_pointer:
     sec
     sbc #9
     sta OAM+7
-    lda #199
+    lda #151
     cpx #6
     bcc @y
-    lda #207
+    lda #167
 @y:
     sta OAM+4
     lda #S_POINT
@@ -1654,8 +1659,6 @@ notes:
     sta speaker
     sta note_i
     sta ext                 ; lines on this page
-    ptr16 p0, str_help_notes
-    jsr help_line
     jsr clear_text
     ptr16 p0, str_know
     jsr note_title
@@ -1669,7 +1672,7 @@ notes:
     jsr has_flag
     beq @nf
     lda ext
-    cmp #5
+    cmp #4
     bne @room
     jsr note_wait
     bcc *+5
@@ -1693,8 +1696,8 @@ notes:
     ldx #2
     jsr line_str
     lda ext
-    clc
-    adc #18
+    asl a
+    adc #19
     jsr send_line
     inc ext
 @nf:
@@ -1707,7 +1710,7 @@ notes:
     ptr16 p0, str_nothing_yet
     ldx #2
     jsr line_str
-    lda #18
+    lda #19
     jsr send_line
 @any:
     jsr note_wait
@@ -1744,8 +1747,8 @@ notes:
     ldx #21
     jsr line_str
     lda note_i
-    clc
-    adc #18
+    asl a
+    adc #19
     jsr send_line
     inc note_i
     lda note_i
@@ -1782,6 +1785,8 @@ note_title:
     jmp send_line
 
 note_wait:
+    ptr16 p0, str_help_notes
+    jsr help_line
     jsr page_wait
     lda pressed
     and #BTN_B
@@ -1852,10 +1857,6 @@ finish:
     sta mt_stone+23
     jsr save_game
     jsr clear_text
-    lda #24
-    jsr blank_row
-    lda #27
-    jsr blank_row
     jsr clear_line
     ; Centered under the stone.
     lda #32
@@ -1914,7 +1915,6 @@ end_cut:
 end_stage:
     stx scene_now
     jsr stage
-    jsr draw_rule
     jmp fade_in
 
 ; -----------------------------------------------------------------------------

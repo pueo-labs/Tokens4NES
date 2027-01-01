@@ -7,7 +7,7 @@ House style for finished cartridges in this repository. The Bell Below is the wo
 - One 8x8 face: cream letters with a one pixel brown shadow below and to the right, on black. Body text is in sentence case.
 - CAPITALS mean something. In a story they are words the player can use. In button help they are the buttons, and only they are amber.
 - Labels, menus and place names are amber. What a person says is cream.
-- At most 28 columns, or 22 beside a portrait. Five lines to a page. Keep text off the first and last rows and columns.
+- At most 28 columns, or 21 beside a portrait. Four or five lines to a page, with an empty row between lines of prose. Lists may be set solid. Keep text off the first and last rows and columns.
 
 ## Color
 

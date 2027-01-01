@@ -240,6 +240,22 @@ read_pad:
     and pad_now
     ora pad_edge
     sta pad_edge
+    ; A held direction repeats, so the letter board is quick to cross.
+    lda pad_now
+    and #$0F
+    bne @held
+    sta pad_rep
+    rts
+@held:
+    inc pad_rep
+    ldx pad_rep
+    cpx #20
+    bne @r
+    ora pad_edge
+    sta pad_edge
+    lda #14
+    sta pad_rep
+@r:
     rts
 
 ; Wait for sprite 0. Carry set if it never came, so nothing can hang here.

@@ -106,7 +106,7 @@ ext        = $73
 dict       = $74    ; 2 bytes
 noun_n     = $76
 saw_ask    = $77
-anim       = $78
+toll_wait  = $78    ; title: wraps of hold_t until the next toll
 crc        = $79    ; 2 bytes
 ui_mode    = $7B    ; for tests: 0 title, 1 bar, 2 picker, 3 keyboard, 4 page wait, 5 sure, 6 ending card
 pressed    = $7C
@@ -133,6 +133,7 @@ h_who      = $A0
 h_noun     = $A1
 note_i     = $A2
 save_seq   = $A3
+pad_rep    = $A4    ; frames a direction has been held
 
 linebuf   = $05A0   ; 32 bytes
 picks     = $05C0   ; 40 bytes

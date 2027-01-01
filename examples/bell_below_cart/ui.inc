@@ -1,7 +1,8 @@
 ; =============================================================================
 ; Text area, portraits, menus and the letter board.
-; Rows 16-29: 16 status, 17 name, 18-22 text, 23 rule, 24 command, 25-26 verbs,
-; 27 button help. Everything reaches the screen through the NMI queue.
+; Row 16 is the status. Talk uses 17 for a name and every second row from 18 to
+; 26. Choosing uses 17-22 for lists, 23 for a rule, 24 for the command being
+; built and 27 for button help. Everything reaches the screen through the NMI queue.
 ; =============================================================================
 
 ; Make room for A bytes. The queue is held back while we add to it, and sent
@@ -108,7 +109,7 @@ blank_row:
     pla
     jmp send_line
 
-; Clear rows 17-22.
+; Clear everything under the status row.
 clear_text:
     lda #17
     sta k0
@@ -117,7 +118,7 @@ clear_text:
     jsr blank_row
     inc k0
     lda k0
-    cmp #23
+    cmp #28
     bne @r
     lda #$F8
     sta OAM+4
@@ -283,11 +284,11 @@ draw_bar:
     lda k0
     beq @first
     jsr line_amber
-    lda #26
+    lda #21
     jmp send_line
 @first:
     jsr line_amber
-    lda #25
+    lda #19
     jsr send_line
     lda #6
     sta k0
@@ -544,13 +545,14 @@ say:
     bne @nm
     jsr q_send
     lda #9
+    ldx #19
     bne @col
 @plain:
     lda #2
+    ldx #18
 @col:
     sta k2
-    lda #18
-    sta cur_row
+    stx cur_row
     lda prefix
     beq @body
     lda speaker
@@ -570,6 +572,7 @@ say:
     beq @turn
     cmp #$0A
     bne @ink
+    inc cur_row
     inc cur_row
     lda k2
     sta cur_col
@@ -670,6 +673,7 @@ say_prefix:
     bne @c
 @d:
     inc cur_row
+    inc cur_row
 @r:
     rts
 ; ink, but keeps p0 safe: a talking mouth borrows it.
@@ -715,7 +719,7 @@ page_wait:
     lda frame
     and #16
     beq @hide
-    lda #182
+    lda #215
     bne @put
 @hide:
     lda #$F8
@@ -725,7 +729,7 @@ page_wait:
     sta OAM+5
     lda #0
     sta OAM+6
-    lda #232
+    lda #240
     sta OAM+7
     jsr take_pad
     and #BTN_A|BTN_B|BTN_START
@@ -801,6 +805,7 @@ picker:
     pha
     lda #$F8
     sta OAM+4
+    sta OAM+8
     lda #0
     sta ui_mode
     jsr sfx_click
@@ -911,6 +916,22 @@ line_pick:
 .assert >str_plain = >str_hello, error, "choice words cross a page"
 
 pick_pointer:
+    ; A mark in the corner when there are more words below.
+    ldx #$F8
+    lda pick_top
+    clc
+    adc #15
+    cmp pick_n
+    bcs @last
+    ldx #182
+@last:
+    stx OAM+8
+    lda #S_NEXT
+    sta OAM+9
+    lda #0
+    sta OAM+10
+    lda #240
+    sta OAM+11
     lda pick_cur
     sec
     sbc pick_top
@@ -954,6 +975,7 @@ keyboard:
     sta line
     sta kb_cur
     sta speaker
+    jsr clear_text
     lda #3
     sta ui_mode
     lda kb_mode
@@ -964,12 +986,6 @@ keyboard:
     ptr16 p0, str_help_stone
 @h:
     jsr help_line
-    lda #17
-    jsr blank_row
-    lda #25
-    jsr blank_row
-    lda #26
-    jsr blank_row
 @redraw:
     jsr suggest
     jsr draw_typed
@@ -1146,13 +1162,13 @@ key_pointer:
     asl a
     asl a
     asl a
-    clc
-    adc #143
+    asl a
+    adc #135
     sta OAM+4
     lda key_col,x
     bne @x
 @low:
-    lda #167
+    lda #183
     sta OAM+4
     lda key_low-27,x
 @x:
@@ -1183,13 +1199,13 @@ draw_typed:
 @caret:
     lda #'_'
     sta linebuf+4,x
-    lda #24
+    lda #25
     jmp send_line
 
 draw_keys:
     lda #0
     sta k0                  ; key
-    lda #18
+    lda #17
     sta k2
 @row:
     jsr clear_line
@@ -1219,21 +1235,22 @@ draw_keys:
     lda k2
     jsr send_line
     inc k2
+    inc k2
     lda k2
-    cmp #21
+    cmp #23
     bne @row
     jsr clear_line
     ptr16 p0, str_keys
     ldx #2
     jsr line_str
     jsr line_amber
-    lda #21
+    lda #23
     jsr send_line
     ; Suggestions.
     jsr clear_line
     lda #0
     sta k0
-    ldx #3
+    ldx #4
 @s:
     ldy k0
     cpy sug_n
@@ -1245,7 +1262,7 @@ draw_keys:
     inc k0
     bne @s
 @sent:
-    lda #22
+    lda #26
     jmp send_line
 
 ; A = letter 0-25. Bright if a known word goes on with it. Keeps Y.

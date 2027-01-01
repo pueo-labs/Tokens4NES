@@ -6,6 +6,7 @@ use crate::nes_emu::PadSession;
 use std::collections::HashMap;
 
 pub const A: u8 = 0x80;
+pub const B: u8 = 0x40;
 pub const SELECT: u8 = 0x20;
 pub const START: u8 = 0x10;
 pub const UP: u8 = 0x08;

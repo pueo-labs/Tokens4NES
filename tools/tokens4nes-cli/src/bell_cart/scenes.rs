@@ -342,14 +342,20 @@ pub fn hall() -> Scene {
         c.rect(58 + i * 50, 112, 40, 16, 1, 0.52);
         c.rect(76 + i * 50, 119, 4, 2, 3, 1.0);
     }
-    c.poly(&[(96, 93), (126, 96), (122, 106), (86, 103)], 3, |_, y| if y % 3 == 0 { 0.5 } else { 0.95 });
-    c.poly(&[(128, 96), (158, 93), (168, 103), (126, 106)], 3, |x, y| {
-        if y == 99 && (136..154).contains(&x) { 0.1 } else if y % 3 == 0 { 0.5 } else { 0.95 }
-    });
     c.lamp(180, 78, 8, 11, 3, 1.0);
     c.rect(182, 72, 4, 6, 1, 0.5);
     c.rect(178, 89, 12, 5, 1, 0.9);
     c.light(0.42, &[(184.0, 84.0, 96.0, 1.25, 3), (128.0, 30.0, 60.0, 0.25, 0)]);
+    // The register, open at page four. One line on the right page is bare.
+    for y in 93..109i32 {
+        let lean = (y - 93) / 3;
+        for x in 94 - lean..162 + lean {
+            let gutter = (x - 128).abs();
+            let edge = y == 93 || y >= 107 || x == 94 - lean || x == 161 + lean;
+            let text = (y - 93) % 3 == 2 && (4..30).contains(&gutter) && hash(x / 2, y, 77) > 0.25 && !(x > 128 && y == 101);
+            c.glow(x, y, 3, if edge || gutter == 0 { 0.0 } else if text { 0.33 } else if gutter < 3 { 0.67 } else { 1.0 });
+        }
+    }
     Scene { name: "HALL", pal, top: c, under: None }
 }
 

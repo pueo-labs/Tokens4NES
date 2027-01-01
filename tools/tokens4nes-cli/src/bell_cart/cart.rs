@@ -192,13 +192,13 @@ pub fn build(out: &Path) -> Result<PathBuf, String> {
     Ok(rom)
 }
 
-/// Lay a message out for the text area. Townsfolk get 22 columns beside their
+/// Lay a message out for the text area. Townsfolk get 21 columns beside their
 /// portrait and four rows, the narrator 28 columns and five rows.
 /// Returns speaker, text, a zero, the nouns it teaches, a zero.
 pub fn compile_text(raw: &str) -> Result<Vec<u8>, String> {
     let (who, body) = raw.split_once(':').ok_or_else(|| format!("no speaker: {raw}"))?;
     let speaker = "NMOSEI".find(who).ok_or_else(|| format!("speaker {who}"))? as u8;
-    let (width, rows) = if speaker == 0 { (28, 5) } else { (22, 4) };
+    let (width, rows) = if speaker == 0 { (28, 5) } else { (21, 4) };
     let mut out = vec![speaker];
     let mut pages = Vec::new();
     for part in body.split('|') {
