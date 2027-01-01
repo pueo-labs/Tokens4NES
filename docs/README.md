@@ -79,6 +79,8 @@ Every page in this folder, grouped by what you want to do. The [project README](
 
 ## Project
 
-- [Roadmap](../ROADMAP.md): project status, the parity ladder and the wave history.
+- [Roadmap](../ROADMAP.md): where the project is, what is next and what waits, with the parity and value ladders.
+- [Family roadmap](family-roadmap.md): all six Tokens4 repositories on one page, with the order of work and what they share.
+- [Roadmap history](roadmap-history.md): earlier plans, wave tables and results, kept as written.
 - [Principles](../PRINCIPLES.md): goals and non-goals.
 - [Contributing](../CONTRIBUTING.md) and [agent and maintainer rules](../AGENTS.md).

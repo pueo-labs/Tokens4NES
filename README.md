@@ -1,12 +1,12 @@
 # Tokens4NES
 
-**Machine learning that runs on the NES itself: language, text-to-graphics, text-to-speech and decision models in 100% 6502 assembly on period cartridge hardware, with Rust tools that build the models and prove every token.**
+**Games, apps and tools for the NES that were not practical before. Modern AI runs on the console itself, in 100% 6502 assembly on period cartridge hardware, and Rust tools help you make your own.**
 
 [![CI](https://github.com/pueo-labs/Tokens4NES/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pueo-labs/Tokens4NES/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/pueo-labs/Tokens4NES)](https://github.com/pueo-labs/Tokens4NES/releases/latest)
 [![License: Apache 2.0](https://img.shields.io/github/license/pueo-labs/Tokens4NES)](LICENSE)
 
-Tokens4NES is a reference platform for putting models on a stock NTSC NES cartridge. The console's own 1.79 MHz 6502 runs the game and every model step; the cartridge carries the program, weights and mapper memory, and nothing is computed off the console during play. It provides on-cart runtimes, models fitted to the console, a Rust model maker, evals and design guides. Twenty-one titles in 29 cartridge builds put those patterns to work, and each one keeps an authored path that plays without the model. The open-weight `stories260K` transformer runs unmodified as the parity reference.
+Play the cartridges, use the apps, or build with the kit. Tokens4NES runs on a stock NTSC NES. The console's own 1.79 MHz 6502 runs the game and every model step; the cartridge carries the program, weights and mapper memory, and nothing is computed off the console during play. It provides on-cart runtimes, models fitted to the console, a Rust model maker, evals and design guides. Twenty-one titles in 29 cartridge builds put those patterns to work, and each one keeps an authored path that plays without the model. The open-weight `stories260K` transformer runs unmodified as the parity reference.
 
 | **Midnight Signal** | **Imagine** |
 | :---: | :---: |
