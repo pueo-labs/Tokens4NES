@@ -10,11 +10,15 @@
 
 pub mod bytes;
 pub mod chacha;
+pub mod distance;
 pub mod friend;
 pub mod hpke;
 pub mod keccak;
+pub mod letter;
+pub mod meet;
 pub mod mlkem;
 pub mod random;
+pub mod renew;
 pub mod vectors;
 pub mod x25519;
 pub mod xwing;
