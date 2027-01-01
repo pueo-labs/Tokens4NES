@@ -5,6 +5,7 @@ pub mod figures;
 pub mod libretro;
 pub mod paint;
 pub mod scenes;
+pub mod story;
 
 use paint::{cut, reduce};
 

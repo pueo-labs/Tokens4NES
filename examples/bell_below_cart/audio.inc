@@ -1,3 +1,12 @@
 audio_reset:
 audio_tick:
+sfx_voice:
+sfx_click:
+sfx_move:
+sfx_no:
+sfx_clue:
+sfx_toll:
+song_title:
+song_play:
+stop_song:
     rts

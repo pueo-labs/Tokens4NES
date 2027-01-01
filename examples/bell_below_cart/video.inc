@@ -380,6 +380,8 @@ ring_step:
 @live:
     cmp #2
     bne @move
+    lda ring_keep
+    bne @r
     dec ring_hold
     bne @r
     lda #3

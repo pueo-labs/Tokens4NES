@@ -13,7 +13,7 @@ const TEAL: [u8; 4] = [0x0F, 0x0C, 0x1C, 0x3C];
 
 /// First raster line of the water, and how many lines it covers.
 pub const TITLE_WATER: usize = 128;
-pub const TITLE_LINES: usize = 88;
+pub const TITLE_LINES: usize = 72;
 pub const SHORE_WATER: usize = 80;
 pub const SHORE_LINES: usize = 48;
 

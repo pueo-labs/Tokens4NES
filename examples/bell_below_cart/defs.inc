@@ -63,13 +63,117 @@ n2         = $2A
 n3         = $2B
 fade       = $2C    ; 0 full brightness .. 4 black
 lag        = $2D    ; frames the main thread missed, for tests
-late_nmi   = $2E
+fade_keep  = $2E
+ring_keep  = $2F    ; 1 holds the ring open while its text is read
 
 ; --- zero page, sound (see audio.inc) ---
 au0 = $30       ; $30-$4F
 
-; --- zero page, game (see game.inc) ---
-g0 = $50        ; $50-$FF
+; --- zero page, game ---
+cmd_verb   = $50    ; the one command both input paths fill in
+cmd_who    = $51    ; person 1-4, or 0 for whoever is here
+cmd_a      = $52    ; noun ids
+cmd_b      = $53
+bar_cur    = $54
+pick_cur   = $55
+pick_n     = $56
+pick_top   = $57
+cur_row    = $58
+cur_col    = $59
+txt        = $5A    ; 2 bytes, text being shown
+txt_bank   = $5C
+speaker    = $5D
+face_now   = $5E    ; portrait in pattern memory, $FF none
+rule       = $5F    ; 2 bytes
+rule_id    = $61
+mind       = $62    ; townsperson whose turn it is
+m_tool     = $63
+m_arg      = $64
+habit      = $65    ; 2 bytes
+ev_n       = $67
+prefix     = $68    ; 0 none, 1 again, 2 heard
+line_len   = $69
+kb_cur     = $6A
+kb_mode    = $6B    ; 0 command, 1 line for the stone
+sug_n      = $6C
+word_at    = $6D
+tmp_flag   = $6E
+busy       = $6F    ; 1 while the cartridge is talking, 0 when it wants input
+mouth      = $70
+ending     = $71
+place_shown = $72
+ext        = $73
+dict       = $74    ; 2 bytes
+noun_n     = $76
+saw_ask    = $77
+anim       = $78
+crc        = $79    ; 2 bytes
+ui_mode    = $7B    ; for tests: 0 title, 1 bar, 2 picker, 3 keyboard, 4 page wait, 5 sure, 6 ending card
+pressed    = $7C
+people_n   = $7D
+tolled     = $7E
+save_ok    = $7F
+msg_lo     = $80
+turns_left = $81
+title_sel  = $82
+k0         = $83
+k1         = $84
+k2         = $85
+k3         = $86
+bank_save  = $87
+word_len   = $88
+hold_t     = $89
+r_gain     = $8A
+r_act      = $8B
+r_set      = $8C    ; 2 bytes
+new_fact   = $8E
+scene_now  = $8F
+flake      = $90    ; snow or sparks, 8 x and 8 y
+h_who      = $A0
+h_noun     = $A1
+note_i     = $A2
+save_seq   = $A3
+
+linebuf   = $05A0   ; 32 bytes
+picks     = $05C0   ; 40 bytes
+sugs      = $05E8   ; 3 noun or verb ids
+kb_mask   = $05EC   ; 4 bytes
+nouns_in  = $05F0   ; up to 3 nouns from a typed line
+
+; --- saved state, one 128 byte block ---
+st        = $0600
+st_flags  = st          ; 12
+st_turn   = st+12
+st_place  = st+13
+st_last   = st+14       ; last person spoken to
+st_rung   = st+15
+np_place  = st+16       ; four of each
+np_trust  = st+20
+np_alarm  = st+24
+np_hold   = st+28
+np_tool   = st+32
+np_arg    = st+36
+np_result = st+40       ; 0 did it, 1 held, 2 refused
+np_seen   = st+44
+np_heard  = st+48       ; 4 x 5 bytes, one bit per noun
+st_told   = st+68       ; one bit per rule, 32 bytes
+st_live   = st+100      ; 1 while a night can be continued
+mt_first  = st+101      ; kept from night to night
+mt_ends   = st+101
+mt_nights = st+102
+mt_stone  = st+103      ; 23 characters and a zero
+ST_SIZE   = 128
+
+line      = $0680       ; typed line, 32
+events    = $06A0       ; 12
+trace     = $06AC       ; last deeds: turn, person, tool, arg, result. 8 rows
+trace_at  = $06D4
+unknown   = $06D8       ; the word nobody knows, 24
+
+; --- battery memory ---
+SLOT_A = $6000
+SLOT_B = $6100
+SLOT_DATA = 8
 
 OAM     = $0200
 queue   = $0300     ; VRAM queue: hi, lo, count, bytes ... then 0
