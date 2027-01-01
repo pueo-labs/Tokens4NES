@@ -6,6 +6,8 @@
 [![Latest release](https://img.shields.io/github/v/release/pueo-labs/Tokens4NES)](https://github.com/pueo-labs/Tokens4NES/releases/latest)
 [![License: Apache 2.0](https://img.shields.io/github/license/pueo-labs/Tokens4NES)](LICENSE)
 
+A 1.79 MHz processor, 2 KiB of memory, and a toy that answered the moment you touched it. People have loved this machine for four decades, and it has not run out of surprises. We want you to say "wow, I had no idea it could do that", and then to keep playing because you love it.
+
 Play the cartridges, use the apps, or build with the kit. Tokens4NES runs on a stock NTSC NES. The console's own 1.79 MHz 6502 runs the game and every model step; the cartridge carries the program, weights and mapper memory, and nothing is computed off the console during play. It provides on-cart runtimes, models fitted to the console, a Rust model maker, evals and design guides. Twenty-one titles in 29 cartridge builds put those patterns to work, and each one keeps an authored path that plays without the model. The open-weight `stories260K` transformer runs unmodified as the parity reference.
 
 | **Midnight Signal** | **Imagine** |
