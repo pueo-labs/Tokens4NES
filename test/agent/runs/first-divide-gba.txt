@@ -1,0 +1,22 @@
+t4 run 1
+name first-divide-gba
+example first
+machine gba
+start seed 1 epoch 0 drag 0
+have "TEA: GREEN"
+header 543454520106139a010001000f007b67
+event 0100000001068403 # BEGIN agent 0 step 0 a 1 b 6 value 900 after 0
+event 02000000010e0000 # INPUT agent 0 step 0 TEXT b 14 value 0 after 0
+event 0f44495649444520 # DATA [44, 49, 56, 49, 44, 45, 20] DIVIDE
+event 0f39302042592037 # DATA [39, 30, 20, 42, 59, 20, 37] 90 BY 7
+event 0301000001013343 # CARD agent 0 step 1 a 1 b 1 value 17203 after 0
+event 04010100010d0b00 # PROPOSAL agent 0 step 1 CALL b 13 value 11 after 1
+event 0f00010000020100 # DATA [00, 01, 00, 00, 02, 01, 00] .......
+event 05010100000022bf # CHECK agent 0 step 1 OK b 0 value -16606 after 1
+event 070101000d0022bf # TOOL agent 0 step 1 a 13 b 0 value -16606 after 1
+event 0801010000060c00 # RESULT agent 0 step 1 OK b 6 value 12 after 1
+event 0302010001024a72 # CARD agent 0 step 2 a 1 b 2 value 29258 after 1
+event 0402010004000a00 # PROPOSAL agent 0 step 2 DONE b 0 value 10 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 0502010000000000 # CHECK agent 0 step 2 OK b 0 value 0 after 1
+event 0c02010001020100 # END agent 0 step 2 DONE b 2 value 1 after 1

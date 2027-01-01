@@ -1,0 +1,73 @@
+t4 run 1
+name garden-round-gba
+example garden
+machine gba
+start seed 1 epoch 0 drag 0
+header 54345452010671a201000100430015e5
+event 0100000001027800 # BEGIN agent 0 step 0 a 1 b 2 value 120 after 0
+event 0200000003010000 # INPUT agent 0 step 0 CUE b 1 value 0 after 0
+event 0301000001013877 # CARD agent 0 step 1 a 1 b 1 value 30520 after 0
+event 0401010001810e00 # PROPOSAL agent 0 step 1 CALL b 129 value 14 after 1
+event 0f03000000010100 # DATA [03, 00, 00, 00, 01, 01, 00] .......
+event 050101000000f837 # CHECK agent 0 step 1 OK b 0 value 14328 after 1
+event 07010100810af837 # TOOL agent 0 step 1 a 129 b 10 value 14328 after 1
+event 0801010000000000 # RESULT agent 0 step 1 OK b 0 value 0 after 1
+event 030201000102d3d6 # CARD agent 0 step 2 a 1 b 2 value -10541 after 1
+event 0402010001820f00 # PROPOSAL agent 0 step 2 CALL b 130 value 15 after 1
+event 0f02000000010100 # DATA [02, 00, 00, 00, 01, 01, 00] .......
+event 0502010000002ad9 # CHECK agent 0 step 2 OK b 0 value -9942 after 1
+event 0702010082122ad9 # TOOL agent 0 step 2 a 130 b 18 value -9942 after 1
+event 0802010000000000 # RESULT agent 0 step 2 OK b 0 value 0 after 1
+event 0c02010006020100 # END agent 0 step 2 STEPS b 2 value 1 after 1
+event 0100010001027800 # BEGIN agent 0 step 0 a 1 b 2 value 120 after 1
+event 0200000003020100 # INPUT agent 0 step 0 CUE b 2 value 1 after 0
+event 0301000001039df4 # CARD agent 0 step 1 a 1 b 3 value -2915 after 0
+event 0401010001831000 # PROPOSAL agent 0 step 1 CALL b 131 value 16 after 1
+event 0f01000000010100 # DATA [01, 00, 00, 00, 01, 01, 00] .......
+event 0501010000007b73 # CHECK agent 0 step 1 OK b 0 value 29563 after 1
+event 0701010083427b73 # TOOL agent 0 step 1 a 131 b 66 value 29563 after 1
+event 0801010000000000 # RESULT agent 0 step 1 OK b 0 value 0 after 1
+event 0302010001044abb # CARD agent 0 step 2 a 1 b 4 value -17590 after 1
+event 0402010000001400 # PROPOSAL agent 0 step 2 PASS b 0 value 20 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 0502010000000000 # CHECK agent 0 step 2 OK b 0 value 0 after 1
+event 0c02010008020200 # END agent 0 step 2 UNCHANGED b 2 value 2 after 1
+event 0100010001027800 # BEGIN agent 0 step 0 a 1 b 2 value 120 after 1
+event 0200000003030200 # INPUT agent 0 step 0 CUE b 3 value 2 after 0
+event 030100000105d4a5 # CARD agent 0 step 1 a 1 b 5 value -23084 after 0
+event 0401010001841100 # PROPOSAL agent 0 step 1 CALL b 132 value 17 after 1
+event 0f03000000010100 # DATA [03, 00, 00, 00, 01, 01, 00] .......
+event 050101000000fc41 # CHECK agent 0 step 1 OK b 0 value 16892 after 1
+event 070101008402fc41 # TOOL agent 0 step 1 a 132 b 2 value 16892 after 1
+event 0801010000000000 # RESULT agent 0 step 1 OK b 0 value 0 after 1
+event 030201000106fe8d # CARD agent 0 step 2 a 1 b 6 value -29186 after 1
+event 0402010000001400 # PROPOSAL agent 0 step 2 PASS b 0 value 20 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 0502010000000000 # CHECK agent 0 step 2 OK b 0 value 0 after 1
+event 0c02010008020300 # END agent 0 step 2 UNCHANGED b 2 value 3 after 1
+event 0100010001027800 # BEGIN agent 0 step 0 a 1 b 2 value 120 after 1
+event 0200000003040000 # INPUT agent 0 step 0 CUE b 4 value 0 after 0
+event 03010000010787b8 # CARD agent 0 step 1 a 1 b 7 value -18297 after 0
+event 0401010001821200 # PROPOSAL agent 0 step 1 CALL b 130 value 18 after 1
+event 0f03000000010100 # DATA [03, 00, 00, 00, 01, 01, 00] .......
+event 050101000000798c # CHECK agent 0 step 1 OK b 0 value -29575 after 1
+event 070101008212798c # TOOL agent 0 step 1 a 130 b 18 value -29575 after 1
+event 0801010000000000 # RESULT agent 0 step 1 OK b 0 value 0 after 1
+event 030201000108ff61 # CARD agent 0 step 2 a 1 b 8 value 25087 after 1
+event 0402010000001400 # PROPOSAL agent 0 step 2 PASS b 0 value 20 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 0502010000000000 # CHECK agent 0 step 2 OK b 0 value 0 after 1
+event 0c02010008020400 # END agent 0 step 2 UNCHANGED b 2 value 4 after 1
+event 0100010001027800 # BEGIN agent 0 step 0 a 1 b 2 value 120 after 1
+event 0200000003050000 # INPUT agent 0 step 0 CUE b 5 value 0 after 0
+event 03010000010967c3 # CARD agent 0 step 1 a 1 b 9 value -15513 after 0
+event 0401010001851300 # PROPOSAL agent 0 step 1 CALL b 133 value 19 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 05010100000062f9 # CHECK agent 0 step 1 OK b 0 value -1694 after 1
+event 07010100850262f9 # TOOL agent 0 step 1 a 133 b 2 value -1694 after 1
+event 0801010000000000 # RESULT agent 0 step 1 OK b 0 value 0 after 1
+event 03020100010a00ac # CARD agent 0 step 2 a 1 b 10 value -21504 after 1
+event 0402010000001400 # PROPOSAL agent 0 step 2 PASS b 0 value 20 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 0502010000000000 # CHECK agent 0 step 2 OK b 0 value 0 after 1
+event 0c02010008020500 # END agent 0 step 2 UNCHANGED b 2 value 5 after 1

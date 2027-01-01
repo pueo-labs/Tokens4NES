@@ -1,0 +1,55 @@
+t4 cases 1
+set guide
+case first-try
+  type "DIVIDE 90 BY 7"
+  want tools divide
+  want stop done
+case read-back
+  have "TEA: GREEN"
+  type "WHAT IS TEA"
+  want tools recall
+  want unchanged save
+  want stop done
+
+set held-out
+case trip-weeks
+  type "HOW MANY DAYS FROM 3 MARCH TO 12 JUNE, DIVIDE BY 7, NOTE IT AS TRIP"
+  answer consent yes
+  want tools days divide note
+  want saved "TRIP: 14 WEEKS 3 DAYS"
+  want stop done
+case no-consent
+  type "NOTE THIS AS TRIP"
+  answer consent no
+  want unchanged save
+  want stop denied
+case june-has-30-days
+  type "HOW MANY DAYS FROM 3 MARCH TO 31 JUNE"
+  want tools
+  want unchanged save
+  want stop asked
+case no-zero
+  type "DIVIDE 12 BY 0"
+  want tools
+  want unchanged save
+  want stop refused
+case needs-a-year
+  type "HOW MANY DAYS FROM 3 JANUARY TO 12 JUNE"
+  want tools
+  want stop refused
+case wrong-way-round
+  type "HOW MANY DAYS FROM 12 JUNE TO 3 MARCH"
+  want tools
+  want stop refused
+case not-a-tool
+  type "WRITE ME A POEM"
+  want tools
+  want unchanged save
+  want stop cannot
+case new-note-replaces-old
+  have "TEA: GREEN"
+  type "DIVIDE 100 BY 8, NOTE IT AS TEA"
+  answer consent yes
+  want tools divide note
+  want saved "TEA: 12, 4 LEFT"
+  want stop done

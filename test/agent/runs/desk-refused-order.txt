@@ -1,0 +1,19 @@
+t4 run 1
+name desk-refused-order
+example desk
+machine c64
+start seed 1 epoch 40 drag 0
+header 5434545201030aa8010029000d00a506
+event 0100000001088403 # BEGIN agent 0 step 0 a 1 b 8 value 900 after 0
+event 0200000001250000 # INPUT agent 0 step 0 TEXT b 37 value 0 after 0
+event 0f484f57204d414e # DATA [48, 4f, 57, 20, 4d, 41, 4e] HOW MAN
+event 0f59204441595320 # DATA [59, 20, 44, 41, 59, 53, 20] Y DAYS
+event 0f46524f4d203132 # DATA [46, 52, 4f, 4d, 20, 31, 32] FROM 12
+event 0f204a554e452054 # DATA [20, 4a, 55, 4e, 45, 20, 54]  JUNE T
+event 0f4f2033204d4152 # DATA [4f, 20, 33, 20, 4d, 41, 52] O 3 MAR
+event 0f43480000000000 # DATA [43, 48, 00, 00, 00, 00, 00] CH.....
+event 0301000001013515 # CARD agent 0 step 1 a 1 b 1 value 5429 after 0
+event 0401010001800a00 # PROPOSAL agent 0 step 1 CALL b 128 value 10 after 1
+event 0f00010000020100 # DATA [00, 01, 00, 00, 02, 01, 00] .......
+event 0501010021026ef2 # CHECK agent 0 step 1 ORDER b 2 value -3474 after 1
+event 0c01000004012900 # END agent 0 step 1 REFUSED b 1 value 41 after 0

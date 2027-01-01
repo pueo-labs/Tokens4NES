@@ -1,0 +1,8 @@
+t4 tools 1
+word filter 1
+word middle 2
+word cymbal 3
+tool grant 140 "Hand out the filter"
+  takes item
+  effect session sound
+  runs tool_grant

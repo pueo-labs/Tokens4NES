@@ -1,0 +1,27 @@
+t4 tools 1
+tool days 128 "Count days"
+  takes day day
+  gives number
+  effect pure
+  slices 4
+  runs tool_days
+tool divide 13 "Divide"
+  takes number number
+  gives number number
+  effect pure
+  slices 4
+  runs tool_divide
+tool note 18 "Save a note"
+  takes text
+  gives nothing
+  effect lasting
+  slices 4
+  asks "Save this note?"
+  runs tool_note
+tool recall 19 "Read a note"
+  takes fact
+  gives text
+  effect read
+  slices 4
+  retries 1
+  runs tool_recall

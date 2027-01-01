@@ -1,0 +1,19 @@
+t4 run 1
+name desk-note-heading-no
+example desk
+machine c64
+start seed 1 epoch 40 drag 0
+header 5434545201030aa8010029000d00e9da
+event 0100000001088403 # BEGIN agent 0 step 0 a 1 b 8 value 900 after 0
+event 0200000001110000 # INPUT agent 0 step 0 TEXT b 17 value 0 after 0
+event 0f4e4f5445205448 # DATA [4e, 4f, 54, 45, 20, 54, 48] NOTE TH
+event 0f49532041532054 # DATA [49, 53, 20, 41, 53, 20, 54] IS AS T
+event 0f52495000000000 # DATA [52, 49, 50, 00, 00, 00, 00] RIP....
+event 0301000001011fa7 # CARD agent 0 step 1 a 1 b 1 value -22753 after 0
+event 0401010001120a00 # PROPOSAL agent 0 step 1 CALL b 18 value 10 after 1
+event 0f00000000010100 # DATA [00, 00, 00, 00, 01, 01, 00] .......
+event 050101000000ce5b # CHECK agent 0 step 1 OK b 0 value 23502 after 1
+event 060100000112ce5b # CONSENT agent 0 step 1 ASKED b 18 value 23502 after 0
+event 0201020002020000 # INPUT agent 0 step 1 PAD b 2 value 0 after 2
+event 060100000312ce5b # CONSENT agent 0 step 1 NO b 18 value 23502 after 0
+event 0c01000005012900 # END agent 0 step 1 DENIED b 1 value 41 after 0

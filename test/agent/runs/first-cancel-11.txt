@@ -1,0 +1,24 @@
+t4 run 1
+name first-cancel-11
+example first
+machine nes
+start seed 1 epoch 0 drag 2
+have "TEA: GREEN"
+header 543454520101139a010001001100c5c1
+event 0100000001068403 # BEGIN agent 0 step 0 a 1 b 6 value 900 after 0
+event 0200000001190000 # INPUT agent 0 step 0 TEXT b 25 value 0 after 0
+event 0f44495649444520 # DATA [44, 49, 56, 49, 44, 45, 20] DIVIDE
+event 0f39302042592037 # DATA [39, 30, 20, 42, 59, 20, 37] 90 BY 7
+event 0f2c204e4f544520 # DATA [2c, 20, 4e, 4f, 54, 45, 20] , NOTE
+event 0f41532041000000 # DATA [41, 53, 20, 41, 00, 00, 00] AS A...
+event 0301010001018b7f # CARD agent 0 step 1 a 1 b 1 value 32651 after 1
+event 04010100010d0b00 # PROPOSAL agent 0 step 1 CALL b 13 value 11 after 1
+event 0f00010000020100 # DATA [00, 01, 00, 00, 02, 01, 00] .......
+event 05010100000022bf # CHECK agent 0 step 1 OK b 0 value -16606 after 1
+event 070101000d0022bf # TOOL agent 0 step 1 a 13 b 0 value -16606 after 1
+event 0801030000060c00 # RESULT agent 0 step 1 OK b 6 value 12 after 3
+event 030202000102ffbb # CARD agent 0 step 2 a 1 b 2 value -17409 after 2
+event 0402010001120b00 # PROPOSAL agent 0 step 2 CALL b 18 value 11 after 1
+event 0f04000000010100 # DATA [04, 00, 00, 00, 01, 01, 00] .......
+event 0202010002040000 # INPUT agent 0 step 2 PAD b 4 value 0 after 1
+event 0c02000009020200 # END agent 0 step 2 CANCELLED b 2 value 2 after 0
