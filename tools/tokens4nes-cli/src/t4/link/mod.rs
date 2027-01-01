@@ -9,6 +9,7 @@
 #![cfg_attr(not(test), allow(dead_code))]
 
 pub mod bytes;
+pub mod carry;
 pub mod chacha;
 pub mod distance;
 pub mod friend;
@@ -17,8 +18,10 @@ pub mod keccak;
 pub mod letter;
 pub mod meet;
 pub mod mlkem;
+pub mod packet;
 pub mod random;
 pub mod renew;
 pub mod vectors;
+pub mod wire;
 pub mod x25519;
 pub mod xwing;
