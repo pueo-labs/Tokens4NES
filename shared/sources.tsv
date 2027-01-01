@@ -1,0 +1,15 @@
+# Files shared between the Tokens4 kits. Tabs between the fields:
+# path, repository, commit, source path, Git blob ID of the source, same or changed, reason for a change.
+# "here" instead of a commit marks an original. This repository owns the shelf, and the other kits copy it.
+# After a wanted edit to an original, put its new ID here: git hash-object PATH
+tools/tokens4nes-cli/src/t4/shelf/hash.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/hash.rs	1f02003f2706d0fa0d305b97576b215b8c148c2c	same
+tools/tokens4nes-cli/src/t4/shelf/host.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/host.rs	a697c50715e6ad329823d175f498fd36b8eec952	same
+tools/tokens4nes-cli/src/t4/shelf/json.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/json.rs	017a08a7970b96f0e53fd95450529cfe921650b2	same
+tools/tokens4nes-cli/src/t4/shelf/lines.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/lines.rs	add9113fa736cceae59242f127369ef02ad91858	same
+tools/tokens4nes-cli/src/t4/shelf/mod.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/mod.rs	9b32008a6360bbeb992806ff692d3a9d21f75641	same
+tools/tokens4nes-cli/src/t4/shelf/paths.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/paths.rs	77df6b092141362a268325ad7f4a0c2a5acc7795	same
+tools/tokens4nes-cli/src/t4/shelf/png.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/png.rs	6000a6b0d351c7106d91f0bbb14b7ad7e6c63745	same
+tools/tokens4nes-cli/src/t4/shelf/report.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/report.rs	cd3a1f31f1dd71eee0055087d551307a2a8c1588	same
+tools/tokens4nes-cli/src/t4/shelf/route.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/route.rs	9b3b36b7b2ea426df5b466999151880ba5c3759f	same
+tools/tokens4nes-cli/src/t4/shelf/sources.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/sources.rs	7426c674ad566cce105f0ace2b6654195ac1bb88	same
+tools/tokens4nes-cli/src/t4/shelf/wav.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/wav.rs	6a0306d79624b9cc8f15c200ca86161216bd3e89	same

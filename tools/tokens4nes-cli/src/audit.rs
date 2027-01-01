@@ -286,6 +286,7 @@ pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
         }
     }
     errors.extend(ci_policy_errors(repo_root, &tracked));
+    errors.extend(shared_file_errors(repo_root));
 
     if !errors.is_empty() {
         return Err(format!("HYGIENE FAIL:\n  {}", errors.join("\n  ")));
@@ -295,6 +296,15 @@ pub fn run_hygiene_check(repo_root: &Path) -> Result<(), String> {
         tracked.len()
     );
     Ok(())
+}
+
+/// Files shared with the other Tokens4 kits match `shared/sources.tsv` (#179).
+fn shared_file_errors(repo_root: &Path) -> Vec<String> {
+    use crate::t4::shelf::{paths::Project, sources};
+    match Project::open(repo_root).and_then(|kit| sources::check(&kit)) {
+        Ok(findings) => findings.into_iter().map(|f| format!("{}: {}", f.rule, f.title)).collect(),
+        Err(problem) => vec![problem],
+    }
 }
 
 /// CI hardening rules (#110): every workflow action is pinned to a full commit
@@ -318,8 +328,10 @@ fn ci_policy_errors(repo_root: &Path, tracked: &[String]) -> Vec<String> {
         }
     }
     let alias = read(".cargo/config.toml");
-    if !alias.lines().any(|l| l.starts_with("t4n = \"run --locked ")) {
-        errors.push(".cargo/config.toml: the t4n alias must be a string starting with run --locked".into());
+    for name in ["t4n", "t4"] {
+        if !alias.lines().any(|l| l.starts_with(&format!("{name} = \"run --locked "))) {
+            errors.push(format!(".cargo/config.toml: the {name} alias must be a string starting with run --locked"));
+        }
     }
     for (n, line) in read("tools/tokens4nes-cli/src/ci.rs").lines().enumerate() {
         if line.contains("tool(&cargo(), &[\"") && !line.contains("\"--version\"") && !line.contains("\"--locked\"") {
