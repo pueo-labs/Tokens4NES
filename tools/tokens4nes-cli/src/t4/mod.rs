@@ -9,6 +9,7 @@ mod budget;
 mod build;
 mod doctor;
 mod explain;
+pub mod link;
 mod map;
 mod new;
 mod pack;
