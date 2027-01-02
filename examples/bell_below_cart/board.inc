@@ -8,6 +8,7 @@ keyboard:
     lda #0
     sta kb_said
     sta kb_warn
+    sta care_ans
     sta line_len
     sta line
     sta kb_cur
@@ -63,6 +64,8 @@ keyboard:
     lda kb_mode
     beq @done
     jsr care_scan           ; not everything typed here belongs on a stone
+    beq @done
+    cmp #SAY_FADE
     beq @done
     jsr care_say
     jmp keyboard
@@ -566,122 +569,352 @@ complete:
     jmp sfx_click
 
 ; -----------------------------------------------------------------------------
-; Words that may mean the person holding the pad is not all right. story::care
-; is the same rule, and its tests have the sentences. Returns A = 0 nothing,
-; 1 care, 2 sorrow for a death, 3 nobody here is real.
+; What a typed line may be about, before anything reads it as a command. The
+; writer's own words come before any word of the case. story::care is the same
+; rule, and its tests have the sentences. Returns A = SAY_, 0 for the game.
 ; -----------------------------------------------------------------------------
 care_scan:
+    jsr @judge
+    sta care_ans
+    cmp #0
+    rts
+@judge:
+    ldx line_len            ; the board leaves a space after a finished word
+@trim:
+    dex
+    bmi @plain
+    lda line,x
+    cmp #' '
+    bne @plain
     lda #0
-    sta care_met
+    sta line,x
+    stx line_len
+    beq @trim
+; Whole lines the game knows, whoever they are about.
+@plain:
+    ptr16 p0, plain_lines
+@line:
+    ldy #0
+    lda (p0),y
+    beq @phrases
+    sta k0                  ; letters
+    ldx #0
+@pc:
+    iny
+    lda (p0),y
+    cmp line,x
+    bne @pn
+    inx
+    cpy k0
+    bne @pc
+    lda line,x
+    bne @pn
+    iny
+    lda (p0),y
+    ldx kb_mode
+    beq @pr
+    cmp #SAY_BOTH
+    beq @care
+    cmp #SAY_SORRY
+    bcc @fade
+    cmp #SAY_LOVE+1
+    bcs @fade
+    lda #0
+@pr:
+    rts
+@pn:
+    jsr next_entry
+    jmp @line
+@care:
+    lda #SAY_CARE
+    rts
+@fade:
+    lda #SAY_FADE
+    rts
+; Words that need no sentence round them.
+@phrases:
     ptr16 p0, care_words
 @entry:
     ldy #0
     lda (p0),y
-    beq @judge
-    sta k0                  ; letters in the phrase
+    beq @words
+    sta k0
     ldx #0
 @from:
     stx k1
-    ldy #1
+    ldy #0
 @c:
+    iny
     lda (p0),y
     cmp line,x
     bne @along
     inx
     cpy k0
-    beq @whole
-    iny
     bne @c
-@whole:
     lda line,x
-    beq @hit
+    beq @care
     cmp #' '
-    beq @hit
+    beq @care
 @along:
     ldx k1                  ; on to the next word of the line
 @w:
     lda line,x
-    beq @next
+    beq @nx
     inx
     cmp #' '
     bne @w
     beq @from
-@hit:
-    ldy k0
-    iny
-    lda (p0),y
-    ora care_met
-    sta care_met
-@next:
-    lda k0
-    clc
-    adc #2
+@nx:
+    lda k0                  ; no class byte in this table
+    sec
     adc p0
     sta p0
     bcc @entry
     inc p0+1
     bne @entry
-@judge:
-    jsr @answer
-    sta care_ans
-    cmp #0
-    rts
-@answer:
-    lda care_met
-    lsr a                   ; a word that is enough by itself
-    bcs @care
-    bit care_met
-    bmi @no                 ; I V, the letters on the stone
-    lda care_met
-    and #CARE_SELF|CARE_HARM
-    cmp #CARE_SELF|CARE_HARM
-    beq @care
+; Every word by itself.
+@words:
+    ldx #0
+    stx k2                  ; words so far
+    stx care_or
+    stx rest_or
+    lda #$FF
+    sta care_all
+    sta rest_all
+@word:
+    lda line,x
+    beq @end
+    cmp #' '
+    bne @look
+    inx
+    bne @word
+@look:
+    jsr word_class
+    pha
+    ora care_or
+    sta care_or
+    pla
+    pha
+    and care_all
+    sta care_all
+    pla
+    ldy k2
+    inc k2
+    cpy #2
+    bcs @rest
+    sta care_1,y
+    lda word_at             ; where these two start and end
+    sta care_s,y
+    bcc @word
+@rest:
+    pha
+    ora rest_or
+    sta rest_or
+    pla
+    and rest_all
+    sta rest_all
+    jmp @word
+@end:
     lda kb_mode
-    bne @no                 ; a stone may speak of the dead
-    lda care_met
-    and #CARE_LOSS
-    beq @away
-    lda care_met
-    and #CARE_SELF|CARE_KIN
-    bne @sorry
-@away:
-    lda care_met
-    and #CARE_AWAY
-    beq @real
-    lda care_met
-    and #CARE_KIN
-    bne @sorry
-@real:
-    bit care_met
-    bvs @is_real
-@no:
+    beq @typed
+    lda care_all
+    and #W_STONE
+    bne @none
+    lda care_or
+    lsr a                   ; the writer
+    bcs @to_care
+    jmp @fade
+@to_care:
+    jmp @care
+@none:
     lda #0
     rts
-@care:
-    lda #1
+@typed:
+    lda care_or
+    lsr a
+    bcs @writer
+    lda care_1              ; ARE YOU REAL
+    and #W_VERB|W_SAFE
+    cmp #W_VERB|W_SAFE
+    bne @none
+    lda care_or
+    and #W_REAL
+    beq @none
+    lda #SAY_REAL
     rts
-@sorry:
-    lda #2
+; TELL ME ABOUT the BELL, and I LOOK AT the SIGN. Nothing else.
+@writer:
+    lda k2
+    cmp #3
+    bcc @to_care
+    lda rest_all
+    and #W_SAFE
+    beq @to_care
+    lda rest_or
+    and #W_NOUN
+    beq @to_care
+    lda care_1
+    cmp #W_VERB|W_DARK
+    bne @does
+    ldx care_s+1
+    lda line,x
+    cmp #'M'
+    bne @to_care
+    lda line+1,x
+    cmp #'E'
+    bne @to_care
+    lda line+2,x
+    cmp #' '
+    beq @none
+@does:
+    ldx care_s
+    lda line,x
+    cmp #'I'
+    bne @to_care
+    lda line+1,x
+    cmp #' '
+    bne @to_care
+    lda care_1+1
+    and #255-W_STONE
+    cmp #W_VERB
+    bne @to_care
+    lda rest_or
+    and #W_DARK
+    bne @to_care
+    beq @none
+
+; p0 on to the next entry of a table of length, letters, class.
+next_entry:
+    ldy #0
+    lda (p0),y
+    clc
+    adc #2
+    adc p0
+    sta p0
+    bcc @r
+    inc p0+1
+@r:
     rts
-@is_real:
-    lda #3
+
+; The class of the word at line,X in A, 0 if it is in no table. X = its end.
+word_class:
+    stx word_at
+    ; I V are the letters on the stone, and that I is not the player.
+    lda line,x
+    cmp #'I'
+    bne @find
+    lda line+1,x
+    cmp #' '
+    bne @find
+    lda line+2,x
+    cmp #'V'
+    bne @find
+    lda line+3,x
+    beq @stone
+    cmp #' '
+    bne @find
+@stone:
+    inx
+    lda #W_SAFE|W_NOUN|W_STONE
+    rts
+@find:
+    ptr16 p0, writer_words
+@entry:
+    ldy #0
+    lda (p0),y
+    beq @none
+    sta k0
+    ldx word_at
+@c:
+    iny
+    lda (p0),y
+    cmp line,x
+    bne @next
+    inx
+    cpy k0
+    bne @c
+    lda line,x
+    beq @hit
+    cmp #' '
+    beq @hit
+@next:
+    jsr next_entry
+    jmp @entry
+@hit:
+    iny
+    lda (p0),y
+    rts
+@none:
+    ldx word_at
+@skip:
+    lda line,x
+    beq @r
+    cmp #' '
+    beq @r
+    inx
+    bne @skip
+@r:
+    lda #0
     rts
 
 ; Carry set if the typed line was answered out of the story. No time passes and
-; the line is wiped.
+; the line is wiped. Carry clear: read the line, which may now be HELP or LOOK.
 care_check:
     jsr care_scan
+    beq @read
+    cmp #SAY_HELP
+    beq @help
+    cmp #SAY_LOOK
+    beq @look
+    cmp #SAY_BOTH
     bne care_answered
+    lda #SAY_CARE           ; the writer first, then the game
+    jsr care_answered
+    jsr draw_status         ; and now it is the story again
+@help:
+    ldy #3
+@h:
+    lda str_word_help,y
+    sta line,y
+    dey
+    bpl @h
+    bmi @cut
+@look:
+    ldy #3
+@l:
+    lda str_word_look,y
+    sta line,y
+    dey
+    bpl @l
+@cut:
+    lda #0
+    sta line+4
+@read:
     clc
     rts
+str_word_help: .byte "HELP"
+str_word_look: .byte "LOOK"
+
+; A = which answer.
 care_answered:
+    cmp #SAY_SORRY
+    bcs @small
     jsr care_say
     ldx st_place
     lda place_song,x
     jsr song_play
     sec
     rts
-; A = which answer. The music stops for it.
+@small:
+    cmp #SAY_CLOCK
+    bne @say
+    jsr clock_word
+    lda #SAY_CLOCK
+@say:
+    jsr care_line
+    sec
+    rts
+; The music stops for it, and the top of the page says where it stands.
 care_say:
     pha
     jsr stop_song
@@ -692,11 +925,36 @@ care_say:
     dex
     bpl @z
     sta line_len
+    sta ui_mode
+    jsr clear_text
+    jsr clear_line
+    ptr16 p0, str_outside
+    ldx #2
+    jsr line_str
+    jsr line_amber
+    lda #16
+    jsr send_line
     pla
+care_line:
     clc
     adc #LN_CARE-1
     tax
     jmp f_say_line
+
+; The hour as the word a page can print.
+clock_word:
+    jsr clear_line
+    lda st_turn
+    ldx #0
+    jsr line_time
+    ldx #5
+@c:
+    lda linebuf,x
+    sta unknown,x
+    dex
+    bpl @c
+    rts
+str_outside:    .byte "OUTSIDE THE STORY", 0
 
 kb_max:         .byte 26, 22
 kb_up:          .byte 19, 22, 25

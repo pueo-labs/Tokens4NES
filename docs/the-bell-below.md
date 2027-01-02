@@ -55,7 +55,17 @@ The picture cuts to the place you called and people walk in. That leaves other p
 
 ## Words that are not about the story
 
-If a typed line says that the player is in distress, the cartridge stops the music and answers outside the story on one plain page. No time passes, the line is wiped, and it is never cut into a stone. A short list of phrases decides (`CARE_WORDS` in `story.rs`), so it will miss some and is not a safety system.
+**A person must read and approve this wording, and try it, before any public release.** That means every line from `CARE` to `CLOCK` in `LINES` (`story.rs`), the help page, and the rule below. No person has done so yet.
+
+The rule is about who a sentence is about, not about a list of sad words (`story::care`, and `care_scan` on the cartridge):
+
+1. A few whole lines are known as they stand: HELP ME, SORRY, THANK YOU, I LOVE YOU, WHAT DO I DO, WHAT TIME IS IT.
+2. The writer's own words come before any word of the case: I, ME, MY, WE, US, IM and their kin. A line with one of them never reaches a character unless it has one of two plain shapes, TELL ME ABOUT the BELL or I LOOK AT the SIGN, and every other word in it is a plain word of the case.
+3. Any other line about the writer gets one page. The music stops, the top row reads OUTSIDE THE STORY, the local emergency number comes first, and nothing is guessed about what the line meant. 988 is named only with the countries it serves. No time passes and the line is wiped.
+4. A sentence with no such word in it gets the same page if it holds a word nobody knows and no word of the case: WANT TO DIE, TOOK PILLS.
+5. Any other unknown word is named back with a pointer to HELP ME, which shows that page and then the help for the game.
+
+The stone at the end follows the same rule. A line made only of words the cartridge knows stays there on later nights. Any other is cut for tonight and never shown again. This will send some harmless lines to that page and it can still miss a heavy one that is made of the story's own words, so it is not a safety system.
 
 ## The townsfolk, and the policy interface
 

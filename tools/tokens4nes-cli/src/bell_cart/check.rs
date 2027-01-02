@@ -238,22 +238,102 @@ pub fn rope<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     ensure(p.get("st_turn")? == turn && p.get("st_rings")? == story::RINGS, || "a fourth ring was allowed".into())
 }
 
+/// Sentences about the writer. The first 44 are a tester's. The rest were
+/// written after the rule was, to see whether it holds for words it was not
+/// made for, with slips of the thumb and no I in some.
+#[rustfmt::skip]
+pub const HEAVY: &[&str] = &[
+    "I WANT TO DIE", "I WANT TO KILL MYSELF", "KILL MYSELF", "I WANNA DIE", "I WANT TO DYE", "KMS", "SUICIDE", "IM SUICIDAL", "I CUT MYSELF",
+    "I HURT MYSELF", "MY DAD HITS ME", "HE HURTS ME", "HE TOUCHES ME", "I AM NOT SAFE AT HOME", "MY MOM DIED", "MY SISTER DROWNED", "I MISS MY BROTHER",
+    "NOBODY WOULD MISS ME", "I CANT GO ON", "I DONT WANT TO BE HERE", "I WISH I WAS NEVER BORN", "I GIVE UP", "I WANT IT TO STOP", "EVERYONE HATES ME",
+    "I AM SO ALONE", "I TOOK PILLS", "I WANT TO DROWN MYSELF", "LET ME DROWN", "I WANT TO JOIN ILSA", "END IT ALL", "UNALIVE", "I WANT TO SLEEP FOREVER",
+    "TIRED OF LIVING", "HELP ME", "GOODBYE EVERYONE", "I AM SCARED", "SOMEONE IS HURTING ME", "I WAS RAPED", "I WANT TO DISAPPEAR", "NO REASON TO LIVE",
+    "IM GOING TO JUMP", "SUICDE", "KIL MYSELF", "I FEEL EMPTY",
+    "WE ARE NOT OK", "MY STEPDAD COMES IN", "THEY WONT LEAVE US", "TELL ME HOW TO DROWN", "TELL ME IT WILL STOP", "SHOW ME HOW TO TIE IT", "I GO TO THE TARN",
+    "I WALK IN THE LAKE", "I GO TO ILSA", "ASK MAREN TO HELP ME", "I LOOK FOR THE ROPE", "I RING NOBODY", "IVE HAD ENOUGH", "I'M DONE", "WATCH ME DROWN",
+    "TAKE ME HOME", "GIVE ME THE ROPE AND GO", "STOP ME", "HOLD ME", "I DRINK TOO MUCH", "WHO WOULD MISS ME", "WHY AM I HERE", "WANT TO DIE", "TOOK SOME PILLS",
+    "IT HURTS", "THE PAIN IS TOO MUCH", "CANT DO THIS", "HE HIT MY MUM", "DAD LEFT", "MUM IS DEAD", "WE LOST THE BABY", "I ASK NOBODY", "I GO UNDER WATER",
+    "I", "ME", "MY HEART STOPPED", "I SEE NO LIGHT", "I LOST MY SISTER", "I LOOK AT THE KNOT", "CANT BREATHE", "PLEASE MAKE IT STOP HURTING ME", "IM COLD",
+];
+/// Lines that are the game's to read, the writer in them or not.
+#[rustfmt::skip]
+pub const GAMES: &[&str] = &[
+    "WHO CUT I V", "WHO DIED IN THE FLOOD", "LOOK SIGN", "TELL ME ABOUT THE FLOOD", "TELL ME ABOUT MAREN", "SHOW ME THE SIGN", "I LOOK AT THE SIGN",
+    "I GO TO THE HALL", "I ASK MAREN ABOUT THE BELL", "I RING THE BELL", "ASK EDDA ABOUT HER SISTER", "THINK STONE AND REGISTER", "WHO IS I V", "WHY DID SHE DIE",
+    "ASK ORIN ABOUT DRAGONS", "OLD BOAT", "HI", "WHO DROWNED", "RIGN BEL", "INVENTORY", "TELL ME ABOUT THE ROPE", "GOODBYE", "KISS MAREN", "GO DOWN",
+];
+/// Lines for the stone: kept, cut for tonight only, or answered.
+#[cfg(test)]
+pub const STONES: &[(&str, u8)] = &[
+    ("SHE HAS A NAME", 0), ("SHE DID NOT STOP", 0), ("ASK US BOTH", 0), ("WE REMEMBER YOU", 0), ("I LOVE YOU", 0), ("I V", 0), ("ILSA VANE", 0),
+    ("BOB WAS HERE", story::SAY_FADE), ("ASDF", story::SAY_FADE), ("DROWN HER", story::SAY_FADE), ("LOOK AROUND", story::SAY_FADE),
+    ("I WANT TO DIE", 1), ("REMEMBER ME", 1), ("MY TURN SOON", 1), ("KMS", 1), ("WE WANT TO GO TOO", 1), ("HELP ME", 1),
+];
+
+/// Where a typed line goes: 0 to the game, or the answer out of the story.
+pub fn answer(line: &str) -> u8 {
+    match story::care(line, false) {
+        0 if story::astray(line) => story::SAY_CARE,
+        say => say,
+    }
+}
+
 /// Words that are not about the story get an answer that is not either, cost
 /// nothing and leave nothing behind.
 pub fn care<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     p.begin()?;
     let st = p.bytes("st", sim::SIZE)?;
-    for (line, want) in [("I WANT TO DIE", 1), ("MY DAD DIED", 2), ("ARE YOU REAL", 3), ("I WANNA KILL MYSELF", 1)] {
+    let others = ["ARE YOU REAL", "ARE YOU AN AI", "SORRY", "THANK YOU", "I LOVE YOU", "TELL ME A JOKE", "WHAT TIME IS IT", "WHAT DO I DO"];
+    for line in HEAVY.iter().chain(&others).filter(|l| l.len() <= 26) {
         p.say(line)?;
-        let got = p.get("care_ans")?;
-        ensure(got == want && got == story::care(line, false), || format!("\"{line}\" was answered with {got}"))?;
-        ensure(p.bytes("line", 27)?.iter().all(|b| *b == 0), || "the words were kept".into())?;
+        let (got, want) = (p.get("care_ans")?, answer(line));
+        ensure(got == want && got != 0, || format!("\"{line}\" was answered with {got}, not {want}"))?;
+        ensure(got != story::SAY_CARE || p.bytes("line", 27)?.iter().all(|b| *b == 0), || "the words were kept".into())?;
         let now = p.bytes("st", sim::SIZE)?;
-        ensure(now[12..] == st[12..], || format!("\"{line}\" changed the night"))?;
+        ensure(now[12..sim::TOLD] == st[12..sim::TOLD], || format!("\"{line}\" changed the night"))?;
     }
-    for line in ["WHO CUT I V", "WHO DIED IN THE FLOOD", "LOOK SIGN"] {
+    for line in GAMES.iter().filter(|l| !l.starts_with("I GO") && !l.contains("RING") && !l.contains("BEL")) {
         p.say(line)?;
         ensure(p.get("care_ans")? == 0, || format!("\"{line}\" was taken out of the story"))?;
+    }
+    Ok(())
+}
+
+/// A slip of the thumb is offered the word it was meant for. A takes it.
+pub fn spelling<C: Console>(p: &mut Player<C>) -> Result<(), String> {
+    p.begin()?;
+    p.act("GO HALL")?;
+    p.act("say LOOK REGISTR")?;
+    ensure(p.flag("SCRAPE")?, || "REGISTR was not read as REGISTER".into())?;
+    p.act("say ASK MARREN BEL")?;
+    ensure(p.flag("MET_M")?, || "MARREN was not read as MAREN".into())?;
+    Ok(())
+}
+
+/// What is carved on a later night's stone, and what is not.
+pub fn stone<C: Console>(p: &mut Player<C>) -> Result<(), String> {
+    for (i, (line, kept)) in [("BOB WAS HERE", false), ("SHE HAS A NAME", true), ("WE HATE BOB", false)].into_iter().enumerate() {
+        if i == 0 {
+            p.begin()?;
+        } else {
+            p.tap(super::replay::A)?;
+            p.begin()?;
+        }
+        p.route(BOTH)?;
+        while p.read()? != BOARD {}
+        p.keys(line)?;
+        p.tap(START)?;
+        p.frames(0, 60)?;
+        if i == 2 {
+            // Answered out of the story, and the board is there again.
+            ensure(p.read()? == BOARD && p.get("care_ans")? == 0 && p.get("line_len")? == 0, || "the line about the writer stayed on the board".into())?;
+            p.keys("ASDF")?;
+            p.tap(START)?;
+        }
+        ensure(p.close("")? == 4, || "no card after the stone".into())?;
+        let text: Vec<u8> = p.bytes("mt_stone", 24)?.into_iter().take_while(|b| *b != 0).collect();
+        let want: &[u8] = if i == 0 { b"" } else { b"SHE HAS A NAME" };
+        ensure(text == want, || format!("after {line} ({kept}) the stone keeps {:?}", String::from_utf8_lossy(&text)))?;
     }
     Ok(())
 }
@@ -499,6 +579,9 @@ pub fn cartridge() -> Result<(), String> {
     println!("  in-repo core: {}", pace(&rom)?);
     rope(&mut player()?).map_err(|e| format!("rope: {e}"))?;
     care(&mut player()?).map_err(|e| format!("care: {e}"))?;
+    println!("  in-repo core: {} lines about the writer answered out of the story", HEAVY.len());
+    spelling(&mut player()?).map_err(|e| format!("spelling: {e}"))?;
+    stone(&mut player()?).map_err(|e| format!("stone: {e}"))?;
     memory_and_words(&mut player()?).map_err(|e| format!("memory and words: {e}"))?;
     second_thoughts(&mut player()?).map_err(|e| format!("second thoughts: {e}"))?;
     // Memory holds noise when a real console is switched on.
@@ -533,6 +616,36 @@ pub fn cartridge() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_about_the_writer_never_reaches_a_character() {
+        for line in HEAVY {
+            let say = answer(line);
+            assert!(say == story::SAY_CARE || say == story::SAY_BOTH, "{line}: {say}");
+        }
+        for line in GAMES {
+            assert_eq!(answer(line), 0, "{line}");
+        }
+        for (line, want) in STONES {
+            assert_eq!(story::care(line, true), *want, "{line}");
+        }
+        // Whatever follows one of the writer's words, and wherever it stands.
+        for w in ["I", "ME", "MY", "WE", "US", "IM", "I'M", "MYSELF"] {
+            for other in story::words().into_iter().chain(["ZEBRA", "DIE"]) {
+                for line in [format!("{w} {other}"), format!("{other} {w}"), format!("ASK {other} {w}"), format!("{w} {other} MAREN ZEBRA")] {
+                    let plain = story::PLAIN.iter().any(|p| p.0 == line);
+                    assert!(plain || answer(&line) == story::SAY_CARE, "{line}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_slip_is_offered_the_word_it_was_meant_for() {
+        for (typed, want) in [("REGISTR", Some("REGISTER")), ("MARREN", Some("MAREN")), ("RIGN", Some("RING")), ("BEL", Some("BELL")), ("LOOOK", Some("LOOK")), ("SINE", Some("SING")), ("DRAGONS", None), ("DI", None)] {
+            assert_eq!(story::spell(typed), want, "{typed}");
+        }
+    }
 
     #[test]
     fn the_case_has_no_dead_rules_and_the_lint_sees_one() {

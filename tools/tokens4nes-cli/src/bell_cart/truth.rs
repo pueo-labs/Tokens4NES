@@ -486,8 +486,12 @@ const BY_HAND: &[&str] = &[
     "LOST",
     "OLDER",
     "CARE",
-    "SORRY",
     "REAL",
+    "SORRY",
+    "THANKS",
+    "LOVE",
+    "JOKE",
+    "RAIN",
     "RING_NONE",
 ];
 
@@ -504,6 +508,8 @@ const BY_PROGRAM: &[&str] = &[
     "WRITE_WHO",
     "EMPTY",
     "UNKNOWN",
+    "MEAN",
+    "CLOCK",
     "KEPT",
     "FILLED",
 ];

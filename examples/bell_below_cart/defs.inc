@@ -162,8 +162,19 @@ rg_row     = $BA    ; and the row it has reached, 8 when done
 rg_twice   = $BB    ; 1 when the flood was cried before
 care_ans   = $BC    ; what the last typed line was answered with, 0 for nothing
 kb_said    = $BD    ; redraws until the help line is put back over a message
-care_met   = $B7
+
 kb_warn    = $B8    ; 1 after START on an empty stone
+
+; --- zero page, reading a typed line ---
+care_or    = $C0    ; every class met, and the classes every word has
+care_all   = $C1
+rest_or    = $C2    ; the same from the third word on
+rest_all   = $C3
+care_1     = $C4    ; classes of the first two words, and where they start
+care_s     = $C6
+mean_id    = $C8    ; the word that may have been meant, 0 for none
+mean_at    = $C9
+mean_n     = $CA
 
 linebuf   = $05A0   ; 32 bytes
 picks     = $05C0   ; 40 bytes

@@ -486,7 +486,8 @@ finish:
     lda ending
     cmp #4
     bcc @card
-    ; The player's own line goes on the stone, and stays there.
+    ; The player's own line goes on the stone. It stays there if every word of
+    ; it is one the game knows. Any other is there tonight and never again.
     jsr stone_scene
     jsr fade_in
     ldx #LN_FILLED
@@ -496,6 +497,12 @@ finish:
     jsr keyboard
     lda #0
     sta kb_mode
+    lda care_ans
+    beq @keep
+    ldx #LN_RAIN
+    jsr f_say_line
+    jmp @card
+@keep:
     ldx #22
 @c:
     lda line,x

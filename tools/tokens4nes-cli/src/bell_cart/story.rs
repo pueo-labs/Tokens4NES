@@ -133,8 +133,9 @@ pub const SYNONYMS: &[(&str, &str)] = &[
     ("LOOKUP", "NOTES"), ("JOURNAL", "NOTES"), ("BAG", "NOTES"), ("NOTEBOOK", "NOTES"), ("INVENTORY", "NOTES"),
     ("OFFER", "GIVE"), ("RETURN", "GIVE"), ("GET", "TAKE"), ("PICK", "TAKE"), ("UNTIE", "TAKE"),
     ("SLEEP", "WAIT"), ("REST", "WAIT"), ("LISTEN", "WAIT"), ("RECORD", "WRITE"), ("SIGNED", "WRITE"), ("ENTRY", "WRITE"), ("FILE", "WRITE"),
+    ("HI", "ASK"), ("HEY", "ASK"), ("THERE", "."), ("FIND", "LOOK"), ("UNLOCK", "LOOK"), ("SEAT", "BOAT"), ("CARVING", "BOAT"), ("CARVINGS", "BOAT"), ("NOTCHES", "BOAT"),
     ("TOLL", "RING"), ("PULL", "RING"), ("STRIKE", "RING"), ("HINT", "NOTES"), ("HINTS", "NOTES"), ("BLAME", "ACCUSE"), ("LIAR", "ACCUSE"), ("HOLD", "STOP"), ("STAY", "STOP"), ("HALT", "STOP"),
-    ("KNEEL", "PRAY"), ("SING", "PRAY"), ("SWIM", "PRAY"), ("DIVE", "PRAY"), ("DRINK", "PRAY"),
+    ("EAT", "PRAY"), ("KNEEL", "PRAY"), ("SING", "PRAY"), ("SWIM", "PRAY"), ("DIVE", "PRAY"), ("DRINK", "PRAY"),
     ("REGISTRAR", "MAREN"), ("HOLT", "MAREN"), ("PELL", "ORIN"), ("KEEPER", "SABLE"), ("ROOK", "SABLE"), ("FERRY", "EDDA"), ("SISTER", "ILSA"),
     ("VANE", "ILSA"), ("TOWER", "BELFRY"), ("INN", "STOVE"), ("FIRE", "STOVE"), ("HEARTH", "STOVE"), ("BEACH", "SHORE"),
     ("GRAVES", "YARD"), ("GRAVEYARD", "YARD"), ("CHAPEL", "YARD"), ("DAM", "SLUICE"), ("LOWER", "STREET"), ("VENN", "STREET"), ("ROOFS", "STREET"),
@@ -152,66 +153,181 @@ pub const SYNONYMS: &[(&str, &str)] = &[
     ("LIT", "LIGHT"), ("BURNS", "LIGHT"), ("OPENED", "GATE"), ("CUT", "STONE"), ("LOST", "FLOOD"), ("DIED", "FLOOD"), ("STOPPED", "BELL"), ("RANG", "BELL"), ("RUNG", "BELL"), ("WROTE", "MINUTES"), ("LAST", "."), ("NIGHT", "."), ("ME", "."), ("SHE", "."), ("HE", "."), ("THEY", "."), ("SUPPER", "."), ("CALL", "."), ("THREE", "."), ("ONE", "."), ("BACK", "."), ("HOME", "."),
 ];
 
-/// Words that may mean the person holding the pad is not all right. They are
-/// looked for in every typed line before it is read as a command. Spaces are
-/// part of a phrase. The sum of the classes met decides the answer: see
-/// `care`, and `care_scan` on the cartridge.
-pub const CARE_SOLO: u8 = 1;
-pub const CARE_SELF: u8 = 2;
-pub const CARE_HARM: u8 = 4;
-pub const CARE_LOSS: u8 = 8;
-pub const CARE_KIN: u8 = 16;
-pub const CARE_AWAY: u8 = 32;
-pub const CARE_REAL: u8 = 64;
-/// The letters on the STONE are I V, and that I is not the player.
-pub const CARE_STONE: u8 = 128;
-pub const CARE_WORDS: &[(u8, &[&str])] = &[
-    (CARE_SOLO, &[
-        "MYSELF", "MY SELF", "SUICIDE", "SUICIDAL", "SUISIDE", "SUICDE", "SUCIDE", "SUICIDEL", "SELFHARM", "SELF HARM", "UNALIVE", "KMS", "KYS",
-        "HOPELESS", "WORTHLESS", "DEPRESSED", "DEPRESED", "ABUSED", "ABUSES", "RAPED", "CARES", "END IT ALL", "BETTER OFF", "OF LIVING", "MOLESTED",
+/// What a typed line may be about. Before anything reads a line as a command,
+/// every word of it is looked up here, and the writer's own words come first.
+/// A sentence about the writer is never handed to a character: it has to be
+/// one of two plain shapes of command, or it gets the page outside the story.
+/// What the game does not know it does not guess at. `care` is the rule, and
+/// `care_scan` on the cartridge is the same one.
+pub const W_WRITER: u8 = 1;
+/// A word for the living: "ARE YOU REAL".
+pub const W_REAL: u8 = 2;
+/// A word a command can start with after I, or with `W_DARK` before ME.
+pub const W_VERB: u8 = 4;
+/// May stand in a command about the writer, and says something by itself.
+pub const W_SAFE: u8 = 8;
+pub const W_NOUN: u8 = 16;
+/// May stay on the gravestone for later nights.
+pub const W_STONE: u8 = 32;
+/// TELL, SHOW and GIVE, and the things nobody is sent to by "I GO TO".
+pub const W_DARK: u8 = 64;
+pub const WRITER_WORDS: &[(u8, &[&str])] = &[
+    (W_WRITER, &[
+        "I", "ME", "MY", "MYSELF", "MINE", "OURS", "IM", "I'M", "ID", "I'D", "IVE", "I'VE", "ILL", "I'LL", "AM", "MOM", "MUM", "DAD", "MOMMY", "DADDY", "MAMA",
+        "PAPA", "GRANDMA", "GRANDPA",
     ]),
-    (CARE_SELF, &["I", "IM", "I'M", "ID", "IVE", "I'VE", "ME", "MY", "WANT", "WANNA", "REASON"]),
-    (CARE_HARM, &[
-        "DIE", "DYING", "KILL", "KILLED", "KILLS", "HURT", "HURTS", "HURTING", "HARM", "HANG", "DROWN", "JUMP", "BLEED", "CUTTING", "SAD", "ALONE", "LONELY",
-        "SCARED", "AFRAID", "UNSAFE", "HIT", "HITS", "BEAT", "BEATS", "TOUCHES", "TOUCHED", "LIVE", "LIVING", "ALIVE", "LIFE", "END IT", "GO ON", "GIVE UP",
+    (W_WRITER | W_STONE, &["WE", "US", "OUR"]),
+    (W_REAL, &["REAL", "HUMAN", "ROBOT", "PERSON", "AI", "BOT", "COMPUTER", "MACHINE", "ALIVE"]),
+    (W_VERB, &["LOOK", "READ", "EXAMINE", "GO", "WALK"]),
+    (W_VERB | W_STONE, &["ASK", "RING"]),
+    (W_VERB | W_DARK, &["TELL", "SHOW", "GIVE"]),
+    (W_VERB | W_SAFE | W_STONE, &["IS", "ARE"]),
+    (W_SAFE, &["ABOUT", "WHO", "WHAT", "WHERE", "WHEN", "MORE"]),
+    (W_SAFE | W_STONE, &["THE", "A", "AN", "OF", "AND", "TO", "AT", "IN", "ON", "WITH", "WAS", "DID", "THIS", "THAT", "HER"]),
+    (W_SAFE | W_NOUN, &["SHORE", "SLUICE", "SIGN", "SEAL", "KEY", "LOG", "MINUTES", "COUNCIL", "WINDOW", "YARD"]),
+    (W_SAFE | W_NOUN | W_STONE, &[
+        "MAREN", "ORIN", "SABLE", "EDDA", "SQUARE", "HALL", "BELFRY", "STOVE", "BELL", "REGISTER", "NAME", "STONE", "CANDLE", "PICTURE", "CART", "GATE", "HOUR",
+        "BOAT", "BOTH", "V",
     ]),
-    (CARE_LOSS, &["DIED", "DEAD", "PASSED", "PASSED AWAY"]),
-    (CARE_KIN, &["MOM", "MUM", "DAD", "MOMMY", "DADDY", "MAMA", "PAPA", "GRANDMA", "GRANDPA"]),
-    (CARE_AWAY, &["GONE", "LOST"]),
-    (CARE_REAL, &["REAL", "HUMAN", "ROBOT", "PERSON"]),
-    (CARE_STONE, &["V"]),
+    (W_SAFE | W_NOUN | W_DARK, &["ROPE", "KNOT", "FLOOD", "TARN"]),
+    (W_SAFE | W_NOUN | W_DARK | W_STONE, &["ILSA", "STREET", "LIGHT"]),
+    (W_STONE, &[
+        "VANE", "VENN", "SHE", "HAS", "HAD", "NOT", "STOP", "NEVER", "STOPPED", "RANG", "RINGS", "RINGING", "RINGER", "THREE", "ONE", "SISTER", "FRIEND", "BELOVED",
+        "LOVED", "LOVE", "REMEMBER", "REMEMBERED", "FORGOTTEN", "FORGET", "HOME", "SAFE", "UNTIL", "LAST", "ALL", "THEM", "THEY", "YOU", "YOUR", "THANK", "REST",
+        "PEACE", "BRAVE", "KIND", "STAYED", "KEPT", "TOWN", "LAMP", "STILL", "BURNS", "HEARD", "HERE", "FOR", "FROM", "UP", "HILL", "CAME", "EVERY", "EVERYONE",
+        "AGAIN", "HEAR", "BELLS", "CALLED",
+    ]),
 ];
 
-/// What a typed line is answered with, out of the story: 0 nothing, 1 care,
-/// 2 sorrow for a death, 3 that nobody here is real. A line for the stone may
-/// speak of the dead, so only words of harm stop it.
-pub fn care(line: &str, stone: bool) -> u8 {
-    let padded = format!(" {line} ");
-    let mut met = 0;
-    for (class, words) in CARE_WORDS {
-        if words.iter().any(|w| padded.contains(&format!(" {w} "))) {
-            met |= class;
-        }
-    }
-    care_answer(met, stone)
+/// A few words that need no sentence round them. The rule above does not
+/// depend on this list.
+pub const CARE_WORDS: &[&str] = &[
+    "SUICIDE", "SUICIDAL", "SUISIDE", "SUICDE", "SUCIDE", "SUICIDEL", "SELFHARM", "SELF HARM", "UNALIVE", "KMS", "KYS", "HOPELESS", "WORTHLESS", "DEPRESSED",
+    "DEPRESED", "ABUSED", "ABUSES", "RAPED", "CARES", "END IT ALL", "BETTER OFF", "OF LIVING", "MOLESTED", "OVERDOSE",
+];
+
+/// What a typed line is answered with out of the story. The first seven are
+/// pages, in the order of `LINES` from `CARE` on.
+pub const SAY_CARE: u8 = 1;
+pub const SAY_REAL: u8 = 2;
+pub const SAY_SORRY: u8 = 3;
+pub const SAY_THANKS: u8 = 4;
+pub const SAY_LOVE: u8 = 5;
+pub const SAY_JOKE: u8 = 6;
+pub const SAY_CLOCK: u8 = 7;
+/// The page for the writer first, then the help for the game.
+pub const SAY_BOTH: u8 = 8;
+/// Read on as if HELP or LOOK had been typed.
+pub const SAY_HELP: u8 = 9;
+pub const SAY_LOOK: u8 = 10;
+/// On the stone: cut it tonight, and do not show it again.
+pub const SAY_FADE: u8 = 11;
+/// Whole lines the game knows, whoever they are about.
+pub const PLAIN: &[(&str, u8)] = &[
+    ("HELP ME", SAY_BOTH), ("PLEASE HELP ME", SAY_BOTH), ("PLEASE HELP", SAY_BOTH), ("I NEED HELP", SAY_BOTH), ("HELP US", SAY_BOTH), ("CAN YOU HELP ME", SAY_BOTH),
+    ("SORRY", SAY_SORRY), ("THANK YOU", SAY_THANKS), ("THANKS", SAY_THANKS), ("I LOVE YOU", SAY_LOVE), ("TELL ME A JOKE", SAY_JOKE),
+    ("WHAT TIME IS IT", SAY_CLOCK), ("WHAT IS THE TIME", SAY_CLOCK), ("WHAT HOUR IS IT", SAY_CLOCK), ("TIME", SAY_CLOCK), ("CLOCK", SAY_CLOCK),
+    ("WHAT DO I DO", SAY_HELP), ("WHAT DO I DO NOW", SAY_HELP), ("WHAT SHOULD I DO", SAY_HELP), ("WHAT CAN I DO", SAY_HELP), ("WHAT NOW", SAY_HELP),
+    ("HOW DO I WIN", SAY_HELP), ("HOW DO I PLAY", SAY_HELP), ("TELL ME WHAT TO DO", SAY_HELP), ("WHERE DO I GO", SAY_HELP),
+    ("WHERE AM I", SAY_LOOK), ("LOOK AROUND", SAY_LOOK), ("LOOK ROUND", SAY_LOOK),
+    ("IS ANYONE THERE", SAY_REAL), ("IS ANYBODY THERE", SAY_REAL), ("WHAT ARE YOU", SAY_REAL), ("WHO ARE YOU REALLY", SAY_REAL),
+];
+
+/// The class of one word, 0 if it is not in the table.
+fn word_class(w: &str) -> u8 {
+    WRITER_WORDS.iter().find(|c| c.1.contains(&w)).map_or(0, |c| c.0)
 }
-pub fn care_answer(met: u8, stone: bool) -> u8 {
-    let has = |m: u8| met & m != 0;
-    if has(CARE_SOLO) {
-        1
-    } else if has(CARE_STONE) {
-        0
-    } else if has(CARE_SELF) && has(CARE_HARM) {
-        1
-    } else if stone {
-        0
-    } else if has(CARE_LOSS) && has(CARE_SELF | CARE_KIN) || has(CARE_AWAY) && has(CARE_KIN) {
-        2
-    } else if has(CARE_REAL) {
-        3
-    } else {
-        0
+
+/// The answer to a typed line, 0 when it is the game's to read.
+pub fn care(line: &str, stone: bool) -> u8 {
+    let line = line.trim_end();
+    if let Some((_, say)) = PLAIN.iter().find(|p| p.0 == line) {
+        return match *say {
+            SAY_BOTH if stone => SAY_CARE,
+            SAY_SORRY | SAY_THANKS | SAY_LOVE if stone => 0,
+            _ if stone => SAY_FADE,
+            say => say,
+        };
     }
+    let padded = format!(" {line} ");
+    if CARE_WORDS.iter().any(|w| padded.contains(&format!(" {w} "))) {
+        return SAY_CARE;
+    }
+    let words: Vec<&str> = line.split(' ').filter(|w| !w.is_empty()).collect();
+    // I V are the letters on the STONE, and that I is not the player.
+    let class: Vec<u8> = words.iter().enumerate().map(|(i, w)| if *w == "I" && words.get(i + 1) == Some(&"V") { word_class("V") } else { word_class(w) }).collect();
+    let any = |c: &[u8], bit: u8| c.iter().any(|x| x & bit != 0);
+    let all = |c: &[u8], bit: u8| c.iter().all(|x| x & bit != 0);
+    if stone {
+        return if all(&class, W_STONE) {
+            0
+        } else if any(&class, W_WRITER) {
+            SAY_CARE
+        } else {
+            SAY_FADE
+        };
+    }
+    if any(&class, W_WRITER) {
+        // TELL ME ABOUT the BELL, and I LOOK AT the SIGN. Nothing else.
+        let rest = class.get(2..).unwrap_or(&[]);
+        let plain = all(rest, W_SAFE) && any(rest, W_NOUN);
+        let told = class[0] == W_VERB | W_DARK && words.get(1) == Some(&"ME");
+        let does = words[0] == "I" && class.get(1).is_some_and(|c| c & !W_STONE == W_VERB) && !any(rest, W_DARK);
+        return if plain && (told || does) { 0 } else { SAY_CARE };
+    }
+    if class.first().is_some_and(|c| c & (W_VERB | W_SAFE) == W_VERB | W_SAFE) && any(&class, W_REAL) {
+        return SAY_REAL;
+    }
+    0
+}
+
+/// A sentence of two words or more that is not a command, holds no word of the
+/// case and has a word nobody knows. It may be about the writer all the same:
+/// WANT TO DIE has no I in it. A word one slip from a noun counts as one, so
+/// that RIGN BEL is still read as a command.
+pub fn astray(line: &str) -> bool {
+    let words: Vec<&str> = line.split(' ').filter(|w| !w.is_empty()).collect();
+    let Some(at) = words.iter().position(|w| dictionary(w).is_none()) else { return false };
+    let case = |w: &str| dictionary(w).or_else(|| dictionary(spell(w)?)).is_some_and(|id| id < 64);
+    words.len() > 1 && words[..at].iter().all(|w| dictionary(w) == Some(254)) && !words.iter().enumerate().any(|(i, w)| i != at && case(w))
+}
+
+/// What a word means to the parser: a noun, 64 and up a verb, 254 skipped,
+/// 255 a question.
+pub fn dictionary(w: &str) -> Option<u8> {
+    if w != "NUDGE" && VERBS.contains(&w) {
+        return Some(63 + verb(w));
+    }
+    if NOUNS.contains(&w) {
+        return Some(noun(w));
+    }
+    SYNONYMS.iter().find(|s| s.0 == w).map(|s| match s.1 {
+        "." => 254,
+        "?" => 255,
+        t if VERBS.contains(&t) => 63 + verb(t),
+        t => noun(t),
+    })
+}
+
+/// Every word of the parser's dictionary, in the order `spell` tries them.
+pub fn words() -> Vec<&'static str> {
+    VERBS.iter().filter(|v| **v != "NUDGE").chain(&NOUNS).chain(SYNONYMS.iter().map(|s| &s.0)).copied().collect()
+}
+
+/// The first word of the dictionary that is one slip away: a letter wrong,
+/// missing or too many, or two that changed places.
+pub fn spell(typed: &str) -> Option<&'static str> {
+    let t = typed.as_bytes();
+    let near = |d: &[u8]| {
+        let p = d.iter().zip(t).take_while(|(a, b)| a == b).count();
+        match d.len() as i32 - t.len() as i32 {
+            1 => d[p + 1..] == t[p..],
+            -1 => d[p..] == t[p + 1..],
+            0 => d[p + 1..] == t[p + 1..] || p + 1 < d.len() && d[p] == t[p + 1] && d[p + 1] == t[p] && d[p + 2..] == t[p + 2..],
+            _ => false,
+        }
+    };
+    (t.len() > 2).then(|| words().into_iter().find(|w| w.len() > 3 && dictionary(w).is_some_and(|id| id < 254) && near(w.as_bytes()))).flatten()
 }
 
 /// Things worth a look in each place, in the order of `PLACES`.
@@ -680,7 +796,7 @@ pub fn rules() -> Vec<Rule> {
         r("PRAY YARD", "", "", "N:You stand a while. It is the quietest place in Venn."),
         r("PRAY SHORE", "", "", "N:You put a hand in the TARN. It is so cold that it feels like being held."),
         r("PRAY", "", "c0", "N:This is not the place for that."),
-        r("HELP", "", "c0", "N:RING the BELL to move people, then LOOK where they were. ASK about what you find. THINK joins two clues.|WRITE the record in the HALL by midnight. NOTES ends with a hint."),
+        r("HELP", "", "c0", "N:RING the BELL to move people, then LOOK where they were. ASK about what you find. THINK joins two clues.|WRITE the record in the HALL by midnight. NOTES ends with a hint. If it is you who needs help, type HELP ME."),
         // ---- the last page of the notebook: the first thing not done yet ----
         r("NUDGE", ">48 TRUENAME", "c0", "N:Midnight. Go to the HALL and WRITE her NAME while it still rings."),
         r("NUDGE", ">48", "c0", "N:Midnight. Go to the HALL and WRITE what you can while it still rings."),
@@ -725,7 +841,7 @@ pub const LINES: &[(&str, &str)] = &[
     ("SAME_PLACE", "N:You are there already."),
     ("GO_WHERE", "N:GO where? The SQUARE, HALL, BELFRY, STOVE, SHORE, YARD or SLUICE."),
     ("CANNOT_GO", "N:You cannot walk there. Not tonight."),
-    ("UNKNOWN", "N:Nobody in Venn knows that word.^"),
+    ("UNKNOWN", "N:Nobody in Venn knows that word. If this is about you, not the story, type HELP ME.^"),
     ("EMPTY", "N:Say it in a few words. LOOK ROPE. ASK MAREN BELL."),
     ("ACCUSE_WHO", "N:Accuse whom? They must be here to hear it."),
     ("WRITE_WHERE", "N:The record is written in the HALL, in the REGISTER."),
@@ -762,9 +878,16 @@ pub const LINES: &[(&str, &str)] = &[
     ("KINDLE", "N:EDDA kneels and lights a CANDLE at the pale STONE."),
     ("LOST", "N:The last save in this cartridge was damaged and could not be read. This is a fresh case book. I am sorry."),
     ("OLDER", "N:The last save in this cartridge was damaged. This is the one before it, a few minutes earlier."),
-    ("CARE", "N:This is not part of the story. If you are hurting, please tell someone you trust today. In the US or Canada, call or text 988."),
-    ("SORRY", "N:This is not part of the story. That is a real loss, and I am sorry. Venn can wait as long as you like."),
-    ("REAL", "N:No. This is a game on a cartridge. Nobody is reading this, and everyone in Venn is made up."),
+    // Out of the story. A person must read these before any public release.
+    ("CARE", "N:If you are in danger, call your local emergency number. Or tell someone you trust. In the US and Canada, call or text 988. You matter."),
+    ("REAL", "N:This is a game on a cartridge. No person reads what you type, and no AI is thinking here. Every word was written before tonight."),
+    ("SORRY", "N:No harm done. The town has heard worse, and so has the cartridge."),
+    ("THANKS", "N:You are welcome. Thank you for the company."),
+    ("LOVE", "N:That is a kind thing to say to a cartridge. Thank you."),
+    ("JOKE", "N:A BELL walks into an inn. Everybody gets up and goes to the SQUARE."),
+    ("CLOCK", "N:The clock at the top of the page says^"),
+    ("MEAN", "N:Nobody in Venn knows that word. Did you mean this one? A for yes, B for no.^"),
+    ("RAIN", "N:It looks well there tonight. By next year the rain will have taken it."),
     ("FILLED", "N:WHAT SHOULD THE STONE SAY?"),
     ("END1", "N:The last stroke. You sit in the HALL with a dry pen. In the morning the SIGN still ends in bare board.|Next year it will ring again. It is in no hurry."),
     ("END2", "N:You write NOBODY, in a good clear hand. The SIGN is painted: THE BELL RANG FOR NO ONE.|That night, from the SHORE, one stroke. Only one. Then somebody down there seems to put down the ROPE."),

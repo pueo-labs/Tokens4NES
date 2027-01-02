@@ -529,7 +529,8 @@ parse:
     ldx k3
 @sp:
     lda line,x
-    beq @end
+    bne *+5
+    jmp @end
     cmp #' '
     bne @start
     inx
@@ -564,8 +565,37 @@ parse:
     sta cmd_verb
     beq @word
     bne @word
+; A word nobody knows at k3. Offer the word it may have been meant for. If the
+; whole sentence is none of the game's, it may be about the writer: then it
+; gets the page outside the story.
 @unknown:
+    jsr astray
+    bcc @spell
+    lda #SAY_CARE
+    sta care_ans
+    far care_answered
+    rts
+@spell:
+    lda #0
+    sta mean_id
+    jsr spell
+    lda mean_id
+    beq @who_knows
+    lda k3
+    sta mean_at
+    ldx #LN_MEAN
+    jsr say_line
+    lda mean_at
+    sta k3
+    lda pressed
+    and #BTN_B
+    bne @who_knows
+    jsr respell
+    bcs @who_knows
+    jmp parse
+@who_knows:
     ; Say which word it was.
+    jsr wait_frame
     ldx k3
     ldy #0
 @u:
@@ -653,6 +683,240 @@ parse:
     beq @done
     sty cmd_b
 @done:
+    clc
+    rts
+
+; Carry set if the line is two words or more, nothing before the unknown word at
+; k3 was a command, a question or a noun, and nothing after it is a noun or one
+; slip away from one. story::astray is the same rule.
+astray:
+    lda cmd_verb
+    ora noun_n
+    ora saw_ask
+    bne @no
+    lda #0
+    sta mean_n              ; other words
+    ldx #0
+@w:
+    lda line,x
+    beq @end
+    cmp #' '
+    beq @on
+    cpx k3
+    beq @skip
+    inc mean_n
+    stx mean_at
+    jsr find_word
+    bcc @known
+    lda k3
+    pha
+    lda mean_at
+    sta k3
+    lda #0
+    sta mean_id
+    jsr spell
+    pla
+    sta k3
+    lda mean_id
+    beq @unread
+@known:
+    cmp #64
+    bcc @no
+@unread:
+    lda #0
+    sta mean_id
+    ldx mean_at
+@skip:
+    lda line,x
+    beq @end
+    cmp #' '
+    beq @on
+    inx
+    bne @skip
+@on:
+    inx
+    bne @w
+@end:
+    lda mean_n
+    beq @no
+    sec
+    rts
+@no:
+    clc
+    rts
+
+; The word at line+k3 is not in the dictionary. Find the first one that is one
+; slip away: a letter wrong, missing or too many, or two that changed places.
+; mean_id = its id, unknown = its letters. story::spell is the same rule.
+spell:
+    ldx k3
+    ldy #0
+@len:
+    lda line,x
+    beq @whole
+    cmp #' '
+    beq @whole
+    inx
+    iny
+    bne @len
+@whole:
+    sty t0                  ; letters typed
+    stx t1                  ; and where they end
+    cpy #3
+    bcs *+3
+    rts
+    lda #rules_bank
+    jsr setbank
+    ptr16 dict, dict_addr
+@entry:
+    ldy #0
+    lda (dict),y
+    bne *+3
+    rts
+    sta k1
+    cmp #4
+    bcc @next
+    tay
+    iny
+    lda (dict),y
+    cmp #W_SKIP
+    bcs @next
+    lda k1
+    sec
+    sbc t0
+    clc
+    adc #1
+    cmp #3
+    bcs @next
+    sta t2                  ; 0 a letter too many, 1 the same, 2 one too few
+    ldx k3
+    ldy #1
+@same:
+    cpx t1
+    beq @split
+    cpy k1
+    beq @last
+    bcs @split
+@last:
+    lda (dict),y
+    cmp line,x
+    bne @split
+    inx
+    iny
+    bne @same
+@split:
+    lda t2
+    beq @extra
+    iny
+    cmp #2
+    beq @tail
+@extra:
+    inx
+@tail:
+    stx t3
+    sty t4
+    jsr @rest
+    beq @hit
+    lda t2
+    cmp #1
+    bne @next
+    ldx t3                  ; two that changed places
+    ldy t4
+    cpx t1
+    bcs @next
+    lda (dict),y
+    cmp line-1,x
+    bne @next
+    dey
+    lda (dict),y
+    cmp line,x
+    bne @next
+    inx
+    iny
+    iny
+    jsr @rest
+    beq @hit
+@next:
+    lda k1
+    clc
+    adc #2
+    adc dict
+    sta dict
+    bcc *+4
+    inc dict+1
+    jmp @entry
+; Z set if the letters from X and Y on agree to the end.
+@rest:
+    cpx t1
+    beq @r
+    lda (dict),y
+    cmp line,x
+    bne @r
+    inx
+    iny
+    bne @rest
+@r:
+    rts
+@hit:
+    ldy k1
+    iny
+    lda (dict),y
+    sta mean_id
+    dey
+    lda #0
+    sta unknown,y
+@copy:
+    lda (dict),y
+    sta unknown-1,y
+    dey
+    bne @copy
+    rts
+
+; Put the word in unknown in place of the one at k3. Carry set if there is no
+; room for it.
+respell:
+    ldx k3
+    ldy #0
+@w:
+    lda unknown,y
+    beq @wd
+    sta linebuf,y
+    iny
+    bne @w
+@wd:
+    lda line,x
+    beq @tail
+    cmp #' '
+    beq @tail
+    inx
+    bne @wd
+@tail:
+    lda line,x
+    sta linebuf,y
+    beq @fits
+    inx
+    iny
+    cpy #31
+    bne @tail
+@full:
+    sec
+    rts
+@fits:
+    tya
+    clc
+    adc k3
+    cmp #31
+    bcs @full
+    ldx k3
+    ldy #0
+@b:
+    lda linebuf,y
+    sta line,x
+    beq @ok
+    inx
+    iny
+    bne @b
+@ok:
     clc
     rts
 
