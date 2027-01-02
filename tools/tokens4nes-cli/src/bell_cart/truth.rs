@@ -2,11 +2,11 @@
 //! claims about place, time, company and what the player has done, then plays
 //! a great many nights in random order on the real rules and tests each claim
 //! at the moment the line is shown.
+use super::search::FOLLOW;
 use super::sim::{Act, Case, Night, RUNG, SEEN, TRUST, WHEN, name};
 use super::story::{
     self, FACTS, FIRST_FACT, LAST, LINES, MIDNIGHT, NOUNS, Rule, flag, noun, place, verb,
 };
-use super::search::FOLLOW;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 type Test = fn(&Case, &Night) -> bool;
@@ -336,7 +336,9 @@ const CLAIMS: &[(&str, Test)] = &[
     ("no rule they know", |_, n| {
         n.is("R_ODD") || n.turn() >= n.st[RUNG]
     }),
-    ("If you mean it, RING", |_, n| at(n, "BELFRY") && can_ring(n)),
+    ("If you mean it, RING", |_, n| {
+        at(n, "BELFRY") && can_ring(n)
+    }),
     ("There is no ROPE here", |_, n| !at(n, "BELFRY")),
     // The notebook's last page must be something the player can go and do.
     ("When did the last people get out", |_, n| {
@@ -347,9 +349,7 @@ const CLAIMS: &[(&str, Test)] = &[
         at(n, "SHORE") && !n.is("R_HOME")
     }),
     ("From up here", |_, n| at(n, "SLUICE") && !n.is("R_HOME")),
-    ("black and flat", |_, n| {
-        at(n, "BELFRY") && !n.is("R_HOME")
-    }),
+    ("black and flat", |_, n| at(n, "BELFRY") && !n.is("R_HOME")),
     ("The TARN stands open", |_, n| {
         at(n, "SHORE") && n.is("R_HOME")
     }),
@@ -388,7 +388,6 @@ const CLAIMS: &[(&str, Test)] = &[
     ("An apron, big hands", |_, n| with(n, O)),
     ("Oilskin and chain grease", |_, n| with(n, S)),
     ("Hands like old rope", |_, n| with(n, E)),
-
     ("somebody is on your stairs", |_, n| {
         with(n, E) && at(n, "BELFRY")
     }),
@@ -404,9 +403,10 @@ const CLAIMS: &[(&str, Test)] = &[
     ("nobody rings it back", |_, n| !n.is("RANGHOME")),
     ("The GATE was opened at nine", |_, n| !n.is("EARLY")),
     ("her hut is empty", |_, n| !home(n, S)),
-    ("She comes for soup at nine and leaves her hut open. She", |_, n| {
-        n.turn() < 12 && home(n, S)
-    }),
+    (
+        "She comes for soup at nine and leaves her hut open. She",
+        |_, n| n.turn() < 12 && home(n, S),
+    ),
     // Two things laid side by side: a nudge is for what is not known yet.
     ("You know whose hands", |_, n| n.is("HANDS")),
     ("Read them both, and then", |_, n| {
@@ -482,9 +482,7 @@ const CLAIMS: &[(&str, Test)] = &[
         can_ring(n) && !n.is("EIGHT")
     }),
     ("One book is gone", |_, n| n.is("NOMINUTES")),
-    ("Two books have the HOUR in them", |_, n| {
-        !n.is("NOMINUTES")
-    }),
+    ("Two books have the HOUR in them", |_, n| !n.is("NOMINUTES")),
     ("The MINUTES are open when MAREN is out", |_, n| {
         !n.is("NOMINUTES")
     }),
@@ -500,12 +498,16 @@ const CLAIMS: &[(&str, Test)] = &[
     }),
     ("WRITE what you can", |_, n| !n.is("TRUENAME")),
     // The endings, read where the player stands when the book closes.
-    ("The last stroke, and nothing", |_, n| n.ending == 1 && n.turn() >= LAST),
+    ("The last stroke, and nothing", |_, n| {
+        n.ending == 1 && n.turn() >= LAST
+    }),
     ("You write NOBODY", |_, n| n.ending == 2 && at(n, "HALL")),
     ("You write the NAME of someone", |_, n| {
         n.ending == 3 && at(n, "HALL")
     }),
-    ("ORIN says it had not.|If no", |_, n| n.is("SAYSRANG") && n.is("SAYSSTOP")),
+    ("ORIN says it had not.|If no", |_, n| {
+        n.is("SAYSRANG") && n.is("SAYSSTOP")
+    }),
     ("You write BOTH", |_, n| {
         n.ending == 4 && at(n, "HALL") && n.is("SAYSRANG") && n.is("SAYSSTOP")
     }),
@@ -555,10 +557,58 @@ const CLAIMS: &[(&str, Test)] = &[
 /// the narrator, the endings too, that mentions one is in `CLAIMS` or has been
 /// read and found true at any time, and is in `STANDING`.
 const MENTIONS: [(&str, &[&str]); 4] = [
-    ("a place", &["square", "hall", "belfry", "stove", "shore", "yard", "sluice", "stairs", "hut", "tower", "room", "chair", "shelf"]),
-    ("the time", &["night", "tonight", "midnight", "hour", "supper", "morning", "nine", "eight", "now", "clock", "last stroke", "minutes", "still", "yet", "spring", "dawn", "noon"]),
-    ("who is there", &["maren", "orin", "sable", "edda", "she", "he", "they", "somebody", "nobody", "people", "everybody"]),
-    ("the picture", &["tarn", "water", "light", "lit", "lamp", "moon", "window", "candle", "burns", "roofs", "boat", "open", "closed"]),
+    (
+        "a place",
+        &[
+            "square", "hall", "belfry", "stove", "shore", "yard", "sluice", "stairs", "hut",
+            "tower", "room", "chair", "shelf",
+        ],
+    ),
+    (
+        "the time",
+        &[
+            "night",
+            "tonight",
+            "midnight",
+            "hour",
+            "supper",
+            "morning",
+            "nine",
+            "eight",
+            "now",
+            "clock",
+            "last stroke",
+            "minutes",
+            "still",
+            "yet",
+            "spring",
+            "dawn",
+            "noon",
+        ],
+    ),
+    (
+        "who is there",
+        &[
+            "maren",
+            "orin",
+            "sable",
+            "edda",
+            "she",
+            "he",
+            "they",
+            "somebody",
+            "nobody",
+            "people",
+            "everybody",
+        ],
+    ),
+    (
+        "the picture",
+        &[
+            "tarn", "water", "light", "lit", "lamp", "moon", "window", "candle", "burns", "roofs",
+            "boat", "open", "closed",
+        ],
+    ),
 ];
 
 /// Words that tie a line to a place, a moment or the player's own acts. A line
@@ -776,10 +826,22 @@ pub fn wiring(rules: &[Rule]) -> Result<(), String> {
 
 /// A line that seats the player somewhere: the place has to be the real one.
 fn seated(text: &str, n: &Night) -> bool {
-    ["You sit in the ", "You sit at the ", "You stand in the ", "You stand on the ", "You are in the ", "You are on the "]
-        .iter()
-        .flat_map(|p| text.match_indices(p).map(|(i, _)| &text[i + p.len()..]))
-        .all(|rest| story::PLACES.iter().position(|p| rest.starts_with(p)).is_none_or(|p| p == usize::from(n.place())))
+    [
+        "You sit in the ",
+        "You sit at the ",
+        "You stand in the ",
+        "You stand on the ",
+        "You are in the ",
+        "You are on the ",
+    ]
+    .iter()
+    .flat_map(|p| text.match_indices(p).map(|(i, _)| &text[i + p.len()..]))
+    .all(|rest| {
+        story::PLACES
+            .iter()
+            .position(|p| rest.starts_with(p))
+            .is_none_or(|p| p == usize::from(n.place()))
+    })
 }
 
 /// Pairs of clues that a person or a page puts side by side: both are named in
@@ -849,20 +911,38 @@ pub fn lint(c: &Case) -> Result<(), String> {
         }
     }
     for t in &texts {
-        let known = CLAIMS.iter().any(|k| t.contains(k.0)) || STANDING.iter().any(|k| t.contains(k));
+        let known =
+            CLAIMS.iter().any(|k| t.contains(k.0)) || STANDING.iter().any(|k| t.contains(k));
         if !t.starts_with("N:") || known {
             continue;
         }
-        let body: String = t[2..].to_lowercase().chars().map(|c| if c.is_ascii_lowercase() { c } else { ' ' }).collect();
-        let body = format!(" {} ", body.split_whitespace().collect::<Vec<_>>().join(" "));
-        if let Some((what, w)) = MENTIONS.iter().find_map(|m| m.1.iter().find(|w| body.contains(&format!(" {w} "))).map(|w| (m.0, w))) {
-            wrong.push(format!("this line mentions {what} (\"{w}\"), and nothing tests it: {t}"));
+        let body: String = t[2..]
+            .to_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_lowercase() { c } else { ' ' })
+            .collect();
+        let body = format!(
+            " {} ",
+            body.split_whitespace().collect::<Vec<_>>().join(" ")
+        );
+        if let Some((what, w)) = MENTIONS.iter().find_map(|m| {
+            m.1.iter()
+                .find(|w| body.contains(&format!(" {w} ")))
+                .map(|w| (m.0, w))
+        }) {
+            wrong.push(format!(
+                "this line mentions {what} (\"{w}\"), and nothing tests it: {t}"
+            ));
         }
     }
     // Whatever tells the player to ring is tried out, and so is every plain
     // answer of the notebook.
     for r in &c.rules {
-        let rings = r.text[2..].split(|c: char| !c.is_ascii_uppercase()).any(|w| w == "RING") || r.text.contains("ing supper") || r.text.contains("supper is rung");
+        let rings = r.text[2..]
+            .split(|c: char| !c.is_ascii_uppercase())
+            .any(|w| w == "RING")
+            || r.text.contains("ing supper")
+            || r.text.contains("supper is rung");
         let hint = r.verb == verb("NUDGE") && r.act != story::ACT_ONCE;
         let help = r.verb == verb("HELP") || r.text.contains("If you mean it, RING");
         let over = r.text.contains("This night is spent");
@@ -1113,7 +1193,10 @@ fn walk(c: &Case, routes: &[Vec<Act>], seed: u64, tally: &mut Tally) -> Result<(
                             return bad(&format!("the player has never met the word {w}"));
                         }
                     }
-                    if s.text.contains("EDDA ties") && !was.is("HANDS") && !(was.is("BOATKNOT") && was.is("HALLWAX")) {
+                    if s.text.contains("EDDA ties")
+                        && !was.is("HANDS")
+                        && !(was.is("BOATKNOT") && was.is("HALLWAX"))
+                    {
                         return bad("nothing seen says whose wax or whose knot");
                     }
                 }
@@ -1128,7 +1211,10 @@ fn walk(c: &Case, routes: &[Vec<Act>], seed: u64, tally: &mut Tally) -> Result<(
                         want => m.is(want) && !n.is(want),
                     };
                     if !done {
-                        return bad(&format!("following this brings nothing, after {}", did.join(", ")));
+                        return bad(&format!(
+                            "following this brings nothing, after {}",
+                            did.join(", ")
+                        ));
                     }
                 }
             }
@@ -1187,14 +1273,23 @@ fn walk(c: &Case, routes: &[Vec<Act>], seed: u64, tally: &mut Tally) -> Result<(
         if n.ending != 0 {
             for s in n.close(c) {
                 if !seated(s.text, &n) {
-                    return Err(format!("the ending is in another place than the player, who is in {}: {}", story::PLACES[usize::from(n.place())], s.text));
+                    return Err(format!(
+                        "the ending is in another place than the player, who is in {}: {}",
+                        story::PLACES[usize::from(n.place())],
+                        s.text
+                    ));
                 }
                 for (k, (phrase, test)) in CLAIMS.iter().enumerate() {
                     if s.text.contains(phrase) {
                         tally.claims += 1;
                         tally.claimed.insert(k);
                         if !test(c, &n) {
-                            return Err(format!("not true at the end: \"{phrase}\"\n  line: {}\n  in {}\n  route: {}", s.text, story::PLACES[usize::from(n.place())], route.join(", ")));
+                            return Err(format!(
+                                "not true at the end: \"{phrase}\"\n  line: {}\n  in {}\n  route: {}",
+                                s.text,
+                                story::PLACES[usize::from(n.place())],
+                                route.join(", ")
+                            ));
                         }
                     }
                 }
@@ -1316,19 +1411,26 @@ pub fn plants() -> Result<usize, String> {
         ("the wax is back on the rope", |r, _, _| {
             row(r, "The wax comes away").set = [flag("HAVESEAL"), 0]
         }),
-        ("people speak as if the call had not been rung", |r, _, _| {
-            let x = row(r, "Who calls a meeting");
-            (x.at, x.need) = (0, [0; 3]);
-        }),
+        (
+            "people speak as if the call had not been rung",
+            |r, _, _| {
+                let x = row(r, "Who calls a meeting");
+                (x.at, x.need) = (0, [0; 3]);
+            },
+        ),
         ("the picture is watched by nobody", |r, _, _| {
             row(r, "Nobody to mind, so you turn").need = [flag("LASTCART"), 0, 0]
         }),
         (
             "the notebook sends you to ring with no arms left",
-            |r, _, _| row(r, "RING three and one in the BELFRY. Somebody").not = [flag("TRUENAME"), flag("RANGHOME"), 0],
+            |r, _, _| {
+                row(r, "RING three and one in the BELFRY. Somebody").not =
+                    [flag("TRUENAME"), flag("RANGHOME"), 0]
+            },
         ),
         ("the notebook asks for a ring that was rung", |r, _, _| {
-            row(r, "RING three and one in the BELFRY. Somebody").not = [flag("TRUENAME"), flag("SPENT"), 0]
+            row(r, "RING three and one in the BELFRY. Somebody").not =
+                [flag("TRUENAME"), flag("SPENT"), 0]
         }),
         ("somebody asks for a ring too late to help", |r, _, _| {
             row(r, "She has had her soup. Ring supper").until = 255
@@ -1350,9 +1452,15 @@ pub fn plants() -> Result<usize, String> {
             say(l, "RANG3_HERE", other);
         }),
         ("the ending seats you in another place", |_, _, l| {
-            say(l, "END1", "N:The last stroke, and nothing is written. You sit in the SQUARE in the morning.")
+            say(
+                l,
+                "END1",
+                "N:The last stroke, and nothing is written. You sit in the SQUARE in the morning.",
+            )
         }),
-        ("the room is empty and has people in it", |_, _, l| say(l, "ALONE", "N:With you here:^")),
+        ("the room is empty and has people in it", |_, _, l| {
+            say(l, "ALONE", "N:With you here:^")
+        }),
         ("Sable stays in the hut when supper is rung", |_, h, _| {
             h.retain(|h| h.need != flag("R_SOUP") || h.who != 2)
         }),
@@ -1389,12 +1497,28 @@ pub fn report(nights: usize) -> Result<(), String> {
         "  the street under the water was seen in {} of them",
         t.water
     );
-    println!("  {} hints were followed on the spot, and each brought something new", t.followed);
+    println!(
+        "  {} hints were followed on the spot, and each brought something new",
+        t.followed
+    );
     for l in unseen(&c, &t) {
         println!("  never seen: {l}");
     }
-    let told: Vec<String> = pairs(&c).iter().map(|(a, b)| format!("{}+{}", NOUNS[usize::from(*a) - 1], NOUNS[usize::from(*b) - 1])).collect();
-    println!("  {} pairs of clues are pointed to, and THINK answers each: {}", told.len(), told.join(" "));
+    let told: Vec<String> = pairs(&c)
+        .iter()
+        .map(|(a, b)| {
+            format!(
+                "{}+{}",
+                NOUNS[usize::from(*a) - 1],
+                NOUNS[usize::from(*b) - 1]
+            )
+        })
+        .collect();
+    println!(
+        "  {} pairs of clues are pointed to, and THINK answers each: {}",
+        told.len(),
+        told.join(" ")
+    );
     println!("  {} planted faults found", plants()?);
     Ok(())
 }

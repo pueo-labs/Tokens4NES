@@ -450,7 +450,8 @@ impl Night {
             "WITNESS",
             self.is("CONFESS") || self.is("ORDERED") || self.is("NOTSTOP"),
         );
-        if !self.has(noun("BOTH")) && self.is("SAYSRANG") && self.is("SAYSSTOP") && self.ending == 0 {
+        if !self.has(noun("BOTH")) && self.is("SAYSRANG") && self.is("SAYSSTOP") && self.ending == 0
+        {
             self.show(c, out, "LEARN_BOTH");
         }
     }

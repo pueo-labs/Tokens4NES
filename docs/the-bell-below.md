@@ -112,8 +112,8 @@ Nothing else may write to the PPU outside the NMI, so a long turn cannot tear th
 | Ten pictures and two water pictures | about 52,000 in banks 0 to 3 |
 | Rules, dictionary, habits | about 11,500 in bank 4 |
 | All text | about 34,500 in banks 5, 6 and 8 |
-| Title, notebook, rope, letter board, endings | about 6,000 in bank 7, and again in bank 23 |
-| Program, sound, score, tables | about 14,400 of 16,378 in the fixed bank |
+| Title, notebook, rope, letter board, endings | about 8,000 in bank 7, and again in bank 23 |
+| Program, sound, score, tables | about 15,600 of 16,378 in the fixed bank |
 | Score | six songs, about 2,400 |
 | Save | two slots of 188 bytes and a four byte mark |
 
