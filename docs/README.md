@@ -53,6 +53,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 ## Tools
 
 - Save export and import: `tokens4nes-cli save`, described in [the save gallery](save-format.md#host-tool).
+- Messages between machines: `cargo t4n link`, described in [sealed messages](sealed-messages.md). Experimental, unreviewed and not for real secrets.
 - Playtest kit: `cargo t4n playtest-kit`, described in [the playtest guide](playtest-guide.md#build-the-full-set).
 - Authored utility starter: `cargo t4n utility-starter`, described in [the utility starter guide](utility-starter.md).
 - Native NES scene composer: `cargo t4n scene-compose`, described in [the scene composer guide](scene-composer.md).

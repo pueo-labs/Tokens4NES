@@ -1202,6 +1202,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
     match verb.as_str() {
         "ci" => ci::run(&args[1..]),
         "agent-kit" => t4::agent::command::run(&args[1..]),
+        "link" => t4::link::command::run(&args[1..]),
         "apu-reference" => apu_reference::run(&args[1..]),
         "mesen-imagine" => match &args[1..] {
             [model,flag,binary] if flag=="--mesen" => mesen::run_imagine(Path::new("."),Path::new(binary),Path::new(model)),
