@@ -7,11 +7,11 @@ use super::story::{
 };
 
 /// Layout of the saved night, the same bytes as `st` in `defs.inc`.
-pub const TURN: usize = 12;
-pub const PLACE: usize = 13;
-pub const TALKED: usize = 14;
-pub const RUNG: usize = 15;
-pub const RINGS_AT: usize = 16;
+pub const TURN: usize = story::FLAG_BYTES;
+pub const PLACE: usize = 15;
+pub const TALKED: usize = 16;
+pub const RUNG: usize = 17;
+pub const RINGS_AT: usize = 18;
 pub const NP_PLACE: usize = 20;
 pub const TRUST: usize = 24;
 pub const ALARM: usize = 28;
@@ -154,6 +154,11 @@ impl Night {
             n.set(flag("BEFORE"));
         }
         n
+    }
+    /// A line from another night is on the stone.
+    pub fn carved(mut self) -> Self {
+        self.set(flag("CUTLINE"));
+        self
     }
     pub fn has(&self, f: u8) -> bool {
         self.st[usize::from(f) / 8] >> (f % 8) & 1 != 0
@@ -360,6 +365,12 @@ impl Night {
             self.put(f, self.where_is(who) != place(home));
         }
         self.put("PAIR", self.where_is(0) == self.where_is(3));
+        // The bell brought these people here, or the town has been up all night
+        // for it, and one of those who knows is among them.
+        let rung = self.is("SPENT") || PEALS[..3].iter().any(|p| self.is(p.live));
+        let crowd =
+            (0..4).filter(|w| self.here(*w)).count() > 1 && (self.here(0) || self.here(2));
+        self.put("CROWD", rung && crowd);
     }
     fn minds(&mut self, c: &Case, events: &mut Vec<&'static str>) {
         if self.turn() >= self.st[RUNG] {
@@ -450,10 +461,24 @@ impl Night {
             "WITNESS",
             self.is("CONFESS") || self.is("ORDERED") || self.is("NOTSTOP"),
         );
-        if !self.has(noun("BOTH")) && self.is("SAYSRANG") && self.is("SAYSSTOP") && self.ending == 0
-        {
+        // Whoever has the name from Edda knows whose sister it was.
+        if self.is("TRUENAME") {
+            self.set(flag("SISTER"));
+        }
+        if self.ending != 0 {
+            return;
+        }
+        if !self.is("EARLY") && self.is("EIGHT") && self.is("TOLDNINE") {
+            self.sum(c, out);
+        }
+        if !self.has(noun("BOTH")) && self.is("SAYSRANG") && self.is("SAYSSTOP") {
             self.show(c, out, "LEARN_BOTH");
         }
+    }
+    /// Two times that do not agree, from wherever they came.
+    fn sum(&mut self, c: &Case, out: &mut Vec<Shown>) {
+        self.show(c, out, "SUM");
+        self.set(flag("EARLY"));
     }
     fn vision(&mut self, c: &Case, out: &mut Vec<Shown>) {
         self.show(
@@ -748,9 +773,20 @@ impl Night {
                 if !self.is("TRUENAME") {
                     return self.show(c, out, "WRITE_GUESS");
                 }
+                // What the player has read counts, laid side by side or not.
+                let nine = self.is("NINE") || self.is("LASTCART") || self.is("TOLDNINE");
+                if !self.is("EARLY") && self.is("EIGHT") && nine {
+                    self.sum(c, out);
+                }
+                let hours = match (self.is("EIGHT"), nine) {
+                    (true, _) => "WANT_NINE",
+                    (false, true) => "WANT_EIGHT",
+                    (false, false) => "WANT_HOURS",
+                };
                 let want = [
-                    ("EARLY", "WANT_EARLY"),
+                    ("EARLY", hours),
                     ("WITNESS", "WANT_WITNESS"),
+                    ("ALOUD", "WANT_ALOUD"),
                     ("LAMP", "WANT_LAMP"),
                 ];
                 match want.iter().find(|w| !self.is(w.0)) {
@@ -763,10 +799,12 @@ impl Night {
             }
             n if n == noun("NOBODY") => 2,
             n if n == noun("BOTH") => {
-                if !self.is("SAYSRANG") || !self.is("SAYSSTOP") {
-                    return self.show(c, out, "WRITE_BOTH");
+                match (self.is("SAYSRANG"), self.is("SAYSSTOP")) {
+                    (true, true) => 4,
+                    (true, false) => return self.show(c, out, "WANT_MAREN"),
+                    (false, true) => return self.show(c, out, "WANT_ORIN"),
+                    _ => return self.show(c, out, "WRITE_BOTH"),
                 }
-                4
             }
             _ => return self.show(c, out, "WRITE_WHO"),
         };

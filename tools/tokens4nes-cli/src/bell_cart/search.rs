@@ -8,7 +8,7 @@ use super::truth::{Dice, any_act};
 use std::collections::HashSet;
 
 /// What the best ending asks for.
-const NEEDS: [&str; 4] = ["TRUENAME", "EARLY", "WITNESS", "LAMP"];
+pub const NEEDS: [&str; 5] = ["TRUENAME", "EARLY", "WITNESS", "ALOUD", "LAMP"];
 
 struct Step {
     night: Night,
@@ -17,7 +17,7 @@ struct Step {
 }
 
 /// A way to answer "how did you learn it": the page that first gave it.
-pub type Sources = [&'static str; 4];
+pub type Sources = [&'static str; 5];
 
 pub struct Route {
     pub acts: Vec<Act>,
@@ -169,7 +169,7 @@ fn trace(c: &Case, steps: &[Step], end: usize) -> Route {
     }
     acts.reverse();
     let mut n = steps[i].night.clone();
-    let mut sources = [""; 4];
+    let mut sources = [""; 5];
     for a in &acts {
         let was = n.clone();
         let shown = n.act(c, *a);
@@ -201,11 +201,26 @@ pub fn print(r: &Route) -> String {
 
 /// One way of playing at a time, with that way taken out or kept alone.
 type Ban = (&'static str, fn(Act) -> bool);
-const WITHOUT: [Ban; 9] = [
+const WITHOUT: [Ban; 12] = [
     ("anything allowed", |_| false),
-    ("never ringing", |a| matches!(a, Act::Ring(_))),
     ("never ringing three and one", |a| a == Act::Ring(3)),
     ("never ringing supper", |a| a == Act::Ring(1)),
+    (
+        "only ever ringing supper",
+        |a| matches!(a, Act::Ring(p) if p != 1),
+    ),
+    (
+        "only ever ringing the call",
+        |a| matches!(a, Act::Ring(p) if p != 0),
+    ),
+    (
+        "only ever ringing the flood",
+        |a| matches!(a, Act::Ring(p) if p != 2),
+    ),
+    (
+        "only ever ringing three and one",
+        |a| matches!(a, Act::Ring(p) if p != 3),
+    ),
     ("never reading the YARD stone", |a| a == Act::Go(5)),
     (
         "never touching the wax SEAL",
@@ -260,6 +275,12 @@ fn habit(c: &Case, which: usize, seed: u64) -> u8 {
                 }
                 2 => matches!(a, Act::Go(_)) || is(a, "LOOK"),
                 3 => matches!(a, Act::Go(_)) || is(a, "ASK"),
+                6 => {
+                    matches!(a, Act::Go(_) | Act::Wait)
+                        || ["LOOK", "ASK", "THINK", "TAKE", "GIVE"]
+                            .iter()
+                            .any(|v| is(a, v))
+                }
                 4 => {
                     (if n.place() == place("SHORE") {
                         matches!(a, Act::Wait)
@@ -285,13 +306,14 @@ fn habit(c: &Case, which: usize, seed: u64) -> u8 {
     }
     n.ending
 }
-const HABITS: [&str; 6] = [
+const HABITS: [&str; 7] = [
     "only ringing",
     "three and one, then looking",
     "only looking",
     "only asking",
     "only the SHORE",
     "only taking and thinking",
+    "looking at everything and asking everybody, and never ringing",
 ];
 
 /// Every line that tells the player what to do next, the steps it asks for, and
@@ -311,7 +333,10 @@ pub const FOLLOW: &[(&str, &[&str], &str)] = &[
     ("RING three and one in the BELFRY. Somebody", &["GO BELFRY", "RING 3", "ASK EDDA NAME"], "RANGHOME"),
     ("LOOK at the pale STONE", &["GO YARD", "LOOK STONE"], "INITIALS"),
     ("THINK of the STONE and the REGISTER", &["THINK STONE REGISTER"], "THELINE"),
-    ("EDDA knows. The SHORE", &["FIND EDDA", "ASK EDDA NAME"], "TRUENAME"),
+    ("ASK MAREN or SABLE about the HOUR now, while", &["ASK MAREN HOUR", "ASK SABLE HOUR"], "ALOUD"),
+    ("Bring them in to supper: RING two and two", &["GO BELFRY", "RING 1", "GO STOVE", "ASK MAREN HOUR", "ASK SABLE HOUR"], "ALOUD"),
+    ("SABLE comes to the HALL before midnight", &["GO HALL", "MEET", "ASK SABLE HOUR", "ASK MAREN HOUR"], "ALOUD"),
+    ("EDDA knows. Her home", &["FIND EDDA", "ASK EDDA NAME"], "TRUENAME"),
     ("THINK of the LOG and the MINUTES", &["THINK LOG MINUTES"], "EARLY"),
     ("hold the page to the LIGHT", &["GO HALL", "LOOK LIGHT"], "EARLY"),
     ("LOOK at the LOG in the SLUICE now", &["GO SLUICE", "LOOK LOG"], "EIGHT"),
@@ -366,6 +391,14 @@ pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<String> {
             // Stay until the water has shown what it shows.
             "WATCH" => {
                 while !n.is("LAMP") && n.ending == 0 {
+                    log.push(name(Act::Wait));
+                    n.act(c, Act::Wait);
+                }
+                continue;
+            }
+            // Stay until there is company.
+            "MEET" => {
+                while !n.is("CROWD") && n.ending == 0 {
                     log.push(name(Act::Wait));
                     n.act(c, Act::Wait);
                 }
@@ -438,12 +471,22 @@ fn adrift(c: &Case, turn: u8, seed: u64) -> Night {
 
 /// How often a night spent at random until a given turn can still be won.
 fn rescue(c: &Case, turn: u8, nights: u64, width: usize) -> usize {
-    (0..nights)
-        .filter(|seed| {
-            let n = adrift(c, turn, *seed);
-            solve(c, &n, width, &|_, _| false).is_some()
-        })
-        .count()
+    let some = |part: u64| {
+        (0..nights)
+            .filter(|seed| seed % 4 == part)
+            .filter(|seed| {
+                let n = adrift(c, turn, *seed);
+                // What a narrow search misses, a wide one may find.
+                [width, width * 10]
+                    .iter()
+                    .any(|w| solve(c, &n, *w, &|_, _| false).is_some())
+            })
+            .count()
+    };
+    std::thread::scope(|s| {
+        let hands: Vec<_> = (0..4).map(|p| s.spawn(move || some(p))).collect();
+        hands.into_iter().map(|h| h.join().unwrap_or(0)).sum()
+    })
 }
 
 /// Winning routes of several kinds, for the truth walk to start from.
@@ -473,11 +516,18 @@ pub fn report(wide: bool) -> Result<(), String> {
             r.turn
         );
         println!("    {}", print(&r));
+        if r.rings == 0 {
+            return Err(format!("the best ending came with no ring, {what}"));
+        }
         ways.insert(r.sources);
     }
+    if solve(&c, &start, width, &|a, _| matches!(a, Act::Ring(_))).is_some() {
+        return Err("the best ending can be had without the bell".into());
+    }
+    println!("  best ending, never ringing: none found");
     // Each page that can give a needed fact must be enough when all the others
     // that give it are taken away.
-    for need in &NEEDS[..3] {
+    for need in &NEEDS[..4] {
         let f = flag(if *need == "WITNESS" { "CONFESS" } else { need });
         let gives = |r: usize| {
             c.rules[r].set.contains(&f)

@@ -104,7 +104,7 @@ impl<C: Console> Player<C> {
     }
     pub fn flag(&self, name: &str) -> Result<bool, String> {
         let id = usize::from(super::story::flag(name));
-        Ok(self.bytes("st_flags", 12)?[id / 8] >> (id % 8) & 1 != 0)
+        Ok(self.bytes("st_flags", story::FLAG_BYTES)?[id / 8] >> (id % 8) & 1 != 0)
     }
     pub fn frames(&mut self, pad: u8, n: usize) -> Result<(), String> {
         for _ in 0..n {
@@ -188,10 +188,23 @@ impl<C: Console> Player<C> {
         self.tap(SELECT)?;
         self.until(&[BOARD], 200)?;
         self.keys(text)?;
-        self.tap(START)?;
+        self.enter()?;
         self.read()
     }
+    /// START on the board, and wait while the line is looked through.
+    fn enter(&mut self) -> Result<(), String> {
+        self.tap(START)?;
+        for _ in 0..60 {
+            if self.get("ui_mode")? != BOARD {
+                break;
+            }
+            self.frames(0, 1)?;
+        }
+        Ok(())
+    }
     pub fn keys(&mut self, text: &str) -> Result<(), String> {
+        // The board is drawn over a few frames, and takes presses after that.
+        self.frames(0, 8)?;
         for ch in text.bytes() {
             let want = match ch {
                 b' ' => 27,
@@ -223,7 +236,7 @@ impl<C: Console> Player<C> {
                 self.frames(0, 1)?;
                 n += 1;
                 if n > 60 {
-                    return Err(format!("letter {} did not arrive in {text}", ch as char));
+                    return Err(format!("letter {} did not arrive in {text}, on screen {}, {before} letters, key {}", ch as char, self.get("ui_mode")?, self.get("kb_cur")?));
                 }
             }
             self.frames(0, 4)?;
@@ -295,16 +308,10 @@ impl<C: Console> Player<C> {
     }
     /// Read what the record still lacks, then answer the last warning.
     fn warned(&mut self, word: &str, pad: u8) -> Result<u8, String> {
-        let mut pages = vec!["SURE"];
-        if word == "ILSA" {
-            for (flag, line) in [("LAMP", "WANT_LAMP"), ("WITNESS", "WANT_WITNESS"), ("EARLY", "WANT_EARLY")] {
-                if !self.flag(flag)? {
-                    pages.truncate(1);
-                    pages.push(line);
-                }
-            }
-        }
-        let turns: usize = pages.iter().map(|l| super::cart::pages(super::sim::line(l))).sum();
+        let mut night = super::sim::Night::new(false);
+        night.st.copy_from_slice(&self.bytes("st", super::sim::SIZE)?);
+        let shown = night.act(&super::sim::Case::new(), Act::Write(story::noun(word)));
+        let turns: usize = shown.iter().map(|s| super::cart::pages(s.text)).sum();
         for left in (0..turns).rev() {
             self.until(&[PAGE], 900)?;
             self.tap(if left == 0 { pad } else { A })?;
@@ -389,7 +396,7 @@ impl<C: Console> Player<C> {
             match self.read()? {
                 BOARD => {
                     self.keys(stone)?;
-                    self.tap(START)?;
+                    self.enter()?;
                 }
                 CARD => return self.get("ending"),
                 m => return Err(format!("the ending stopped on screen {m}")),
@@ -402,5 +409,6 @@ impl<C: Console> Player<C> {
 /// The whole truth, by word lists, typing and one peal, in about fifteen turns.
 pub const WHOLE: &[&str] = &[
     "LOOK SIGN", "GO HALL", "LOOK REGISTER", "GO YARD", "LOOK STONE", "say THINK STONE AND REGISTER", "GO BELFRY", "RING 2 2", "GO SLUICE", "say READ THE LOG",
-    "GO HALL", "LOOK MINUTES", "LOOK LIGHT", "GO SHORE", "say WHO LIT THE LAMP", "ASK NAME", "GO HALL", "ASK ILSA", "WRITE ILSA",
+    "GO HALL", "LOOK MINUTES", "LOOK LIGHT", "GO SHORE", "say WHO LIT THE LAMP", "ASK NAME", "GO BELFRY", "RING 2 2", "GO STOVE", "say ASK MAREN ABOUT ILSA", "GO HALL",
+    "WRITE ILSA",
 ];

@@ -1755,6 +1755,26 @@ settle_still:
     lda #FL_WITNESS
     jsr set_flag
 @two:
+    ; Whoever has the name from Edda knows whose sister it was.
+    lda #FL_TRUENAME
+    jsr has_flag
+    beq @hours
+    lda #FL_SISTER
+    jsr set_flag
+@hours:
+    lda ending
+    bne @r
+    lda #FL_EARLY
+    jsr has_flag
+    bne @both
+    lda #FL_EIGHT
+    jsr has_flag
+    beq @both
+    lda #FL_TOLDNINE
+    jsr has_flag
+    beq @both
+    jsr two_times
+@both:
     ; Two people have told it two ways: that can be written too.
     lda #N_BOTH
     jsr has_flag
@@ -1765,12 +1785,16 @@ settle_still:
     lda #FL_SAYSSTOP
     jsr has_flag
     beq @r
-    lda ending
-    bne @r
     ldx #LN_LEARN_BOTH
     jmp say_line
 @r:
     rts
+; Eight and nine do not agree, wherever they came from.
+two_times:
+    ldx #LN_SUM
+    jsr say_line
+    lda #FL_EARLY
+    jmp gain_flag
 
 toll:
     lda #0
@@ -1951,7 +1975,11 @@ arrive_scene:
     ldx st_place
     cpx #PL_BELFRY
     bne @bar
-    lda #3                  ; the pointer waits on RING
+    lda #0                  ; the pointer waits on RING for who came up for it
+    ldy st_turn
+    beq @point
+    lda #3
+@point:
     sta bar_cur
 @bar:
     lda place_scene,x
@@ -2297,22 +2325,31 @@ cmd_write:
     jmp say_line
 @none:
     lda #2
-    bne @sure
+    jmp @sure
 @blame:
     lda #3
-    bne @sure
+    jmp @sure
 @both:
+    lda #0
+    sta k1                  ; bit 0 Orin's account, bit 1 Maren's
     lda #FL_SAYSRANG
     jsr has_flag
-    beq @nb
+    beq @nr
+    inc k1
+@nr:
     lda #FL_SAYSSTOP
     jsr has_flag
-    beq @nb
+    beq @ns
+    inc k1
+    inc k1
+@ns:
+    ldy k1
+    ldx want_account,y
+    beq @four
+    jmp say_line
+@four:
     lda #4
     bne @sure
-@nb:
-    ldx #LN_WRITE_BOTH
-    jmp say_line
 @ilsa:
     lda #FL_TRUENAME
     jsr has_flag
@@ -2320,13 +2357,48 @@ cmd_write:
     ldx #LN_WRITE_GUESS
     jmp say_line
 @known:
+    ; What the player has read counts, laid side by side or not.
+    ldx #2
+    stx k1                  ; 0 neither hour, 1 nine, 2 eight
+    lda #FL_NINE
+    jsr has_flag
+    bne @nine
+    lda #FL_LASTCART
+    jsr has_flag
+    bne @nine
+    lda #FL_TOLDNINE
+    jsr has_flag
+    bne @nine
+    dec k1
+    dec k1
+    lda #FL_EIGHT
+    jsr has_flag
+    beq @hour
+    inc k1
+    inc k1
+    bne @hour
+@nine:
+    dec k1
+    lda #FL_EIGHT
+    jsr has_flag
+    beq @hour
+    lda #FL_EARLY
+    jsr has_flag
+    bne @hour
+    jsr two_times
+@hour:
     ; What the record still lacks, before the pen is offered.
-    ldx #LN_WANT_EARLY
+    ldy k1
+    ldx want_hour,y
     lda #FL_EARLY
     jsr has_want
     beq @five
     ldx #LN_WANT_WITNESS
     lda #FL_WITNESS
+    jsr has_want
+    beq @five
+    ldx #LN_WANT_ALOUD
+    lda #FL_ALOUD
     jsr has_want
     beq @five
     ldx #LN_WANT_LAMP
@@ -2352,6 +2424,8 @@ cmd_write:
 @kept:
     ldx #LN_KEPT
     jmp say_line
+want_account:   .byte LN_WRITE_BOTH, LN_WANT_MAREN, LN_WANT_ORIN, 0
+want_hour:      .byte LN_WANT_HOURS, LN_WANT_EIGHT, LN_WANT_NINE
 ; Is flag A set? If not, say line X. Z set if it was missing.
 has_want:
     stx k0

@@ -255,6 +255,11 @@ new_night:
     lda #FL_BEFORE
     jsr set_flag
 @s:
+    lda mt_stone            ; and a line that was kept can be read
+    beq @bare
+    lda #FL_CUTLINE
+    jsr set_flag
+@bare:
     lda #1
     sta st_live
     rts
@@ -608,7 +613,7 @@ finish:
     jsr line_amber
     lda #20
     jsr send_line
-    ptr16 p0, str_help_card
+    ptr16 p0, str_help_more
     jsr help_line
     lda #6
     sta ui_mode
@@ -619,6 +624,7 @@ finish:
     jsr take_pad
     and #BTN_A|BTN_START
     beq @w
+    jsr passed_by
     ; All six, by name or by the shape of the name.
     jsr clear_text
     jsr clear_line
@@ -640,6 +646,58 @@ finish:
     ptr16 p0, str_help_card
     jsr help_line
     jmp f_page_wait
+
+; One thing this night had and the player did not find. Each night starts at
+; another row of the table.
+passed_by:
+    lda mt_nights
+@mod:
+    cmp #MISSED
+    bcc @from
+    sbc #MISSED
+    bcs @mod
+@from:
+    sta note_i
+    lda #MISSED
+    sta ext
+@row:
+    ldx note_i
+    lda missed_hi,x
+    cmp #$FF
+    beq @flag
+    ; A page: has it been read?
+    lsr a
+    lda missed_lo,x
+    ror a
+    lsr a
+    lsr a
+    tay
+    lda missed_lo,x
+    and #7
+    tax
+    lda st_told,y
+    and bit_mask,x
+    jmp @is
+@flag:
+    lda missed_lo,x
+    jsr has_flag
+@is:
+    beq @say
+    inc note_i
+    lda note_i
+    cmp #MISSED
+    bcc @next
+    lda #0
+    sta note_i
+@next:
+    dec ext
+    bne @row
+    rts
+@say:
+    ldx note_i
+    lda missed_line,x
+    tax
+    jmp f_say_line
 
 ; Record note_i, 0 to 5, into linebuf: its number, and its name if it has been
 ; written. If not, the shape of the name, one dot for each letter.
@@ -722,6 +780,7 @@ ring_her_back:
 
 str_help_notes: .byte "A more   B close", 0
 str_help_card:  .byte "A back to the shore", 0
+str_help_more:  .byte "A go on", 0
 str_know:       .byte "WHAT I KNOW", 0
 str_folk:       .byte "WHO WAS WHERE, LAST SEEN", 0
 str_bell:       .byte "WHAT THE BELL SAYS", 0

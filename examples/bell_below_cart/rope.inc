@@ -272,6 +272,8 @@ bell_at_hi:
 
 ; The lights of the wait, one for each tick left, in place of the rings left.
 draw_ticks:
+    lda ending              ; nothing is counted when she is rung back
+    bne @r
     lda rg_left
     beq @none
     jsr clear_line
@@ -290,6 +292,8 @@ draw_ticks:
 @send:
     lda #22
     jmp send_line
+@r:
+    rts
 
 ; Two hands on the rope, down with the pull and up after it.
 hands:

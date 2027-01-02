@@ -355,6 +355,155 @@ fn said<'a>(p: &Player<PadSession>, rom: &'a [u8], from: u8, most: usize) -> Res
     Ok(out)
 }
 
+// --------------------------------------------------------------- the book ---
+
+/// What a player may or may not have when they open the REGISTER. The last
+/// five each stand alone; the rest are ways to one of two hours.
+const EVIDENCE: [&str; 12] = ["TRUENAME", "EIGHT", "NINE", "LASTCART", "TOLDNINE", "EARLY", "CONFESS", "ORDERED", "NOTSTOP", "ALOUD", "LAMP", "SAYSRANG"];
+
+/// The night with exactly this evidence, in the HALL.
+fn holding(c: &Case, bits: usize, stop: bool) -> Night {
+    let mut n = Night::new(false);
+    n.open(c);
+    n.act(c, Act::Go(story::place("HALL")));
+    for (i, f) in EVIDENCE.iter().enumerate() {
+        if bits >> i & 1 != 0 {
+            n.set(flag(f));
+        }
+    }
+    if stop {
+        n.set(flag("SAYSSTOP"));
+    }
+    if n.is("TRUENAME") {
+        n.set(noun("ILSA"));
+        n.set(flag("SISTER"));
+    }
+    if n.is("SAYSRANG") && stop {
+        n.set(noun("BOTH"));
+    }
+    if ["CONFESS", "ORDERED", "NOTSTOP"].iter().any(|f| n.is(f)) {
+        n.set(flag("WITNESS"));
+    }
+    n
+}
+
+/// What the book has to answer, worked out from the evidence alone: the words
+/// that name what is missing, and the ending that is offered.
+fn owed(n: &Night, word: &str) -> (&'static str, u8) {
+    if word == "BOTH" {
+        return match (n.is("SAYSRANG"), n.is("SAYSSTOP")) {
+            (true, true) => ("", 4),
+            (true, false) => ("You do not have MAREN's", 0),
+            (false, true) => ("You do not have ORIN's", 0),
+            _ => ("ASK MAREN and ORIN about the FLOOD", 0),
+        };
+    }
+    let (eight, nine) = (n.is("EIGHT"), n.is("NINE") || n.is("LASTCART") || n.is("TOLDNINE"));
+    let early = n.is("EARLY") || eight && nine;
+    let witness = n.is("CONFESS") || n.is("ORDERED") || n.is("NOTSTOP");
+    match (n.is("TRUENAME"), early, witness, n.is("ALOUD"), n.is("LAMP")) {
+        (false, ..) => ("no source for that NAME", 0),
+        (_, false, ..) if eight => ("the HOUR they gave out instead", 5),
+        (_, false, ..) if nine => ("the HOUR the GATE was really opened", 5),
+        (_, false, ..) => ("when the GATE was opened, and when they said it was", 5),
+        (_, _, false, ..) => ("What is missing is a witness", 5),
+        (.., false, _) => ("It has to be said where others can hear it", 5),
+        (.., false) => ("What is missing is the LIGHT", 5),
+        _ => ("", 6),
+    }
+}
+
+/// Every refusal at the book over every combination of evidence, in the rules.
+pub fn book_rules() -> Result<usize, String> {
+    let c = Case::new();
+    let refusals = ["WRITE_GUESS", "WRITE_BOTH", "WANT_MAREN", "WANT_ORIN", "WANT_HOURS", "WANT_NINE", "WANT_EIGHT", "WANT_WITNESS", "WANT_ALOUD", "WANT_LAMP"].map(sim::line);
+    let mut tried = 0;
+    for bits in 0..1 << EVIDENCE.len() {
+        for (word, stop) in [("ILSA", false), ("BOTH", false), ("BOTH", true)] {
+            let n = holding(&c, bits, stop);
+            let (missing, end) = owed(&n, word);
+            let mut m = n.clone();
+            let shown = m.act(&c, Act::Write(noun(word)));
+            let said: Vec<&str> = shown.iter().map(|s| s.text).filter(|t| refusals.contains(t)).collect();
+            let fair = if missing.is_empty() { said.is_empty() } else { said.len() == 1 && said[0].contains(missing) };
+            let has: Vec<&&str> = EVIDENCE.iter().filter(|f| n.is(f)).collect();
+            ensure(fair && m.ending == end, || format!("WRITE {word} with {has:?}: ending {} and {said:?}, should be {end} and \"{missing}\"", m.ending))?;
+            tried += 1;
+        }
+    }
+    Ok(tried)
+}
+
+/// The same on the cartridge, from saved nights that hold the evidence. One of
+/// each kind is enough there: the rules have been tried over all of them.
+pub fn book(rom: &[u8]) -> Result<usize, String> {
+    let c = Case::new();
+    let mut p = Player::new(PadSession::open(rom)?)?;
+    p.begin()?;
+    p.act("GO HALL")?;
+    let mut sram = p.c.sram()?;
+    let slot = if sram[0x103].wrapping_sub(sram[3]) < 0x80 { 0x100 } else { 0 };
+    let size = sim::SIZE + 28;
+    let mut tried = 0;
+    for bits in 0..1usize << EVIDENCE.len() {
+        let on = |f: &str| bits >> EVIDENCE.iter().position(|e| *e == f).unwrap_or(0) & 1 != 0;
+        // One source of nine and one witness at a time, turn about.
+        let (nines, seen) = (["NINE", "LASTCART", "TOLDNINE"].iter().filter(|f| on(f)).count(), ["CONFESS", "ORDERED", "NOTSTOP"].iter().filter(|f| on(f)).count());
+        if nines > 1 || seen > 1 || on("SAYSRANG") || !on("TRUENAME") || nines == 1 && seen == 1 && (bits.count_ones() + bits as u32 / 64) % 3 != 0 {
+            continue;
+        }
+        let mut n = holding(&c, bits, false);
+        sram[slot + 8..slot + 8 + sim::SIZE].copy_from_slice(&n.st);
+        let crc = super::cart::crc16(&sram[slot + 8..slot + 8 + size]);
+        sram[slot + 4..slot + 6].copy_from_slice(&crc.to_le_bytes());
+        let mut p = Player::new(PadSession::open_with_sram(rom, sram.clone())?)?;
+        p.wake()?;
+        ensure(p.get("st_live")? == 1 && p.get("lost")? == 0, || "the night with the evidence did not load".into())?;
+        p.tap(START)?;
+        ensure(p.read()? == BAR, || "continue did not reach the HALL".into())?;
+        n.st.copy_from_slice(&p.bytes("st", sim::SIZE)?);
+        let from = p.get("said_at")?;
+        p.write_and_answer("ILSA", super::replay::B)?;
+        let mut want: Vec<&str> = n.act(&c, Act::Write(noun("ILSA"))).iter().map(|s| s.text).collect();
+        want.push(sim::line("KEPT"));
+        let got = said(&p, rom, from, want.len())?;
+        for (i, text) in want.iter().enumerate() {
+            let text = super::cart::compile_text(text)?;
+            ensure(got.len() == want.len() && got[i].starts_with(&text), || format!("at the book with {bits:b}: {} messages, {want:?} expected", got.len()))?;
+        }
+        tried += 1;
+    }
+    Ok(tried)
+}
+
+/// After the card, one thing the night had and the player did not find. It has
+/// to be one they really missed, and a night with nothing missed says nothing.
+pub fn passed_by(rom: &[u8]) -> Result<usize, String> {
+    let c = Case::new();
+    let mut p = Player::new(PadSession::open(rom)?)?;
+    let picture: &[&str] = &["RING 3 1", "GO STOVE", "LOOK PICTURE", "GO HALL", "WRITE NOBODY"];
+    let mut named = std::collections::BTreeSet::new();
+    for (i, (route, stone)) in [(NOBODY, ""), (WHOLE, "SHE HAS A NAME"), (picture, ""), (NOBODY, ""), (NAMED, "SHE RANG"), (picture, ""), (NOBODY, ""), (NOBODY, "")].into_iter().enumerate() {
+        p.begin()?;
+        p.route(route)?;
+        p.close(stone)?;
+        let mut n = Night::new(false);
+        n.st.copy_from_slice(&p.bytes("st", sim::SIZE)?);
+        let found = |sign: &str| c.rules.iter().position(|r| r.text.starts_with(sign)).map_or_else(|| n.is(sign), |r| n.told(r));
+        let want = (0..story::MISSED.len()).map(|k| story::MISSED[(i + 1 + k) % story::MISSED.len()]).find(|m| !found(m.1)).ok_or("nothing was missed")?;
+        p.tap(super::replay::A)?;
+        p.until(&[PAGE], 300)?;
+        let from = (p.get("said_at")? + 27) % 30;
+        let text = super::cart::compile_text(sim::line(want.0))?;
+        ensure(said(&p, rom, from, 1)?[0].starts_with(&text), || format!("night {}: {} was not named", i + 1, want.0))?;
+        named.insert(want.0);
+        p.tap(super::replay::A)?;
+        p.frames(0, 60)?;
+        p.tap(super::replay::A)?;
+    }
+    Ok(named.len())
+}
+
 /// The pattern the hands make is the pattern the town hears.
 pub fn rope<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     p.begin()?;
@@ -582,6 +731,8 @@ pub fn stone<C: Console>(p: &mut Player<C>) -> Result<(), String> {
             p.tap(super::replay::A)?;
             p.begin()?;
         }
+        // Only a line that was kept is there to be read the next night.
+        ensure(p.flag("CUTLINE")? == (i == 2), || format!("night {}: the STONE remembers the wrong thing", i + 1))?;
         p.route(BOTH)?;
         while p.read()? != BOARD {}
         p.keys(line)?;
@@ -907,7 +1058,9 @@ pub fn cartridge() -> Result<(), String> {
     let (nights, acts) = side_by_side(&rom, 6, 11)?;
     println!("  in-repo core: {nights} random nights, {acts} acts, every saved byte and every message the same as in the rules that were searched");
     println!("  in-repo core: {} more screens of questions asked twice, and nothing left over on any", asked_twice(&rom)?);
+    println!("  the book: {} combinations of evidence in the rules and {} on the cartridge, each refusal names what is missing", book_rules()?, book(&rom)?);
     println!("  in-repo core: {}", pace(&rom)?);
+    println!("  in-repo core: {} different things that were passed by, each named after a night that missed it", passed_by(&rom).map_err(|e| format!("passed by: {e}"))?);
     rope(&mut player()?).map_err(|e| format!("rope: {e}"))?;
     clock(&rom)?;
     poses(&rom).map_err(|e| format!("rope: {e}"))?;
@@ -980,6 +1133,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The notebook gives Edda's hours in the YARD. They have to be hers.
+    #[test]
+    fn edda_is_in_the_yard_when_the_notebook_says() {
+        let c = Case::new();
+        let mut n = Night::new(false);
+        n.open(&c);
+        let mut there = Vec::new();
+        while n.turn() < 36 {
+            let was = n.turn();
+            n.act(&c, Act::Go(story::place(if was.is_multiple_of(2) { "SQUARE" } else { "HALL" })));
+            assert_eq!(n.turn(), was + 1);
+            if n.where_is(3) == story::place("YARD") {
+                there.push(format!("{}:{:02}", 8 + n.turn() / 12, n.turn() % 12 * 5));
+            }
+        }
+        assert_eq!((there.first().map(String::as_str), there.last().map(String::as_str)), (Some("9:25"), Some("9:50")));
+        assert!(c.rules.iter().any(|r| r.text.contains("From half past nine until ten to ten she is up in the YARD")));
+    }
+
+    #[test]
+    fn the_book_names_what_is_missing() {
+        assert_eq!(book_rules().unwrap(), 3 * 4096);
     }
 
     #[test]

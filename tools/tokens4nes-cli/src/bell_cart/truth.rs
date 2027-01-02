@@ -45,6 +45,14 @@ fn brings(c: &Case, n: &Night, peal: u8, who: usize, to: &str) -> bool {
 fn can_ring(n: &Night) -> bool {
     !n.is("SPENT")
 }
+/// Somebody, somewhere, gave the other hour.
+fn knows_nine(n: &Night) -> bool {
+    n.is("NINE") || n.is("LASTCART") || n.is("TOLDNINE")
+}
+/// Somebody else is in the room, and the bell is why.
+fn company(_: &Case, n: &Night) -> bool {
+    n.people_here().len() > 1 && n.rings() > 0
+}
 const M: usize = 0;
 const O: usize = 1;
 const S: usize = 2;
@@ -193,8 +201,8 @@ const CLAIMS: &[(&str, Test)] = &[
     ("So it was lit", |_, n| n.is("LAMP")),
     ("You saw her lamp", |_, n| n.is("LAMP")),
     ("You saw the LIGHT", |_, n| n.is("LAMP") && can_ring(n)),
-    ("You have not seen the LIGHT", |_, n| {
-        !n.is("LAMP") && n.is("TRUENAME") && n.is("EARLY") && n.is("WITNESS")
+    ("You have not seen it for yourself", |_, n| {
+        !n.is("LAMP") && n.is("TRUENAME") && n.is("EARLY") && n.is("ALOUD")
     }),
     // What the player holds, knows or did.
     ("You have it already", |_, n| {
@@ -220,7 +228,7 @@ const CLAIMS: &[(&str, Test)] = &[
     ("One white CANDLE in paper", |_, n| {
         !n.is("HAVECANDLE") && !n.is("GAVECANDLE")
     }),
-    ("It is being kept for somebody. ASK ORIN", |c, n| {
+    ("That CANDLE is being kept for somebody", |c, n| {
         works(
             c,
             n,
@@ -282,13 +290,60 @@ const CLAIMS: &[(&str, Test)] = &[
     ("You have it all on paper", |_, n| {
         n.is("TRUENAME") && n.is("EARLY") && n.is("WITNESS")
     }),
-    ("You do not have the HOUR", |_, n| !n.is("EARLY")),
+    ("What is missing is the HOUR: when", |_, n| {
+        !n.is("EARLY") && !n.is("EIGHT") && !knows_nine(n)
+    }),
+    ("and you have read eight", |_, n| {
+        !n.is("EARLY") && n.is("EIGHT") && !knows_nine(n)
+    }),
+    ("and you were told nine", |_, n| {
+        !n.is("EARLY") && !n.is("EIGHT") && knows_nine(n)
+    }),
+    ("You lay the two times side by side", |_, n| {
+        n.is("EIGHT") && knows_nine(n)
+    }),
+    // What was said in company, and who was there to hear it.
+    ("and not only to you", company),
+    ("with other people listening", company),
+    ("in front of people", company),
+    ("Nobody on this hill can say", |_, n| {
+        n.is("RANGHOME") && at(n, "BELFRY")
+    }),
+    ("So it has been said out loud", |_, n| n.is("ALOUD")),
+    ("It wants saying with others by", |_, n| !n.is("ALOUD")),
+    ("Only you know that", |_, n| {
+        !n.is("ALOUD") && !n.is("CROWD")
+    }),
+    ("They are all in one room", company),
+    ("while there are others here to listen", company),
+    ("Bring them in to supper", |_, n| {
+        can_ring(n) && !n.is("ALOUD")
+    }),
+    ("It says eight, then", |_, n| n.is("EIGHT")),
+    ("They told you, and only you", |_, n| {
+        n.is("WITNESS") && !n.is("ALOUD")
+    }),
+    ("There is no time to bring them", |_, n| {
+        n.turn() >= 46 && !n.is("ALOUD") && !n.is("CROWD")
+    }),
+    ("All but SABLE, who", |_, n| {
+        n.where_is(S) != place("SQUARE")
+    }),
+    ("All but EDDA, who", |_, n| {
+        n.where_is(E) != place("STOVE")
+    }),
+    ("You have ORIN's account of the BELL", |_, n| {
+        n.is("SAYSRANG") && !n.is("SAYSSTOP")
+    }),
+    ("You have MAREN's account of the BELL", |_, n| {
+        n.is("SAYSSTOP") && !n.is("SAYSRANG")
+    }),
     ("Nobody living has owned to it yet", |_, n| {
         !n.is("WITNESS") && n.is("EARLY")
     }),
     ("You have no source", |_, n| !n.is("TRUENAME")),
     ("The county again. Have we met", |_, n| n.is("BEFORE")),
-    ("You do not remember cutting it", |_, n| n.is("BEFORE")),
+    ("You do not remember cutting it", |_, n| n.is("CUTLINE")),
     ("You again", |_, n| n.is("BEFORE")),
     ("I told all this to before", |_, n| n.is("BEFORE")),
     ("You are the first to ask", |_, _| true),
@@ -491,7 +546,11 @@ const CLAIMS: &[(&str, Test)] = &[
     }),
     ("It is all on paper. Would", |_, n| !n.is("WITNESS")),
     ("You have a NAME, a reason and a witness", |_, n| {
-        n.is("TRUENAME") && n.is("EARLY") && n.is("WITNESS") && n.is("LAMP")
+        n.is("TRUENAME")
+            && n.is("EARLY")
+            && n.is("WITNESS")
+            && n.is("LAMP")
+            && n.is("ALOUD")
     }),
     ("in the SLUICE now, while SABLE", |_, n| {
         n.where_is(S) == place("STOVE")
@@ -505,7 +564,7 @@ const CLAIMS: &[(&str, Test)] = &[
     ("You write the NAME of someone", |_, n| {
         n.ending == 3 && at(n, "HALL")
     }),
-    ("ORIN says it had not.|If no", |_, n| {
+    ("ORIN says it had not.|The record", |_, n| {
         n.is("SAYSRANG") && n.is("SAYSSTOP")
     }),
     ("You write BOTH", |_, n| {
@@ -516,9 +575,8 @@ const CLAIMS: &[(&str, Test)] = &[
     }),
     ("You write it all", |_, n| {
         at(n, "HALL")
-            && ["TRUENAME", "EARLY", "WITNESS", "LAMP"]
-                .iter()
-                .all(|f| n.is(f))
+            && super::search::NEEDS.iter().all(|f| n.is(f))
+            && n.is("WITNESS")
     }),
     ("By noon there is a STREET", |_, n| n.ending == 6),
     ("EDDA holds out the ROPE", |_, n| n.ending == 6),
@@ -654,11 +712,11 @@ const STANDING: &[&str] = &[
     "The clock runs five minutes fast", "The STOVE. A fire, a bench", "The road walks down into the TARN", "Thirty stubs of CANDLE", "Nine tons of oak", "A mooring hitch, high in the tower",
     "You look for her where people look", "They look at the paper round it", "They know whose KEY it is", "MAREN's wax over EDDA's KNOT", "Somebody's wax over somebody's KNOT",
     "Nine in the MINUTES, over another word", "For an HOUR they climbed", "the belfry lamp was still lit", "nobody will say who is missing", "So somebody stayed to ring",
-    "a lamp burning beside it under the water", "They do not want it", "Where would they paint them", "It says what the BELL can do", "That is where names are kept", "EDDA knows. The SHORE is her home", "It will stand without the HOUR",
+    "a lamp burning beside it under the water", "They do not want it", "Where would they paint them", "It says what the BELL can do", "That is where names are kept", "EDDA knows. Her home is the SHORE", "It will stand without the HOUR",
     "People talk about the SHORE, and about", "Everybody in the YARD has a NAME", "It is the one with no NAME on it", "THINK of the LOG and the MINUTES",
     "RING three and one in the BELFRY", "hold the page to the LIGHT: LOOK", "RING supper, two and two, in the BELFRY", "Even SABLE has to eat", "Her hut at the SLUICE is empty at supper",
     "When did the last people get out", "There is a time on it", "THINK of the LOG and the PICTURE", "ASK MAREN or SABLE about the HOUR, or", "Go to the HALL and WRITE", "The TARN is open. Go down",
-    "The record is written in the HALL", "Two accounts of what?", "If no NAME comes to light", "Who keeps the names", "SABLE shows the LOG to people she knows", "THINK of the STONE and the REGISTER", "Be on the SHORE when the clock strikes",
+    "The record is written in the HALL", "Two accounts of what?", "SABLE comes to the HALL before midnight", "Who keeps the names", "SABLE shows the LOG to people she knows", "THINK of the STONE and the REGISTER", "Be on the SHORE when the clock strikes",
 ];
 
 /// Outside the walk: pages out of the story, read by hand.
@@ -694,6 +752,13 @@ const BY_PROGRAM: &[&str] = &[
     "CLOCK",
     "KEPT",
     "FILLED",
+    "MISS_STAIRS",
+    "MISS_BACK",
+    "MISS_CANDLE",
+    "MISS_BOAT",
+    "MISS_LAMP",
+    "MISS_PLUMS",
+    "MISS_ALOUD",
 ];
 
 /// What must be in the text that gives each note. Any one list is enough.
@@ -732,14 +797,23 @@ const PROOF: &[(&str, &[&[&str]])] = &[
     ),
     (
         "EARLY",
-        &[&["an hour early"], &["eight", "nine", "an hour"]],
+        &[&["an hour early"], &["eight", "nine", "an hour"], &["eight? they told me nine"]],
     ),
     ("HANDS", &[&["maren", "edda ties"], &["m:", "edda ties"]]),
     ("CONFESS", &[&["m:", "i held the lamp"]]),
     ("SAYSRANG", &[&["o:", "still ringing"]]),
     ("SAYSSTOP", &[&["m:", "bell had stopped"]]),
     ("ORDERED", &[&["s:", "eight", "order"]]),
-    ("NOTSTOP", &[&["s:", "she had not stopped"]]),
+    ("NOTSTOP", &[&["s:", "had not stopped"]]),
+    (
+        "ALOUD",
+        &[
+            &["not only to you"],
+            &["other people listening"],
+            &["in front of people"],
+            &["it is said"],
+        ],
+    ),
     ("HAVEKEY", &[&["here is the key"], &["take the key"]]),
     ("HAVECANDLE", &[&["take it to her"]]),
     ("PARDON", &[&["e:", "never hated"]]),
@@ -957,6 +1031,26 @@ pub fn lint(c: &Case) -> Result<(), String> {
             wrong.push(format!("no line sends anybody to do this: {phrase}"));
         }
     }
+    // Whoever is told to ask about a thing finds its word in the list, because
+    // a word is learned from the page that names it.
+    for t in &texts {
+        let Some(i) = t.find("about it") else { continue };
+        let Some(who) = story::PEOPLE
+            .iter()
+            .position(|p| t[..i].ends_with(&format!("ASK {p} ")))
+        else {
+            continue;
+        };
+        let named = NOUNS.iter().enumerate().any(|(k, n)| {
+            story::class(n) & 1 != 0
+                && *n != story::PEOPLE[who]
+                && c.topics[who][k + 1]
+                && t.split(|c: char| !c.is_ascii_uppercase()).any(|w| w == *n)
+        });
+        if !named {
+            wrong.push(format!("this line does not say what to ask about: {t}"));
+        }
+    }
     // A pair somebody points to has an answer of its own, whatever is known.
     for (a, b) in pairs(c) {
         let own = c.rules.iter().any(|r| {
@@ -1138,6 +1232,9 @@ fn walk(c: &Case, routes: &[Vec<Act>], seed: u64, tally: &mut Tally) -> Result<(
     };
     let stray = 2 + dice.roll(12);
     let mut n = Night::new(before);
+    if before && dice.roll(2) == 0 {
+        n = n.carved();
+    }
     let mut route: Vec<String> = Vec::new();
     // Kept apart from the rules: what this player asked, whom they met, what
     // was told once, and what each listener can only have heard from others.
@@ -1466,6 +1563,13 @@ pub fn plants() -> Result<usize, String> {
         ("Sable stays in the hut when supper is rung", |_, h, _| {
             h.retain(|h| h.need != flag("R_SOUP") || h.who != 2)
         }),
+        (
+            "a page sends you to ask about a thing it does not name",
+            |r, _, _| {
+                row(r, "That CANDLE is being kept").text =
+                    "N:It is being kept for somebody. ASK ORIN about it."
+            },
+        ),
         ("a list offers a word with no answer", |r, _, _| {
             row(r, "I work in chain").need = [flag("SAWKNOT"), 0, 0]
         }),

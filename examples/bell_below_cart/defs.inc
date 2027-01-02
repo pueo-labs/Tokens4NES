@@ -186,12 +186,12 @@ nouns_in  = $05F0   ; up to 3 nouns from a typed line
 
 ; --- saved state, one block. The night comes first, in the order of sim.rs ---
 st        = $0600
-st_flags  = st          ; 12
-st_turn   = st+12
-st_place  = st+13
-st_last   = st+14       ; last person spoken to
-st_rung   = st+15       ; turn at which the last peal lets people go
-st_rings  = st+16       ; peals rung tonight. Three spare bytes follow
+st_flags  = st          ; 14
+st_turn   = st+14
+st_place  = st+15
+st_last   = st+16       ; last person spoken to
+st_rung   = st+17       ; turn at which the last peal lets people go
+st_rings  = st+18       ; peals rung tonight
 np_place  = st+20       ; four of each
 np_trust  = st+24
 np_alarm  = st+28
@@ -203,7 +203,7 @@ np_seen   = st+48       ; place the player last saw them, 255 never
 np_when   = st+52       ; and the turn
 np_heard  = st+56       ; 4 x 5 bytes, one bit per noun
 np_asked  = st+76       ; the same, for what this player asked them
-st_close  = st+17       ; the ending being told, so a power cut resumes it
+st_close  = st+19       ; the ending being told, so a power cut resumes it
 st_told   = st+96       ; one bit per rule, 56 bytes
 st_live   = st+152      ; 1 while a night can be continued
 mt_first  = st+153      ; kept from night to night

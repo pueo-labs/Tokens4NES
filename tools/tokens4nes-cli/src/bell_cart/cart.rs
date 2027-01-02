@@ -309,6 +309,11 @@ fn strings(inc: &mut String, name: &str, list: &[&str]) {
     }
 }
 
+/// CRC-16 (CCITT), as the cartridge signs a saved night.
+pub fn crc16(data: &[u8]) -> u16 {
+    data.iter().fold(0xFFFF, |c, b| (0..8).fold(c ^ u16::from(*b) << 8, |c, _| if c & 0x8000 != 0 { c << 1 ^ 0x1021 } else { c << 1 }))
+}
+
 /// A table of CRC-16 (CCITT) steps, low bytes then high bytes.
 fn crc_table() -> Vec<u8> {
     let step = |i: u16| (0..8).fold(i << 8, |c, _| if c & 0x8000 != 0 { c << 1 ^ 0x1021 } else { c << 1 });
@@ -341,7 +346,7 @@ fn tables_for_story(banks: &mut Banks) -> Result<String, String> {
         def(format!("T_{t}"), i);
     }
     for (k, v) in [
-        ("NOUNS", NOUNS.len()), ("FACTS", FACTS.len()), ("TOOLS", TOOLS.len()), ("VERBS_SHOWN", 11), ("ITEMS", story::ITEMS.len()),
+        ("NOUNS", NOUNS.len()), ("FACTS", FACTS.len()), ("TOOLS", TOOLS.len()), ("MISSED", story::MISSED.len()), ("VERBS_SHOWN", 11), ("ITEMS", story::ITEMS.len()),
         ("FIRST_FACT", FIRST_FACT), ("FIRST_WORLD", FIRST_WORLD), ("PLACE_NOUN", usize::from(noun("SQUARE"))),
         ("ACT_ALARM", story::ACT_ALARM.into()), ("ACT_SCORN", story::ACT_SCORN.into()), ("ACT_STONE", story::ACT_STONE.into()),
         ("ACT_HOLD", story::ACT_HOLD.into()), ("ACT_GIVEN", story::ACT_GIVEN.into()), ("ACT_ONCE", story::ACT_ONCE.into()), ("W_SKIP", 254), ("W_QUERY", 255), ("ROW", story::ROW),
@@ -528,6 +533,22 @@ fn far_tables(bell: &[u8]) -> Result<String, String> {
         return Err(format!("notebook line too long: {}", f.1));
     }
     strings(&mut inc, "fact", &story::FACTS.map(|f| f.1));
+    // What the ended night can name as passed by. A page is its told bit.
+    let rules = super::sim::Case::new().rules;
+    let mut missed = [Vec::new(), Vec::new(), Vec::new()];
+    for (name, sign) in story::MISSED {
+        let at = story::LINES.iter().position(|l| l.0 == name).ok_or_else(|| format!("no message {name}"))?;
+        let what = match rules.iter().position(|r| r.text.starts_with(sign)) {
+            Some(i) => i as u16,
+            None => 0xFF00 | u16::from(story::flag(sign)),
+        };
+        missed[0].push(at as u8);
+        missed[1].push(what as u8);
+        missed[2].push((what >> 8) as u8);
+    }
+    for (part, row) in ["line", "lo", "hi"].iter().zip(&missed) {
+        bytes(&mut inc, &format!("missed_{part}"), row);
+    }
     strings(&mut inc, "trust", &["COLD", "WARY", "OPEN", "WARM"]);
     strings(&mut inc, "end", &story::ENDINGS);
     bytes(&mut inc, "end_x", &story::ENDINGS.map(|e| (32 - e.len() as u8) / 2));

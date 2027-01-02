@@ -75,9 +75,48 @@ minds_turn:
     cmp np_place+3
     beq @pair
     lda #FL_PAIR
-    jmp clear_flag
+    jsr clear_flag
+    jmp @crowd
 @pair:
     lda #FL_PAIR
+    jsr set_flag
+    ; Did the bell bring Maren or Sable and somebody else to where you are?
+@crowd:
+    ldy #0
+    ldx #3
+@here:
+    lda np_place,x
+    cmp st_place
+    bne @far
+    iny
+@far:
+    dex
+    bpl @here
+    cpy #2
+    bcc @nobody
+    lda st_place
+    cmp np_place
+    beq @rung
+    cmp np_place+2
+    bne @nobody
+@rung:
+    lda #FL_SPENT
+    jsr has_flag
+    bne @yes
+    ldx #2                  ; the call, supper, the flood
+@live:
+    stx k0
+    lda peal_live,x
+    jsr has_flag
+    bne @yes
+    ldx k0
+    dex
+    bpl @live
+@nobody:
+    lda #FL_CROWD
+    jmp clear_flag
+@yes:
+    lda #FL_CROWD
     jmp set_flag
 
 mind_step:
