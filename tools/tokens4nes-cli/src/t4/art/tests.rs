@@ -1103,3 +1103,101 @@ fn reduce_keeps_green_green_and_red_red() {
     let [r, g, b] = mean(&|x, y| !wall(x, y) && !roof(x, y));
     assert!(r > g + 20 && b > g + 20, "the sky is {r} {g} {b}");
 }
+
+/// Tall sprites count in pairs of tiles, so the place offered has to be even.
+#[test]
+fn a_second_tall_sprite_gets_an_even_place() {
+    let studio = |lines: &str| {
+        let game = format!("{KITE} 16x16 tall\nart bird bird.png as sprite 8x16 tall\n{lines}");
+        let studio = Studio::new(&game);
+        studio.draw("kite.png", 16, 16, |x, y| {
+            match flag(x % 8, y / (1 + x / 8)) {
+                true => 0x16,
+                false => 0xff,
+            }
+        });
+        studio.draw(
+            "bird.png",
+            8,
+            16,
+            |x, y| {
+                if flag(y / 2, x) { 0x16 } else { 0xff }
+            },
+        );
+        studio
+    };
+    let report = studio("").art(&[]);
+    breaks(&report, "nes.sprites-together");
+    let text = &report.findings[0].fixes[0].text;
+    let offer = text.lines().nth(1).unwrap().trim();
+    assert_eq!(offer, "reserve 4", "{text}");
+    let studio = studio(&format!("  {offer}\n"));
+    passes(&studio.art(&[]));
+    for (name, size) in [("kite", (16, 16)), ("bird", (8, 16))] {
+        assert_eq!(
+            on_the_console(&studio, name, size),
+            studio.picture(&format!("{name}.png"))
+        );
+    }
+}
+
+/// Either of the two may say that they are never loaded together.
+#[test]
+fn apart_counts_from_both_sides() {
+    for (kite, bird) in [("  apart bird\n", ""), ("", "  apart kite\n")] {
+        let studio = Studio::new(&format!(
+            "{TWO}{kite}art bird bird.png as sprite 8x8\n{bird}"
+        ));
+        studio.draw(
+            "kite.png",
+            8,
+            8,
+            |x, y| if flag(x, y) { 0x16 } else { 0xff },
+        );
+        studio.draw(
+            "bird.png",
+            8,
+            8,
+            |x, y| if flag(y, x) { 0x2a } else { 0xff },
+        );
+        passes(&studio.art(&[]));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn apply_changes_the_picture_behind_a_link() {
+    let studio = Studio::new(SCENE);
+    let crowd = spotted(&[0x07, 0x07, 0x17, 0x17, 0x26, 0x27, 0x27]);
+    studio.draw("art/real.png", 32, 32, crowd);
+    let link = studio.home.path().join("scene.png");
+    std::os::unix::fs::symlink("art/real.png", &link).unwrap();
+    let before = studio.read("art/real.png");
+    passes(&studio.art(&["scene", "--apply", "all"]));
+    assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+    assert_ne!(studio.read("art/real.png"), before);
+}
+
+/// A torch on a brick wall once painted the wall bright red, with grey rings.
+#[test]
+fn reduce_keeps_a_dark_wall_dark() {
+    let studio = Studio::new("art scene scene.png as background\n");
+    let far = |x: usize, y: usize| x.abs_diff(80).pow(2) + y.abs_diff(90).pow(2);
+    let colors = (0..256 * 240).map(|i| {
+        let (x, y) = (i % 256, i / 256);
+        let light = 1000_usize.saturating_sub(far(x, y).isqrt() * 5);
+        let brick = y % 16 != 0 && (x + y / 16 * 16) % 32 != 0;
+        let wall = if brick { [190, 110, 96] } else { [50, 34, 40] };
+        let [r, g, b] = wall.map(|part| (part * light / 1000) as u8);
+        [r, g, b, 255]
+    });
+    studio.paint("scene.png", 256, 240, colors.collect());
+    passes(&studio.art(&["scene", "--reduce"]));
+    let shown = studio.picture("build/art/scene/rebuilt.png");
+    // Away from the torch, and not yet in the dark.
+    let ring = (0..256 * 240).filter(|i| (80 * 80..100 * 100).contains(&far(i % 256, i / 256)));
+    let paint = |i: &usize| shown[*i][0] > 120 && shown[*i][1] < 60;
+    let (all, red) = (ring.clone().count(), ring.filter(paint).count());
+    // The joints between the bricks may be.
+    assert!(red * 3 < all, "{red} of {all} pixels are bright red");
+}

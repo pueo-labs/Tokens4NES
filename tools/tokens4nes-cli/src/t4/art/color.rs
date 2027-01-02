@@ -52,11 +52,20 @@ impl Target {
     pub fn new(wanted: Rgb) -> Self {
         let parts = parts(wanted);
         let strength = (parts[1] * parts[1] + parts[2] * parts[2]).isqrt();
+        // The console has no dull red that is dark, only one like paint. Brick
+        // in the dark looks better grey than in that.
+        let red = parts[2] > 2 * parts[1].abs();
+        let dark = (BRIGHT - parts[0]).clamp(0, DUSK);
+        let much = if red {
+            MUCH + BRICK * dark / DUSK
+        } else {
+            MUCH
+        };
         Self {
             parts,
             strength,
             // Any tint shows on a grey. On a colour, more of the same hardly does.
-            gain: 10 - 9 * strength.min(MUCH) / MUCH,
+            gain: 10 - 9 * strength.min(much) / much,
         }
     }
 
@@ -96,6 +105,11 @@ pub fn distance(wanted: Rgb, shown: Rgb) -> u32 {
 
 /// From this strength on, a colour is a colour and not a tinted grey.
 const MUCH: i32 = 20 * 16;
+/// How much more that takes for a red, in full where it is darker than
+/// `BRIGHT` by `DUSK`.
+const BRICK: i32 = 60 * 16;
+const BRIGHT: i32 = 125 * 16;
+const DUSK: i32 = 30 * 16;
 
 /// Brightness, to put a palette in order from dark to light.
 pub fn light(code: u8) -> u32 {
