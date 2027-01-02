@@ -59,10 +59,10 @@ These are ours to defend, and the first things to review.
 
 | Who | Can | Cannot |
 | --- | --- | --- |
-| An adapter, a relay or anyone on the way | See who writes to whom (the friendship number), when, how often, how long, and which letter number. Drop, delay and repeat letters. Damage packets | Read a letter, change one, or pass an old one off as new |
+| An adapter, a relay or anyone on the way | See who writes to whom (the friendship number), when, how often, how long, and which letter number. Drop, delay and repeat letters. Damage packets | Read a letter or change one. They cannot pass an old one off as new either, as long as the reader's own save has not gone back |
 | Someone listening to the cable while friends meet | Read every letter until the next renewal is finished on both sides, and write letters in their name. By holding back the first letter with the new secret, they can keep the friend on the old one | Read letters sealed with the new secret, if they only listened |
 | Someone in the middle of a friendship made at a distance | Hold a different secret with each friend | Make the two codes equal. That is why friends compare them |
-| Someone who copies a save | Read the letters of the current epoch, write in that name, and play the friend. If a renewal was waiting for its answer, go along with it and read on after it too | Read letters from before the last finished renewal, if both save copies were written since |
+| Someone who copies a save | Read the letters of the current epoch, write in that name, and play the friend. If a renewal was going on, go along with it and read on after it too, from the save of either friend | Read letters from before the last finished renewal, if both save copies were written since |
 | Someone who breaks only ML-KEM, or only X25519 | Nothing by that alone | |
 | Someone with a later quantum computer | Nothing known, with recipe 1 | |
 
@@ -207,6 +207,8 @@ Each secret has: epoch (2), our next number (4), highest number opened (4), whic
 
 There are two ways in. One opens what is there. The other **erases** the place and makes a new friendship in it. Writing a new friendship over an old one without erasing would let the old one win after a restart, because its turn number is higher.
 
+If erasing and creating fails, a restart can find the old friend, the new friend or nothing. Open the place again and look before saying anything on screen.
+
 ## Key exchange, optional
 
 ### Renewal
@@ -225,13 +227,13 @@ Each side drops the old secret when a letter with the new one has opened, and wr
 
 **What it does not give:**
 
-- It does not shut out someone who copied the asker's save between step 1 and step 3. That save holds the private key. The thief can finish the renewal too and read on. The next renewal, asked for after the theft, does shut out a thief who only listens.
+- It does not shut out someone who copied a save while it was going on. The asker's save holds the private key from step 1 on, and a thief can finish the renewal with it. The answerer's save holds the new secret itself from step 2 on. Either way the thief reads on. The next renewal, asked for after the theft, does shut out a thief who only listens.
 - It is not finished when one side has switched. The other side writes with the old secret until step 3 arrives. Whoever holds step 3 back keeps those letters readable with the old secret, for as long as they like.
 - It does not say when it ends by itself. So `Friend::renewal` tells how far it is, and every opened letter tells its epoch. Show "renewal not finished" until it says `No`.
 
 While a renewal is not finished, the two sides can be one secret apart. No friend code is shown then.
 
-**Order.** Asking again throws the older private key away. So a request is only answered if its letter number is higher than that of every request answered before in this epoch, and that number is in the save. Without this, a relay that turns two requests around could part two friends for good. If both ask at once, the giver of the meeting goes first. If ANSWER is lost, ask again. If the giver refuses because its own request is open, the giver asks again.
+**Order.** Asking again throws the older private key away. So a request is only answered if its letter number is higher than that of every request answered before in this epoch, and that number is in the save. Without this, a relay that turns two requests around could part two friends for good. If both ask at once, the giver of the meeting goes first. If ANSWER is lost, ask again. If the giver refuses because its own request is open, the giver asks again. If the asker's save went back, its new requests can carry old numbers and be refused a few times. One letter from the friend moves the numbers on, and then asking works.
 
 Two things are lost on the way, and only these:
 
@@ -290,8 +292,18 @@ Packets need no secret. A play parcel is a turn number (2) and the move. The tur
 Good random numbers are the hard part, and nobody has measured ours.
 
 - Only the player's own timing counts, at most 1 bit for each key press. **That 1 bit is unmeasured.** It is a judgement, and could be too high on some machine or for some player.
-- Native code must read a fast timer in a free-running loop that waits for the key. Reading key and timer once a frame gives only the number of frames, and someone can guess that. Most of such presses do not count, but those that do are worth less than they seem.
-- A press counts only if it comes 3 frames or more after the last one, and its gap is new. New means 16 ticks or more away from each of the 16 gaps before it, and the same for how much the gap changed. That finds autofire, steady drift, and patterns that repeat within 16 presses. It does not find a machine that was built to look like a player. Everything else is mixed in and counts for nothing.
+- Native code must read a fast timer in a free-running loop that waits for the key. Reading key and timer once a frame gives only the number of frames, and someone can guess that. The count does not protect against this. With such a timer and presses 4 to 40 frames apart, about half still counted, and a key came after 787 presses.
+- The timer should run at about **250 kHz or faster**, and wrap at 16 bits or more. Slower ones need more presses for a key, because more gaps look alike. These numbers come from simulated players, not from people or machines:
+
+  | Timer | Presses until a key |
+  | --- | ---: |
+  | 1 MHz | 386 to 394 |
+  | 262 kHz | 393 to 430 |
+  | 60 kHz | 411 to 595 |
+  | 16 kHz, like the Game Boy's divider | 491 to 1,494 |
+
+  On the Game Boy use the timer `TIMA` at its fastest, 262,144 Hz, and count its overflows for the high byte. Do not use the divider `DIV`.
+- A press counts only if it comes 3 frames or more after the last one, and its gap is new. New means 16 ticks or more away from each of the 16 gaps before it, and the same for how much the gap changed. That finds autofire, steady drift, and patterns that repeat within 16 presses. It does not find more than that. A fixed pattern of 40 gaps gave a key after 385 presses, and gaps that grow as n squared gave one after 389, if they grow fast enough (8 ticks times n squared does, 1 tick does not). There is no chance in either. Everything else is mixed in and counts for nothing.
 - A secret or a private key needs **384** counted presses, 1.5 times 256. A letter needs **64** since power-on.
 - Random bytes from an adapter are mixed in and never counted, since the adapter knows them.
 - A seed can be kept in the save. It is replaced, and read back, before it is used. It is never counted.
