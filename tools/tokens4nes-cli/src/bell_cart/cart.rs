@@ -146,15 +146,6 @@ pub fn build(out: &Path) -> Result<PathBuf, String> {
         pal.extend(s.pal.as_flattened());
         let _ = writeln!(inc, "SC_{} = {i}", s.name);
     }
-    // The same pictures in another light.
-    for (name, of, colors) in scenes::by_day() {
-        let i = scenes::all().iter().position(|s| s.name == of).ok_or_else(|| format!("no picture {of}"))?;
-        let _ = writeln!(inc, "SC_{name} = {}", bank.len());
-        for list in [&mut bank, &mut lo, &mut hi, &mut water, &mut lines] {
-            list.push(list[i]);
-        }
-        pal.extend(colors.as_flattened());
-    }
     for (label, data) in [("scene_bank", &bank), ("scene_lo", &lo), ("scene_hi", &hi), ("scene_water", &water), ("scene_lines", &lines), ("scene_pal", &pal)] {
         bytes(&mut inc, label, data);
     }

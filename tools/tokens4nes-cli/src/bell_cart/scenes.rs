@@ -727,15 +727,6 @@ pub fn stone_face() -> Scene {
     Scene { name: "STONE", pal, top: c, under: None }
 }
 
-/// Pictures the endings show after dark has gone: name, picture, and the
-/// colors of that hour.
-pub fn by_day() -> [(&'static str, &'static str, [[u8; 4]; 4]); 2] {
-    [
-        ("DAWN", "SLUICE", [[0x0F, 0x15, 0x26, 0x37], WOOD, [0x0F, 0x1C, 0x2C, 0x36], LAMP]),
-        ("DAY", "SQUARE", [[0x0F, 0x11, 0x21, 0x30], [0x0F, 0x07, 0x17, 0x37], SLATE, LAMP]),
-    ]
-}
-
 pub fn all() -> Vec<Scene> {
     vec![title(), shore(), square(), hall(), belfry(), stove(), yard(), sluice(), street(), stone_face()]
 }

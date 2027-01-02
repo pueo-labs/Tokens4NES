@@ -669,7 +669,7 @@ finish:
     lda ending
     cmp #6
     bne @stone
-    ldx #SC_DAWN
+    ldx #SC_SLUICE
     jsr end_cut
     ldx #LN_END6A
     jsr f_say_line
@@ -1001,7 +1001,7 @@ str_one:        .byte "RECORD", 0
 str_six:        .byte "THE SIX RECORDS", 0
 str_byline:     .byte "   TOKENS4     RECORDS ", 0
 str_of6:        .byte " OF 6", 0
-end_scene:      .byte SC_HALL, SC_SHORE, SC_SQUARE, SC_DAY, SC_SQUARE, SC_HALL
+end_scene:      .byte SC_HALL, SC_SHORE, SC_SQUARE, SC_SQUARE, SC_SQUARE, SC_HALL
 end_song:       .byte 3, 3, 3, 1, 4, 4
 end_bit:        .byte 1, 2, 4, 8, 16, 32
 ; WRITE, in the HALL. Night::write in sim.rs is the same code.

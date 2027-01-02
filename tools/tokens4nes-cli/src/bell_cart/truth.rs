@@ -606,7 +606,7 @@ const CLAIMS: &[(&str, Test)] = &[
         at(n, "HALL") && super::search::NEEDS.iter().all(|f| n.is(f)) && n.is("WITNESS")
     }),
     ("By noon there is a STREET", |_, n| n.ending == 6),
-    ("At dawn SABLE puts", |_, n| n.ending == 6),
+    ("Before it is light SABLE puts", |_, n| n.ending == 6),
     ("and nobody follows her", |_, n| n.ending == 6 && !n.is("MENDED")),
     ("and then beside her", |_, n| n.ending == 6 && n.is("MENDED")),
     ("ORIN stands on the baker", |_, n| {
