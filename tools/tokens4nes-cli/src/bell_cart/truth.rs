@@ -329,9 +329,7 @@ const CLAIMS: &[(&str, Test)] = &[
     ("All but SABLE, who", |_, n| {
         n.where_is(S) != place("SQUARE")
     }),
-    ("All but EDDA, who", |_, n| {
-        n.where_is(E) != place("STOVE")
-    }),
+    ("All but EDDA, who", |_, n| n.where_is(E) != place("STOVE")),
     ("You have ORIN's account of the BELL", |_, n| {
         n.is("SAYSRANG") && !n.is("SAYSSTOP")
     }),
@@ -546,11 +544,7 @@ const CLAIMS: &[(&str, Test)] = &[
     }),
     ("It is all on paper. Would", |_, n| !n.is("WITNESS")),
     ("You have a NAME, a reason and a witness", |_, n| {
-        n.is("TRUENAME")
-            && n.is("EARLY")
-            && n.is("WITNESS")
-            && n.is("LAMP")
-            && n.is("ALOUD")
+        n.is("TRUENAME") && n.is("EARLY") && n.is("WITNESS") && n.is("LAMP") && n.is("ALOUD")
     }),
     ("in the SLUICE now, while SABLE", |_, n| {
         n.where_is(S) == place("STOVE")
@@ -574,9 +568,7 @@ const CLAIMS: &[(&str, Test)] = &[
         n.ending == 5 && at(n, "HALL") && n.is("TRUENAME")
     }),
     ("You write it all", |_, n| {
-        at(n, "HALL")
-            && super::search::NEEDS.iter().all(|f| n.is(f))
-            && n.is("WITNESS")
+        at(n, "HALL") && super::search::NEEDS.iter().all(|f| n.is(f)) && n.is("WITNESS")
     }),
     ("By noon there is a STREET", |_, n| n.ending == 6),
     ("EDDA holds out the ROPE", |_, n| n.ending == 6),
@@ -716,7 +708,7 @@ const STANDING: &[&str] = &[
     "People talk about the SHORE, and about", "Everybody in the YARD has a NAME", "It is the one with no NAME on it", "THINK of the LOG and the MINUTES",
     "RING three and one in the BELFRY", "hold the page to the LIGHT: LOOK", "RING supper, two and two, in the BELFRY", "Even SABLE has to eat", "Her hut at the SLUICE is empty at supper",
     "When did the last people get out", "There is a time on it", "THINK of the LOG and the PICTURE", "ASK MAREN or SABLE about the HOUR, or", "Go to the HALL and WRITE", "The TARN is open. Go down",
-    "The record is written in the HALL", "Two accounts of what?", "SABLE comes to the HALL before midnight", "Who keeps the names", "SABLE shows the LOG to people she knows", "THINK of the STONE and the REGISTER", "Be on the SHORE when the clock strikes",
+    "The record is written in the HALL", "Two accounts of what?", "SABLE comes to the HALL after eleven", "Who keeps the names", "SABLE shows the LOG to people she knows", "THINK of the STONE and the REGISTER", "Be on the SHORE when the clock strikes",
 ];
 
 /// Outside the walk: pages out of the story, read by hand.
@@ -797,7 +789,11 @@ const PROOF: &[(&str, &[&[&str]])] = &[
     ),
     (
         "EARLY",
-        &[&["an hour early"], &["eight", "nine", "an hour"], &["eight? they told me nine"]],
+        &[
+            &["an hour early"],
+            &["eight", "nine", "an hour"],
+            &["eight? they told me nine"],
+        ],
     ),
     ("HANDS", &[&["maren", "edda ties"], &["m:", "edda ties"]]),
     ("CONFESS", &[&["m:", "i held the lamp"]]),
@@ -1034,7 +1030,9 @@ pub fn lint(c: &Case) -> Result<(), String> {
     // Whoever is told to ask about a thing finds its word in the list, because
     // a word is learned from the page that names it.
     for t in &texts {
-        let Some(i) = t.find("about it") else { continue };
+        let Some(i) = t.find("about it") else {
+            continue;
+        };
         let Some(who) = story::PEOPLE
             .iter()
             .position(|p| t[..i].ends_with(&format!("ASK {p} ")))

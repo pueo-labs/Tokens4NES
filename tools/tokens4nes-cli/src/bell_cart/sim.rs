@@ -368,8 +368,7 @@ impl Night {
         // The bell brought these people here, or the town has been up all night
         // for it, and one of those who knows is among them.
         let rung = self.is("SPENT") || PEALS[..3].iter().any(|p| self.is(p.live));
-        let crowd =
-            (0..4).filter(|w| self.here(*w)).count() > 1 && (self.here(0) || self.here(2));
+        let crowd = (0..4).filter(|w| self.here(*w)).count() > 1 && (self.here(0) || self.here(2));
         self.put("CROWD", rung && crowd);
     }
     fn minds(&mut self, c: &Case, events: &mut Vec<&'static str>) {
@@ -798,14 +797,12 @@ impl Night {
                 }
             }
             n if n == noun("NOBODY") => 2,
-            n if n == noun("BOTH") => {
-                match (self.is("SAYSRANG"), self.is("SAYSSTOP")) {
-                    (true, true) => 4,
-                    (true, false) => return self.show(c, out, "WANT_MAREN"),
-                    (false, true) => return self.show(c, out, "WANT_ORIN"),
-                    _ => return self.show(c, out, "WRITE_BOTH"),
-                }
-            }
+            n if n == noun("BOTH") => match (self.is("SAYSRANG"), self.is("SAYSSTOP")) {
+                (true, true) => 4,
+                (true, false) => return self.show(c, out, "WANT_MAREN"),
+                (false, true) => return self.show(c, out, "WANT_ORIN"),
+                _ => return self.show(c, out, "WRITE_BOTH"),
+            },
             _ => return self.show(c, out, "WRITE_WHO"),
         };
         self.show(c, out, "SURE");

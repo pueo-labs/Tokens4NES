@@ -46,7 +46,7 @@ The picture cuts to the place you called and people walk in. That leaves other p
 
 ## Design
 
-- **The case.** Seven places, four people, 37 nouns, 27 facts, 440 authored rules, 266 dictionary words. The best ending needs her name, the early hour, a witness, the light under the water, and one of those who know saying it where others can hear. Each can be reached in several ways, so no single missed hour ends a night. Edda gives the name only for something you worked out.
+- **The case.** Seven places, four people, 37 nouns, 27 facts, 448 authored rules, 266 dictionary words. The best ending needs her name, the early hour, a witness, the light under the water, and one of those who know saying it where others can hear. Each can be reached in several ways, so no single missed hour ends a night. Edda gives the name only for something you worked out.
 - **The bell decides the best ending.** What people own to alone with a clerk, they can take back in the morning, and the town says so. The best record therefore needs company that your bell brought: supper at the STOVE, the call in the SQUARE, the flood in the YARD, or Edda in the belfry after three and one. Once your arms are spent, people who are still up at the HALL late will do. The search finds no way to it without a ring. Every other ending can be had without one.
 - **The book says what is missing.** An hour that you have read or heard counts, from whatever page it came, whether or not you laid it beside the other. A refusal names the one thing that is not there: a source for the name, one hour, the other hour, a witness, company, or the light.
 - **Combining.** THINK joins two clues; ASK can hold two words and people answer the pair. Eight in the gate log and nine in the minutes are only numbers until you put them together.
@@ -120,8 +120,8 @@ Nothing else may write to the PPU outside the NMI, so a long turn cannot tear th
 | Part | Bytes |
 | --- | --- |
 | Ten pictures and two water pictures | about 52,000 in banks 0 to 3 |
-| Rules, dictionary, habits | about 13,300 in bank 4 |
-| All text | about 39,300 in banks 5, 6 and 8 |
+| Rules, dictionary, habits | about 13,600 in bank 4 |
+| All text | about 39,800 in banks 5, 6 and 8 |
 | Title, notebook, rope, letter board, the book, endings | about 11,000 in bank 7, and again in bank 23 |
 | Program, sound, score, tables | about 16,300 of 16,378 in the fixed bank |
 | Score | six songs, about 2,900 |

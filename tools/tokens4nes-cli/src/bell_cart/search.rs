@@ -335,7 +335,7 @@ pub const FOLLOW: &[(&str, &[&str], &str)] = &[
     ("THINK of the STONE and the REGISTER", &["THINK STONE REGISTER"], "THELINE"),
     ("ASK MAREN or SABLE about the HOUR now, while", &["ASK MAREN HOUR", "ASK SABLE HOUR"], "ALOUD"),
     ("Bring them in to supper: RING two and two", &["GO BELFRY", "RING 1", "GO STOVE", "ASK MAREN HOUR", "ASK SABLE HOUR"], "ALOUD"),
-    ("SABLE comes to the HALL before midnight", &["GO HALL", "MEET", "ASK SABLE HOUR", "ASK MAREN HOUR"], "ALOUD"),
+    ("SABLE comes to the HALL after eleven", &["GO HALL", "MEET", "ASK SABLE HOUR", "ASK MAREN HOUR"], "ALOUD"),
     ("EDDA knows. Her home", &["FIND EDDA", "ASK EDDA NAME"], "TRUENAME"),
     ("THINK of the LOG and the MINUTES", &["THINK LOG MINUTES"], "EARLY"),
     ("hold the page to the LIGHT", &["GO HALL", "LOOK LIGHT"], "EARLY"),
