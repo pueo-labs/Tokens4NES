@@ -352,9 +352,9 @@ fn tables_for_story(banks: &mut Banks) -> Result<String, String> {
 
     for (k, v) in [
         ("SAY_CARE", story::SAY_CARE), ("SAY_REAL", story::SAY_REAL), ("SAY_SORRY", story::SAY_SORRY), ("SAY_LOVE", story::SAY_LOVE), ("SAY_CLOCK", story::SAY_CLOCK),
-        ("SAY_BOTH", story::SAY_BOTH), ("SAY_HELP", story::SAY_HELP), ("SAY_LOOK", story::SAY_LOOK), ("SAY_FADE", story::SAY_FADE),
+        ("SAY_BOTH", story::SAY_BOTH), ("SAY_HELP", story::SAY_HELP), ("SAY_LOOK", story::SAY_LOOK), ("SAY_FADE", story::SAY_FADE), ("SAY_QUIET", story::SAY_QUIET), ("SAY_GREET", story::SAY_GREET), ("SAY_WHO", story::SAY_WHO),
         ("W_WRITER", story::W_WRITER), ("W_REAL", story::W_REAL), ("W_VERB", story::W_VERB), ("W_SAFE", story::W_SAFE), ("W_NOUN", story::W_NOUN),
-        ("W_STONE", story::W_STONE), ("W_DARK", story::W_DARK),
+        ("W_TALK", story::W_TALK), ("W_DARK", story::W_DARK), ("W_KIN", story::W_KIN), ("S_KEEP", story::S_KEEP), ("S_WITH", story::S_WITH), ("S_HER", story::S_HER),
     ] {
         def(k.into(), v.into());
     }
@@ -419,6 +419,13 @@ fn tables_for_story(banks: &mut Banks) -> Result<String, String> {
         table.push(w.len() as u8);
         table.extend(w.bytes());
         table.push(*id);
+    }
+    table.push(0);
+    at.insert("english", 0x8000 + table.len());
+    for w in story::ENGLISH {
+        table.push(w.len() as u8);
+        table.extend(w.bytes());
+        table.push(0);
     }
     table.push(0);
     // Two aligned pages for the save check.
@@ -512,6 +519,9 @@ fn far_tables(bell: &[u8]) -> Result<String, String> {
         out
     };
     bytes(&mut inc, "care_words", &table(&story::CARE_WORDS.iter().map(|w| (*w, None)).collect::<Vec<_>>()));
+    bytes(&mut inc, "care_stone", &table(&story::CARE_STONE.iter().map(|w| (*w, None)).collect::<Vec<_>>()));
+    bytes(&mut inc, "kept_lines", &table(&story::KEPT.iter().map(|w| (*w, Some(0))).collect::<Vec<_>>()));
+    bytes(&mut inc, "stone_words", &table(&story::STONE_WORDS.iter().flat_map(|c| c.1.iter().map(|w| (*w, Some(c.0)))).collect::<Vec<_>>()));
     bytes(&mut inc, "plain_lines", &table(&story::PLAIN.iter().map(|p| (p.0, Some(p.1))).collect::<Vec<_>>()));
     bytes(&mut inc, "writer_words", &table(&story::WRITER_WORDS.iter().flat_map(|c| c.1.iter().map(|w| (*w, Some(c.0)))).collect::<Vec<_>>()));
     if let Some(f) = story::FACTS.iter().find(|f| f.1.len() > 28) {

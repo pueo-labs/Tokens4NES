@@ -166,12 +166,11 @@ kb_said    = $BD    ; redraws until the help line is put back over a message
 kb_warn    = $B8    ; 1 after START on an empty stone
 
 ; --- zero page, reading a typed line ---
-care_or    = $C0    ; every class met, and the classes every word has
-care_all   = $C1
-rest_or    = $C2    ; the same from the third word on
-rest_all   = $C3
-care_1     = $C4    ; classes of the first two words, and where they start
-care_s     = $C6
+care_or    = $C0    ; every class met
+care_all   = $C1    ; 0 once a word was met that may not stand
+care_mask  = $C2    ; the kinds of word that may stand
+care_n     = $C3    ; entries read since the last frame
+care_1     = $C4    ; class of the first word
 mean_id    = $C8    ; the word that may have been meant, 0 for none
 mean_at    = $C9
 mean_n     = $CA

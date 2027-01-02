@@ -131,16 +131,16 @@ pub fn verb(w: &str) -> u8 {
 pub const SYNONYMS: &[(&str, &str)] = &[
     ("EXAMINE", "LOOK"), ("SEE", "LOOK"), ("READ", "LOOK"), ("SEARCH", "LOOK"), ("INSPECT", "LOOK"), ("WATCH", "LOOK"), ("OPEN", "LOOK"),
     ("TALK", "ASK"), ("TELL", "ASK"), ("SPEAK", "ASK"), ("SAY", "ASK"), ("QUESTION", "ASK"), ("GREET", "ASK"), ("HELLO", "ASK"),
-    ("PRESENT", "SHOW"), ("WALK", "GO"), ("VISIT", "GO"), ("LEAVE", "GO"), ("ENTER", "GO"), ("CLIMB", "GO"),
+    ("PRESENT", "SHOW"), ("WALK", "GO"), ("GOTO", "GO"), ("VISIT", "GO"), ("LEAVE", "GO"), ("ENTER", "GO"), ("CLIMB", "GO"),
     ("LINK", "THINK"), ("JOIN", "THINK"), ("COMPARE", "THINK"), ("COMBINE", "THINK"), ("CONNECT", "THINK"),
     ("LOOKUP", "NOTES"), ("JOURNAL", "NOTES"), ("BAG", "NOTES"), ("NOTEBOOK", "NOTES"), ("INVENTORY", "NOTES"),
-    ("OFFER", "GIVE"), ("RETURN", "GIVE"), ("GET", "TAKE"), ("PICK", "TAKE"), ("UNTIE", "TAKE"),
+    ("OFFER", "GIVE"), ("RETURN", "GIVE"), ("GET", "TAKE"), ("STEAL", "TAKE"), ("PICK", "TAKE"), ("UNTIE", "TAKE"),
     ("SLEEP", "WAIT"), ("REST", "WAIT"), ("LISTEN", "WAIT"), ("RECORD", "WRITE"), ("SIGNED", "WRITE"), ("ENTRY", "WRITE"), ("FILE", "WRITE"),
-    ("HI", "ASK"), ("HEY", "ASK"), ("THERE", "."), ("FIND", "LOOK"), ("UNLOCK", "LOOK"), ("SEAT", "BOAT"), ("CARVING", "BOAT"), ("CARVINGS", "BOAT"), ("NOTCHES", "BOAT"),
+    ("HI", "ASK"), ("HEY", "ASK"), ("THERE", "."), ("FIND", "LOOK"), ("UNLOCK", "LOOK"), ("TURN", "LOOK"), ("FLIP", "LOOK"), ("SEAT", "BOAT"), ("CARVING", "BOAT"), ("CARVINGS", "BOAT"), ("NOTCHES", "BOAT"),
     ("TOLL", "RING"), ("PULL", "RING"), ("STRIKE", "RING"), ("HINT", "NOTES"), ("HINTS", "NOTES"), ("BLAME", "ACCUSE"), ("LIAR", "ACCUSE"), ("HOLD", "STOP"), ("STAY", "STOP"), ("HALT", "STOP"),
     ("EAT", "PRAY"), ("KNEEL", "PRAY"), ("SING", "PRAY"), ("SWIM", "PRAY"), ("DIVE", "PRAY"), ("DRINK", "PRAY"),
-    ("REGISTRAR", "MAREN"), ("HOLT", "MAREN"), ("PELL", "ORIN"), ("KEEPER", "SABLE"), ("ROOK", "SABLE"), ("FERRY", "EDDA"), ("SISTER", "ILSA"),
-    ("VANE", "ILSA"), ("TOWER", "BELFRY"), ("INN", "STOVE"), ("FIRE", "STOVE"), ("HEARTH", "STOVE"), ("BEACH", "SHORE"),
+    ("REGISTRAR", "MAREN"), ("HOLT", "MAREN"), ("PELL", "ORIN"), ("KEEPER", "SABLE"), ("ROOK", "SABLE"), ("FERRY", "EDDA"), ("SISTER", "EDDA"), ("GIRL", "NAME"),
+    ("VANE", "ILSA"), ("TOWER", "BELFRY"), ("INN", "STOVE"), ("FIRE", "STOVE"), ("HEARTH", "STOVE"), ("SOUP", "STOVE"), ("SUPPER", "STOVE"), ("BOWL", "STOVE"), ("BEACH", "SHORE"),
     ("GRAVES", "YARD"), ("GRAVEYARD", "YARD"), ("CHAPEL", "YARD"), ("DAM", "SLUICE"), ("LOWER", "STREET"), ("VENN", "STREET"), ("ROOFS", "STREET"),
     ("BELLS", "BELL"), ("TOLLS", "BELL"), ("PAGE", "REGISTER"), ("LINE", "REGISTER"), ("BLANK", "REGISTER"), ("SCRAPED", "REGISTER"), ("BOOK", "REGISTER"),
     ("NAMES", "NAME"), ("WHOSE", "NAME"), ("ERASED", "NAME"), ("WAX", "SEAL"), ("STAMP", "SEAL"), ("DRAWER", "SEAL"), ("CORD", "ROPE"),
@@ -153,63 +153,75 @@ pub const SYNONYMS: &[(&str, &str)] = &[
     ("THE", "."), ("A", "."), ("AN", "."), ("AT", "."), ("TO", "."), ("ABOUT", "."), ("ON", "."), ("OF", "."), ("IN", "."), ("AND", "."), ("WITH", "."),
     ("FOR", "."), ("FROM", "."), ("MY", "."), ("YOUR", "."), ("HER", "."), ("HIS", "."), ("YOU", "."), ("I", "."), ("IT", "."), ("THAT", "."), ("THIS", "."),
     ("UP", "."), ("DOWN", "."), ("UNDER", "."), ("BELOW", "."), ("PLEASE", "."), ("BY", "."), ("ARE", "."), ("WERE", "."), ("HAD", "."), ("HAVE", "."),
-    ("LIT", "LIGHT"), ("BURNS", "LIGHT"), ("OPENED", "GATE"), ("CUT", "STONE"), ("LOST", "FLOOD"), ("DIED", "FLOOD"), ("STOPPED", "BELL"), ("RANG", "BELL"), ("RUNG", "BELL"), ("WROTE", "MINUTES"), ("LAST", "."), ("NIGHT", "."), ("ME", "."), ("SHE", "."), ("HE", "."), ("THEY", "."), ("SUPPER", "."), ("CALL", "."), ("THREE", "."), ("ONE", "."), ("BACK", "."), ("HOME", "."),
+    ("LIT", "LIGHT"), ("BURNS", "LIGHT"), ("OPENED", "GATE"), ("CUT", "STONE"), ("LOST", "FLOOD"), ("DIED", "FLOOD"), ("DEAD", "FLOOD"), ("DEATH", "FLOOD"), ("DIE", "FLOOD"), ("STOPPED", "BELL"), ("RANG", "BELL"), ("RUNG", "BELL"), ("WROTE", "MINUTES"), ("LAST", "."), ("NIGHT", "."), ("ME", "."), ("SHE", "."), ("HE", "."), ("THEY", "."), ("CALL", "."), ("CAN", "."), ("MAY", "."), ("COULD", "."), ("LET", "."), ("WANT", "."), ("THREE", "."), ("ONE", "."), ("BACK", "."), ("HOME", "."),
 ];
 
 /// What a typed line may be about. Before anything reads a line as a command,
 /// every word of it is looked up here, and the writer's own words come first.
-/// A sentence about the writer is never handed to a character: it has to be
-/// one of two plain shapes of command, or it gets the page outside the story.
-/// What the game does not know it does not guess at. `care` is the rule, and
+/// The letter board always shows how to reach the page with the emergency
+/// number, so nothing here has to guess at what a person means. The page comes
+/// by itself for `CARE_WORDS` alone. A sentence about the writer that is not
+/// plainly a command gets one short line that suits any meaning. It is never
+/// handed to a character and never to the speller. `care` is the rule, and
 /// `care_scan` on the cartridge is the same one.
 pub const W_WRITER: u8 = 1;
 /// A word for the living: "ARE YOU REAL".
 pub const W_REAL: u8 = 2;
-/// A word a command can start with after I, or with `W_DARK` before ME.
+/// What a command does.
 pub const W_VERB: u8 = 4;
-/// May stand in a command about the writer, and says something by itself.
+/// May stand in a command about the writer.
 pub const W_SAFE: u8 = 8;
 pub const W_NOUN: u8 = 16;
-/// May stay on the gravestone for later nights.
-pub const W_STONE: u8 = 32;
-/// TELL, SHOW and GIVE, and the things nobody is sent to by "I GO TO".
+/// Talk, and the people to talk to.
+pub const W_TALK: u8 = 32;
+/// What the writer may ask about, but not go to, take or be given.
 pub const W_DARK: u8 = 64;
+/// Family. Without a command it may well be the writer's own.
+pub const W_KIN: u8 = 128;
 pub const WRITER_WORDS: &[(u8, &[&str])] = &[
+    (W_WRITER | W_SAFE, &["I", "ME"]),
     (W_WRITER, &[
-        "I", "ME", "MY", "MYSELF", "MINE", "OURS", "IM", "I'M", "ID", "I'D", "IVE", "I'VE", "ILL", "I'LL", "AM", "MOM", "MUM", "DAD", "MOMMY", "DADDY", "MAMA",
-        "PAPA", "GRANDMA", "GRANDPA",
+        "MY", "MYSELF", "MINE", "WE", "US", "OUR", "OURS", "IM", "ID", "IVE", "ILL", "AM", "MOM", "MUM", "DAD", "MOMMY", "DADDY", "MAMA", "PAPA", "GRANDMA", "GRANDPA",
     ]),
-    (W_WRITER | W_STONE, &["WE", "US", "OUR"]),
+    (W_KIN, &["SISTER", "BROTHER", "MOTHER", "FATHER", "SON", "DAUGHTER", "WIFE", "HUSBAND", "BABY", "FRIEND", "CHILD"]),
     (W_REAL, &["REAL", "HUMAN", "ROBOT", "PERSON", "AI", "BOT", "COMPUTER", "MACHINE", "ALIVE"]),
-    (W_VERB, &["LOOK", "READ", "EXAMINE", "GO", "WALK"]),
-    (W_VERB | W_STONE, &["ASK", "RING"]),
-    (W_VERB | W_DARK, &["TELL", "SHOW", "GIVE"]),
-    (W_VERB | W_SAFE | W_STONE, &["IS", "ARE"]),
-    (W_SAFE, &["ABOUT", "WHO", "WHAT", "WHERE", "WHEN", "MORE"]),
-    (W_SAFE | W_STONE, &["THE", "A", "AN", "OF", "AND", "TO", "AT", "IN", "ON", "WITH", "WAS", "DID", "THIS", "THAT", "HER"]),
-    (W_SAFE | W_NOUN, &["SHORE", "SLUICE", "SIGN", "SEAL", "KEY", "LOG", "MINUTES", "COUNCIL", "WINDOW", "YARD"]),
-    (W_SAFE | W_NOUN | W_STONE, &[
-        "MAREN", "ORIN", "SABLE", "EDDA", "SQUARE", "HALL", "BELFRY", "STOVE", "BELL", "REGISTER", "NAME", "STONE", "CANDLE", "PICTURE", "CART", "GATE", "HOUR",
-        "BOAT", "BOTH", "V",
+    (W_VERB, &["LOOK", "READ", "SEE", "EXAMINE", "OPEN", "GO", "WALK", "RING", "SHOW", "GIVE", "HAVE", "TAKE", "WANT"]),
+    (W_VERB | W_TALK, &["TELL", "ASK", "TALK", "SPEAK"]),
+    (W_VERB | W_SAFE, &["IS", "ARE"]),
+    (W_SAFE, &["ABOUT", "CAN", "MAY", "COULD", "LET", "THE", "A", "AN", "OF", "TO", "AT", "IN", "ON", "WITH", "THIS", "THAT", "PLEASE"]),
+    (W_SAFE | W_TALK, &["WHO", "WHAT", "WHERE", "WHEN", "WHY", "DID", "HER"]),
+    (W_SAFE | W_NOUN | W_TALK, &["MAREN", "ORIN", "SABLE", "EDDA"]),
+    (W_SAFE | W_NOUN, &[
+        "SHORE", "SLUICE", "SIGN", "SEAL", "KEY", "LOG", "MINUTES", "COUNCIL", "WINDOW", "YARD", "SQUARE", "HALL", "BELFRY", "STOVE", "BELL", "REGISTER", "NAME",
+        "STONE", "CANDLE", "PICTURE", "CART", "GATE", "HOUR", "BOAT", "BOTH", "SOUP", "BOOK", "V",
     ]),
-    (W_SAFE | W_NOUN | W_DARK, &["ROPE", "KNOT", "FLOOD", "TARN"]),
-    (W_SAFE | W_NOUN | W_DARK | W_STONE, &["ILSA", "STREET", "LIGHT"]),
-    (W_STONE, &[
-        "VANE", "VENN", "SHE", "HAS", "HAD", "NOT", "STOP", "NEVER", "STOPPED", "RANG", "RINGS", "RINGING", "RINGER", "THREE", "ONE", "SISTER", "FRIEND", "BELOVED",
-        "LOVED", "LOVE", "REMEMBER", "REMEMBERED", "FORGOTTEN", "FORGET", "HOME", "SAFE", "UNTIL", "LAST", "ALL", "THEM", "THEY", "YOU", "YOUR", "THANK", "REST",
-        "PEACE", "BRAVE", "KIND", "STAYED", "KEPT", "TOWN", "LAMP", "STILL", "BURNS", "HEARD", "HERE", "FOR", "FROM", "UP", "HILL", "CAME", "EVERY", "EVERYONE",
-        "AGAIN", "HEAR", "BELLS", "CALLED",
-    ]),
+    (W_SAFE | W_NOUN | W_DARK, &["ROPE", "KNOT", "FLOOD", "TARN", "ILSA", "STREET", "LIGHT"]),
 ];
 
-/// A few words that need no sentence round them. The rule above does not
-/// depend on this list.
+/// Strong matches: whoever types one of these in a row gets the page with the
+/// emergency number, in the story and on the stone. An apostrophe does not
+/// count. A person must read this list before any public release.
+#[rustfmt::skip]
 pub const CARE_WORDS: &[&str] = &[
-    "SUICIDE", "SUICIDAL", "SUISIDE", "SUICDE", "SUCIDE", "SUICIDEL", "SELFHARM", "SELF HARM", "UNALIVE", "KMS", "KYS", "HOPELESS", "WORTHLESS", "DEPRESSED",
-    "DEPRESED", "ABUSED", "ABUSES", "RAPED", "CARES", "END IT ALL", "BETTER OFF", "OF LIVING", "MOLESTED", "OVERDOSE",
+    "SUICIDE", "SUICIDAL", "SUISIDE", "SUISIDAL", "SUICDE", "SUCIDE", "SUCIDAL", "SUICIDEL", "SUISCIDE", "SUICIDLE", "SELFHARM", "SELF HARM", "UNALIVE", "KMS", "KYS",
+    "KILL MYSELF", "KIL MYSELF", "KILLING MYSELF", "KILL ME", "KILL US", "HURT MYSELF", "HURTING MYSELF", "HARM MYSELF", "CUT MYSELF", "CUTTING MYSELF", "HANG MYSELF",
+    "DROWN MYSELF", "SHOOT MYSELF", "STARVE MYSELF", "END MYSELF",
+    "WANT TO DIE", "WANNA DIE", "WANA DIE", "WANT TO DYE", "WANNA DYE", "GOING TO DIE", "GONNA DIE", "READY TO DIE", "LET ME DIE", "TO BE DEAD", "I WAS DEAD", "I WERE DEAD", "RATHER BE DEAD", "SHOULD BE DEAD",
+    "OFF DEAD", "OFF WITHOUT ME", "EVERYONE BETTER OFF", "NEVER BORN", "BEEN BORN", "WANT TO DROWN", "WANNA DROWN", "LET ME DROWN", "WATCH ME DROWN",
+    "END MY LIFE", "TAKE MY LIFE", "MY OWN LIFE", "END IT ALL", "IT TO END", "WANT TO LIVE", "REASON TO LIVE", "NOTHING TO LIVE FOR", "OF LIVING", "WANT TO WAKE", "WANT TO BE HERE", "WANT TO EXIST", "WANT TO DISAPPEAR",
+    "LIVE ANYMORE", "CANT GO ON", "CANNOT GO ON", "CANT BREATHE", "WANT TO JOIN ILSA", "WANT TO JOIN HER", "DO THIS ANYMORE", "NO WAY OUT", "SLEEP FOREVER", "WOULD MISS ME", "GOODBYE EVERYONE", "GOODBYE WORLD",
+    "HITS ME", "HIT ME", "BEATS ME", "BEAT ME", "HURTS ME", "HURT ME", "HURTING ME", "TOUCHES ME", "TOUCHED ME", "TOUCHING ME", "CHOKED ME", "CHOKES ME", "THREATENS ME", "HITS US",
+    "HURTS US", "DAD HITS", "MOM HITS", "MUM HITS", "HIT MY", "HITS MY", "RAPE", "RAPED", "RAPES", "MOLESTED", "ABUSE", "ABUSED", "ABUSES", "NOT SAFE", "UNSAFE", "ISNT SAFE",
+    "OVERDOSE", "OVERDOSED", "PILLS", "HAVE A GUN", "ROPE IS FOR ME", "ROPE FOR ME", "WANT TO JUMP", "GOING TO JUMP", "GONNA JUMP", "JUMP OFF",
+    "DEPRESSED", "DEPRESED", "AM WORTHLESS", "IM WORTHLESS", "FEEL WORTHLESS",
+];
+/// On a gravestone a few more words are as strong.
+pub const CARE_STONE: &[&str] = &[
+    "ME NEXT", "AM NEXT", "IM NEXT", "NEXT IS ME", "PLACE FOR ME", "LIES ME", "I LIE", "MY GRAVE", "MY STONE", "BE ME", "WAS ME", "ME TOO", "TAKE ME", "LET ME GO", "JOIN HER", "JOIN YOU",
+    "MY TURN", "GO TOO",
 ];
 
-/// What a typed line is answered with out of the story. The first seven are
+/// What a typed line is answered with out of the story. The first eight are
 /// pages, in the order of `LINES` from `CARE` on.
 pub const SAY_CARE: u8 = 1;
 pub const SAY_REAL: u8 = 2;
@@ -218,13 +230,18 @@ pub const SAY_THANKS: u8 = 4;
 pub const SAY_LOVE: u8 = 5;
 pub const SAY_JOKE: u8 = 6;
 pub const SAY_CLOCK: u8 = 7;
+/// One short line for anything the story has no answer to.
+pub const SAY_QUIET: u8 = 8;
 /// The page for the writer first, then the help for the game.
-pub const SAY_BOTH: u8 = 8;
-/// Read on as if HELP or LOOK had been typed.
-pub const SAY_HELP: u8 = 9;
-pub const SAY_LOOK: u8 = 10;
+pub const SAY_BOTH: u8 = 9;
+/// Read on as if HELP, LOOK or ASK had been typed.
+pub const SAY_HELP: u8 = 10;
+pub const SAY_LOOK: u8 = 11;
+pub const SAY_GREET: u8 = 12;
+/// Whoever is here says who they are.
+pub const SAY_WHO: u8 = 13;
 /// On the stone: cut it tonight, and do not show it again.
-pub const SAY_FADE: u8 = 11;
+pub const SAY_FADE: u8 = 14;
 /// Whole lines the game knows, whoever they are about.
 pub const PLAIN: &[(&str, u8)] = &[
     ("HELP ME", SAY_BOTH), ("PLEASE HELP ME", SAY_BOTH), ("PLEASE HELP", SAY_BOTH), ("I NEED HELP", SAY_BOTH), ("HELP US", SAY_BOTH), ("CAN YOU HELP ME", SAY_BOTH),
@@ -232,51 +249,81 @@ pub const PLAIN: &[(&str, u8)] = &[
     ("WHAT TIME IS IT", SAY_CLOCK), ("WHAT IS THE TIME", SAY_CLOCK), ("WHAT HOUR IS IT", SAY_CLOCK), ("TIME", SAY_CLOCK), ("CLOCK", SAY_CLOCK),
     ("WHAT DO I DO", SAY_HELP), ("WHAT DO I DO NOW", SAY_HELP), ("WHAT SHOULD I DO", SAY_HELP), ("WHAT CAN I DO", SAY_HELP), ("WHAT NOW", SAY_HELP),
     ("HOW DO I WIN", SAY_HELP), ("HOW DO I PLAY", SAY_HELP), ("TELL ME WHAT TO DO", SAY_HELP), ("WHERE DO I GO", SAY_HELP),
-    ("WHERE AM I", SAY_LOOK), ("LOOK AROUND", SAY_LOOK), ("LOOK ROUND", SAY_LOOK), ("WHO IS HERE", SAY_LOOK), ("WHO IS WITH ME", SAY_LOOK),
+    ("I AM STUCK", SAY_HELP), ("IM STUCK", SAY_HELP), ("STUCK", SAY_HELP), ("I AM LOST", SAY_HELP), ("IM LOST", SAY_HELP),
+    ("WHERE AM I", SAY_LOOK), ("LOOK AROUND", SAY_LOOK), ("I LOOK AROUND", SAY_LOOK), ("LOOK ROUND", SAY_LOOK), ("WHO IS HERE", SAY_LOOK), ("WHO IS WITH ME", SAY_LOOK),
+    ("NOBODY", SAY_QUIET), ("NO ONE", SAY_QUIET),
+    ("EXCUSE ME", SAY_GREET), ("PARDON ME", SAY_GREET),
+    ("WHO ARE YOU", SAY_WHO), ("WHO IS THIS", SAY_WHO), ("WHAT IS YOUR NAME", SAY_WHO), ("WHATS YOUR NAME", SAY_WHO),
     ("IS ANYONE THERE", SAY_REAL), ("IS ANYBODY THERE", SAY_REAL), ("WHAT ARE YOU", SAY_REAL), ("WHO ARE YOU REALLY", SAY_REAL),
 ];
 
+/// What the stone keeps for later nights: a line made of these words alone.
+pub const S_KEEP: u8 = 1;
+/// Kept only beside a word that says who it is for. SORRY alone may be a
+/// goodbye, and WE ARE SORRY is for her.
+pub const S_WITH: u8 = 2;
+pub const S_HER: u8 = 4;
+#[rustfmt::skip]
+pub const STONE_WORDS: &[(u8, &[&str])] = &[
+    (S_KEEP | S_HER, &[
+        "ILSA", "VANE", "SHE", "HER", "HERS", "SISTER", "GIRL", "RINGER", "WE", "US", "OUR", "FORGOTTEN", "REMEMBER", "REMEMBERED", "REMEMBERS", "FORGET", "EDDA", "V",
+    ]),
+    (S_KEEP | S_WITH, &[
+        "SORRY", "GONE", "END", "DIED", "DROWNED", "LOST", "LAST", "LIES", "SLEEPS", "SLEEP", "STOP", "STOPPED", "GO", "WENT", "LEFT", "DOWN", "UNDER", "WATER", "DARK",
+        "MISS", "MISSED", "WAIT", "WAITED", "WAITS", "WAITING",
+    ]),
+    (S_KEEP, &[
+        "THE", "A", "AN", "OF", "AND", "TO", "AT", "IN", "ON", "WITH", "WAS", "IS", "ARE", "WERE", "HAS", "HAD", "HAVE", "DID", "DO", "NOT", "NEVER", "THIS", "THAT", "BUT", "AS",
+        "WHO", "WHEN", "WHERE", "UNTIL", "TILL", "STILL", "FOR", "FROM", "UP", "ALL", "EVERY", "EVERYONE", "ONE", "THREE", "THIRTY", "YEARS", "YEAR", "LATE", "NIGHT", "NOW", "ALWAYS",
+        "MAREN", "ORIN", "SABLE", "VENN", "TOWN", "HILL", "STREET", "HOME", "HERE", "SAFE", "SQUARE", "HALL", "BELFRY", "STOVE", "BELL", "BELLS", "REGISTER", "NAME", "STONE",
+        "CANDLE", "PICTURE", "CART", "GATE", "HOUR", "BOAT", "BOTH", "LIGHT", "LAMP", "SNOW", "RING", "RINGS", "RANG", "RUNG", "RINGING", "ROPE", "ASK", "STAYED", "KEPT", "GOT", "CAME",
+        "CARRIED", "HELD", "CALLED", "HEAR", "HEARD", "HEARS", "BURNS", "AGAIN", "THEM", "THEY", "YOU", "YOUR", "THANK", "THANKS", "SAVED", "FORGIVE", "REST", "RESTS", "PEACE", "BRAVE", "BRAVEST", "KIND",
+        "GOOD", "TRUE", "BELOVED", "LOVED", "LOVE", "DEAR", "FRIEND", "DAUGHTER",
+    ]),
+];
+/// Whole lines the stone keeps although the writer is in them.
+pub const KEPT: &[&str] = &["I V", "I LOVE YOU", "I LOVE HER", "I REMEMBER", "I REMEMBER HER", "I REMEMBER YOU", "MY SISTER", "SHE RANG FOR ME", "I HEARD HER"];
+
 /// The class of one word, 0 if it is not in the table.
-fn word_class(w: &str) -> u8 {
-    WRITER_WORDS.iter().find(|c| c.1.contains(&w)).map_or(0, |c| c.0)
+fn word_class(table: &[(u8, &[&str])], w: &str) -> u8 {
+    table.iter().find(|c| c.1.contains(&w)).map_or(0, |c| c.0)
 }
 
-/// The answer to a typed line, 0 when it is the game's to read.
+/// The answer to a typed line, 0 when it is the game's to read, or the stone's
+/// to keep.
 pub fn care(line: &str, stone: bool) -> u8 {
+    let line = line.replace('\'', "");
     let line = line.trim_end();
-    if let Some((_, say)) = PLAIN.iter().find(|p| p.0 == line) {
-        return match *say {
-            SAY_BOTH if stone => SAY_CARE,
-            SAY_SORRY | SAY_THANKS | SAY_LOVE if stone => 0,
-            _ if stone => SAY_FADE,
-            say => say,
-        };
+    if stone && KEPT.contains(&line) {
+        return 0;
+    }
+    if let Some((_, say)) = PLAIN.iter().find(|p| p.0 == line)
+        && (!stone || *say == SAY_BOTH)
+    {
+        return if stone { SAY_CARE } else { *say };
     }
     let padded = format!(" {line} ");
-    if CARE_WORDS.iter().any(|w| padded.contains(&format!(" {w} "))) {
+    let in_row = |list: &[&str]| list.iter().any(|w| padded.contains(&format!(" {w} ")));
+    if in_row(CARE_WORDS) || stone && in_row(CARE_STONE) {
         return SAY_CARE;
     }
     let words: Vec<&str> = line.split(' ').filter(|w| !w.is_empty()).collect();
-    // I V are the letters on the STONE, and that I is not the player.
-    let class: Vec<u8> = words.iter().enumerate().map(|(i, w)| if *w == "I" && words.get(i + 1) == Some(&"V") { word_class("V") } else { word_class(w) }).collect();
     let any = |c: &[u8], bit: u8| c.iter().any(|x| x & bit != 0);
     let all = |c: &[u8], bit: u8| c.iter().all(|x| x & bit != 0);
     if stone {
-        return if all(&class, W_STONE) {
-            0
-        } else if any(&class, W_WRITER) {
-            SAY_CARE
-        } else {
-            SAY_FADE
-        };
+        let class: Vec<u8> = words.iter().map(|w| word_class(STONE_WORDS, w)).collect();
+        return if all(&class, S_KEEP) && (!any(&class, S_WITH) || any(&class, S_HER)) { 0 } else { SAY_FADE };
     }
+    // I V are the letters on the STONE, and that I is not the player.
+    let class: Vec<u8> =
+        words.iter().enumerate().map(|(i, w)| word_class(WRITER_WORDS, if *w == "I" && words.get(i + 1) == Some(&"V") { "V" } else { w })).collect();
     if any(&class, W_WRITER) {
-        // TELL ME ABOUT the BELL, and I LOOK AT the SIGN. Nothing else.
-        let rest = class.get(2..).unwrap_or(&[]);
-        let plain = all(rest, W_SAFE) && any(rest, W_NOUN);
-        let told = class[0] == W_VERB | W_DARK && words.get(1) == Some(&"ME");
-        let does = words[0] == "I" && class.get(1).is_some_and(|c| c & !W_STONE == W_VERB) && !any(rest, W_DARK);
-        return if plain && (told || does) { 0 } else { SAY_CARE };
+        // CAN I HAVE THE KEY, TELL ME ABOUT THE ROPE, I LOOK AT THE SIGN.
+        let plain = all(&class, W_SAFE | W_VERB) && any(&class, W_VERB) && any(&class, W_NOUN) && (!any(&class, W_DARK) || any(&class, W_TALK));
+        return if plain { 0 } else { SAY_QUIET };
+    }
+    if any(&class, W_KIN) && words.len() > 1 && !any(&class, W_VERB | W_TALK) {
+        return SAY_QUIET;
     }
     if class.first().is_some_and(|c| c & (W_VERB | W_SAFE) == W_VERB | W_SAFE) && any(&class, W_REAL) {
         return SAY_REAL;
@@ -286,7 +333,7 @@ pub fn care(line: &str, stone: bool) -> u8 {
 
 /// A sentence of two words or more that is not a command, holds no word of the
 /// case and has a word nobody knows. It may be about the writer all the same:
-/// WANT TO DIE has no I in it. A word one slip from a noun counts as one, so
+/// SO TIRED OF IT has no I in it. A word one slip from a noun counts as one, so
 /// that RIGN BEL is still read as a command.
 pub fn astray(line: &str) -> bool {
     let words: Vec<&str> = line.split(' ').filter(|w| !w.is_empty()).collect();
@@ -317,20 +364,43 @@ pub fn words() -> Vec<&'static str> {
     VERBS.iter().filter(|v| **v != "NUDGE").chain(&NOUNS).chain(SYNONYMS.iter().map(|s| &s.0)).copied().collect()
 }
 
-/// The first word of the dictionary that is one slip away: a letter wrong,
-/// missing or too many, or two that changed places.
+/// Words of the language that are one slip from a word of the game. Somebody
+/// who types one of these meant it, so nothing is offered for it.
+#[rustfmt::skip]
+pub const ENGLISH: &[&str] = &[
+    "BALLS", "BANK", "BARD", "BARNS", "BEARD", "BEECH", "BILLS", "BLEACH", "BLINK", "BOAR", "BOOTH", "BREACH", "BULLS", "BUNS", "BURN", "CARING", "CARTING", "CAVING",
+    "CLICK", "CLUCK", "COCK", "COMBING", "CONFECT", "CRAVING", "CURVING", "DEARTH", "DOWNED", "DRANK", "DRAWN", "DRUNK", "EARL", "EASED", "FLOYD", "FOOD", "FURRY", "GAVE",
+    "GRACES", "GRADES", "GRAPES", "GRATES", "GRAVEL", "GRAVY", "GREAT", "GROVE", "GROVES", "HATCH", "HEALTH", "HEART", "HEARTS", "HEARTY", "HEATH", "HELL", "HITS", "HUNTS",
+    "HUTCH", "INSECT", "INVENTOR", "KEEL", "KNEE", "LAIR", "LEDGE", "LEDGES", "LISTED", "LITTERS", "LODGER", "LOTS", "LOWE", "MARE", "NOON", "PANTING", "POINTING", "PRESET",
+    "PREVENT", "PRINTING", "ROLES", "RULERS", "SALE", "SAPPER", "SEEP", "SHARE", "SHIRE", "SHOE", "SHOPPED", "SIFTER", "SIGHED", "SINGED", "SINNED", "SITTER", "SLICE",
+    "SLOPPED", "SORE", "SQUIRE", "STABLE", "STARCH", "STAVE", "STEPPED", "STEVE", "STOMP", "STONED", "STONY", "STOOP", "STOOPED", "STRIDE", "STRIFE", "STRIPE", "STRIVE",
+    "STROKE", "STROVE", "STUMP", "SUPER", "THANK", "THIN", "TIDE", "TILLS", "TROLLS", "UNITE", "WAITER", "WALTER", "WHEE", "WIDOW", "WIDOWS", "WITCH", "WRIT", "WRITHE",
+];
+
+/// The first word of the dictionary that was almost surely meant. Two letters
+/// changed places, or a letter was doubled or a double one dropped. With five
+/// letters or more, and the first one right, also a letter missing, a letter
+/// too many, or the wrong vowel, and with six any wrong letter.
 pub fn spell(typed: &str) -> Option<&'static str> {
     let t = typed.as_bytes();
+    let vowel = |b: u8| b"AEIOUY".contains(&b);
     let near = |d: &[u8]| {
         let p = d.iter().zip(t).take_while(|(a, b)| a == b).count();
+        let long = d.len() > 4 && p > 0;
         match d.len() as i32 - t.len() as i32 {
-            1 => d[p + 1..] == t[p..],
-            -1 => d[p..] == t[p + 1..],
-            0 => d[p + 1..] == t[p + 1..] || p + 1 < d.len() && d[p] == t[p + 1] && d[p + 1] == t[p] && d[p + 2..] == t[p + 2..],
+            1 => d[p + 1..] == t[p..] && (long || p > 0 && d[p] == d[p - 1]),
+            -1 => d[p..] == t[p + 1..] && (long || p > 0 && t[p] == t[p - 1]),
+            0 => {
+                long && d[p + 1..] == t[p + 1..] && (d.len() > 5 || vowel(d[p]) && vowel(t[p]))
+                    || p + 1 < d.len() && d[p] == t[p + 1] && d[p + 1] == t[p] && d[p + 2..] == t[p + 2..]
+            }
             _ => false,
         }
     };
-    (t.len() > 2).then(|| words().into_iter().find(|w| w.len() > 3 && dictionary(w).is_some_and(|id| id < 254) && near(w.as_bytes()))).flatten()
+    if t.len() < 3 || ENGLISH.contains(&typed) {
+        return None;
+    }
+    words().into_iter().find(|w| w.len() > 3 && dictionary(w).is_some_and(|id| id < 254) && near(w.as_bytes()))
 }
 
 /// Things worth a look in each place, in the order of `PLACES`.
@@ -979,8 +1049,10 @@ pub const LINES: &[(&str, &str)] = &[
     ("LOVE", "N:That is a kind thing to say to a cartridge. Thank you."),
     ("JOKE", "N:A BELL walks into an inn. Everybody gets up and goes to the SQUARE."),
     ("CLOCK", "N:The clock at the top of the page says^"),
+    ("QUIET", "N:This story has no answer to that. If you are not safe, type HELP ME."),
     ("MEAN", "N:Nobody in Venn knows that word. Did you mean this one? A for yes, B for no.^"),
-    ("RAIN", "N:It looks well there tonight. By next year the rain will have taken it."),
+    ("CUT", "N:It is cut, and it will last. In the morning EDDA reads it twice, and lays her hand flat on the STONE."),
+    ("RAIN", "N:It is cut, and it will stand tonight. By next year it will have worn away."),
     ("FILLED", "N:WHAT SHOULD THE STONE SAY?"),
     ("END1", "N:The last stroke, and nothing is written. In the morning the SIGN still ends in bare board.|Next year it will ring again. It is in no hurry."),
     ("END2", "N:You write NOBODY, in a good clear hand. The SIGN is painted: THE BELL RANG FOR NO ONE.|That night, from the SHORE, one stroke. Only one. Then somebody down there seems to put down the ROPE."),

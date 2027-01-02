@@ -576,11 +576,11 @@ parse:
     bne @word
 ; A word nobody knows at k3. Offer the word it may have been meant for. If the
 ; whole sentence is none of the game's, it may be about the writer: then it
-; gets the page outside the story.
+; gets a line that suits any meaning.
 @unknown:
     jsr astray
     bcc @spell
-    lda #SAY_CARE
+    lda #SAY_QUIET
     sta care_ans
     far care_answered
     rts
@@ -754,10 +754,19 @@ astray:
     clc
     rts
 
-; The word at line+k3 is not in the dictionary. Find the first one that is one
-; slip away: a letter wrong, missing or too many, or two that changed places.
-; mean_id = its id, unknown = its letters. story::spell is the same rule.
+; The word at line+k3 is not in the dictionary. Find the first one that was
+; almost surely meant. story::spell is the same rule and says which slips
+; count. mean_id = its id, unknown = its letters.
 spell:
+    ldx k3                  ; words of the language were meant as they stand
+    lda #rules_bank
+    jsr setbank
+    stx k0
+    ptr16 dict, english
+    jsr find_in
+    bcs *+3
+    rts
+    jsr wait_frame
     ldx k3
     ldy #0
 @len:
@@ -784,19 +793,19 @@ spell:
     rts
     sta k1
     cmp #4
-    bcc @next
+    bcc @on
     tay
     iny
     lda (dict),y
     cmp #W_SKIP
-    bcs @next
+    bcs @on
     lda k1
     sec
     sbc t0
     clc
     adc #1
     cmp #3
-    bcs @next
+    bcs @on
     sta t2                  ; 0 a letter too many, 1 the same, 2 one too few
     ldx k3
     ldy #1
@@ -813,7 +822,11 @@ spell:
     inx
     iny
     bne @same
+@on:
+    jmp @next
 @split:
+    stx t5
+    sty t6
     lda t2
     beq @extra
     iny
@@ -825,7 +838,43 @@ spell:
     stx t3
     sty t4
     jsr @rest
+    bne @swap
+    ; One letter. Which one decides if it was a slip.
+    ldx t5
+    ldy t6
+    cpx k3
+    beq @swap
+    lda k1
+    cmp #5
+    bcc @short
+    lda t2
+    cmp #1
+    bne @hit
+    lda k1
+    cmp #6
+    bcs @hit
+    lda line,x
+    jsr @vowel
+    bne @swap
+    lda (dict),y
+    jsr @vowel
     beq @hit
+    bne @swap
+@short:
+    lda t2                  ; of a short word only a double letter
+    beq @typed_twice
+    cmp #2
+    bne @swap
+    lda (dict),y
+    dey
+    cmp (dict),y
+    beq @hit
+    bne @swap
+@typed_twice:
+    lda line,x
+    cmp line-1,x
+    beq @hit
+@swap:
     lda t2
     cmp #1
     bne @next
@@ -851,21 +900,11 @@ spell:
     adc #2
     adc dict
     sta dict
-    bcc *+4
+    bcc @more
     inc dict+1
+    jsr wait_frame          ; once in every 256 bytes of words
+@more:
     jmp @entry
-; Z set if the letters from X and Y on agree to the end.
-@rest:
-    cpx t1
-    beq @r
-    lda (dict),y
-    cmp line,x
-    bne @r
-    inx
-    iny
-    bne @rest
-@r:
-    rts
 @hit:
     ldy k1
     iny
@@ -879,6 +918,33 @@ spell:
     sta unknown-1,y
     dey
     bne @copy
+    rts
+; Z set for a vowel.
+@vowel:
+    cmp #'A'
+    beq @v
+    cmp #'E'
+    beq @v
+    cmp #'I'
+    beq @v
+    cmp #'O'
+    beq @v
+    cmp #'U'
+    beq @v
+    cmp #'Y'
+@v:
+    rts
+; Z set if the letters from X and Y on agree to the end.
+@rest:
+    cpx t1
+    beq @r
+    lda (dict),y
+    cmp line,x
+    bne @r
+    inx
+    iny
+    bne @rest
+@r:
     rts
 
 ; Put the word in unknown in place of the one at k3. Carry set if there is no
@@ -954,6 +1020,8 @@ find_word:
     lda #rules_bank
     jsr setbank
     ptr16 dict, dict_addr
+; The same in another table of this bank.
+find_in:
 @entry:
     ldy #0
     lda (dict),y

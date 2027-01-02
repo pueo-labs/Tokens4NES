@@ -18,13 +18,20 @@ keyboard:
     jsr clear_text
     lda #3
     sta ui_mode
-    jsr kb_help
+    ; Outside the story, in one place, for as long as anybody can type.
+    jsr clear_line
+    ptr16 p0, str_not_safe
+    ldx #5
+    jsr line_str
+    lda #27
+    jsr send_line
 @redraw:
     lda kb_said
     beq @look
     dec kb_said
     bne @look
-    jsr kb_help
+    lda #16
+    jsr blank_row
 @look:
     jsr suggest
     jsr idle_frame          ; looking words up is a frame of work by itself
@@ -46,9 +53,7 @@ keyboard:
     bne @bare
     jsr sfx_no
     ptr16 p0, str_say_what
-    lda #1
-    sta kb_said
-    jsr help_line
+    jsr kb_note
     jmp @wait
 @bare:
     lda kb_warn             ; twice means it
@@ -56,9 +61,7 @@ keyboard:
     inc kb_warn
     jsr sfx_no
     ptr16 p0, str_leave_bare
-    lda #1
-    sta kb_said
-    jsr help_line
+    jsr kb_note
     jmp @wait
 @said:
     lda kb_mode
@@ -132,13 +135,15 @@ keyboard:
     jsr kb_move
     jmp @wait
 
-kb_help:
-    ptr16 p0, str_help_type
-    lda kb_mode
-    beq @h
-    ptr16 p0, str_help_stone
-@h:
-    jmp help_line
+; A word about an empty line, where the line would be.
+kb_note:
+    jsr clear_line
+    lda #5
+    sta linebuf+2
+    ldx #4
+    jsr line_str
+    lda #25
+    jmp send_line
 
 kb_leave:
     lda kb_mode             ; an ending has no status row to put back
@@ -175,7 +180,11 @@ type_char:
     beq @f
     ptr16 p0, str_stone_full
 @f:
-    jmp help_line
+    jsr clear_line          ; over the letters, until the next one
+    ldx #4
+    jsr line_str
+    lda #16
+    jmp send_line
 
 ; 3 rows of 9, then SPACE, ERASE, SAY (27, 28, 29).
 kb_move:
@@ -292,7 +301,19 @@ draw_typed:
     lda sug_n
     beq @mark
     jsr rest_of_word
-    jmp @send
+    ldx #5                  ; and the button that takes it, if there is room
+@room:
+    lda linebuf+23,x
+    bne @send
+    dex
+    bpl @room
+    ldx #5
+@button:
+    lda str_select,x
+    sta linebuf+24,x
+    dex
+    bpl @button
+    bmi @send
 @mark:
     lda #'_'
     sta linebuf+4,x
@@ -382,6 +403,10 @@ draw_keys:
     bne @row
     jsr clear_line
     ptr16 p0, str_keys
+    lda kb_mode
+    beq @say
+    ptr16 p0, str_keys_stone
+@say:
     ldx #2
     jsr line_str
     jsr line_amber
@@ -582,62 +607,192 @@ care_scan:
     ldx line_len            ; the board leaves a space after a finished word
 @trim:
     dex
-    bmi @plain
+    bmi @whole
     lda line,x
     cmp #' '
-    bne @plain
+    bne @whole
     lda #0
     sta line,x
     stx line_len
     beq @trim
 ; Whole lines the game knows, whoever they are about.
+@whole:
+    lda kb_mode
+    beq @plain
+    ptr16 p0, kept_lines
+    jsr whole_line
+    bcs @r
 @plain:
     ptr16 p0, plain_lines
-@line:
-    ldy #0
-    lda (p0),y
-    beq @phrases
-    sta k0                  ; letters
-    ldx #0
-@pc:
-    iny
-    lda (p0),y
-    cmp line,x
-    bne @pn
-    inx
-    cpy k0
-    bne @pc
-    lda line,x
-    bne @pn
-    iny
-    lda (p0),y
+    jsr whole_line
+    bcc @phrases
     ldx kb_mode
-    beq @pr
+    beq @r
     cmp #SAY_BOTH
     beq @care
-    cmp #SAY_SORRY
-    bcc @fade
-    cmp #SAY_LOVE+1
-    bcs @fade
-    lda #0
-@pr:
-    rts
-@pn:
-    jsr next_entry
-    jmp @line
+@phrases:
+    ptr16 p0, care_words
+    jsr in_a_row
+    bcs @care
+    lda kb_mode
+    beq @words
+    ptr16 p0, care_stone
+    jsr in_a_row
+    bcc @words
 @care:
     lda #SAY_CARE
+@r:
     rts
+; Every word by itself.
+@words:
+    ldx #0
+    stx k2                  ; words so far
+    stx care_or
+    dex
+    stx care_all            ; every word is of a kind that may stand
+    inx
+    ldy #W_SAFE|W_VERB
+    lda kb_mode
+    beq @kind
+    ldy #S_KEEP
+@kind:
+    sty care_mask
+@word:
+    lda line,x
+    beq @end
+    cmp #' '
+    bne @look
+    inx
+    bne @word
+@look:
+    stx word_at
+    jsr wait_frame
+    ldx word_at
+    jsr word_class
+    pha
+    ora care_or
+    sta care_or
+    pla
+    ldy k2
+    bne @more
+    sta care_1
+@more:
+    inc k2
+    and care_mask
+    bne @word
+    sta care_all
+    beq @word
+@end:
+    lda kb_mode
+    beq @typed
+    lda care_all
+    beq @fade
+    lda care_or
+    and #S_WITH
+    beq @none
+    lda care_or
+    and #S_HER
+    bne @none
 @fade:
     lda #SAY_FADE
     rts
-; Words that need no sentence round them.
-@phrases:
-    ptr16 p0, care_words
-@entry:
+@none:
+    lda #0
+    rts
+@typed:
+    lda care_or
+    lsr a                   ; the writer
+    bcc @others
+    ; CAN I HAVE THE KEY, TELL ME ABOUT THE ROPE, I LOOK AT THE SIGN.
+    lda care_all
+    beq @quiet
+    lda care_or
+    and #W_VERB
+    beq @quiet
+    lda care_or
+    and #W_NOUN
+    beq @quiet
+    lda care_or
+    and #W_DARK
+    beq @none
+    lda care_or
+    and #W_TALK
+    bne @none
+@quiet:
+    lda #SAY_QUIET
+    rts
+@others:
+    lda care_or             ; SISTER DROWNED
+    bpl @real
+    lda k2
+    cmp #2
+    bcc @none
+    lda care_or
+    and #W_VERB|W_TALK
+    beq @quiet
+@real:
+    lda care_1              ; ARE YOU REAL
+    and #W_VERB|W_SAFE
+    cmp #W_VERB|W_SAFE
+    bne @none
+    lda care_or
+    and #W_REAL
+    beq @none
+    lda #SAY_REAL
+    rts
+
+; The letter at line,X, over an apostrophe. Z set at the end.
+line_at:
+    lda line,x
+    cmp #$27
+    bne @r
+    inx
+    bne line_at
+@r:
+    cmp #0
+    rts
+
+; Is the line one of the entries at p0: length, letters, answer? Carry set and
+; the answer in A if it is.
+whole_line:
     ldy #0
     lda (p0),y
-    beq @words
+    beq @no
+    sta k0                  ; letters
+    ldx #0
+@c:
+    iny
+    jsr line_at
+    cmp (p0),y
+    bne @next
+    inx
+    cpy k0
+    bne @c
+    jsr line_at
+    bne @next
+    iny
+    lda (p0),y
+    sec
+    rts
+@next:
+    jsr next_entry
+    jmp whole_line
+@no:
+    clc
+    rts
+
+; Does one of the entries at p0, length and letters, stand in the line as whole
+; words? Carry set if it does.
+in_a_row:
+    dec care_n              ; the picture goes on moving meanwhile
+    bpl @read
+    lda #9
+    sta care_n
+    jsr wait_frame
+@read:
+    ldy #0
+    lda (p0),y
+    beq @no
     sta k0
     ldx #0
 @from:
@@ -645,16 +800,16 @@ care_scan:
     ldy #0
 @c:
     iny
-    lda (p0),y
-    cmp line,x
+    jsr line_at
+    cmp (p0),y
     bne @along
     inx
     cpy k0
     bne @c
-    lda line,x
-    beq @care
+    jsr line_at
+    beq @yes
     cmp #' '
-    beq @care
+    beq @yes
 @along:
     ldx k1                  ; on to the next word of the line
 @w:
@@ -669,119 +824,15 @@ care_scan:
     sec
     adc p0
     sta p0
-    bcc @entry
+    bcc in_a_row
     inc p0+1
-    bne @entry
-; Every word by itself.
-@words:
-    ldx #0
-    stx k2                  ; words so far
-    stx care_or
-    stx rest_or
-    lda #$FF
-    sta care_all
-    sta rest_all
-@word:
-    lda line,x
-    beq @end
-    cmp #' '
-    bne @look
-    inx
-    bne @word
-@look:
-    jsr word_class
-    pha
-    ora care_or
-    sta care_or
-    pla
-    pha
-    and care_all
-    sta care_all
-    pla
-    ldy k2
-    inc k2
-    cpy #2
-    bcs @rest
-    sta care_1,y
-    lda word_at             ; where these two start and end
-    sta care_s,y
-    bcc @word
-@rest:
-    pha
-    ora rest_or
-    sta rest_or
-    pla
-    and rest_all
-    sta rest_all
-    jmp @word
-@end:
-    lda kb_mode
-    beq @typed
-    lda care_all
-    and #W_STONE
-    bne @none
-    lda care_or
-    lsr a                   ; the writer
-    bcs @to_care
-    jmp @fade
-@to_care:
-    jmp @care
-@none:
-    lda #0
+    bne in_a_row
+@yes:
+    sec
     rts
-@typed:
-    lda care_or
-    lsr a
-    bcs @writer
-    lda care_1              ; ARE YOU REAL
-    and #W_VERB|W_SAFE
-    cmp #W_VERB|W_SAFE
-    bne @none
-    lda care_or
-    and #W_REAL
-    beq @none
-    lda #SAY_REAL
+@no:
+    clc
     rts
-; TELL ME ABOUT the BELL, and I LOOK AT the SIGN. Nothing else.
-@writer:
-    lda k2
-    cmp #3
-    bcc @to_care
-    lda rest_all
-    and #W_SAFE
-    beq @to_care
-    lda rest_or
-    and #W_NOUN
-    beq @to_care
-    lda care_1
-    cmp #W_VERB|W_DARK
-    bne @does
-    ldx care_s+1
-    lda line,x
-    cmp #'M'
-    bne @to_care
-    lda line+1,x
-    cmp #'E'
-    bne @to_care
-    lda line+2,x
-    cmp #' '
-    beq @none
-@does:
-    ldx care_s
-    lda line,x
-    cmp #'I'
-    bne @to_care
-    lda line+1,x
-    cmp #' '
-    bne @to_care
-    lda care_1+1
-    and #255-W_STONE
-    cmp #W_VERB
-    bne @to_care
-    lda rest_or
-    and #W_DARK
-    bne @to_care
-    beq @none
 
 ; p0 on to the next entry of a table of length, letters, class.
 next_entry:
@@ -797,8 +848,14 @@ next_entry:
     rts
 
 ; The class of the word at line,X in A, 0 if it is in no table. X = its end.
+; The stone has a table of its own.
 word_class:
     stx word_at
+    lda kb_mode
+    beq @typed
+    ptr16 p0, stone_words
+    jmp @entry
+@typed:
     ; I V are the letters on the stone, and that I is not the player.
     lda line,x
     cmp #'I'
@@ -815,7 +872,7 @@ word_class:
     bne @find
 @stone:
     inx
-    lda #W_SAFE|W_NOUN|W_STONE
+    lda #W_SAFE|W_NOUN
     rts
 @find:
     ptr16 p0, writer_words
@@ -827,13 +884,13 @@ word_class:
     ldx word_at
 @c:
     iny
-    lda (p0),y
-    cmp line,x
+    jsr line_at
+    cmp (p0),y
     bne @next
     inx
     cpy k0
     bne @c
-    lda line,x
+    jsr line_at
     beq @hit
     cmp #' '
     beq @hit
@@ -858,42 +915,66 @@ word_class:
     rts
 
 ; Carry set if the typed line was answered out of the story. No time passes and
-; the line is wiped. Carry clear: read the line, which may now be HELP or LOOK.
+; the line is wiped. Carry clear: read the line, which may now be HELP, LOOK or
+; ASK, with a name.
 care_check:
     jsr care_scan
     beq @read
+    cmp #SAY_BOTH
+    bcc care_answered
+    bne @as_if
+    lda #SAY_CARE           ; the writer first, then the game
+    jsr care_answered
+    jsr draw_status         ; and now it is the story again
+    lda #SAY_HELP
+@as_if:
+    sta k2
+    jsr clear_line
+    ldx #0
+    lda k2
     cmp #SAY_HELP
     beq @help
     cmp #SAY_LOOK
     beq @look
-    cmp #SAY_BOTH
-    bne care_answered
-    lda #SAY_CARE           ; the writer first, then the game
-    jsr care_answered
-    jsr draw_status         ; and now it is the story again
-@help:
-    ldy #3
-@h:
-    lda str_word_help,y
-    sta line,y
-    dey
-    bpl @h
-    bmi @cut
+    lda #V_ASK
+    jsr line_verb
+    lda k2
+    cmp #SAY_GREET
+    beq @cut
+    ; WHO ARE YOU: ask whoever it is about themselves.
+    stx k3
+    jsr default_person
+    bcs @alone
+    ldx k3
+    jsr @name
+    jsr @name
+    jmp @cut
+@alone:
+    jsr clear_line
+    ldx #0
 @look:
-    ldy #3
-@l:
-    lda str_word_look,y
-    sta line,y
-    dey
-    bpl @l
+    lda #V_LOOK
+    bne @verb
+@help:
+    lda #V_HELP
+@verb:
+    jsr line_verb
 @cut:
-    lda #0
-    sta line+4
+    ldx #31
+@copy:
+    lda linebuf,x
+    sta line,x
+    dex
+    bpl @copy
 @read:
     clc
     rts
-str_word_help: .byte "HELP"
-str_word_look: .byte "LOOK"
+@name:
+    lda #' '
+    sta linebuf,x
+    inx
+    lda cmd_who
+    jmp line_noun
 
 ; A = which answer.
 care_answered:
@@ -960,11 +1041,12 @@ kb_max:         .byte 26, 22
 kb_up:          .byte 19, 22, 25
 key_row:        .byte 0,0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,1, 2,2,2,2,2,2,2,2,2
 key_col:        .byte 3,6,9,12,15,18,21,24,27, 3,6,9,12,15,18,21,24,27, 3,6,9,12,15,18,21,24,27
-key_low:        .byte 5, 14, 23
-str_help_type:  .byte "START say it  SELECT finish", 0
-str_help_stone: .byte "START carve it   B rub out", 0
+key_low:        .byte 4, 11, 20
+str_not_safe:   .byte "NOT SAFE? TYPE HELP ME", 0
+str_select:     .byte 'S'+$7F, 'E'+$7F, 'L'+$7F, 'E'+$7F, 'C'+$7F, 'T'+$7F
 str_say_what:   .byte "Nothing typed yet", 0
 str_leave_bare: .byte "START again leaves it bare", 0
 str_line_full:  .byte "No room for more", 0
 str_stone_full: .byte "The stone is full", 0
-str_keys:       .byte "   SPACE    ERASE    SAY", 0
+str_keys:       .byte "  space  B erase  START say", 0
+str_keys_stone: .byte "  space  B erase  START carve", 0

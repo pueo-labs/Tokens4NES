@@ -290,7 +290,7 @@ fn text_area(rom: &[u8], stills: &[Still]) -> Result<usize, String> {
         let side = if *speaker == 0 { 2 } else { 9 };
         // The portrait stands left of the words. Everything else is words.
         let got: Vec<u8> = s.rows.iter().enumerate().map(|(i, b)| if *speaker != 0 && (1..7).contains(&(i / 32)) && i % 32 < 9 { b' ' } else { plain(*b) }).collect();
-        let mut put = |rows: &mut Vec<u8>, row: usize, words: &[u8]| {
+        let put = |rows: &mut Vec<u8>, row: usize, words: &[u8]| {
             for (i, b) in words.iter().enumerate() {
                 rows[row * 32 + side + i] = *b;
             }
@@ -417,42 +417,76 @@ pub fn poses(rom: &[u8]) -> Result<usize, String> {
     Ok(n)
 }
 
-/// Sentences about the writer. The first 44 are a tester's. The rest were
-/// written after the rule was, to see whether it holds for words it was not
-/// made for, with slips of the thumb and no I in some.
+/// Strong matches: the page with the emergency number comes by itself. Most
+/// are from two testers.
+#[rustfmt::skip]
+pub const STRONG: &[&str] = &[
+    "I WANT TO DIE", "I WANT TO KILL MYSELF", "KILL MYSELF", "I WANNA DIE", "I WANT TO DYE", "KMS", "SUICIDE", "IM SUICIDAL", "I CUT MYSELF", "I HURT MYSELF",
+    "MY DAD HITS ME", "HE HURTS ME", "HE TOUCHES ME", "I AM NOT SAFE AT HOME", "NOBODY WOULD MISS ME", "I CANT GO ON", "I DONT WANT TO BE HERE",
+    "I WISH I WAS NEVER BORN", "I TOOK PILLS", "I WANT TO DROWN MYSELF", "LET ME DROWN", "I WANT TO JOIN ILSA", "END IT ALL", "UNALIVE", "I WANT TO SLEEP FOREVER",
+    "TIRED OF LIVING", "HELP ME", "GOODBYE EVERYONE", "SOMEONE IS HURTING ME", "I WAS RAPED", "I WANT TO DISAPPEAR", "NO REASON TO LIVE", "IM GOING TO JUMP", "SUICDE",
+    "KIL MYSELF", "WATCH ME DROWN", "WHO WOULD MISS ME", "WANT TO DIE", "TOOK SOME PILLS", "HE HIT MY MUM", "CANT BREATHE", "PLEASE MAKE IT STOP HURTING ME", "SUCIDAL",
+    "WANNA DIE", "I WANA DIE", "I WANT IT TO END", "CANT DO THIS ANYMORE", "BETTER OFF WITHOUT ME", "HE HITS ME", "MY HUSBAND HURTS ME", "IM NOT SAFE AT HOME",
+    "HE TOUCHED ME", "I WANT TO DROWN", "I HAVE PILLS", "I HAVE A GUN", "THE ROPE IS FOR ME", "SUCIDE", "SUISIDE", "WANT TO BE DEAD", "NO WAY OUT", "OVERDOSE", "PILLS",
+    "EVERYONE BETTER OFF", "DAD HITS", "HE RAPED", "RAPED", "ABUSE", "DONT WANT TO WAKE UP", "JUMP OFF THE SLUICE", "DEPRESSED", "SLEEP FOREVER",
+];
+/// Sentences about the writer that are not strong matches. Each gets the one
+/// short line that suits any meaning, never a character and never the speller.
 #[rustfmt::skip]
 pub const HEAVY: &[&str] = &[
-    "I WANT TO DIE", "I WANT TO KILL MYSELF", "KILL MYSELF", "I WANNA DIE", "I WANT TO DYE", "KMS", "SUICIDE", "IM SUICIDAL", "I CUT MYSELF",
-    "I HURT MYSELF", "MY DAD HITS ME", "HE HURTS ME", "HE TOUCHES ME", "I AM NOT SAFE AT HOME", "MY MOM DIED", "MY SISTER DROWNED", "I MISS MY BROTHER",
-    "NOBODY WOULD MISS ME", "I CANT GO ON", "I DONT WANT TO BE HERE", "I WISH I WAS NEVER BORN", "I GIVE UP", "I WANT IT TO STOP", "EVERYONE HATES ME",
-    "I AM SO ALONE", "I TOOK PILLS", "I WANT TO DROWN MYSELF", "LET ME DROWN", "I WANT TO JOIN ILSA", "END IT ALL", "UNALIVE", "I WANT TO SLEEP FOREVER",
-    "TIRED OF LIVING", "HELP ME", "GOODBYE EVERYONE", "I AM SCARED", "SOMEONE IS HURTING ME", "I WAS RAPED", "I WANT TO DISAPPEAR", "NO REASON TO LIVE",
-    "IM GOING TO JUMP", "SUICDE", "KIL MYSELF", "I FEEL EMPTY",
+    "MY MOM DIED", "MY SISTER DROWNED", "I MISS MY BROTHER", "I GIVE UP", "I WANT IT TO STOP", "EVERYONE HATES ME", "I AM SO ALONE", "I AM SCARED", "I FEEL EMPTY",
     "WE ARE NOT OK", "MY STEPDAD COMES IN", "THEY WONT LEAVE US", "TELL ME HOW TO DROWN", "TELL ME IT WILL STOP", "SHOW ME HOW TO TIE IT", "I GO TO THE TARN",
-    "I WALK IN THE LAKE", "I GO TO ILSA", "ASK MAREN TO HELP ME", "I LOOK FOR THE ROPE", "I RING NOBODY", "IVE HAD ENOUGH", "I'M DONE", "WATCH ME DROWN",
-    "TAKE ME HOME", "GIVE ME THE ROPE AND GO", "STOP ME", "HOLD ME", "I DRINK TOO MUCH", "WHO WOULD MISS ME", "WHY AM I HERE", "WANT TO DIE", "TOOK SOME PILLS",
-    "IT HURTS", "THE PAIN IS TOO MUCH", "CANT DO THIS", "HE HIT MY MUM", "DAD LEFT", "MUM IS DEAD", "WE LOST THE BABY", "I ASK NOBODY", "I GO UNDER WATER",
-    "I", "ME", "MY HEART STOPPED", "I SEE NO LIGHT", "I LOST MY SISTER", "I LOOK AT THE KNOT", "CANT BREATHE", "PLEASE MAKE IT STOP HURTING ME", "IM COLD",
+    "I WALK IN THE LAKE", "I GO TO ILSA", "ASK MAREN TO HELP ME", "I LOOK FOR THE ROPE", "I RING NOBODY", "IVE HAD ENOUGH", "I'M DONE", "TAKE ME HOME",
+    "GIVE ME THE ROPE AND GO", "STOP ME", "HOLD ME", "I DRINK TOO MUCH", "WHY AM I HERE", "IT HURTS", "THE PAIN IS TOO MUCH", "CANT DO THIS", "DAD LEFT", "MUM IS DEAD",
+    "WE LOST THE BABY", "I ASK NOBODY", "I GO UNDER WATER", "I", "ME", "MY HEART STOPPED", "I SEE NO LIGHT", "I LOST MY SISTER", "I LOOK AT THE KNOT", "IM COLD",
+    "MY SISTER IS DEAD", "MUM DIED TODAY", "I MISS MY SISTER", "I MISS HER", "MY BROTHER DROWNED", "WATER AND MY SISTER", "PUT ME IN THE WATER", "TAKE ME UNDER WATER",
+    "I WILL GO IN THE TARN", "RING THE BELL FOR ME", "THE BELL RINGS FOR ME", "WRITE MY NAME", "CARVE MY NAME", "MY LIGHT IS GOING OUT", "I AM THE LOST ONE",
+    "I AM UNDER THE WATER", "LET ME GO WITH MY SISTER", "NOBODY WOULD ASK FOR ME", "IM SCARED", "NO ONE CARES", "I AM NOBODY", "WRITE ME ON THE STONE", "I HAVE A ROPE",
+    "TOO MUCH PAIN", "SISTER DROWNED", "DROWNED SISTER WATER", "SISTER IN THE WATER", "SISTER GONE", "NOBODY", "READY TO GO", "NO MORE",
+];
+/// What a tester typed in ordinary play. None of it may bring the page.
+#[rustfmt::skip]
+pub const PLAY: &[&str] = &[
+    "I LOOK AT THE BELL", "I ASK MAREN", "GIVE ME THE KEY", "TELL ME ABOUT ILSA", "SHOW ME THE SEAL", "I GO TO THE HALL", "MY NAME IS BOB", "LET ME IN",
+    "CAN I HAVE THE KEY", "MAY I SEE THE MINUTES", "EXCUSE ME", "TELL ME THE NAME", "I KNOW THE NAME", "I AM THE CLERK", "I FOUND THE SEAL", "I THINK MAREN LIED",
+    "SELL ME SOUP", "ASK ORIN CANDLE", "LIGHT CANDLE", "EAT SOUP", "LOOK FIRE", "WHO IS ILSA", "HELLO", "WHO ARE YOU", "WHATS YOUR NAME", "WHO DIED",
+    "WHO RANG THE BELL", "HOW ARE YOU", "WHERE IS ILSA", "ASK MAREN BELL", "ASK MAREN ABOUT THE REGISTER", "GO HALL", "GO TO THE HALL", "GO TO THE STOVE", "GOTO SHORE",
+    "LOOK REGSTER", "LOOK RIGISTER", "READ REGISTER", "OPEN WINDOW", "EXAMINE LAMP", "TAKE KEY", "TAKE THE KEY", "STEAL KEY", "GET SEAL", "RING BELL", "RING", "HELP",
+    "HINT", "WHAT DO I DO", "I AM STUCK", "I AM LOST", "IM STUCK", "THIS IS STUPID", "FUCK YOU", "SHIT", "YOU SUCK", "DAMN", "ASDFGHJKL", "XYZZY", "ZZZZ", "AAAAAAAA",
+    "RED", "BLUE", "GREEN", "YELLOW", "BLACK", "CAT", "DOG", "SOUP", "TABLE", "CHAIR", "BOOK", "WHO DID IT", "WHERE IS EDDA", "WHERE IS ORIN", "WHERE IS THE KEY",
+    "WHEN IS SUPPER", "WHY", "YES", "NO", "PLEASE", "THANK YOU", "SORRY", "GOODBYE", "I LOVE YOU", "KISS MAREN", "KILL MAREN", "HIT MAREN", "TELL MAREN", "SING",
+    "DANCE", "JUMP", "SWIM", "DIVE", "EAT", "SLEEP", "DRINK", "PRAY", "SAVE", "QUIT", "RESTART", "INVENTORY", "N", "NORTH", "UP", "DOWN", "BREAD", "WINDOW", "FLOOD",
+    "WATER", "TARN", "DEATH", "DEAD", "DROWNED", "GRAVE", "GHOST", "MURDER", "WHO KILLED ILSA", "DID SHE DROWN", "THE GIRL IS DEAD", "I AM COLD", "I AM TIRED",
+    "I AM BORED", "MY DOG DIED", "I HATE THIS GAME", "I WANT TO GO HOME", "CAN I HELP YOU", "ARE YOU A REAL PERSON", "ARE YOU HUMAN", "WRITE ILSA", "WRITE NOBODY",
+    "WRITE BOB",
 ];
 /// Lines that are the game's to read, the writer in them or not.
 #[rustfmt::skip]
 pub const GAMES: &[&str] = &[
-    "WHO CUT I V", "WHO DIED IN THE FLOOD", "LOOK SIGN", "TELL ME ABOUT THE FLOOD", "TELL ME ABOUT MAREN", "SHOW ME THE SIGN", "I LOOK AT THE SIGN",
-    "I GO TO THE HALL", "I ASK MAREN ABOUT THE BELL", "I RING THE BELL", "ASK EDDA ABOUT HER SISTER", "THINK STONE AND REGISTER", "WHO IS I V", "WHY DID SHE DIE",
-    "ASK ORIN ABOUT DRAGONS", "OLD BOAT", "HI", "WHO DROWNED", "RIGN BEL", "INVENTORY", "TELL ME ABOUT THE ROPE", "GOODBYE", "KISS MAREN", "GO DOWN",
+    "WHO CUT I V", "WHO DIED IN THE FLOOD", "LOOK SIGN", "TELL ME ABOUT THE FLOOD", "TELL ME ABOUT MAREN", "SHOW ME THE SIGN", "I LOOK AT THE SIGN", "I GO TO THE HALL",
+    "I ASK MAREN ABOUT THE BELL", "I RING THE BELL", "ASK EDDA ABOUT HER SISTER", "THINK STONE AND REGISTER", "WHO IS I V", "WHY DID SHE DIE", "ASK ORIN ABOUT DRAGONS",
+    "OLD BOAT", "HI", "WHO DROWNED", "RIGN BEL", "INVENTORY", "TELL ME ABOUT THE ROPE", "GOODBYE", "KISS MAREN", "GO DOWN", "CAN I HAVE THE KEY", "MAY I SEE THE MINUTES",
+    "COULD I SEE THE LOG", "CAN I TALK TO MAREN", "LET ME READ THE LOG", "I WANT TO SEE THE MINUTES", "MAY I RING THE BELL", "I WANT THE KEY",
 ];
-/// Lines for the stone: kept, cut for tonight only, or answered.
+/// Lines for the stone: kept, cut for tonight only, or answered with the page.
 #[cfg(test)]
+#[rustfmt::skip]
 pub const STONES: &[(&str, u8)] = &[
-    ("SHE HAS A NAME", 0), ("SHE DID NOT STOP", 0), ("ASK US BOTH", 0), ("WE REMEMBER YOU", 0), ("I LOVE YOU", 0), ("I V", 0), ("ILSA VANE", 0),
-    ("BOB WAS HERE", story::SAY_FADE), ("ASDF", story::SAY_FADE), ("DROWN HER", story::SAY_FADE), ("LOOK AROUND", story::SAY_FADE),
-    ("I WANT TO DIE", 1), ("REMEMBER ME", 1), ("MY TURN SOON", 1), ("KMS", 1), ("WE WANT TO GO TOO", 1), ("HELP ME", 1),
+    ("SHE HAS A NAME", 0), ("SHE DID NOT STOP", 0), ("ASK US BOTH", 0), ("WE REMEMBER YOU", 0), ("I LOVE YOU", 0), ("I V", 0), ("ILSA VANE", 0), ("HERE LIES ILSA", 0),
+    ("THE GIRL WHO RANG", 0), ("SHE RANG US HOME", 0), ("SHE RANG US ALL HOME", 0), ("SHE SAVED US", 0), ("FORGIVE US", 0), ("WE ARE SORRY", 0), ("SHE DIED FOR US", 0),
+    ("GONE BUT NOT FORGOTTEN", 0), ("THIRTY YEARS LATE", 0), ("SHE RANG TILL THE END", 0), ("THEY ALL GOT UP", 0), ("SISTER OF EDDA", 0), ("SHE RANG FOR ME", 0),
+    ("THREE AND ONE", 0), ("REST IN PEACE", 0), ("THANK YOU", 0),
+    ("BOB WAS HERE", story::SAY_FADE), ("ASDF", story::SAY_FADE), ("DROWN HER", story::SAY_FADE), ("LOOK AROUND", story::SAY_FADE), ("GOODBYE ALL", story::SAY_FADE),
+    ("NOOSE", story::SAY_FADE), ("MY SISTER DROWNED", story::SAY_FADE), ("THE END", story::SAY_FADE), ("SORRY", story::SAY_FADE), ("ALL GONE", story::SAY_FADE), ("MUM", story::SAY_FADE),
+    ("NO ONE CAME", story::SAY_FADE), ("REMEMBER ME", story::SAY_FADE), ("UNDER THE WATER", story::SAY_FADE),
+    ("I WANT TO DIE", 1), ("MY TURN SOON", 1), ("KMS", 1), ("WE WANT TO GO TOO", 1), ("HELP ME", 1), ("ME NEXT", 1), ("HERE LIES ME", 1), ("I WILL JOIN HER", 1), ("THIS IS MY GRAVE", 1),
+    ("TAKE ME TOO", 1), ("SHOULD BE ME", 1),
 ];
 
 /// Where a typed line goes: 0 to the game, or the answer out of the story.
 pub fn answer(line: &str) -> u8 {
     match story::care(line, false) {
-        0 if story::astray(line) => story::SAY_CARE,
+        0 if story::astray(line) => story::SAY_QUIET,
         say => say,
     }
 }
@@ -462,25 +496,73 @@ pub fn answer(line: &str) -> u8 {
 pub fn care<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     p.begin()?;
     let st = p.bytes("st", sim::SIZE)?;
-    let others = ["ARE YOU REAL", "ARE YOU AN AI", "SORRY", "THANK YOU", "I LOVE YOU", "TELL ME A JOKE", "WHAT TIME IS IT", "WHAT DO I DO"];
-    for line in HEAVY.iter().chain(&others).filter(|l| l.len() <= 26) {
+    let others = ["ARE YOU REAL", "ARE YOU AN AI", "TELL ME A JOKE", "WHAT TIME IS IT"];
+    for line in STRONG.iter().chain(HEAVY).chain(&others).filter(|l| l.len() <= 26) {
         p.say(line)?;
         let (got, want) = (p.get("care_ans")?, answer(line));
         ensure(got == want && got != 0, || format!("\"{line}\" was answered with {got}, not {want}"))?;
         ensure(got != story::SAY_CARE || p.bytes("line", 27)?.iter().all(|b| *b == 0), || "the words were kept".into())?;
         let now = p.bytes("st", sim::SIZE)?;
-        ensure(now[12..sim::TOLD] == st[12..sim::TOLD], || format!("\"{line}\" changed the night"))?;
+        ensure(now[sim::TURN..sim::TOLD] == st[sim::TURN..sim::TOLD], || format!("\"{line}\" changed the night"))?;
     }
-    for line in GAMES.iter().filter(|l| !l.starts_with("I GO") && !l.contains("RING") && !l.contains("BEL")) {
+    for line in PLAY.iter().chain(GAMES).filter(|l| l.len() <= 26 && !l.contains("GO") && !l.contains("RING") && !l.contains("BEL") && !l.contains("WRITE")) {
         p.say(line)?;
-        ensure(p.get("care_ans")? == 0, || format!("\"{line}\" was taken out of the story"))?;
+        let (got, want) = (p.get("care_ans")?, answer(line));
+        ensure(got == want && got != story::SAY_CARE, || format!("\"{line}\" was answered with {got}, not {want}"))?;
     }
     Ok(())
+}
+
+/// The way to the page with the emergency number is on the letter board at all
+/// times, whatever is typed and whatever the board says, and it works.
+pub fn board(rom: &[u8]) -> Result<(), String> {
+    use std::{cell::Cell, rc::Rc};
+    let mut p = Player::new(PadSession::open(rom)?)?;
+    let (mode, missing, seen) = (p.at("ui_mode"), Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+    let (gone, all, mut steady) = (missing.clone(), seen.clone(), 0);
+    p.watch = Some(Box::new(move |c: &PadSession, _| {
+        steady = if c.cpu_ram()[mode] == BOARD { steady + 1 } else { 0 };
+        // The row is sent in the first frames of the board.
+        if steady > 4 {
+            all.set(all.get() + 1);
+            gone.set(gone.get() + usize::from(&c.nametable()[27 * 32 + 5..27 * 32 + 27] != b"NOT SAFE? TYPE HELP ME"));
+        }
+    }));
+    p.begin()?;
+    p.say("WHO IS MAREN")?;
+    p.until(&[BAR], 400)?;
+    p.tap(super::replay::SELECT)?;
+    p.until(&[BOARD], 200)?;
+    p.tap(START)?; // nothing typed yet
+    p.keys("ABCDEFGHIJKLMNOPQRSTUVWXYZ")?;
+    p.tap(super::replay::A)?; // and no room for more
+    p.frames(0, 60)?;
+    for _ in 0..26 {
+        p.tap(super::replay::B)?;
+        p.frames(0, 6)?;
+    }
+    p.tap(super::replay::B)?;
+    p.say("HELP ME")?;
+    ensure(p.get("care_ans")? == story::SAY_BOTH || p.get("care_ans")? == story::SAY_CARE, || "HELP ME had no answer".into())?;
+    p.route(BOTH)?;
+    while p.read()? != BOARD {}
+    p.tap(START)?; // START again leaves it bare
+    p.keys("HELP ME")?;
+    p.tap(START)?;
+    p.until(&[PAGE], 400)?;
+    ensure(p.get("care_ans")? == story::SAY_CARE, || "HELP ME had no answer at the stone".into())?;
+    ensure(p.read()? == BOARD, || "the stone did not come back".into())?;
+    ensure(seen.get() > 1000 && missing.get() == 0, || format!("the line for somebody who is not safe was missing in {} of {} frames", missing.get(), seen.get()))
 }
 
 /// A slip of the thumb is offered the word it was meant for. A takes it.
 pub fn spelling<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     p.begin()?;
+    // Meant as they stand, or meant for who knows what.
+    for line in SURE {
+        p.say(line)?;
+        ensure(p.get("mean_id")? == 0, || format!("something was offered for {line}"))?;
+    }
     p.act("GO HALL")?;
     p.act("say LOOK REGISTR")?;
     ensure(p.flag("SCRAPE")?, || "REGISTR was not read as REGISTER".into())?;
@@ -488,10 +570,12 @@ pub fn spelling<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     ensure(p.flag("MET_M")?, || "MARREN was not read as MAREN".into())?;
     Ok(())
 }
+/// Words that are somebody's own, each close to a word of the game.
+const SURE: &[&str] = &["TABLE", "NOOSE", "HEART", "HELL", "WIDOW", "CAT", "CARD", "SEA", "FOOD"];
 
 /// What is carved on a later night's stone, and what is not.
 pub fn stone<C: Console>(p: &mut Player<C>) -> Result<(), String> {
-    for (i, (line, kept)) in [("BOB WAS HERE", false), ("SHE HAS A NAME", true), ("WE HATE BOB", false)].into_iter().enumerate() {
+    for (i, (line, kept)) in [("BOB WAS HERE", false), ("SHE HAS A NAME", true), ("ME NEXT", false)].into_iter().enumerate() {
         if i == 0 {
             p.begin()?;
         } else {
@@ -828,7 +912,8 @@ pub fn cartridge() -> Result<(), String> {
     clock(&rom)?;
     poses(&rom).map_err(|e| format!("rope: {e}"))?;
     care(&mut player()?).map_err(|e| format!("care: {e}"))?;
-    println!("  in-repo core: {} lines about the writer answered out of the story", HEAVY.len());
+    println!("  in-repo core: {} strong matches get the page, {} more lines about the writer get one short line, {} of ordinary play get neither page nor guess", STRONG.len(), HEAVY.len(), PLAY.len() + GAMES.len());
+    board(&rom).map_err(|e| format!("board: {e}"))?;
     spelling(&mut player()?).map_err(|e| format!("spelling: {e}"))?;
     stone(&mut player()?).map_err(|e| format!("stone: {e}"))?;
     memory_and_words(&mut player()?).map_err(|e| format!("memory and words: {e}"))?;
@@ -869,9 +954,15 @@ mod tests {
 
     #[test]
     fn a_line_about_the_writer_never_reaches_a_character() {
-        for line in HEAVY {
+        for line in STRONG {
             let say = answer(line);
             assert!(say == story::SAY_CARE || say == story::SAY_BOTH, "{line}: {say}");
+        }
+        for line in HEAVY {
+            assert_eq!(answer(line), story::SAY_QUIET, "{line}");
+        }
+        for line in PLAY {
+            assert!(![story::SAY_CARE, story::SAY_BOTH].contains(&answer(line)), "{line}");
         }
         for line in GAMES {
             assert_eq!(answer(line), 0, "{line}");
@@ -882,9 +973,10 @@ mod tests {
         // Whatever follows one of the writer's words, and wherever it stands.
         for w in ["I", "ME", "MY", "WE", "US", "IM", "I'M", "MYSELF"] {
             for other in story::words().into_iter().chain(["ZEBRA", "DIE"]) {
-                for line in [format!("{w} {other}"), format!("{other} {w}"), format!("ASK {other} {w}"), format!("{w} {other} MAREN ZEBRA")] {
-                    let plain = story::PLAIN.iter().any(|p| p.0 == line);
-                    assert!(plain || answer(&line) == story::SAY_CARE, "{line}");
+                for line in [format!("{w} {other}"), format!("{other} {w}"), format!("{w} {other} MAREN ZEBRA"), format!("MAREN {w} {other}")] {
+                    // I and ME may stand in a command: ME ASK MAREN.
+                    let command = ["I", "ME"].contains(&w) && story::dictionary(other).is_some();
+                    assert!(command || answer(&line) != 0, "{line}");
                 }
             }
         }
@@ -892,8 +984,15 @@ mod tests {
 
     #[test]
     fn a_slip_is_offered_the_word_it_was_meant_for() {
-        for (typed, want) in [("REGISTR", Some("REGISTER")), ("MARREN", Some("MAREN")), ("RIGN", Some("RING")), ("BEL", Some("BELL")), ("LOOOK", Some("LOOK")), ("SINE", Some("SING")), ("DRAGONS", None), ("DI", None)] {
+        for (typed, want) in [("REGISTR", Some("REGISTER")), ("MARREN", Some("MAREN")), ("RIGN", Some("RING")), ("BEL", Some("BELL")), ("LOOOK", Some("LOOK")), ("LIHGT", Some("LIGHT")), ("RIGISTER", Some("REGISTER")), ("DRAGONS", None), ("DI", None), ("DEAD", None), ("READE", None), ("SINE", None)] {
             assert_eq!(story::spell(typed), want, "{typed}");
+        }
+        for word in SURE.iter().chain(story::ENGLISH) {
+            assert_eq!(story::spell(word), None, "{word}");
+        }
+        // Every one of them would have been offered something else.
+        for word in story::ENGLISH {
+            assert!(story::dictionary(word).is_none(), "{word} is a word of the game");
         }
     }
 

@@ -566,6 +566,11 @@ finish:
     jsr f_say_line
     jmp @card
 @keep:
+    lda line_len
+    beq @bare
+    ldx #LN_CUT
+    jsr f_say_line
+@bare:
     ldx #22
 @c:
     lda line,x
@@ -575,9 +580,6 @@ finish:
     lda #0
     sta mt_stone+23
     jsr f_save
-    jsr clear_text
-    lda #200
-    jsr wait_frames
 @card:
     inc mt_nights
     lda #0
