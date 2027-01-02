@@ -11,6 +11,8 @@ pub const NOUNS: [&str; 37] = [
 ];
 
 pub const PEOPLE: [&str; 4] = ["MAREN", "ORIN", "SABLE", "EDDA"];
+/// The name over the words, and the voice from below.
+pub const SPEAKERS: [&str; 5] = ["MAREN HOLT", "ORIN PELL", "SABLE ROOK", "EDDA", "THE BELL BELOW"];
 pub const PLACES: [&str; 7] = ["SQUARE", "HALL", "BELFRY", "STOVE", "SHORE", "YARD", "SLUICE"];
 
 /// Facts, after the noun flags. Each has the line shown in the notebook, which
@@ -910,8 +912,9 @@ pub const SHRUGS: [[&str; 2]; 4] = [
     ["E:Hm.", "E:The water might know that. I do not."],
 ];
 /// First line when you ask the same thing again, and when gossip got there first.
-pub const AGAIN: [&str; 4] = ["As I said.", "Same as I told you.", "Same as before.", "You asked me that."];
-pub const HEARD: [&str; 4] = ["I heard you would ask.", "Word got here first.", "Somebody told me.", "They talk, up there."];
+/// They stand beside the name, so there is room for ten letters after the longest.
+pub const AGAIN: [&str; 4] = ["As I said.", "Like I said.", "As before.", "You asked that."];
+pub const HEARD: [&str; 4] = ["So I hear.", "Word got by.", "I was told.", "They do talk."];
 
 /// Messages the program shows by name.
 pub const LINES: &[(&str, &str)] = &[

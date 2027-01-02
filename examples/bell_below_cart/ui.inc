@@ -686,7 +686,11 @@ say_prefix:
     lda again_hi-1,x
 @go:
     sta p0+1
-    lda #9
+    dec cur_row             ; beside the name: the answer needs all its rows
+    dec cur_row
+    lda k1
+    clc
+    adc #10
     sta cur_col
     ldy #0
     sty k3

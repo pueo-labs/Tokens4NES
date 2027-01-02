@@ -189,6 +189,7 @@ pub fn side_by_side(rom: &[u8], nights: u64, seed: u64) -> Result<(usize, usize)
     for k in 0..nights {
         let mut dice = truth::Dice((seed + k).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let mut p = Player::new(PadSession::open(rom)?)?;
+        let stills = keep_stills(&mut p);
         p.begin()?;
         let mut n = Night::new(false);
         n.open(&c);
@@ -230,8 +231,112 @@ pub fn side_by_side(rom: &[u8], nights: u64, seed: u64) -> Result<(usize, usize)
             }
             acts += 1;
         }
+        text_area(rom, &stills.borrow()).map_err(|e| format!("night {k}: {e}"))?;
     }
     Ok((nights as usize, acts))
+}
+
+/// What was on rows 17 to 29 each time the cartridge stopped for the player:
+/// the screen it was on, the rows, the message shown last, and the word put
+/// into it.
+struct Still {
+    screen: u8,
+    /// Somebody is talking. The notebook turns its pages by itself.
+    speech: bool,
+    rows: Vec<u8>,
+    message: usize,
+    word: Vec<u8>,
+}
+type Stills = std::rc::Rc<std::cell::RefCell<Vec<Still>>>;
+
+/// Keep every page and every prompt the player sees from now on.
+fn keep_stills(p: &mut Player<PadSession>) -> Stills {
+    let stills = Stills::default();
+    let (mode, fade, said_at, said, word, busy) = (p.at("ui_mode"), p.at("fade"), p.at("said_at"), p.at("said"), p.at("unknown"), p.at("busy"));
+    let (all, mut same) = (stills.clone(), (0u8, 0u8));
+    p.watch = Some(Box::new(move |c: &PadSession, _| {
+        let r = c.cpu_ram();
+        same = if r[mode] == same.0 && r[fade] == 0 { (same.0, same.1.saturating_add(1)) } else { (r[mode], 0) };
+        // Two frames on, all that was sent to the picture has arrived.
+        if same.1 == 2 && [PAGE, BAR].contains(&r[mode]) {
+            let last = said + usize::from((r[said_at] + 27) % 30);
+            let message = 16 + usize::from(r[last + 2] & 0x1F) * 0x4000 + (usize::from(r[last + 1] & 0x3F) << 8 | usize::from(r[last]));
+            let word = r[word..word + 24].iter().copied().take_while(|b| *b != 0).collect();
+            all.borrow_mut().push(Still { screen: r[mode], speech: r[busy] != 0, rows: c.nametable()[17 * 32..30 * 32].to_vec(), message, word });
+        }
+    }));
+    stills
+}
+
+/// The whole text area has to hold one page of the message shown last, laid
+/// out as it should be, and nothing else. At the prompt it has to be the same
+/// every time. Returns how many screens were compared.
+fn text_area(rom: &[u8], stills: &[Still]) -> Result<usize, String> {
+    let plain = |b: u8| if b == 0 { b' ' } else { b };
+    let show = |rows: &[u8]| rows.chunks(32).map(|r| r.iter().map(|b| if (0x20..0x7F).contains(b) { *b as char } else { '.' }).collect::<String>()).collect::<Vec<_>>().join("\n");
+    let prompt = stills.iter().find(|s| s.screen == BAR).map(|s| &s.rows);
+    for s in stills {
+        if s.screen == BAR {
+            // The bar, its help and the rule. The pointer is a sprite.
+            ensure(Some(&s.rows) == prompt, || format!("something is left over at the prompt:\n{}", show(&s.rows)))?;
+            continue;
+        }
+        if !s.speech {
+            ensure(s.rows[11 * 32..].iter().all(|b| plain(*b) == b' '), || format!("something is left under the notebook:\n{}", show(&s.rows)))?;
+            continue;
+        }
+        let (speaker, text) = rom.get(s.message..).and_then(|t| t.split_first()).ok_or("no message")?;
+        let text = text.split(|b| *b == 0).next().unwrap_or(&[]);
+        let side = if *speaker == 0 { 2 } else { 9 };
+        // The portrait stands left of the words. Everything else is words.
+        let got: Vec<u8> = s.rows.iter().enumerate().map(|(i, b)| if *speaker != 0 && (1..7).contains(&(i / 32)) && i % 32 < 9 { b' ' } else { plain(*b) }).collect();
+        let mut put = |rows: &mut Vec<u8>, row: usize, words: &[u8]| {
+            for (i, b) in words.iter().enumerate() {
+                rows[row * 32 + side + i] = *b;
+            }
+        };
+        let fits = text.split(|b| *b == 0x0C).any(|page| {
+            let mut want = vec![b' '; got.len()];
+            let filled: Vec<u8> = page.iter().flat_map(|b| if *b == b'^' { s.word.clone() } else { vec![*b] }).collect();
+            for (i, l) in filled.split(|b| *b == b'\n').enumerate() {
+                put(&mut want, if *speaker == 0 { 2 } else { 3 } + 2 * i, l);
+            }
+            let Some(who) = usize::from(*speaker).checked_sub(1) else { return want == got };
+            let name: Vec<u8> = story::SPEAKERS[who].bytes().map(|b| if b == b' ' { b } else { b + 0x7F }).collect();
+            let mut alone = want.clone();
+            put(&mut alone, 1, &name);
+            // The second answer and the one they heard you would want open
+            // with a few words of their own, over the same page.
+            alone == got
+                || who < 4
+                    && [story::AGAIN[who], story::HEARD[who]].iter().any(|open| {
+                        let mut twice = want.clone();
+                        put(&mut twice, 1, &[&name, &b" "[..], open.as_bytes()].concat());
+                        twice == got
+                    })
+        });
+        ensure(fits, || format!("the page is not what it should be:\n{}", show(&s.rows)))?;
+    }
+    Ok(stills.len())
+}
+
+/// Ask everything twice, the longest answers included, and look at every page.
+pub fn asked_twice(rom: &[u8]) -> Result<usize, String> {
+    let mut seen = 0;
+    for (who, road) in [("MAREN", "GO HALL"), ("ORIN", "GO STOVE"), ("SABLE", "GO SLUICE"), ("EDDA", "GO SHORE")] {
+        let mut p = Player::new(PadSession::open(rom)?)?;
+        let stills = keep_stills(&mut p);
+        p.begin()?;
+        p.act(road)?;
+        for topic in ["NAME", "BELL", "FLOOD", "LIGHT", "HOUR", "GATE", "STONE", "TARN", "COUNCIL", "CANDLE", "MAREN", "EDDA"] {
+            for _ in 0..2 {
+                p.say(&format!("ASK {who} {topic}"))?;
+            }
+        }
+        p.frames(0, 5)?;
+        seen += text_area(rom, &stills.borrow()).map_err(|e| format!("{who}: {e}"))?;
+    }
+    Ok(seen)
 }
 
 /// The messages the cartridge has shown since `from`, as they are in the ROM.
@@ -717,6 +822,7 @@ pub fn cartridge() -> Result<(), String> {
     println!("  in-repo core: six endings by controller in {} frames", p.log.len());
     let (nights, acts) = side_by_side(&rom, 6, 11)?;
     println!("  in-repo core: {nights} random nights, {acts} acts, every saved byte and every message the same as in the rules that were searched");
+    println!("  in-repo core: {} more screens of questions asked twice, and nothing left over on any", asked_twice(&rom)?);
     println!("  in-repo core: {}", pace(&rom)?);
     rope(&mut player()?).map_err(|e| format!("rope: {e}"))?;
     clock(&rom)?;

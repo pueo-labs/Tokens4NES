@@ -454,7 +454,12 @@ fn tables_for_story(banks: &mut Banks) -> Result<String, String> {
     }
     strings(&mut inc, "noun", &NOUNS);
     strings(&mut inc, "verb", &VERBS);
-    strings(&mut inc, "speaker", &["MAREN HOLT", "ORIN PELL", "SABLE ROOK", "EDDA", "THE BELL BELOW"]);
+    for (i, open) in story::AGAIN.iter().chain(&story::HEARD).enumerate() {
+        if story::SPEAKERS[i % 4].len() + 1 + open.len() > 22 {
+            return Err(format!("no room beside the name: {open}"));
+        }
+    }
+    strings(&mut inc, "speaker", &story::SPEAKERS);
     strings(&mut inc, "again", &story::AGAIN);
     strings(&mut inc, "heard", &story::HEARD);
     bytes(&mut inc, "noun_class", &NOUNS.map(story::class));
