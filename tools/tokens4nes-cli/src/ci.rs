@@ -608,6 +608,7 @@ fn run_stage(name: &str, opts: &Options, no_mesen: bool) -> Result<(), String> {
             crate::music_deadline::check()?;
             crate::g2p_tree::check()?;
             crate::nes_emu::bell_below::check()?;
+            crate::bell_cart::check::check(true)?;
             if opts.write {
                 verb(&["scene-check", "--write"])?;
             } else {

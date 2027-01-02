@@ -2050,6 +2050,11 @@ impl PadSession {
     pub fn prg_ram(&self) -> &[u8] {
         &self.0.prg_ram
     }
+    /// Latest cycle into VBlank of a PPU write while drawing, and how many came
+    /// after it.
+    pub fn vblank_writes(&self) -> (u64, u32) {
+        (self.0.vblank_write_peak, self.0.late_ppu_writes)
+    }
     pub fn max_nmi_cycles(&self) -> (u64, u32) {
         (self.0.max_nmi_cyc, self.0.max_nmi_frame)
     }

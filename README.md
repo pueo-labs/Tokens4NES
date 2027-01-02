@@ -100,6 +100,28 @@ Every build target, with TURTLE, Low Water, Prompt Painter, Signal Voice, Interm
 
 For a faster first reply in Midnight Desk or Low Water, try a [fixed prompt build](docs/architecture.md#fixed-prompt-builds).
 
+## The Bell Below
+
+**A mystery for one evening, played with one bell, in 100% 6502 assembly on a stock MMC1 cartridge.** Last night the bell of Upper Venn rang by itself. It rings for the lost, and one line of the town's register has been scraped out. You are the county's clerk, and you have until midnight to decide whose name goes in the book.
+
+You do not type at a parser and hope. You pull a rope. Two and two is supper, and the houses empty. One, one, one calls people to the square. You ring three times a night, and who comes, who stays away and what they leave unlocked is how the case is solved. Maren, Orin, Sable and Edda keep their own hours, pass on what you ask and remember what you did.
+
+**Why this machine.** The lake on the title is made of scroll writes, one for every scanline below the shore, so the town hangs in the water and a drowned street can rise through it with no extra tiles. The rope is a button that you pull in time. The line you cut into the stone stays on the cartridge's own battery and is there on your next night.
+
+**No model runs in it.** The case, the answers and the townsfolk's choices are authored rules. The townsfolk sit behind one small interface where a learned policy could be tried later.
+
+```bash
+cargo t4n bell-cart build build/bell-cart   # writes build/bell-cart/TheBellBelow.nes
+```
+
+Open the file in an emulator. Choose a verb with the D-pad and A, press SELECT to type instead, B to go back, and START or NOTES for the notebook, which opens with a hint. To ring, go to the BELFRY, choose RING and press A for each pull. An evening has 48 acts of five minutes, and it is saved after each one. There are six records to write.
+
+**What is measured.** `cargo t4n bell-cart check` tests what every line claims against hundreds of thousands of random nights on a Rust copy of the rules, compares that copy with the cartridge act by act, follows every hint, and plays all six endings by controller in the in-repo core and, where they are installed, in Mesen and Nestopia. It also counts missed frames and the cost of each display update.
+
+**What is not.** Nobody has played it on a console, nobody has listened to the music, and how good an evening it is has been judged only by automated testers. A person still has to review the wording for players who may be in trouble before any public release. [Design, limits and checks](docs/the-bell-below.md).
+
+`cargo t4n bell-below` in the quickstart builds an earlier four-room prototype, kept as the fixture for a tiny question model.
+
 ## How it works
 
 The Rust converter quantizes a checkpoint into 16 KiB PRG banks under the integer rules in [docs/math.md](docs/math.md). On the cartridge, ca65 kernels run the transformer with quarter-square multiplication on MMC1 (SXROM) or the MMC5 multiplier on EWROM, keep the KV cache in 32 KiB of PRG-RAM, and hand tokens to the game between frames while the NMI keeps display, audio and input on time. Games give the model a bounded job and validate every action before it changes game state. [Architecture](docs/architecture.md), [cycle cost model](docs/cost-model.md) and [kit guide](docs/kit-guide.md).
