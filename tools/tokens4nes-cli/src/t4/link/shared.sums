@@ -1,5 +1,5 @@
 bytes.rs 5a13
-carry.rs aa65
+carry.rs 27e9
 chacha.rs b4d0
 command.rs 3f78
 distance.rs af76
@@ -8,7 +8,7 @@ hpke.rs 4d98
 keccak.rs 97b8
 known_bad.rs 005a
 letter.rs 109e
-limits.rs fb5f
+limits.rs 4097
 meet.rs 0262
 mlkem.rs 1ce4
 mod.rs c0b2

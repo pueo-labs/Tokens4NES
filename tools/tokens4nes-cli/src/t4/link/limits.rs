@@ -768,6 +768,34 @@ fn the_same_bytes_as_another_kind_are_another_parcel() {
     assert_eq!(kinds, [Parcel::Play, Parcel::Letter]);
 }
 
+/// Ask one thing and then another, both with the same number. Is each answer about its own request?
+fn told_apart(first: u32, second: u32) -> bool {
+    let mut answerer = Answerer::new(2048);
+    [first, second].into_iter().all(|body| {
+        let request = one_piece(Parcel::Play, &body.to_le_bytes(), 7);
+        answerer.hear(request.clone()).unwrap().parcel == request.parcel
+    })
+}
+
+/// Numbers come back after 256 requests, and after a reset. Only the same bytes are a repeat.
+#[test]
+fn another_request_with_the_same_number_gets_its_own_answer() {
+    let mixed_up = (1..=2000).filter(|n| !told_apart(0, *n)).count();
+    assert_eq!(mixed_up, 0, "of 2000");
+}
+
+/// Two requests that even the checksum of a packet cannot tell apart.
+#[test]
+fn another_request_with_the_same_checksum_gets_its_own_answer() {
+    let sum = |body: u32| {
+        let packet = one_piece(Parcel::Play, &body.to_le_bytes(), 7).to_bytes();
+        packet[packet.len() - 2..].to_vec()
+    };
+    let first = sum(0);
+    let second = (1..1 << 20).find(|body| sum(*body) == first).unwrap();
+    assert!(told_apart(0, second), "{second}");
+}
+
 #[test]
 fn the_last_finished_parcels_are_remembered() {
     let mut answerer = Answerer::new(2048);
