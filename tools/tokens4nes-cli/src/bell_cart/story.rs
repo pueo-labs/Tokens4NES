@@ -1105,7 +1105,7 @@ pub const LINES: &[(&str, &str)] = &[
     ("QUIET", "N:This story has no answer to that. If you are not safe, type HELP ME."),
     ("MEAN", "N:Nobody in Venn knows that word. Did you mean this one? A for yes, B for no.^"),
     ("CUT", "N:It is cut, and it will last. In the morning EDDA reads it twice, and lays her hand flat on the STONE."),
-    ("RAIN", "N:It is cut, and it will stand tonight. By next year it will have worn away."),
+    ("RAIN", "N:It is cut, and tonight it is here to be read. The STONE will not keep it past the morning."),
     ("MISS_CANDLE", "N:Something you passed by: thirty stubs in the YARD, and no new CANDLE beside them."),
     ("MISS_BACK", "N:Something you passed by: a PICTURE has two sides."),
     ("MISS_STAIRS", "N:Something you passed by: for the right peal, somebody would have climbed your stairs."),

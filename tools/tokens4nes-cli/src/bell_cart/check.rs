@@ -449,7 +449,7 @@ pub fn book(rom: &[u8]) -> Result<usize, String> {
         let on = |f: &str| bits >> EVIDENCE.iter().position(|e| *e == f).unwrap_or(0) & 1 != 0;
         // One source of nine and one witness at a time, turn about.
         let (nines, seen) = (["NINE", "LASTCART", "TOLDNINE"].iter().filter(|f| on(f)).count(), ["CONFESS", "ORDERED", "NOTSTOP"].iter().filter(|f| on(f)).count());
-        if nines > 1 || seen > 1 || on("SAYSRANG") || !on("TRUENAME") || nines == 1 && seen == 1 && (bits.count_ones() + bits as u32 / 64) % 3 != 0 {
+        if nines > 1 || seen > 1 || on("SAYSRANG") || !on("TRUENAME") || nines == 1 && seen == 1 && !(bits.count_ones() + bits as u32 / 64).is_multiple_of(3) {
             continue;
         }
         let mut n = holding(&c, bits, false);
