@@ -1,0 +1,365 @@
+//! `run` and `test` as a maker uses them, on a tiny cartridge that is written
+//! out here byte by byte. Each fault a game can have is put in on purpose.
+
+use super::super::shelf::paths::{Project, Scratch};
+use super::super::shelf::report::{Exit, Level, Report};
+use super::{installed, run};
+
+/// Start turns the screen red and sets `$11`. A is so slow that frames are
+/// missed. Select runs into a byte that is no instruction. `$13` comes from
+/// memory that the program never set.
+#[rustfmt::skip]
+const PROGRAM: [u8; 144] = [
+    0x78, 0xD8, 0xA2, 0xFF, 0x9A, // C000: no interrupts, stack at the top
+    0x2C, 0x02, 0x20, 0x10, 0xFB, // C005: wait for the picture chip, twice
+    0x2C, 0x02, 0x20, 0x10, 0xFB,
+    0xA9, 0x00, 0x85, 0x10, 0x85, 0x11, // C00F: $10 counts, $11 is the scene
+    0xAD, 0x00, 0x03, 0x29, 0x01, 0x85, 0x13, // C015: $13 from unset memory
+    0xA9, 0x3F, 0x8D, 0x06, 0x20, 0xA9, 0x00, 0x8D, 0x06, 0x20,
+    0xA9, 0x0F, 0x8D, 0x07, 0x20, // C026: a black screen
+    0xA9, 0x0A, 0x8D, 0x01, 0x20, // C02B: picture on
+    0xA9, 0x80, 0x8D, 0x00, 0x20, // C030: call C038 after every picture
+    0x4C, 0x35, 0xC0,
+    0xE6, 0x10, 0xA9, 0x01, 0x8D, 0x16, 0x40, 0x85, 0x12, // C038
+    0x4A, 0x8D, 0x16, 0x40,
+    0xAD, 0x16, 0x40, 0x4A, 0x26, 0x12, 0x90, 0xF8, // C045: the pad to $12
+    0xA5, 0x12, 0x29, 0x10, 0xF0, 0x13, // C04D: Start?
+    0xA9, 0x01, 0x85, 0x11,
+    0xA9, 0x3F, 0x8D, 0x06, 0x20, 0xA9, 0x00, 0x8D, 0x06, 0x20,
+    0xA9, 0x16, 0x8D, 0x07, 0x20, // C061: a red screen
+    0xA9, 0x00, 0x8D, 0x06, 0x20, 0x8D, 0x06, 0x20,
+    0xA5, 0x12, 0x29, 0x80, 0xF0, 0x14, // C06E: A?
+    0xA9, 0x00, 0x8D, 0x00, 0x20, // C074: no calls during this
+    0xA2, 0x3C, 0xA0, 0x00, 0x88, 0xD0, 0xFD, 0xCA, 0xD0, 0xF8, // about 3 frames
+    0xA9, 0x80, 0x8D, 0x00, 0x20,
+    0xA5, 0x12, 0x29, 0x20, 0xF0, 0x01, // C088: Select?
+    0x02, 0x40,
+];
+/// Where the program chooses what the picture chip shows.
+const PICTURE_ON: usize = 0x2C;
+
+fn image(change: impl Fn(&mut [u8])) -> Vec<u8> {
+    let mut program = PROGRAM;
+    change(&mut program);
+    // Empty pictures in ROM, so that the screen is one plain colour.
+    let mut image = vec![0u8; 16 + 0x4000 + 0x2000];
+    image[..8].copy_from_slice(b"NES\x1a\x01\x01\x00\x08");
+    image[16..16 + program.len()].copy_from_slice(&program);
+    image[16 + 0x3ffa..16 + 0x4000].copy_from_slice(&[0x38, 0xc0, 0x00, 0xc0, 0x8f, 0xc0]);
+    image
+}
+
+struct Desk {
+    home: Scratch,
+    project: Project,
+}
+
+impl Desk {
+    fn new(route: &str) -> Self {
+        Self::with(&image(|_| ()), route)
+    }
+
+    fn with(image: &[u8], route: &str) -> Self {
+        let home = Scratch::new().unwrap();
+        let project = Project::open(home.path()).unwrap();
+        let game = "t4 game 1\nvalue scene $0011\nvalue luck $0013\n";
+        project.write("game.t4", game.as_bytes()).unwrap();
+        project.write("build/game.nes", image).unwrap();
+        let desk = Self { home, project };
+        desk.route("first", route);
+        desk
+    }
+
+    fn route(&self, name: &str, steps: &str) {
+        let text = format!("t4 route 1\n{steps}");
+        self.project
+            .write(&format!("tests/{name}.route"), text.as_bytes())
+            .unwrap();
+    }
+
+    fn words(&self, words: &[&str]) -> Vec<String> {
+        let folder = self.home.path().to_str().unwrap();
+        words
+            .iter()
+            .copied()
+            .chain(["--project", folder])
+            .map(String::from)
+            .collect()
+    }
+
+    fn run(&self, words: &[&str]) -> Report {
+        run(&self.words(&[words, &["--core", "none"]].concat()))
+    }
+
+    fn test(&self) -> Report {
+        super::super::test::VERB.run.unwrap()(&self.words(&["--core", "none"]))
+    }
+
+    fn exists(&self, name: &str) -> bool {
+        self.project.path(name).unwrap().exists()
+    }
+}
+
+#[track_caller]
+fn broke(report: &Report, rule: &str) {
+    assert_eq!(report.exit(), Exit::Broke, "{}", report.to_text());
+    let errors = report.findings.iter().filter(|f| f.level == Level::Error);
+    let rules: Vec<&str> = errors.map(|f| f.rule.as_str()).collect();
+    assert!(
+        !rules.is_empty() && rules.iter().all(|r| *r == rule),
+        "{}",
+        report.to_text()
+    );
+}
+
+#[track_caller]
+fn passed(report: &Report) {
+    assert_eq!(report.exit(), Exit::Passed, "{}", report.to_text());
+}
+
+const GOOD: &str =
+    "wait 30\nshot before\ntap start\nuntil scene = 1 within 10\nexpect late = 0\nshot after\n";
+
+#[test]
+fn a_good_route_passes_and_leaves_everything_behind() {
+    let desk = Desk::new(GOOD);
+    let report = desk.run(&[]);
+    passed(&report);
+    let text = report.to_text();
+    assert!(text.contains("2 of 2 checks passed"), "{text}");
+    assert!(text.contains("frame 30     tap start"), "{text}");
+    for name in [
+        "before.png",
+        "after.png",
+        "last.png",
+        "sound.wav",
+        "end.state",
+    ] {
+        assert!(desk.exists(&format!("build/run/first/{name}")), "{name}");
+    }
+    let read = |name: &str| {
+        desk.project
+            .read(&format!("build/run/first/{name}"))
+            .unwrap()
+    };
+    assert_ne!(read("before.png"), read("after.png"));
+    // The same route leaves the same bytes.
+    let first = ["after.png", "sound.wav", "end.state"].map(read);
+    passed(&desk.run(&[]));
+    assert_eq!(first, ["after.png", "sound.wav", "end.state"].map(read));
+    passed(&desk.test());
+}
+
+#[test]
+fn a_press_left_out_is_noticed() {
+    let desk = Desk::new("wait 30\nuntil scene = 1 within 10\n");
+    broke(&desk.run(&[]), "route.until");
+    let report = desk.test();
+    broke(&report, "route.until");
+    assert!(report.to_text().contains("0 of 1 route passed"));
+}
+
+#[test]
+fn a_wrong_expectation_names_its_line() {
+    let desk = Desk::new("wait 30\nexpect scene = 1\n");
+    let report = desk.run(&[]);
+    broke(&report, "route.expect");
+    assert_eq!(report.findings[0].line, Some(3));
+    assert_eq!(report.findings[0].frame, Some(30));
+}
+
+#[test]
+fn a_dark_screen_is_not_a_pass() {
+    let dark = image(|program| program[PICTURE_ON] = 0);
+    let desk = Desk::with(&dark, "wait 90\nexpect scene = 0\n");
+    broke(&desk.run(&[]), "run.no-picture");
+    broke(&desk.test(), "run.no-picture");
+}
+
+#[test]
+fn a_crash_says_where() {
+    let desk = Desk::new("wait 30\ntap select\nwait 10\n");
+    let report = desk.run(&[]);
+    broke(&report, "run.stopped");
+    assert!(
+        report.to_text().contains("$02 at $C08E"),
+        "{}",
+        report.to_text()
+    );
+}
+
+#[test]
+fn late_frames_are_counted_and_shown() {
+    let desk = Desk::new("wait 30\nhold a 30\nexpect late = 0\n");
+    let report = desk.run(&[]);
+    broke(&report, "route.expect");
+    let late = report
+        .findings
+        .iter()
+        .find(|f| f.rule == "nes.late-frame")
+        .unwrap();
+    assert!((31..34).contains(&late.frame.unwrap()), "{late:?}");
+}
+
+#[test]
+fn pictures_are_stored_when_asked_and_compared_after() {
+    let desk = Desk::new("wait 30\ntap start\nwait 5\nexpect picture red\n");
+    broke(&desk.run(&[]), "route.no-picture");
+    assert!(!desk.exists("tests/pictures/red.png"));
+    broke(&desk.test(), "route.no-picture");
+    passed(&desk.run(&["--accept"]));
+    assert!(desk.exists("tests/pictures/red.png"));
+    passed(&desk.test());
+    // Another colour in the game, and the stored picture no longer fits.
+    let blue = image(|program| program[0x62] = 0x12);
+    desk.project.write("build/game.nes", &blue).unwrap();
+    broke(&desk.test(), "route.picture");
+    broke(&desk.run(&[]), "route.picture");
+    assert!(desk.exists("build/run/first/red-difference.png"));
+}
+
+/// A picture our emulator cannot draw is not compared, and says so.
+#[test]
+fn a_picture_that_scrolls_is_left_to_the_other_emulator() {
+    let route = "expect picture moved\n";
+    // Write the color to the scroll register instead of the palette.
+    let scrolls = image(|program| program[0x64] = 0x05);
+    let desk = Desk::with(&scrolls, &format!("wait 30\ntap start\n{route}"));
+    for report in [desk.run(&[]), desk.run(&["--accept"]), desk.test()] {
+        assert_eq!(report.exit(), Exit::Missing, "{}", report.to_text());
+        assert!(
+            report.to_text().contains("this game scrolls"),
+            "{}",
+            report.to_text()
+        );
+    }
+    assert!(!desk.exists("tests/pictures/moved.png"));
+    let Some(name) = installed() else { return };
+    let words = |more: &[&str]| desk.words(&[more, &["--core", name]].concat());
+    broke(&run(&words(&[])), "route.no-picture");
+    passed(&run(&words(&["--accept"])));
+    passed(&run(&words(&[])));
+    passed(&super::super::test::VERB.run.unwrap()(&words(&[])));
+}
+
+/// The same when the picture changes while it is being shown.
+#[test]
+fn a_picture_that_changes_half_way_is_noticed() {
+    let route = "wait 30\nhold a 8\nexpect picture half\n";
+    // While A is held, the slow part ends somewhere inside the next picture.
+    // Switch the display off and on there.
+    let splits = image(|program| program[0x86] = 0x01);
+    let report = Desk::with(&splits, route).run(&[]);
+    assert_eq!(report.exit(), Exit::Missing, "{}", report.to_text());
+    assert!(
+        report.to_text().contains("part of the way down"),
+        "{}",
+        report.to_text()
+    );
+}
+
+#[test]
+fn a_game_that_counts_on_empty_memory_is_caught() {
+    let desk = Desk::new("wait 30\nexpect luck = 0\n");
+    passed(&desk.run(&[]));
+    let report = desk.test();
+    broke(&report, "route.expect");
+    assert!(
+        report.to_text().contains("when memory holds noise"),
+        "{}",
+        report.to_text()
+    );
+}
+
+#[test]
+fn first_change_measures_the_answer() {
+    let desk = Desk::new("wait 30\nfirst-change after start within 3\n");
+    passed(&desk.run(&[]));
+    desk.route("first", "wait 30\nfirst-change after b within 3\n");
+    broke(&desk.run(&[]), "route.first-change");
+}
+
+#[test]
+fn a_missing_emulator_is_never_a_pass() {
+    // A board our emulator does not know, and no other one to ask.
+    let mut odd = image(|_| ());
+    odd[6] = 0x70;
+    let desk = Desk::with(&odd, GOOD);
+    assert_eq!(desk.run(&[]).exit(), Exit::Missing);
+    let report = desk.test();
+    assert_eq!(report.exit(), Exit::Missing);
+    assert!(
+        report.to_text().contains("0 of 1 route passed"),
+        "{}",
+        report.to_text()
+    );
+}
+
+#[test]
+fn without_routes_run_watches_and_test_fails() {
+    let desk = Desk::new(GOOD);
+    std::fs::remove_file(desk.project.path("tests/first.route").unwrap()).unwrap();
+    passed(&desk.run(&["--until", "60"]));
+    broke(&desk.test(), "test.no-routes");
+}
+
+#[test]
+fn a_route_that_expects_nothing_gets_a_remark() {
+    let desk = Desk::new("wait 30\n");
+    let report = desk.test();
+    passed(&report);
+    assert!(report.findings.iter().any(|f| f.rule == "test.no-checks"));
+}
+
+#[test]
+fn hostile_projects_are_answered() {
+    for (route, rule) in [
+        ("press start\n", "t4.line"),
+        ("expect scor = 1\n", "t4.line"),
+        ("expect $3000 = 1\n", "t4.line"),
+        ("expect $07ff = 300\n", "route.expect"),
+        ("hold left+right 4\n", "t4.line"),
+        ("expect picture ../../a\n", "t4.line"),
+    ] {
+        let desk = Desk::new(route);
+        let report = desk.run(&[]);
+        assert_eq!(report.exit(), Exit::Broke, "{route}{}", report.to_text());
+        let found: Vec<&str> = report.findings.iter().map(|f| f.rule.as_str()).collect();
+        assert!(found.contains(&rule), "{route}{found:?}");
+    }
+    for bytes in [&b""[..], b"NES", b"NES\x1a\x01\x00\x00\x00", &[0xff; 4000]] {
+        let desk = Desk::with(bytes, GOOD);
+        assert_ne!(desk.run(&[]).exit(), Exit::Passed);
+        assert_ne!(desk.run(&[]).exit(), Exit::Fault);
+        assert_ne!(desk.test().exit(), Exit::Passed);
+    }
+    let desk = Desk::new(GOOD);
+    for words in [
+        &["--until", "soon"][..],
+        &["--image", "../game.nes"],
+        &["../first.route"],
+    ] {
+        let exit = desk.run(words).exit();
+        assert!(exit == Exit::Usage || exit == Exit::Broke, "{words:?}");
+    }
+}
+
+#[test]
+fn another_emulator_sees_the_same() {
+    let Some(name) = installed() else {
+        eprintln!("not checked: no libretro core is installed");
+        return;
+    };
+    let desk = Desk::new(GOOD);
+    let words = desk.words(&["--core", name]);
+    let report = run(&words);
+    passed(&report);
+    assert!(
+        report
+            .to_text()
+            .contains("2 of its pictures show the same as ours"),
+        "{}",
+        report.to_text()
+    );
+    passed(&super::super::test::VERB.run.unwrap()(&words));
+}
