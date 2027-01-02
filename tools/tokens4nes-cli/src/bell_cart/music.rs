@@ -45,14 +45,21 @@ pub const SONGS: [Song; 5] = [
             "@5 o2 l8 c8r8r8c8c8r8r4 |",
         ],
     },
-    // Indoors: a fire, a clock.
+    // Indoors: a fire, a clock. Three strains, so it comes round after a minute
+    // and more.
     Song {
         name: "LAMPLIGHT",
         beat: 30,
         tracks: [
-            "@3 o4 r2. | a4b-4>c4 | <a2. | r2. | f4g4a4 | d2. | r2. | b-4a4g4 | >c2. | <g2. | r2. | a4b-4a4 | f2. | r2. | r2. | r2. |",
-            "@1 o3 f4>c4<a4 | f4>c4<a4 | f4>c4<a4 | d4a4f4 | d4a4f4 | <b-4>f4d4 | <b-4>f4d4 | <g4>d4<b-4 | o3 c4g4e4 | c4g4e4 | f4>c4<a4 | f4>c4<a4 | <b-4>f4d4 | c4g4e4 | f4>c4<a4 | f4r2 |",
-            "@2 o2 f2. | f2. | f2. | d2. | d2. | <b-2. | b-2. | g2. | >c2. | c2. | f2. | f2. | <b-2. | >c2. | f2. | f4r2 |",
+            "@3 o4 r2. | a4b-4>c4 | <a2. | r2. | f4g4a4 | d2. | r2. | b-4a4g4 | >c2. | <g2. | r2. | a4b-4a4 | f2. | r2. | r2. | r2. |
+             @0 o5 d2. | o4 a2. | o5 f4e4d4 | o4 b-2. | b-4>c4d4 | <g2. | e4g4b-4 | >c2. | c4<b-4a4 | e2. | f4a4>d4 | d2. | <b-4a4g4 | e4f4g4 | f2. | r2. |
+             @3 o4 r2. | c4f4a4 | b-2. | r2. | a4g4f4 | c2. | r2. | e4f4g4 | a2. | f2. | r2. | d4f4b-4 | g2. | e2. | f2. | r2. |",
+            "@1 o3 f4>c4<a4 | f4>c4<a4 | f4>c4<a4 | d4a4f4 | d4a4f4 | <b-4>f4d4 | <b-4>f4d4 | <g4>d4<b-4 | o3 c4g4e4 | c4g4e4 | f4>c4<a4 | f4>c4<a4 | <b-4>f4d4 | c4g4e4 | f4>c4<a4 | f4r2 |
+             o3 d4a4f4 | o3 d4a4f4 | o2 b-4>f4d4 | o2 b-4>f4d4 | o2 g4>d4<b-4 | o2 g4>d4<b-4 | o3 c4g4e4 | o3 c4g4e4 | o2 a4>e4c4 | o2 a4>e4c4 | o3 d4a4f4 | o3 d4a4f4 | o2 g4>d4<b-4 | o3 c4g4e4 | o3 f4>c4<a4 | o3 f4>c4<a4 |
+             o3 f4>c4<a4 | o3 f4>c4<a4 | o2 b-4>f4d4 | o2 b-4>f4d4 | o3 f4>c4<a4 | o3 f4>c4<a4 | o3 c4g4e4 | o3 c4g4e4 | o3 d4a4f4 | o3 d4a4f4 | o2 b-4>f4d4 | o2 b-4>f4d4 | o3 c4g4e4 | o3 c4g4e4 | o3 f4>c4<a4 | o3 f4>c4<a4 |",
+            "@2 o2 f2. | f2. | f2. | d2. | d2. | <b-2. | b-2. | g2. | >c2. | c2. | f2. | f2. | <b-2. | >c2. | f2. | f4r2 |
+             o2 d2. | o2 d2. | o1 b-2. | o1 b-2. | o1 g2. | o1 g2. | o2 c2. | o2 c2. | o1 a2. | o1 a2. | o2 d2. | o2 d2. | o1 g2. | o2 c2. | o2 f2. | o2 f2. |
+             o2 f2. | o2 f2. | o1 b-2. | o1 b-2. | o2 f2. | o2 f2. | o2 c2. | o2 c2. | o2 d2. | o2 d2. | o1 b-2. | o1 b-2. | o2 c2. | o2 c2. | o2 f2. | o2 f2. |",
             "@5 o2 r4c4c4 |",
         ],
     },

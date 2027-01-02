@@ -23,6 +23,7 @@ song_id = $0714
 au_x    = $0715
 fx_y    = $0716
 au_mute = $0717
+toll_kind = $0718        ; 0 the bell below, 4 the bell above
 
 audio_reset:
     lda #$0F
@@ -351,9 +352,16 @@ fx_step:
 @r:
     rts
 
-; The bell below: strike tone, a minor third above its octave, and a hum an
-; octave down, each dying at its own pace.
+; Two bells. The one below: strike tone, a minor third above its octave, and a
+; hum an octave down, each dying at its own pace. The one above is the same bell
+; cast smaller, a fourth higher.
+sfx_ring:
+    lda #4
+    bne toll_start
 sfx_toll:
+    lda #0
+toll_start:
+    sta toll_kind
     lda #150
     sta toll_t
     lda #$3F
@@ -373,27 +381,27 @@ toll_step:
 @on:
     cmp #150
     bne @ring
-    lda #<427               ; A, 262 Hz at middle C: the strike
+    ldx toll_kind
+    lda bells,x             ; the strike, and the hum on the triangle
     sta $4002
-    lda #>427
+    sta $400A
+    lda bells+1,x
     ora #$08
     sta $4003
-    lda #<179
+    sta $400B
+    lda bells+2,x
     sta $4006
-    lda #>179
+    lda bells+3,x
     ora #$08
     sta $4007
-    lda #<427
-    sta $400A
-    lda #>427
-    ora #$08
-    sta $400B
+    lda toll_t
 @ring:
     ; Two frames in four the upper tone is a hair flat, so the two beat.
     and #2
     lsr a
+    ldx toll_kind
     clc
-    adc #<179
+    adc bells+2,x
     sta $4006
     lda toll_t
     lsr a
@@ -424,6 +432,7 @@ toll_step:
     dec toll_t
     rts
 
+bells: .word 427, 179, 320, 134
 fx_base:
 fx_click: .byte $B6, $7E, 0, 2, $B3, $5E, 0, 2, 0
 fx_move:  .byte $72, $A9, 0, 2, 0
