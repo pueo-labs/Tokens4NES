@@ -271,6 +271,8 @@ Every packet is at most 124 bytes, so it fits the 127 bytes that every adapter i
 
 One side asks and the other only answers. The asker sends one request and repeats the same bytes until the answer comes, 12 times, and then pauses. A repeated request gets the same answer and does nothing twice. Four whole parcels can wait for the program. When it does not take them out, the last piece of the next one is not taken, and the other side sends it again.
 
+A request is a repeat only when all its bytes are the same as those of the newest request that was answered. The number alone is not enough, because it comes back after 256 requests and after a reset. The reference keeps that whole request and compares it, so it cannot mix up two requests. A small machine may keep the number and the two checksum bytes at the end of the packet, which is 3 bytes of memory. Another request that happens to have the same number is then taken for the repeat about once in 65,536 times. Do not take a checksum over the packet with its checksum inside. Only 256 results are possible then, so the chance is once in 256.
+
 - To send, the asker's request is a piece, and the answer is `Have` or `No`.
 - To fetch, the request is `Want`, and the answer is a piece or `Nothing`.
 - `Have` and `Want` list the pieces that are here, one bit each, after the CRC-32 of the finished parcel.

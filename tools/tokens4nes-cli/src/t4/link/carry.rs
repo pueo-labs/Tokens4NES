@@ -12,7 +12,7 @@
 //! The data of `Have` and `Want` is the CRC-32 of the finished body (zero before that), then one
 //! bit for each piece, lowest bit first. `No` says 1 for "too long" and 2 for "begin again".
 
-use super::bytes::{crc16, crc32};
+use super::bytes::crc32;
 use super::packet::{Kind, Packet};
 use std::collections::VecDeque;
 
@@ -327,7 +327,8 @@ impl Asker {
 /// The side that only answers.
 pub struct Answerer {
     pub side: Side,
-    last: Option<(u8, u16, Packet)>,
+    /// The newest request and its answer.
+    last: Option<(Packet, Packet)>,
 }
 
 impl Answerer {
@@ -340,26 +341,26 @@ impl Answerer {
 
     /// Answer a request. `None` for a packet that is not a request.
     pub fn hear(&mut self, packet: Packet) -> Option<Packet> {
-        let (number, sum) = (packet.request, crc16(&packet.to_bytes()));
-        if let Some((last, same, answer)) = &self.last
-            && (*last, *same) == (number, sum)
+        if let Some((last, answer)) = &self.last
+            && *last == packet
         {
             return Some(answer.clone());
         }
+        let request = packet.clone();
         let mut answer = match packet.kind {
             Kind::Have | Kind::Nothing => return None,
             Kind::Want | Kind::No => {
                 let out = self.side.out.as_mut();
                 let piece = out.and_then(|out| {
                     out.learn(&packet);
-                    out.next(number)
+                    out.next(packet.request)
                 });
                 piece.unwrap_or_else(|| say(Kind::Nothing, 0, Vec::new()))
             }
             _ => self.side.take(packet),
         };
-        answer.request = number;
-        self.last = Some((number, sum, answer.clone()));
+        answer.request = request.request;
+        self.last = Some((request, answer.clone()));
         Some(answer)
     }
 }
