@@ -294,108 +294,116 @@ const HABITS: [&str; 6] = [
     "only taking and thinking",
 ];
 
-/// What a player does who reads the last page of the notebook and does exactly
-/// that. Words of a hint, then the acts it asks for.
-const HINTS: &[(&str, &[&str])] = &[
-    ("WRITE her NAME while", &["GO HALL", "WRITE ILSA"]),
-    ("WRITE what you can", &["GO HALL", "WRITE NOBODY"]),
-    ("The SIGN in the BELFRY", &["GO BELFRY", "LOOK SIGN"]),
-    ("The REGISTER in the HALL", &["GO HALL", "LOOK REGISTER"]),
-    ("RING it back from", &["GO BELFRY", "RING 3", "GO SHORE"]),
-    ("People talk about the SHORE", &["GO SHORE", "WAIT"]),
-    (
-        "RING three and one. Somebody",
-        &["GO BELFRY", "RING 3", "ASK EDDA NAME"],
-    ),
-    ("There is a STONE in the YARD", &["GO YARD", "LOOK STONE"]),
-    ("I V on a STONE", &["THINK STONE REGISTER"]),
-    ("Whoever cut the STONE", &["FIND EDDA", "ASK EDDA NAME"]),
-    (
-        "RING supper",
-        &["GO BELFRY", "RING 1", "GO SLUICE", "LOOK LOG"],
-    ),
-    (
-        "empty at supper, after nine",
-        &["GO SLUICE", "WAIT", "LOOK LOG"],
-    ),
-    (
-        "SABLE shows the LOG",
-        &[
-            "FIND SABLE",
-            "ASK SABLE -",
-            "ASK SABLE GATE",
-            "ASK SABLE FLOOD",
-            "ASK SABLE BELL",
-            "ASK SABLE COUNCIL",
-            "GO SLUICE",
-            "ASK SABLE LOG",
-            "GO HALL",
-            "LOOK MINUTES",
-            "LOOK LIGHT",
-            "WAIT",
-        ],
-    ),
-    ("nine in the MINUTES. THINK", &["THINK LOG MINUTES"]),
-    ("ORIN has a PICTURE", &["GO STOVE", "LOOK PICTURE"]),
-    ("nine on the PICTURE. THINK", &["THINK LOG PICTURE"]),
-    (
-        "Somebody alive must say it",
-        &["FIND MAREN", "ASK MAREN ILSA", "ASK MAREN HOUR"],
-    ),
-    ("You have a NAME, a reason", &["GO HALL", "WRITE ILSA"]),
+/// Every line that tells the player what to do next, the steps it asks for, and
+/// what they must bring that was not there before: a flag, or an ending for
+/// "=". `truth` tries each one from the night in which it was said, so a hint
+/// that is done, or can no longer help, or spends a ring on nothing, is found.
+#[rustfmt::skip]
+pub const FOLLOW: &[(&str, &[&str], &str)] = &[
+    ("Go to the HALL and WRITE her NAME, while", &["GO HALL", "WRITE ILSA"], "="),
+    ("Go to the HALL and WRITE what you can", &["GO HALL", "WRITE NOBODY"], "="),
+    ("It will stand without the HOUR", &["GO HALL", "WRITE ILSA"], "="),
+    ("LOOK at the SIGN in the BELFRY", &["GO BELFRY", "LOOK SIGN"], "K_SOUP"),
+    ("LOOK at the REGISTER in the HALL", &["GO HALL", "LOOK REGISTER"], "SCRAPE"),
+    ("The TARN is open. Go down", &["GO SHORE"], "LAMP"),
+    ("RING three and one in the BELFRY, then go", &["GO BELFRY", "RING 3", "GO SHORE"], "LAMP"),
+    ("Be on the SHORE when the clock strikes", &["GO SHORE", "WATCH"], "LAMP"),
+    ("RING three and one in the BELFRY. Somebody", &["GO BELFRY", "RING 3", "ASK EDDA NAME"], "RANGHOME"),
+    ("LOOK at the pale STONE", &["GO YARD", "LOOK STONE"], "INITIALS"),
+    ("THINK of the STONE and the REGISTER", &["THINK STONE REGISTER"], "THELINE"),
+    ("EDDA knows. The SHORE", &["FIND EDDA", "ASK EDDA NAME"], "TRUENAME"),
+    ("THINK of the LOG and the MINUTES", &["THINK LOG MINUTES"], "EARLY"),
+    ("hold the page to the LIGHT", &["GO HALL", "LOOK LIGHT"], "EARLY"),
+    ("LOOK at the LOG in the SLUICE now", &["GO SLUICE", "LOOK LOG"], "EIGHT"),
+    ("RING supper, two and two, in the BELFRY", &["GO BELFRY", "RING 1", "GO SLUICE", "LOOK LOG"], "EIGHT"),
+    ("Her hut at the SLUICE is empty at supper", &["GO SLUICE", "WAIT", "WAIT", "WAIT", "WAIT", "WAIT", "LOOK LOG"], "EIGHT"),
+    ("SABLE shows the LOG to people she knows", SABLE, ""),
+    ("LOOK at the PICTURE in the STOVE", &["GO STOVE", "LOOK PICTURE"], "LASTCART"),
+    ("THINK of the LOG and the PICTURE", &["THINK LOG PICTURE"], "EARLY"),
+    ("ASK MAREN or SABLE about the HOUR, or", &["FIND MAREN", "ASK MAREN HOUR"], "WITNESS"),
+    ("Go to the HALL and WRITE ILSA", &["GO HALL", "WRITE ILSA"], "="),
+    // What people say, when it is something to do.
+    ("RING it back to her from the BELFRY", &["GO BELFRY", "RING 3"], "RANGHOME"),
+    ("You have a BELL. RING it", &["GO BELFRY", "RING 3"], "RANGHOME"),
+    ("when supper is rung: two and two", &["GO SLUICE", "LOOK LOG"], ""),
+    ("Or ring supper, two and two, and she comes", &["GO BELFRY", "RING 1", "GO SLUICE", "LOOK LOG"], "EIGHT"),
+    ("Ring supper, two and two, and she would", &["GO BELFRY", "RING 1", "GO SLUICE", "LOOK LOG"], "EIGHT"),
 ];
+/// Get to know her, and if that fails see what the HALL has left open.
+#[rustfmt::skip]
+const SABLE: &[&str] = &[
+    "FIND SABLE", "ASK SABLE -", "ASK SABLE GATE", "ASK SABLE FLOOD", "ASK SABLE BELL", "ASK SABLE COUNCIL", "GO SLUICE", "ASK SABLE LOG", "GO HALL", "LOOK MINUTES",
+    "LOOK LIGHT", "WAIT",
+];
+
+/// Carry out the steps of a hint. Returns what was done.
+pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<String> {
+    let mut log = Vec::new();
+    for line in steps {
+        let w: Vec<&str> = line.split(' ').collect();
+        let who = |p: &str| story::PEOPLE.iter().position(|x| *x == p).unwrap_or(0);
+        let word = |k: usize| w.get(k).map_or(0, |w| if *w == "-" { 0 } else { noun(w) });
+        let act = match w[0] {
+            "GO" | "FIND" => {
+                let to = if w[0] == "GO" {
+                    place(w[1])
+                } else {
+                    n.where_is(who(w[1]))
+                };
+                if to == n.place() {
+                    continue;
+                }
+                Act::Go(to)
+            }
+            // Stay until the water has shown what it shows.
+            "WATCH" => {
+                while !n.is("LAMP") && n.ending == 0 {
+                    log.push(name(Act::Wait));
+                    n.act(c, Act::Wait);
+                }
+                continue;
+            }
+            "WAIT" => Act::Wait,
+            "RING" => Act::Ring(w[1].parse().unwrap_or(0)),
+            "WRITE" => Act::Write(word(1)),
+            "ASK" => {
+                if !n.here(who(w[1])) {
+                    continue;
+                }
+                Act::Say(verb("ASK"), who(w[1]) as u8 + 1, word(2), 0)
+            }
+            v => Act::Say(verb(v), 0, word(1), word(2)),
+        };
+        log.push(name(act));
+        n.act(c, act);
+        if n.ending != 0 {
+            break;
+        }
+    }
+    log
+}
 
 /// Play by the hints alone from a given night. Returns the ending.
 fn hinted(c: &Case, mut n: Night) -> Result<u8, String> {
     let mut log = Vec::new();
     for _ in 0..80 {
+        n.act(c, Act::Notes);
+        // The first page may only be a question. Asked again, it is plain.
         let pages = n.act(c, Act::Notes);
         let hint = pages.first().ok_or("the notebook has no hint")?.text;
-        let (_, todo) = HINTS
+        let (_, todo, _) = FOLLOW
             .iter()
             .find(|h| hint.contains(h.0))
             .ok_or_else(|| format!("nobody knows how to follow: {hint}"))?;
-        for line in *todo {
-            let w: Vec<&str> = line.split(' ').collect();
-            let who = |p: &str| story::PEOPLE.iter().position(|x| *x == p).unwrap_or(0);
-            let word = |k: usize| w.get(k).map_or(0, |w| if *w == "-" { 0 } else { noun(w) });
-            let act = match w[0] {
-                "GO" | "FIND" => {
-                    let to = if w[0] == "GO" {
-                        place(w[1])
-                    } else {
-                        n.where_is(who(w[1]))
-                    };
-                    if to == n.place() {
-                        continue;
-                    }
-                    Act::Go(to)
-                }
-                "WAIT" => Act::Wait,
-                "RING" => Act::Ring(word_number(w[1])),
-                "WRITE" => Act::Write(word(1)),
-                "ASK" => {
-                    if !n.here(who(w[1])) {
-                        continue;
-                    }
-                    Act::Say(verb("ASK"), who(w[1]) as u8 + 1, word(2), 0)
-                }
-                v => Act::Say(verb(v), 0, word(1), word(2)),
-            };
-            log.push(name(act));
-            n.act(c, act);
-            if n.ending != 0 {
-                return Ok(n.ending);
-            }
+        log.extend(follow(c, &mut n, todo));
+        if n.ending != 0 {
+            return Ok(n.ending);
         }
     }
     Err(format!(
         "the hints go round in a circle: {}",
         log[log.len().saturating_sub(24)..].join(", ")
     ))
-}
-fn word_number(w: &str) -> u8 {
-    w.parse().unwrap_or(0)
 }
 
 /// A night spent at random until `turn`.

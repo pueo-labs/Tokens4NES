@@ -407,7 +407,7 @@ show_face:
     dec k0
     bne @l
 @place:
-    lda #17
+    lda #18
     sta cur_row
     lda #$80
     sta k0
@@ -426,7 +426,7 @@ show_face:
     jsr q_send
     inc cur_row
     lda cur_row
-    cmp #23
+    cmp #24
     bne @row
     rts
 
@@ -513,6 +513,21 @@ say_line:
     lda line_bank,x
     sta txt_bank
 say:
+    ldx said_at
+    lda txt
+    sta said,x
+    lda txt+1
+    sta said+1,x
+    lda txt_bank
+    sta said+2,x
+    inx
+    inx
+    inx
+    cpx #30
+    bcc @log
+    ldx #0
+@log:
+    stx said_at
     lda #1
     sta busy
     lda txt_bank
@@ -541,7 +556,7 @@ say:
     jsr line_str
     stx k1
     jsr line_amber
-    lda #17
+    lda #18
     sta cur_row
     lda #9
     sta cur_col
@@ -556,11 +571,11 @@ say:
     bne @nm
     jsr q_send
     lda #9
-    ldx #19
+    ldx #20
     bne @col
 @plain:
     lda #2
-    ldx #18
+    ldx #19
 @col:
     sta k2
     stx cur_row

@@ -487,6 +487,14 @@ ring_cmd:
     ldx k0
     dex
     bpl @free
+    ldx #3                  ; the bell outranks a promise to stay
+@let:
+    lda #0
+    sta np_hold,x
+    dex
+    bpl @let
+    lda np_place+3
+    sta rg_edda
     ldx rg_kind
     lda peal_known,x
     beq @known
@@ -549,11 +557,14 @@ ring_cmd:
     jsr sfx_toll
     lda #110
     jsr wait_frames
-    ldx #LN_RANG3
+    ldx #LN_RANG3_ALONE
     lda np_place+3
     cmp #PL_BELFRY
+    bne @say
+    ldx #LN_RANG3_HERE
+    cmp rg_edda
     beq @say
-    ldx #LN_RANG3_ALONE
+    ldx #LN_RANG3
     bne @say
 @odd:
     ldx #LN_RANG4

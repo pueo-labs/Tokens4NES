@@ -22,6 +22,8 @@
     .incbin "tables/bank5.bin"
 .segment "BANK06"
     .incbin "tables/bank6.bin"
+.segment "BANK08"
+    .incbin "tables/bank8.bin"
 
 ; The program proper, and the far bank that goes with it, twice.
 .segment "FIXED_A"

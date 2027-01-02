@@ -24,7 +24,7 @@ pub const WHEN: usize = 52;
 pub const HEARD: usize = 56;
 pub const ASKED: usize = 76;
 pub const TOLD: usize = 96;
-pub const SIZE: usize = 140;
+pub const SIZE: usize = 152;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Act {
@@ -54,6 +54,8 @@ pub struct Case {
     teaches: Vec<Vec<u8>>,
     /// Nouns each person has something to say about.
     pub topics: [[bool; 40]; 4],
+    /// The messages the program shows by name.
+    pub lines: Vec<(&'static str, &'static str)>,
 }
 
 fn spoken(text: &str) -> Vec<u8> {
@@ -76,9 +78,20 @@ pub fn sort(rules: &mut [Rule]) {
 
 impl Case {
     pub fn new() -> Self {
-        Self::with(story::rules(), story::habits())
+        Self::with(story::rules(), story::habits(), LINES.to_vec())
     }
-    pub fn with(mut rules: Vec<Rule>, habits: Vec<Habit>) -> Self {
+    pub fn line(&self, name: &str) -> &'static str {
+        self.lines
+            .iter()
+            .find(|l| l.0 == name)
+            .unwrap_or_else(|| panic!("line {name}"))
+            .1
+    }
+    pub fn with(
+        mut rules: Vec<Rule>,
+        habits: Vec<Habit>,
+        lines: Vec<(&'static str, &'static str)>,
+    ) -> Self {
         sort(&mut rules);
         let mut first = vec![None; story::VERBS.len() * 8 + 8];
         for (i, r) in rules.iter().enumerate().rev() {
@@ -97,6 +110,7 @@ impl Case {
             first,
             teaches,
             topics,
+            lines,
         }
     }
 }
@@ -219,6 +233,7 @@ impl Night {
                         })
                     && self.turn() >= r.from
                     && self.turn() < r.until
+                    && !(r.act == story::ACT_ONCE && self.told(i))
                     && (r.trust == 0 || self.st[TRUST + usize::from(who) - 1] >= r.trust);
                 if ok {
                     return Some(i);
@@ -352,6 +367,7 @@ impl Night {
                 self.clear(flag(p.live));
             }
         }
+        self.put("R_LAST", self.turn() + 1 >= self.st[RUNG]);
         for who in 0..4 {
             self.mind(c, who, events);
         }
@@ -386,8 +402,8 @@ impl Night {
 
     // ---- what the player does ----
 
-    fn show(&mut self, out: &mut Vec<Shown>, name: &str) {
-        let text = line(name);
+    fn show(&mut self, c: &Case, out: &mut Vec<Shown>, name: &str) {
+        let text = c.line(name);
         out.push(Shown {
             text,
             prefix: 0,
@@ -419,13 +435,13 @@ impl Night {
             self.mark(ASKED, usize::from(who) - 1, n);
         }
     }
-    fn settle(&mut self, out: &mut Vec<Shown>, events: &[&'static str], struck: bool) {
+    fn settle(&mut self, c: &Case, out: &mut Vec<Shown>, events: &[&'static str], struck: bool) {
         self.mark_seen(self.place());
         for e in events {
-            self.show(out, e);
+            self.show(c, out, e);
         }
         if struck {
-            self.toll(out);
+            self.toll(c, out);
         }
         if self.turn() >= LAST && self.ending == 0 {
             self.ending = 1;
@@ -435,8 +451,9 @@ impl Night {
             self.is("CONFESS") || self.is("ORDERED") || self.is("NOTSTOP"),
         );
     }
-    fn vision(&mut self, out: &mut Vec<Shown>) {
+    fn vision(&mut self, c: &Case, out: &mut Vec<Shown>) {
         self.show(
+            c,
             out,
             if self.is("LAMP") {
                 "VISION_AGAIN"
@@ -447,13 +464,13 @@ impl Night {
         self.set(flag("LAMP"));
         self.set(flag("K_HOME"));
     }
-    fn toll(&mut self, out: &mut Vec<Shown>) {
+    fn toll(&mut self, c: &Case, out: &mut Vec<Shown>) {
         let shore = self.place() == place("SHORE");
         if shore {
-            self.vision(out);
+            self.vision(c, out);
         }
         if self.turn() >= MIDNIGHT {
-            self.show(out, "TOLL_MIDNIGHT");
+            self.show(c, out, "TOLL_MIDNIGHT");
         } else if !shore {
             let first = if self.place() == place("BELFRY") {
                 "TOLL_BELFRY"
@@ -461,6 +478,7 @@ impl Night {
                 "TOLL"
             };
             self.show(
+                c,
                 out,
                 if self.is("K_HOME") {
                     "TOLL_AGAIN"
@@ -482,7 +500,7 @@ impl Night {
     /// What the player sees when a night begins.
     pub fn open(&mut self, c: &Case) -> Vec<Shown> {
         let mut out = Vec::new();
-        self.show(&mut out, "INTRO1");
+        self.show(c, &mut out, "INTRO1");
         self.mark_seen(self.place());
         self.look_round(c, &mut out);
         out
@@ -493,6 +511,16 @@ impl Night {
         let mut events = Vec::new();
         match act {
             Act::Say(v, who, a, b) => {
+                if v == verb("LOOK") && (1..=4).contains(&a) && b == 0 {
+                    // A look at a person, if they are here to be looked at.
+                    let name = if self.here(usize::from(a) - 1) {
+                        ["LOOK_M", "LOOK_O", "LOOK_S", "LOOK_E"][usize::from(a) - 1]
+                    } else {
+                        "NOT_HERE"
+                    };
+                    self.show(c, &mut out, name);
+                    return out;
+                }
                 let mut fit = self.find(c, v, who, a, b);
                 if fit.is_none() && person_verb(v) && b != 0 {
                     // Nothing for the pair: try each word alone. Both words
@@ -511,7 +539,7 @@ impl Night {
                 let struck = self.pass(c, 1, &mut events);
                 self.mark_seen(p);
                 self.look_round(c, &mut out);
-                self.settle(&mut out, &[], struck);
+                self.settle(c, &mut out, &[], struck);
                 // The hour goes on ringing for one more turn, and midnight for good.
                 // While the peal for home is answered the water is open too.
                 let t = self.turn();
@@ -520,20 +548,21 @@ impl Night {
                     && self.ending == 0
                     && (t >= MIDNIGHT || t > 12 && t % 12 == 1 || self.is("R_HOME"))
                 {
-                    self.vision(&mut out);
+                    self.vision(c, &mut out);
                 }
             }
             Act::Wait => {
                 let late = self.turn() >= MIDNIGHT;
-                self.show(&mut out, if late { "WAIT_LATE" } else { "WAITED" });
+                self.show(c, &mut out, if late { "WAIT_LATE" } else { "WAITED" });
                 let struck = self.pass(c, if late { 1 } else { 3 }, &mut events);
-                self.settle(&mut out, &events, struck);
+                self.settle(c, &mut out, &events, struck);
             }
             Act::Ring(k) => self.ring(c, usize::from(k), &mut out),
-            Act::Write(n) => self.write(n, &mut out),
+            Act::Write(n) => self.write(c, n, &mut out),
             Act::Notes => {
                 if let Some(i) = self.find(c, verb("NUDGE"), 0, 0, 0) {
                     self.tell(c, &mut out, i, 0);
+                    self.st[TOLD + i / 8] |= 1 << (i % 8);
                 }
             }
         }
@@ -564,7 +593,7 @@ impl Night {
                     at: self.clone(),
                 });
             } else {
-                self.show(&mut out, "NOTHING");
+                self.show(c, &mut out, "NOTHING");
             }
             return out;
         };
@@ -611,7 +640,31 @@ impl Night {
         self.tell(c, &mut out, i, prefix);
         let mut events = Vec::new();
         let struck = self.pass(c, cost, &mut events);
-        self.settle(&mut out, &events, struck);
+        self.settle(c, &mut out, &events, struck);
+        if v == verb("LOOK") && a == 0 && b == 0 {
+            let name = if self.people_here().is_empty() {
+                "ALONE"
+            } else {
+                "WITH"
+            };
+            self.show(c, &mut out, name);
+        }
+        out
+    }
+    /// The pages of the ending this night has come to.
+    pub fn close(&self, c: &Case) -> Vec<Shown> {
+        let mut out = Vec::new();
+        let names: &[&str] = match self.ending {
+            1 => &["END1"],
+            2 => &["END2"],
+            3 => &["END3"],
+            4 => &["END4"],
+            5 => &["END5"],
+            _ => &["END6", "END6B", "END6C", "END6R", "END6D", "END6E"],
+        };
+        for name in names {
+            self.clone().show(c, &mut out, name);
+        }
         out
     }
     fn chill(&mut self) {
@@ -621,12 +674,15 @@ impl Night {
     }
     fn ring(&mut self, c: &Case, k: usize, out: &mut Vec<Shown>) {
         if self.place() != place("BELFRY") {
-            return self.show(out, "RING_WHERE");
+            return self.show(c, out, "RING_WHERE");
         }
         if self.rings() >= RINGS {
-            return self.show(out, "RING_SPENT");
+            return self.show(c, out, "RING_SPENT");
         }
+        let beside = self.here(3);
         self.st[RINGS_AT] += 1;
+        // The bell outranks a promise to stay where you are.
+        self.st[HOLD..HOLD + 4].fill(0);
         if self.rings() == RINGS {
             self.set(flag("SPENT"));
         }
@@ -656,32 +712,37 @@ impl Night {
         let mut events = Vec::new();
         let struck = self.pass(c, 1, &mut events);
         if twice {
-            self.show(out, "RANG_TWICE");
+            self.show(c, out, "RANG_TWICE");
         } else if k == ODD {
-            self.show(out, "RANG4");
+            self.show(c, out, "RANG4");
         } else {
             let to = place(p.to);
             if k == 3 {
                 let came = self.where_is(3) == place("BELFRY");
-                self.show(out, if came { "RANG3" } else { "RANG3_ALONE" });
+                let name = match (came, beside) {
+                    (true, true) => "RANG3_HERE",
+                    (true, false) => "RANG3",
+                    _ => "RANG3_ALONE",
+                };
+                self.show(c, out, name);
             } else if (0..4).any(|w| self.where_is(w) == to) {
                 self.mark_seen(to);
-                self.show(out, ["RANG0", "RANG1", "RANG2"][k]);
+                self.show(c, out, ["RANG0", "RANG1", "RANG2"][k]);
             } else {
-                self.show(out, "RANG_ALONE");
+                self.show(c, out, "RANG_ALONE");
             }
         }
-        self.settle(out, &events, struck);
+        self.settle(c, out, &events, struck);
     }
-    fn write(&mut self, n: u8, out: &mut Vec<Shown>) {
+    fn write(&mut self, c: &Case, n: u8, out: &mut Vec<Shown>) {
         if self.place() != place("HALL") {
-            return self.show(out, "WRITE_WHERE");
+            return self.show(c, out, "WRITE_WHERE");
         }
         let end = match n {
             1..=4 => 3,
             n if n == noun("ILSA") => {
                 if !self.is("TRUENAME") {
-                    return self.show(out, "WRITE_GUESS");
+                    return self.show(c, out, "WRITE_GUESS");
                 }
                 let want = [
                     ("EARLY", "WANT_EARLY"),
@@ -690,7 +751,7 @@ impl Night {
                 ];
                 match want.iter().find(|w| !self.is(w.0)) {
                     Some(w) => {
-                        self.show(out, w.1);
+                        self.show(c, out, w.1);
                         5
                     }
                     None => 6,
@@ -699,13 +760,13 @@ impl Night {
             n if n == noun("NOBODY") => 2,
             n if n == noun("BOTH") => {
                 if !self.is("SAYSRANG") || !self.is("SAYSSTOP") {
-                    return self.show(out, "WRITE_BOTH");
+                    return self.show(c, out, "WRITE_BOTH");
                 }
                 4
             }
-            _ => return self.show(out, "WRITE_WHO"),
+            _ => return self.show(c, out, "WRITE_WHO"),
         };
-        self.show(out, "SURE");
+        self.show(c, out, "SURE");
         self.ending = end;
     }
 

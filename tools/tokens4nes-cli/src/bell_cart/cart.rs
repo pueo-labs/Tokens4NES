@@ -10,7 +10,7 @@ pub const ROM: &str = "TheBellBelow.nes";
 struct Banks(Vec<Vec<u8>>);
 
 /// Banks with something in them. Pictures come first, then rules, text, code.
-pub const BANKS: usize = 8;
+pub const BANKS: usize = 9;
 /// Program code that is not needed every frame.
 pub const CODE: usize = 7;
 
@@ -344,7 +344,7 @@ fn tables_for_story(banks: &mut Banks) -> Result<String, String> {
         ("NOUNS", NOUNS.len()), ("FACTS", FACTS.len()), ("TOOLS", TOOLS.len()), ("VERBS_SHOWN", 11), ("ITEMS", story::ITEMS.len()),
         ("FIRST_FACT", FIRST_FACT), ("FIRST_WORLD", FIRST_WORLD), ("PLACE_NOUN", usize::from(noun("SQUARE"))),
         ("ACT_ALARM", story::ACT_ALARM.into()), ("ACT_SCORN", story::ACT_SCORN.into()), ("ACT_STONE", story::ACT_STONE.into()),
-        ("ACT_HOLD", story::ACT_HOLD.into()), ("ACT_GIVEN", story::ACT_GIVEN.into()), ("W_SKIP", 254), ("W_QUERY", 255), ("ROW", story::ROW),
+        ("ACT_HOLD", story::ACT_HOLD.into()), ("ACT_GIVEN", story::ACT_GIVEN.into()), ("ACT_ONCE", story::ACT_ONCE.into()), ("W_SKIP", 254), ("W_QUERY", 255), ("ROW", story::ROW),
         ("TURN_MIDNIGHT", story::MIDNIGHT.into()), ("TURN_LAST", story::LAST.into()), ("RINGS", story::RINGS.into()), ("PEALS", PEALS.len()), ("PEAL_ODD", story::ODD),
     ] {
         def(k.into(), v);
@@ -361,8 +361,8 @@ fn tables_for_story(banks: &mut Banks) -> Result<String, String> {
 
     let case = super::sim::Case::new();
     let rules = &case.rules;
-    if rules.len() > 352 || VERBS.len() > 16 {
-        return Err(format!("{} rules, and the saved night has a bit for 352", rules.len()));
+    if rules.len() > 448 || VERBS.len() > 16 {
+        return Err(format!("{} rules, and the saved night has a bit for 448", rules.len()));
     }
     // Rules, dictionary and notebook lines share one bank.
     let mut table = Vec::new();

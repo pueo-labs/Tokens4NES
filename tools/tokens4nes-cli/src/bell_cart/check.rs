@@ -213,12 +213,41 @@ pub fn side_by_side(rom: &[u8], nights: u64, seed: u64) -> Result<(usize, usize)
                 continue;
             }
             log.push(sim::name(act));
+            let from = p.get("said_at")?;
             p.play(act).map_err(|e| format!("night {k}: {e}, after: {}", log.join(", ")))?;
-            n.act(&c, act);
+            let shown = n.act(&c, act);
+            // The same words in the same order, not only the same night.
+            if n.ending == 0 && !matches!(act, Act::Write(_)) {
+                let want: Vec<&str> = shown.iter().map(|s| s.text).collect();
+                let got = said(&p, rom, from, want.len())?;
+                for (i, text) in want.iter().enumerate() {
+                    let text = super::cart::compile_text(text)?;
+                    ensure(got.get(i).is_some_and(|g| g.starts_with(&text)), || {
+                        format!("night {k}: message {i} of {} should be \"{}\", after: {}", got.len(), want[i], log.join(", "))
+                    })?;
+                }
+                ensure(got.len() == want.len(), || format!("night {k}: {} messages on the cartridge, {} in the rules, after: {}", got.len(), want.len(), log.join(", ")))?;
+            }
             acts += 1;
         }
     }
     Ok((nights as usize, acts))
+}
+
+/// The messages the cartridge has shown since `from`, as they are in the ROM.
+fn said<'a>(p: &Player<PadSession>, rom: &'a [u8], from: u8, most: usize) -> Result<Vec<&'a [u8]>, String> {
+    let (to, at) = (p.get("said_at")?, p.bytes("said", 30)?);
+    ensure(most < 10, || "more messages than the cartridge remembers".into())?;
+    let mut out = Vec::new();
+    let mut i = from;
+    while i != to {
+        let k = usize::from(i);
+        let bank = usize::from(at[k + 2]) & 0x1F;
+        let offset = 16 + bank * 0x4000 + (usize::from(at[k + 1] & 0x3F) << 8 | usize::from(at[k]));
+        out.push(rom.get(offset..).unwrap_or(&[]));
+        i = (i + 3) % 30;
+    }
+    Ok(out)
 }
 
 /// The pattern the hands make is the pattern the town hears.
@@ -403,10 +432,10 @@ fn saves(rom: &[u8]) -> Result<(), String> {
     let mut p = Player::new(PadSession::open(rom)?)?;
     p.begin()?;
     p.route(&["GO HALL", "LOOK REGISTER"])?;
-    let older = p.bytes("st", 140)?;
+    let older = p.bytes("st", sim::SIZE)?;
     let before = p.c.sram()?;
     p.act("ASK BELL")?;
-    let newer = p.bytes("st", 140)?;
+    let newer = p.bytes("st", sim::SIZE)?;
     let sram = p.c.sram()?;
     ensure(older != newer, || "nothing changed between saves".into())?;
     // `word` is what the player must be told: 0 nothing, 1 lost, 2 an older one.
@@ -423,7 +452,7 @@ fn saves(rom: &[u8]) -> Result<(), String> {
         // CONTINUE is the first choice: one press resumes the same minute.
         p.tap(super::replay::START)?;
         ensure(p.read()? == BAR, || "continue did not reach the town".into())?;
-        let got = p.bytes("st", 140)?;
+        let got = p.bytes("st", sim::SIZE)?;
         // The arrival text may mark one more rule as told.
         ensure(got[..96] == want[..96], || "the saved night came back different".into())
     };
@@ -433,8 +462,8 @@ fn saves(rom: &[u8]) -> Result<(), String> {
     let newest = if b.wrapping_sub(a) < 0x80 { 0x100 } else { 0 };
     // Cut the power after each of these bytes of the last save, in the order the
     // program writes them. Only the last byte makes the new slot count.
-    let order: Vec<usize> = [0, 1, 3, 4, 5].into_iter().chain(8..176).chain([2, 1, 0]).collect();
-    for done in [0, 1, 2, 3, 5, 6, 70, 172, 173, 174, 175] {
+    let order: Vec<usize> = [0, 1, 3, 4, 5].into_iter().chain(8..188).chain([2, 1, 0]).collect();
+    for done in [0, 1, 2, 3, 5, 6, 70, 184, 185, 186, 187] {
         let mut cut = before.clone();
         for (i, at) in order[..done].iter().enumerate() {
             cut[newest + at] = if i < 2 { 0 } else { sram[newest + at] };

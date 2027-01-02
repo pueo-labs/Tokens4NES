@@ -34,11 +34,22 @@ minds_turn:
     dex
     bpl @free
 @each:
+    lda st_turn             ; the last turn of it?
+    clc
+    adc #1
+    cmp st_rung
+    lda #FL_R_LAST
+    bcc @not_last
+    jsr set_flag
+    jmp @step
+@not_last:
+    jsr clear_flag
+@step:
     jsr mind_step
     inc mind
     lda mind
     cmp #4
-    bne @each
+    bne @step
     ; Who is away from home, and whether Maren and Edda are in one place.
     ldx #3
 @out:

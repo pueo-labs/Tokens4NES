@@ -172,8 +172,13 @@ cmd_notes:
     sta cmd_b
     jsr find_rule
     bcs @r
+    jsr told_at
+    lda st_told,x
+    ora bit_mask,y
+    sta st_told,x
     jsr rule_text
-    jmp say
+    jsr say
+    jmp save_game           ; what was asked once is remembered
 @r:
     rts
 
@@ -1030,6 +1035,33 @@ run_cmd:
     ldx #LN_ACCUSE_WHO
     jmp say_line
 @rule:
+    lda cmd_verb
+    cmp #V_LOOK
+    bne @ask
+    lda cmd_b
+    bne @ask
+    lda cmd_a
+    beq @round
+    cmp #5
+    bcs @ask
+    ; A look at a person, if they are here to be looked at.
+    tax
+    lda np_place-1,x
+    cmp st_place
+    bne @away
+    txa
+    clc
+    adc #LN_LOOK_M-1
+    tax
+    bne @one
+@away:
+    ldx #LN_NOT_HERE
+@one:
+    jmp say_line
+@round:
+    jsr @ask
+    jmp who_is_here
+@ask:
     lda cmd_a
     sta q_a
     lda cmd_b
@@ -1055,6 +1087,44 @@ run_cmd:
     jmp no_rule
 @found:
     jmp do_rule
+
+; Name everybody in the room.
+who_is_here:
+    jsr list_people
+    jsr clear_line
+    ldx #0
+    stx k1
+@p:
+    ldy k1
+    cpy pick_n
+    beq @end
+    lda picks,y
+    jsr line_noun
+    inx                     ; a clear line is zeros, and a space goes between
+    inc k1
+    bne @p
+@end:
+    lda k1
+    bne @some
+    ldx #LN_ALONE
+    bne @say
+@some:
+    dex
+    lda #0
+    sta unknown,x
+@c:
+    dex
+    bmi @named
+    lda linebuf,x
+    bne @put
+    lda #' '
+@put:
+    sta unknown,x
+    jmp @c
+@named:
+    ldx #LN_WITH
+@say:
+    jmp say_line
 
 ; cmd_who = the person last spoken to if here, else the first one here.
 default_person:
@@ -1206,6 +1276,13 @@ find_rule:
     iny
     cmp (rule),y
     bcs @late
+    ldy #14
+    lda (rule),y
+    cmp #ACT_ONCE           ; a row that fits only until it has been said
+    bne @fits
+    jsr told_at
+    bne @late
+@fits:
     clc
     rts
 @late:

@@ -176,6 +176,8 @@ mean_id    = $C8    ; the word that may have been meant, 0 for none
 mean_at    = $C9
 mean_n     = $CA
 
+rg_edda    = $CB    ; where Edda was when the rope was pulled
+
 linebuf   = $05A0   ; 32 bytes
 picks     = $05C0   ; 40 bytes
 sugs      = $05E8   ; 3 noun or verb ids
@@ -201,13 +203,13 @@ np_seen   = st+48       ; place the player last saw them, 255 never
 np_when   = st+52       ; and the turn
 np_heard  = st+56       ; 4 x 5 bytes, one bit per noun
 np_asked  = st+76       ; the same, for what this player asked them
-st_told   = st+96       ; one bit per rule, 44 bytes
-st_live   = st+140      ; 1 while a night can be continued
-mt_first  = st+141      ; kept from night to night
-mt_ends   = st+141
-mt_nights = st+142
-mt_stone  = st+143      ; 23 characters and a zero
-ST_SIZE   = 168
+st_told   = st+96       ; one bit per rule, 56 bytes
+st_live   = st+152      ; 1 while a night can be continued
+mt_first  = st+153      ; kept from night to night
+mt_ends   = st+153
+mt_nights = st+154
+mt_stone  = st+155      ; 23 characters and a zero
+ST_SIZE   = 180
 
 ; --- more work memory ---
 rg_groups = $0498       ; strokes in each group, 12
@@ -219,6 +221,8 @@ events    = $0740       ; 12
 trace     = $074C       ; last deeds: turn, person, tool, arg, result. 8 rows
 trace_at  = $0774
 unknown   = $0778       ; the word nobody knows, 24
+said_at   = $0790       ; for tests: the last ten messages shown, where each
+said      = $0791       ; one starts in the cartridge: low, high, bank
 
 ; --- battery memory ---
 SLOT_A = $6000
