@@ -257,7 +257,8 @@ impl Friend {
     ///
     /// Friends read them to each other in person or by voice. Someone in the middle has a
     /// different secret with each of them. To get past the code they would have to try about
-    /// 2^100 exchanges. A listener on a cable has the same secret, and this cannot show that.
+    /// 2^100 secrets. One try is only a few cheap hashes on their own machine, for example with
+    /// another name each time, and nobody notices. So the code must not get shorter. A listener on a cable has the same secret, and this cannot show that.
     pub fn code(&self) -> Result<String, Refusal> {
         if self.renewal() != Renewal::No {
             return Err(Refusal::Renewing);
@@ -367,6 +368,9 @@ impl<S: Store> Vault<S> {
 
     /// Put a new friendship in this place. Whatever was here before is gone for good, so ask
     /// the player first. An old copy with a high turn number would otherwise come back.
+    ///
+    /// When this fails, a restart can find the old friend, the new one or nothing. Look again
+    /// with [`Vault::open`] before telling the player anything.
     pub fn erase_and_create(store: S, friend: &Friend) -> Result<Self, Refusal> {
         let mut vault = Self { store, turn: 0 };
         vault.store.write(0, &[0; 2 * SLOT]);

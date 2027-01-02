@@ -99,6 +99,9 @@ pub fn answer(
     if pool.is_test() != friend.test {
         return Err(Refusal::TestKey);
     }
+    if asked.friend != friend.id {
+        return Err(Refusal::Stranger);
+    }
     let ours_goes_first = friend.asked.is_some() && !friend.taker;
     if asked.kind != Kind::Renew
         || asked.epoch != friend.line.epoch

@@ -7,7 +7,8 @@
 //! The chance in a press is the value of a fast timer at the moment the key goes down. Native
 //! code must wait for the key in a loop that reads key and timer again and again without a
 //! pause. Reading them once a frame gives nothing but the number of frames, which someone can
-//! guess. "At most 1 bit a press" is a judgement. Nobody has measured it on any machine.
+//! guess. The timer should run at about 250 kHz or faster. "At most 1 bit a press" is a
+//! judgement. Nobody has measured it on any machine.
 //!
 //! An adapter's random bytes and a seed from the save are mixed in and count for nothing. An
 //! adapter could know its bytes, and a restored save brings back the same seed.

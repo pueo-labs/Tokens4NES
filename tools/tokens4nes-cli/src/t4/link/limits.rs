@@ -2,14 +2,14 @@
 
 use super::bytes::{Notes, Quiet, Refusal, Written, crc32};
 use super::carry::{Answerer, Asker, HOLD, Outgoing, REMEMBER, State, TOO_LONG};
-use super::friend::{Friend, Line, RECORD, Renewal, SLOT, TEST_ID, Vault, World};
+use super::friend::{Friend, Line, RECORD, Renewal, SLOT, Store, TEST_ID, Vault, World};
 use super::keccak::{Kmac, shake256};
 use super::known_bad::{Pair, real_player};
 use super::letter::{self, Kind, Opened, Opening, Writing};
 use super::meet::{self, Path};
 use super::must_pass::Failing;
 use super::packet::{Kind as Parcel, Packet};
-use super::random::{APART, EARLIER, NEAR, Pool, Press, SAME_IN_A_ROW};
+use super::random::{APART, EARLIER, FOR_KEYS, NEAR, Pool, Press, SAME_IN_A_ROW};
 use super::runs::{met, vault};
 use super::wire::{Dice, Faults, Link, by_name};
 use super::{distance, renew};
@@ -109,6 +109,40 @@ fn a_machine_put_back_answers_two_people_with_two_keys() {
     assert_ne!(sent("Ada"), sent("Cy"));
     let (id, one, two) = (b"TESTsame", [1; 1216], [2; 1216]);
     assert_ne!(renew::for_key(id, &one), renew::for_key(id, &two));
+}
+
+/// Two public keys that differ only at the end, in the X25519 half.
+#[test]
+fn the_whole_public_key_goes_into_the_fresh_key() {
+    let id = b"TESTsame";
+    for at in [0, 31, 32, 1183, 1184, 1215] {
+        let mut other = [1; 1216];
+        other[at] = 2;
+        assert_ne!(
+            renew::for_key(id, &[1; 1216]),
+            renew::for_key(id, &other),
+            "byte {at}"
+        );
+    }
+    // The private X25519 half shows in what is sent, just before the tag.
+    let half = |sent: &[u8]| sent[sent.len() - 48..sent.len() - 16].to_vec();
+    let welcome = |change: u8| {
+        let mut pool = Pool::for_tests("end");
+        let (mut invite, _) = distance::invite(&mut pool, [0; 12], &mut Quiet).unwrap();
+        *invite.last_mut().unwrap() ^= change;
+        let sent = distance::welcome(&mut pool, &[], &invite, [0; 12], &mut Quiet);
+        half(&sent.unwrap().0)
+    };
+    assert_eq!(welcome(0), welcome(0));
+    assert_ne!(welcome(0), welcome(1));
+    let answer = |change: u8| {
+        let mut pair = Pair::proven("end");
+        let mut asked = pair.ask(0);
+        *asked.text.last_mut().unwrap() ^= change;
+        half(&pair.answer(1, &asked).unwrap())
+    };
+    assert_eq!(answer(0), answer(0));
+    assert_ne!(answer(0), answer(1));
 }
 
 // Renewal
@@ -212,6 +246,49 @@ fn only_a_request_of_this_epoch_is_answered() {
         assert_eq!(pair.answer(1, &wrong), Err(Refusal::NotNow));
     }
     pair.answer(1, &asked).unwrap();
+}
+
+/// A request that another friend sent must not use up a number here, or get an answer.
+#[test]
+fn a_request_of_another_friend_is_not_answered() {
+    let (mut pair, mut other) = (Pair::proven("us"), Pair::proven("them"));
+    let asked = other.ask(0);
+    assert_eq!(asked.friend, other.friends[1].id);
+    let before = pair.friends[1].to_bytes();
+    assert_eq!(pair.answer(1, &asked), Err(Refusal::Stranger));
+    assert_eq!(pair.friends[1].to_bytes(), before);
+    other.answer(1, &asked).unwrap();
+}
+
+/// The asker's save goes back, and the numbers in between never arrived. New requests open but
+/// are refused, until a letter of the friend has moved the numbers on.
+#[test]
+fn requests_work_again_after_a_letter_from_the_friend() {
+    let mut pair = Pair::proven("asker back");
+    pair.vaults[0].keep_both(&pair.friends[0]).unwrap();
+    let save = pair.vaults[0].store.clone();
+    for _ in 0..5 {
+        pair.write(0, b"lost");
+    }
+    let asked = pair.ask(0);
+    pair.answer(1, &asked).unwrap();
+    pair.restart(0, save);
+    pair.pools[0] = Pool::for_tests("another day");
+    for _ in 0..2 {
+        let asked = pair.ask(0);
+        let refused = pair.answer(1, &asked).unwrap_err();
+        assert_eq!(refused, Refusal::NotNow);
+        assert!(
+            refused
+                .to_string()
+                .contains("Get a letter from your friend")
+        );
+    }
+    let letter = pair.write(1, b"try again");
+    assert!(pair.open(0, &letter).unwrap().we_went_back);
+    let asked = pair.ask(0);
+    let answer = pair.answer(1, &asked).unwrap();
+    pair.finish(0, &answer).unwrap();
 }
 
 #[test]
@@ -384,6 +461,30 @@ fn a_new_friend_replaces_the_old_one_for_good() {
     }
 }
 
+/// A save that takes everything but zeros, like a place that cannot be erased.
+struct Stubborn(Vec<u8>);
+
+impl Store for Stubborn {
+    fn read(&self, at: usize, out: &mut [u8]) {
+        self.0.read(at, out);
+    }
+    fn write(&mut self, at: usize, bytes: &[u8]) {
+        if bytes.iter().any(|byte| *byte != 0) {
+            self.0.write(at, bytes);
+        }
+    }
+}
+
+#[test]
+fn a_place_that_was_not_erased_gets_no_new_friend() {
+    let old = Pair::new("old friend");
+    let [new, _] = met("new friend", &mut Quiet).unwrap();
+    let mut store = Stubborn(old.vaults[0].store.clone());
+    let made = Vault::erase_and_create(&mut store, &new).map(|_| ());
+    assert_eq!(made, Err(Refusal::Save));
+    assert_eq!(store.0, old.vaults[0].store);
+}
+
 /// A write that fails is tried again in the same place, and the good copy stays.
 #[test]
 fn failing_writes_never_reach_the_good_copy() {
@@ -465,6 +566,18 @@ fn a_restart_keeps_the_list_of_opened_letters() {
             Ok(vec![n as u8])
         };
         assert_eq!(found, want, "{n}");
+    }
+}
+
+#[test]
+fn a_letter_out_of_order_is_known_when_it_comes_again() {
+    let mut pair = Pair::new("late and again");
+    let [first, second] = [pair.write(0, b"1"), pair.write(0, b"2")];
+    for letter in [&second, &first] {
+        pair.open(1, letter).unwrap();
+    }
+    for letter in [&second, &first] {
+        assert_eq!(pair.open(1, letter), Err(Refusal::Repeat));
     }
 }
 
@@ -571,6 +684,29 @@ fn a_timer_read_once_a_frame_gives_little() {
         (ticks, (ticks / FRAME) as u16)
     });
     assert!(count > 2800, "{count}");
+}
+
+/// What docs/sealed-messages.md admits: these have little or no chance in them, and still
+/// count as enough for a key.
+#[test]
+fn what_the_press_count_does_not_notice() {
+    let mut dice = Dice(1);
+    let (coarse, _) = counted(3000, &mut |_| {
+        let frames = 4 + dice.below(37) as u32;
+        (frames * FRAME, frames as u16)
+    });
+    println!("timer read once a frame: {coarse} of 3000");
+    assert!((1000..2000).contains(&coarse));
+    let gaps: Vec<u32> = (0..40).map(|_| dice.below(60_000) as u32).collect();
+    let patterns: [(&str, Source); 2] = [
+        ("a pattern of 40", &mut |n| (gaps[n as usize % 40], 4)),
+        ("gaps of 8 times n squared", &mut |n| (8 * n * n, 4)),
+    ];
+    for (name, source) in patterns {
+        let (count, _) = counted(420, source);
+        println!("{name}: {count} of 420");
+        assert!(count >= FOR_KEYS, "{name}");
+    }
 }
 
 /// The repetition count test stops at its cutoff, and not one sample before.

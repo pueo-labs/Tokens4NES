@@ -19,7 +19,7 @@
 
 use super::bytes::{Notes, Quiet, Refusal, Secret, same, take, wipe};
 use super::chacha::{Job, TAG};
-use super::friend::{Friend, Line, RECIPE, Renewal, Store, Ticket, Vault, label};
+use super::friend::{Friend, ID, Line, RECIPE, Renewal, Store, Ticket, Vault, label};
 use super::hpke::SECRET;
 use super::keccak::Kmac;
 use super::random::Pool;
@@ -48,6 +48,8 @@ pub enum Kind {
 /// A letter that opened.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Opened {
+    /// The friendship it belongs to.
+    pub friend: [u8; ID],
     pub kind: Kind,
     /// Which secret it was sealed with, and its number there.
     pub epoch: u16,
@@ -308,6 +310,7 @@ impl Opening {
         friend.proven = true;
         let old_secret_gone = super::renew::heard_from(friend, on_spare);
         Ok(Opened {
+            friend: friend.id,
             kind,
             epoch: self.epoch,
             number: self.number,

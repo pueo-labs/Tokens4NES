@@ -44,7 +44,9 @@ pub enum Refusal {
     SaveLost,
     /// Made at a distance, and the two codes have not been compared yet.
     CompareFirst,
-    /// Nothing was asked, or something else is being renewed.
+    /// Nothing was asked, something else is being renewed, or the request is not newer than the
+    /// last one. After a save went back that stays so until a letter of the friend has moved
+    /// the numbers on.
     NotNow,
     /// The two sides may be one secret apart, so there is no code to compare.
     Renewing,
@@ -80,7 +82,9 @@ impl fmt::Display for Refusal {
             Self::Save => "The save could not be written. Nothing was sent.",
             Self::SaveLost => "This friendship cannot be read. Meet again.",
             Self::CompareFirst => "Compare the code with your friend first.",
-            Self::NotNow => "No renewal is waiting for this.",
+            Self::NotNow => {
+                "No renewal can go on now. Get a letter from your friend, write back, then ask again."
+            }
             Self::Renewing => "The renewal is not finished. Write to each other first.",
             Self::Taken => "You already have a friendship with this number.",
         };
