@@ -358,6 +358,9 @@ const CLAIMS: &[(&str, Test)] = &[
     ("So far it is only talk", |_, n| {
         n.is("WITNESS") && !n.is("ALOUD")
     }),
+    ("It may be too late to bring them", |_, n| {
+        n.turn() >= 42 && n.is("SPENT") && !n.is("ALOUD") && !n.is("CROWD")
+    }),
     ("There is no time to bring them", |_, n| {
         n.turn() >= 46 && !n.is("ALOUD") && !n.is("CROWD")
     }),
