@@ -416,7 +416,14 @@ fn the_example_of_the_guide_works() {
     passed(&report);
     assert!(report.to_text().contains("2 of 2 routes passed"));
     // Below the sky there are no sprites, so the console shows the drawing.
-    passed(&desk.run(&["tests/first-star.route"]));
+    let report = desk.run(&["tests/first-star.route"]);
+    passed(&report);
+    // The bell of the first star, and nothing before it.
+    assert!(
+        report.to_text().contains("Sound from 1."),
+        "{}",
+        report.to_text()
+    );
     let rows = 150 * 256..;
     let console = &colors("build/run/first-star/start.png")[rows.clone()];
     assert_eq!(console, &colors("art/hill.png")[rows]);

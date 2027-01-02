@@ -260,6 +260,13 @@ fn pinned_tiles_stay_where_they_are() {
     assert_eq!((screen[1], screen[32 + 3]), (40, 41));
     // The game changes pinned tiles, so nothing else may share them.
     assert!(screen[..960].iter().filter(|&&tile| tile == 41).count() == 1);
+    // A pin may sit where the other tiles would have gone.
+    let first = Studio::new(&format!("{SCENE}  pin 8 0 at 0\n  pin 16 0 at 2\n"));
+    first.draw("scene.png", 32, 32, busy(4));
+    passes(&first.art(&[]));
+    let screen = first.read("build/art/scene/screen.nam");
+    assert_eq!((screen[1], screen[2]), (0, 2));
+    assert!(screen[..960].iter().filter(|&&tile| tile == 0).count() == 1);
     for wrong in [
         "  pin 300 0 at 4\n",
         "  pin 0 0 at 9\n  pin 0 0 at 10\n",
