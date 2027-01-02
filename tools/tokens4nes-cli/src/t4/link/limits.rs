@@ -3,6 +3,7 @@
 use super::bytes::{Notes, Quiet, Refusal, Written, crc32};
 use super::carry::{Answerer, Asker, HOLD, Outgoing, REMEMBER, State, TOO_LONG};
 use super::friend::{Friend, Line, RECORD, Renewal, SLOT, TEST_ID, Vault, World};
+use super::keccak::{Kmac, shake256};
 use super::known_bad::{Pair, real_player};
 use super::letter::{self, Kind, Opened, Opening, Writing};
 use super::meet::{self, Path};
@@ -135,6 +136,66 @@ fn an_older_request_is_never_answered() {
     // The next epoch counts from the start.
     let asked = pair.ask(0);
     pair.answer(1, &asked).unwrap();
+}
+
+/// The code and the secret for HPKE, from the formulas in docs/sealed-messages.md. Both take
+/// the friendship and the epoch in.
+#[test]
+fn code_and_renewal_secret_follow_the_written_formulas() {
+    let by_hand = |friend: &Friend, label: &[u8], out: &mut [u8]| {
+        let mut kmac = Kmac::new(friend.line.secret.open(), label);
+        kmac.absorb(&friend.id);
+        kmac.absorb(&friend.line.epoch.to_le_bytes());
+        kmac.finish(out);
+    };
+    let mut pair = Pair::proven("formulas");
+    for epoch in [0, 0x0102] {
+        pair.friends[1].line.epoch = epoch;
+        let mut code = [0; 13];
+        by_hand(&pair.friends[1], b"t4-code", &mut code);
+        let bits = code
+            .iter()
+            .fold(0u128, |all, byte| all << 8 | u128::from(*byte))
+            >> 4;
+        let letters = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        let want = (0..20).map(|n| char::from(letters[(bits >> (95 - 5 * n)) as usize & 31]));
+        let found = pair.friends[1].code().unwrap().replace(' ', "");
+        assert_eq!(found, want.collect::<String>());
+    }
+    pair.friends[1].line.epoch = 0;
+    let asked = pair.ask(0);
+    let mut psk = [0; 64];
+    by_hand(&pair.friends[1], b"t4-renew", &mut psk);
+    let mut notes = Written::default();
+    let (friend, vault) = (&mut pair.friends[1], &mut pair.vaults[1]);
+    renew::answer(friend, vault, &mut pair.pools[1], &asked, &mut notes).unwrap();
+    let find = |name| &notes.0.iter().find(|note| note.0 == name).unwrap().1;
+    assert_eq!(find("pre-shared key for HPKE"), &psk);
+    // And the new secret is one export of HPKE, with the exporter secret in front.
+    let exporter = find("HPKE exporter secret");
+    let mut input = exporter.clone();
+    input.extend(b"HPKE-v1HPKE\x64\x7a\x00\x11\x00\x03\x00\x03sec\x00\x40t4-epoch");
+    let mut secret = [0; 64];
+    shake256(&[&input], &mut secret);
+    assert_eq!(find("epoch secret"), &secret);
+    assert_eq!(friend.spare.as_ref().unwrap().secret.open(), &secret);
+}
+
+/// Without the new secret the friend cannot be read any more. So it is in both copies, and one
+/// bad byte in either does not matter.
+#[test]
+fn an_answer_is_in_both_copies_of_the_save() {
+    let mut pair = Pair::proven("both copies");
+    let asked = pair.ask(0);
+    let answer = pair.answer(1, &asked).unwrap();
+    pair.finish(0, &answer).unwrap();
+    let hello = pair.try_write(0, Kind::Hello, b"").unwrap();
+    for copy in 0..2 {
+        let mut save = pair.vaults[1].store.clone();
+        save[copy * SLOT + 50] ^= 1;
+        pair.restart(1, save);
+        assert!(pair.open(1, &hello).unwrap().old_secret_gone);
+    }
 }
 
 #[test]
