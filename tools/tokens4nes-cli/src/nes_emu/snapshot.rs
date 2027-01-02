@@ -125,6 +125,7 @@ impl NesState {
             ppu_fine_x: _,
             scrolled: _,
             split: _,
+            unseen: _,
             pad_state, pad_shift, pad_strobe, pad_polls,
             cfg, tokens, expect_idx, done, fail_msg, preset_injected, prev_token_cycles,
             t1_layers: _, ram_writes: _, render_work: _, current_render, tile_writes: _,

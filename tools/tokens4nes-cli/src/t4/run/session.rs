@@ -136,7 +136,7 @@ impl Session {
 
     /// Say when the game is older than the files it is made from. An image
     /// that was asked for by name may be an old one on purpose.
-    pub fn old_build(&self, level: Level) -> Vec<Finding> {
+    pub fn old_build(&self, level: Level) -> stale::Verdict {
         let level = if self.image_words.is_empty() {
             level
         } else {

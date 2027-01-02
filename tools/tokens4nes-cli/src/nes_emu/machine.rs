@@ -87,6 +87,12 @@ impl Machine {
         self.s.split
     }
 
+    /// Whether the board ever showed another screen or picture bank than
+    /// [`Machine::pixels`] draws.
+    pub fn unseen(&self) -> bool {
+        self.s.unseen.shown
+    }
+
     pub fn is_pal(&self) -> bool {
         self.s.pal
     }

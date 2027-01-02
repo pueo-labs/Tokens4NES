@@ -39,7 +39,9 @@ fn try_run(args: &mut Vec<String>) -> Result<Report, Stop> {
         .routes()
         .map_err(|problem| game::stopped("test", Exit::Broke, problem))?;
     let mut report = Report::new("test");
-    report.findings.extend(session.old_build(Level::Error));
+    let mut build = session.old_build(Level::Error);
+    report.findings.append(&mut build.findings);
+    report.not_checked.append(&mut build.not_checked);
     let old = !report.findings.is_empty();
     if routes.is_empty() {
         report.findings.push(Finding {

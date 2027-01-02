@@ -98,7 +98,9 @@ fn try_run(args: &mut Vec<String>) -> Result<Report, Stop> {
     }
 
     let level = if accept { Level::Error } else { Level::Warning };
-    report.findings.extend(session.old_build(level));
+    let mut build = session.old_build(level);
+    report.findings.append(&mut build.findings);
+    report.not_checked.append(&mut build.not_checked);
     report.findings.append(&mut route.remarks);
     if accept {
         // The stored ones are about to be replaced, so nothing is held to them.

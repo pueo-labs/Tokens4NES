@@ -563,40 +563,195 @@ fn nothing_is_stored_while_something_else_is_wrong() {
     assert_eq!(desk.run(&["--accept", "--until", "40"]).exit(), Exit::Usage);
 }
 
+/// Set back the date of a file.
+fn age(desk: &Desk, name: &str, seconds: u64) {
+    let path = desk.project.path(name).unwrap();
+    let file = std::fs::File::options().write(true).open(path).unwrap();
+    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(seconds);
+    file.set_modified(then).unwrap();
+}
+
+/// A project whose files are all older than its game.
+fn built(files: &[(&str, &str)]) -> Desk {
+    let desk = Desk::new(GOOD);
+    for (name, text) in files {
+        desk.project.write(name, text.as_bytes()).unwrap();
+        age(&desk, name, 100);
+    }
+    age(&desk, "build/game.nes", 50);
+    desk
+}
+
+#[track_caller]
+fn old(report: &Report, name: &str) {
+    broke(report, "t4.old-build");
+    assert!(report.to_text().contains(name), "{}", report.to_text());
+}
+
+/// Whatever goes into a game counts, and what it is called does not matter.
 #[test]
 fn an_old_build_does_not_pass() {
-    let desk = Desk::new(GOOD);
-    let age = |name: &str, seconds: u64| {
-        let path = desk.project.path(name).unwrap();
-        let file = std::fs::File::options().write(true).open(path).unwrap();
-        let then = std::time::SystemTime::now() - std::time::Duration::from_secs(seconds);
-        file.set_modified(then).unwrap();
-    };
-    desk.project.write("main.s", b"; the game\n").unwrap();
-    desk.project
-        .write("src/more.inc", b"; more of it\n")
-        .unwrap();
-    age("build/game.nes", 50);
-    for late in ["main.s", "src/more.inc"] {
-        age("main.s", 100);
-        age("src/more.inc", 100);
-        passed(&desk.test());
-        age(late, 20);
-        let report = desk.test();
-        broke(&report, "t4.old-build");
-        assert!(report.to_text().contains(late), "{}", report.to_text());
+    let files = [
+        ("main.s", ".include \"src/more.inc\"\n"),
+        (
+            "src/more.inc",
+            ".incbin \"../gfx/font.txt\" ; words, but a source names it\n",
+        ),
+        ("gfx/font.txt", "a"),
+        ("game.cfg", "MEMORY {}"),
+        ("map.bin", "a"),
+        ("hit.dmc", "a"),
+        ("sky.pal", "a"),
+        ("copy.mac", "a"),
+        ("talk.s65", "a"),
+        ("level.what", "a"),
+        ("Makefile", "a"),
+    ];
+    for (name, text) in files {
+        // First seen with a newer file: the date is all there is.
+        let desk = built(&files);
+        age(&desk, name, 20);
+        old(&desk.test(), name);
         // Playing it is fine, but not without a word, and nothing is stored.
         let report = desk.run(&[]);
         passed(&report);
         assert!(report.findings.iter().any(|f| f.rule == "t4.old-build"));
         broke(&desk.run(&["--accept"]), "t4.old-build");
+
+        // Seen before, so what it holds counts, with any date.
+        age(&desk, name, 100);
+        passed(&desk.test());
+        age(&desk, name, 20);
+        passed(&desk.test());
+        desk.project
+            .write(name, format!("{text} ").as_bytes())
+            .unwrap();
+        age(&desk, name, 200);
+        old(&desk.test(), name);
+        old(&desk.test(), name);
+        desk.project.write(name, text.as_bytes()).unwrap();
+        passed(&desk.test());
+        std::fs::remove_file(desk.project.path(name).unwrap()).unwrap();
+        old(&desk.test(), name);
+        // A new build, and all is well again.
+        desk.project.write(name, text.as_bytes()).unwrap();
+        desk.project
+            .write("build/game.nes", &image(|_| ()))
+            .unwrap();
+        passed(&desk.test());
     }
-    // Notes, routes and what tools made are not part of the game.
-    age("main.s", 100);
-    age("src/more.inc", 100);
-    desk.project.write("notes.txt", b"later\n").unwrap();
-    desk.project.write("build/other.s", b"later\n").unwrap();
+}
+
+#[test]
+fn what_never_goes_into_a_game_may_change() {
+    let desk = built(&[("main.s", "; the game\n")]);
     passed(&desk.test());
+    for name in [
+        "notes.txt",
+        "README",
+        "art/idea.png",
+        "main.o",
+        "main.s~",
+        "build/other.s",
+        ".git/index",
+        "tests/pictures/old.png",
+    ] {
+        desk.project.write(name, b"later").unwrap();
+        passed(&desk.test());
+    }
+}
+
+#[test]
+fn what_nobody_looked_at_is_said() {
+    let desk = built(&[(
+        "main.s",
+        "  .include \"nes.inc\"\n  .incbin \"../../up.bin\"\n  .incbin name\n; .include \"no.inc\"\n",
+    )]);
+    let text = desk.test().to_text();
+    for what in [
+        "nes.inc has changed",
+        "../../up.bin has changed",
+        "what main.s:3 includes",
+        "a file with an older date",
+    ] {
+        assert!(text.contains(what), "{what}\n{text}");
+    }
+    assert!(!text.contains("no.inc"), "{text}");
+    // From now on its contents are known.
+    let text = desk.test().to_text();
+    assert!(!text.contains("a file with an older date"), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn links_are_followed_inside_the_project_and_named_outside() {
+    use std::os::unix::fs::symlink;
+    let desk = built(&[("main.s", "; the game\n"), ("build/real.bin", "a")]);
+    let inside = |name: &str| desk.home.path().join(name);
+    symlink("build/real.bin", inside("map.bin")).unwrap();
+    symlink(".", inside("round")).unwrap();
+    let away = Scratch::new().unwrap();
+    std::fs::write(away.path().join("x"), "x").unwrap();
+    symlink(away.path().join("x"), inside("away.bin")).unwrap();
+    let report = desk.test();
+    passed(&report);
+    let text = report.to_text();
+    assert!(text.contains("away.bin has changed"), "{text}");
+    desk.project.write("build/real.bin", b"b").unwrap();
+    old(&desk.test(), "map.bin");
+}
+
+/// A picture bank that changes while the screen is drawn, on a CNROM board.
+#[test]
+fn a_bank_switched_half_way_is_noticed() {
+    let route = "wait 30\nhold a 8\nexpect picture half\n";
+    for (bank, splits) in [(0x80, false), (0x81, true)] {
+        let mut image = image(|program| {
+            program[0x8C] = bank;
+            program[0x8E..0x90].copy_from_slice(&[0x00, 0x80]);
+        });
+        image[5] = 2;
+        image[6] = 0x30;
+        image.extend([0xff; 0x2000]);
+        let desk = Desk::with(&image, route);
+        let report = desk.run(&["--accept"]);
+        let wanted = if splits { Exit::Missing } else { Exit::Passed };
+        assert_eq!(report.exit(), wanted, "{}", report.to_text());
+        assert_eq!(desk.exists("tests/pictures/half.png"), !splits);
+    }
+}
+
+/// Two emulators that see different pictures: nobody knows which is right.
+#[test]
+fn nothing_is_stored_when_the_emulators_differ() {
+    let desk = Desk::new("wait 30\nexpect picture dark\n");
+    let (session, _) = super::session::common("run", &mut desk.words(&[])).unwrap();
+    let route = session.read_route("tests/first.route").unwrap();
+    let play = || {
+        let ours = super::Who::Ours;
+        session
+            .play(&route, ours, route.route.memory, None)
+            .unwrap()
+    };
+    let (ours, mut other) = (play(), play());
+    let keep = super::Keep {
+        session: &session,
+        route: &route,
+        until: None,
+        accept: true,
+    };
+    let (_, picture) = &mut other.played.seen[0];
+    let mut colors = picture.colors();
+    colors[0] = [255; 4];
+    picture.pixels = png::Pixels::Direct(colors);
+    let mut report = Report::new("run");
+    keep.store(&mut report, &ours, Some(&other), true);
+    broke(&report, "route.picture");
+    assert!(!desk.exists("tests/pictures/dark.png"));
+    let mut report = Report::new("run");
+    keep.store(&mut report, &ours, Some(&play()), true);
+    passed(&report);
+    assert!(desk.exists("tests/pictures/dark.png"));
 }
 
 #[test]
@@ -638,6 +793,61 @@ fn a_picture_changed_after_it_was_converted_is_noticed() {
         .write("game.t4", format!("{game}  reserve 4\n").as_bytes())
         .unwrap();
     broke(&desk.test(), "t4.old-build");
+
+    // A file made by hand or by an older tool has no stamp.
+    desk.project.write("game.t4", game.as_bytes()).unwrap();
+    passed(&desk.test());
+    let text = desk.project.read_text("build/art/dot/dot.inc").unwrap();
+    let bare: Vec<&str> = text.lines().filter(|l| !l.contains("Stamp")).collect();
+    desk.project
+        .write("build/art/dot/dot.inc", bare.join("\n").as_bytes())
+        .unwrap();
+    build();
+    let report = desk.test();
+    broke(&report, "t4.old-build");
+    assert!(report.to_text().contains("has no stamp"));
+    // Nothing is there any more, and the program needs it.
+    std::fs::remove_dir_all(desk.project.path("build/art").unwrap()).unwrap();
+    passed(&desk.test());
+    desk.project
+        .write("main.s", b".include \"build/art/dot/dot.inc\"\n")
+        .unwrap();
+    build();
+    let report = desk.test();
+    broke(&report, "t4.old-build");
+    assert!(report.to_text().contains("has not been converted"));
+}
+
+/// What `--apply` writes into the picture is what was converted.
+#[test]
+fn a_picture_mended_by_the_tool_is_not_called_old() {
+    let desk = Desk::new(GOOD);
+    let game = "t4 game 1\nvalue scene $0011\nart dot dot.png as background\n";
+    desk.project.write("game.t4", game.as_bytes()).unwrap();
+    // Five of the console's colours in one block.
+    let codes = [0x0f_usize, 0x16, 0x27, 0x30, 0x21];
+    for words in [
+        &["dot", "--apply", "all"][..],
+        &["dot", "--reduce", "--apply"],
+    ] {
+        let colors = (0..256).map(|i| {
+            let [r, g, b] = crate::nes_emu::NES_PAL_RGB[codes[i / 16 % 5]];
+            [r, g, b, 255]
+        });
+        let image = png::Image {
+            width: 16,
+            height: 16,
+            pixels: png::Pixels::Direct(colors.collect()),
+        };
+        let before = png::write(&image).unwrap();
+        desk.project.write("dot.png", &before).unwrap();
+        passed(&super::super::art::VERB.run.unwrap()(&desk.words(words)));
+        assert_ne!(desk.project.read("dot.png").unwrap(), before);
+        desk.project
+            .write("build/game.nes", &super::tests::image(|_| ()))
+            .unwrap();
+        passed(&desk.test());
+    }
 }
 
 #[test]

@@ -331,6 +331,16 @@ enum Fitted {
 /// NES colours for every pixel, and how they fit.
 type Fit = Result<(Vec<u8>, Fitted), Vec<Trouble>>;
 
+/// A picture that was converted, and how it was before.
+struct Done<'a> {
+    source: &'a Source,
+    codes: &'a [u8],
+    fitted: &'a Fitted,
+    reduced: bool,
+    /// The file of the picture.
+    bytes: &'a [u8],
+}
+
 struct One<'a> {
     place: &'a Place,
     wish: &'a Wish,
@@ -408,9 +418,7 @@ impl One<'_> {
         let bytes = project
             .read(&file)
             .map_err(|problem| vec![broken(problem, &file)])?;
-        if let Some(line) = self.plan.line.and(self.line()) {
-            self.plan.stamp = Some(stale::stamp(&bytes, &line));
-        }
+        self.stamp(&bytes);
         // A picture of the wrong size is refused before it is unpacked.
         if let Some(size) = size_in(&bytes) {
             self.size(size)?;
@@ -473,7 +481,16 @@ impl One<'_> {
                 return Err(vec![finding]);
             }
         }
-        let written = self.emit(&source, &codes, &fitted);
+        let mut written = self.emit(&source, &codes, &fitted);
+        if reduce
+            && self.wish.apply.is_some()
+            && !source.grid
+            && let Ok(Ok(new)) = written.as_ref().map(|w| png::write(&w.rebuilt))
+        {
+            // The picture is about to become the rebuilt one.
+            self.stamp(&new);
+            written = self.emit(&source, &codes, &fitted);
+        }
         let written = match written {
             Ok(written) => written,
             Err(problem) => {
@@ -487,8 +504,21 @@ impl One<'_> {
                 ]));
             }
         };
-        self.keep(report, &source, &codes, &fitted, written, reduce, &bytes)
+        let done = Done {
+            source: &source,
+            codes: &codes,
+            fitted: &fitted,
+            reduced: reduce,
+            bytes: &bytes,
+        };
+        self.keep(report, &done, written)
             .map_err(|problem| vec![broken(problem, &file)])
+    }
+
+    /// Note what the picture holds from now on, for the files made from it.
+    fn stamp(&mut self, picture: &[u8]) {
+        let line = self.plan.line.and(self.line());
+        self.plan.stamp = line.map(|line| stale::stamp(picture, &line));
     }
 
     /// The line of this picture in the project file.
@@ -935,7 +965,9 @@ impl One<'_> {
             return Ok(source);
         }
         let new = png::write(&source.image).map_err(wrong)?;
-        self.replace(report, bytes, new, pixels).map_err(wrong)?;
+        self.replace(report, bytes, new.clone(), pixels)
+            .map_err(wrong)?;
+        self.stamp(&new);
         self.changed = pixels;
         Ok(source)
     }
@@ -959,17 +991,14 @@ impl One<'_> {
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn keep(
-        &self,
-        report: &mut Report,
-        source: &Source,
-        codes: &[u8],
-        fitted: &Fitted,
-        written: Written,
-        reduced: bool,
-        bytes: &[u8],
-    ) -> Result<Value, String> {
+    fn keep(&self, report: &mut Report, done: &Done, written: Written) -> Result<Value, String> {
+        let &Done {
+            source,
+            codes,
+            fitted,
+            reduced,
+            bytes,
+        } = done;
         let folder = self.folder();
         let mut files: Vec<(String, Vec<u8>)> = Vec::new();
         for (name, bytes) in written.files {

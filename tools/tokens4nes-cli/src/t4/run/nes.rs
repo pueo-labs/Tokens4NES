@@ -209,13 +209,24 @@ impl Ours {
 
     /// What our pictures leave out, for games where it matters.
     pub fn not_drawn(&self) -> Option<String> {
-        let what = match (self.machine.scrolled(), self.machine.split()) {
-            (false, false) => return None,
-            (true, false) => "scrolls",
-            (false, true) => "changes the picture part of the way down the screen",
-            (true, true) => "scrolls and changes the picture part of the way down the screen",
-        };
-        Some(format!("this game {what}, and {NAME} does not draw that"))
+        let what: Vec<&str> = [
+            (self.machine.scrolled(), "scrolls"),
+            (
+                self.machine.split(),
+                "changes the picture part of the way down the screen",
+            ),
+            (
+                self.machine.unseen(),
+                "switches screens or picture banks on its board",
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(does, what)| does.then_some(what))
+        .collect();
+        (!what.is_empty()).then(|| {
+            let what = what.join(" and ");
+            format!("this game {what}, and {NAME} does not draw that")
+        })
     }
 
     /// Everything the game played, as sound.
