@@ -21,7 +21,10 @@ pub const AGAIN: u8 = 2;
 /// How often a request is sent before the asker pauses.
 pub const PATIENCE: u32 = 12;
 /// Finished parcels a receiver remembers, to answer late pieces.
-const REMEMBER: usize = 8;
+pub const REMEMBER: usize = 8;
+/// Whole parcels that wait for the program. While this many wait, the last piece of another one
+/// is not taken, and the other side sends it again.
+pub const HOLD: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -113,7 +116,8 @@ struct Arriving {
 pub struct Receiver {
     longest: usize,
     now: Option<Arriving>,
-    finished: VecDeque<(u16, u32, usize)>,
+    /// Kind, number, checksum and pieces.
+    finished: VecDeque<(Kind, u16, u32, usize)>,
 }
 
 /// A parcel that is whole.
@@ -149,7 +153,8 @@ impl Receiver {
     }
 
     /// Take a piece. Gives what to say about it, and the parcel once, when it becomes whole.
-    fn take(&mut self, packet: Packet) -> (Packet, Option<Whole>) {
+    /// Without `room` nothing becomes whole.
+    fn take(&mut self, packet: Packet, room: bool) -> (Packet, Option<Whole>) {
         let Packet {
             kind,
             parcel: number,
@@ -160,7 +165,9 @@ impl Receiver {
         let no = |why: u8| (say(Kind::No, number, vec![why]), None);
         let all = || (0..pieces).map(|_| true);
         let mut old = self.finished.iter();
-        if let Some((_, sum, _)) = old.find(|old| (old.0, old.2) == (number, pieces)) {
+        if let Some((_, _, sum, _)) =
+            old.find(|old| (old.0, old.1, old.3) == (kind, number, pieces))
+        {
             return (have(number, *sum, all()), None);
         }
         // Every piece but the last has the same size, so this is the least the parcel can take.
@@ -177,7 +184,10 @@ impl Receiver {
                 pieces: vec![None; pieces],
             }),
         };
-        now.pieces[piece].get_or_insert(data);
+        let missing = now.pieces.iter().filter(|piece| piece.is_none()).count();
+        if room || missing > 1 {
+            now.pieces[piece].get_or_insert(data);
+        }
         let here = now.pieces.iter().map(Option::is_some);
         if !here.clone().all(|here| here) {
             return (have(number, 0, here), None);
@@ -199,7 +209,7 @@ impl Receiver {
         if self.finished.len() == REMEMBER {
             self.finished.pop_front();
         }
-        self.finished.push_back((number, found, pieces));
+        self.finished.push_back((kind, number, found, pieces));
         (have(number, found, all()), Some((kind, whole)))
     }
 }
@@ -208,6 +218,7 @@ impl Receiver {
 pub struct Side {
     pub out: Option<Outgoing>,
     receiver: Receiver,
+    /// What has arrived, at most [`HOLD`] parcels. Take them out to make room.
     pub got: Vec<Whole>,
 }
 
@@ -220,7 +231,7 @@ impl Side {
         }
     }
     fn take(&mut self, packet: Packet) -> Packet {
-        let (answer, whole) = self.receiver.take(packet);
+        let (answer, whole) = self.receiver.take(packet, self.got.len() < HOLD);
         self.got.extend(whole);
         answer
     }
