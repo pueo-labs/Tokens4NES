@@ -81,12 +81,19 @@ main:
     far lost_pages
 to_title:
     far title               ; a night is waiting in st when this returns
+    lda st_close
+    bne play                ; the record was signed before the power went
     jsr arrive
     jsr save_game
 ; -----------------------------------------------------------------------------
 play:
     lda ending
     bne @over
+    lda st_close
+    beq @live
+    sta ending
+    bne @over
+@live:
     lda st_turn             ; the power went while the last stroke was written
     cmp #TURN_LAST
     bcc @on
@@ -135,9 +142,9 @@ bar:
     lda #0
     sta kb_mode
     far keyboard
-    bcs play
+    bcs @back
     far care_check          ; before anything reads it as a command
-    bcs play
+    bcs @back
     jsr parse
     bcs @back
     jsr wait_frame
@@ -491,14 +498,11 @@ list_words:
     cpx #ITEMS
     bne @i
     rts
-@places:
+@places:                    ; always all seven, so each keeps its spot
     ldx #0
 @g:
-    cpx st_place
-    beq @gn
     lda place_nouns,x
     jsr pick_add
-@gn:
     inx
     cpx #7
     bne @g
@@ -1677,10 +1681,28 @@ settle_still:
     jsr has_flag
     bne @yes
     lda #FL_WITNESS
-    jmp clear_flag
+    jsr clear_flag
+    jmp @two
 @yes:
     lda #FL_WITNESS
-    jmp set_flag
+    jsr set_flag
+@two:
+    ; Two people have told it two ways: that can be written too.
+    lda #N_BOTH
+    jsr has_flag
+    bne @r
+    lda #FL_SAYSRANG
+    jsr has_flag
+    beq @r
+    lda #FL_SAYSSTOP
+    jsr has_flag
+    beq @r
+    lda ending
+    bne @r
+    ldx #LN_LEARN_BOTH
+    jmp say_line
+@r:
+    rts
 
 toll:
     lda #0
@@ -2257,7 +2279,8 @@ cmd_write:
     and #BTN_B
     bne @kept
     stx ending
-    rts
+    stx st_close            ; from here on the night ends this way
+    jmp save_game
 @kept:
     ldx #LN_KEPT
     jmp say_line

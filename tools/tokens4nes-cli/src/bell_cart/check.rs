@@ -10,7 +10,7 @@
 //! 3. Play it again in each full emulator core installed on this machine. A
 //!    missing core is reported as skipped, never as a pass.
 //! 4. Known-bad copies must fail the same checks.
-use super::replay::{BAR, BOARD, Console, PAGE, PICK, Player, START, WHOLE};
+use super::replay::{BAR, BOARD, CARD, Console, PAGE, PICK, Player, START, WHOLE};
 use super::sim::{self, Act, Case, Night};
 use super::story::{self, NOUNS, PLACES, TOOLS, VERBS, WORLD, flag, noun};
 use super::{search, truth};
@@ -43,7 +43,7 @@ pub fn night<C: Console>(p: &mut Player<C>, route: &[&str], want: u8, stone: &st
 }
 
 /// Six nights on one cartridge, then the case book is full.
-fn six_nights<C: Console>(p: &mut Player<C>) -> Result<(), String> {
+pub fn six_nights<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     let nights: [(&[&str], u8, &str); 6] =
         [(MIDNIGHT, 1, ""), (NOBODY, 2, ""), (BLAME, 3, ""), (BOTH, 4, "ASK US BOTH"), (NAMED, 5, "SHE HAS A NAME"), (WHOLE, 6, "SHE DID NOT STOP")];
     p.begin()?;
@@ -426,8 +426,62 @@ fn last_stroke(rom: &[u8]) -> Result<(), String> {
     ensure(screen == super::replay::CARD && p.get("ending")? == 1, || format!("after the last stroke the night went on, on screen {screen}"))
 }
 
+/// The power goes after the pen came down. CONTINUE has to tell that ending,
+/// from the moment the warning was answered until the card is up, and not hand
+/// the evening back. A new night over a saved one has to ask first.
+pub fn signed(rom: &[u8]) -> Result<(), String> {
+    let mut p = Player::new(PadSession::open(rom)?)?;
+    p.begin()?;
+    p.act("GO HALL")?;
+    p.write_and_answer("NOBODY", super::replay::A)?;
+    // The card is up and the night is over: nothing is offered again.
+    let over = p.c.sram()?;
+    let mut p = Player::new(PadSession::open_with_sram(rom, over)?)?;
+    p.wake()?;
+    ensure(p.get("st_live")? == 0 && p.get("mt_nights")? == 1, || "a finished night was offered again".into())?;
+    // The same again, and cut it while the ending is being read.
+    p.tap(super::replay::START)?;
+    p.read()?;
+    p.act("GO HALL")?;
+    p.choose_only("WRITE", "NOBODY")?;
+    p.until(&[PAGE], 900)?;
+    let before = p.c.sram()?;
+    p.tap(super::replay::A)?;
+    let mut cuts = vec![];
+    for frames in [6, 60, 200] {
+        p.frames(0, frames)?;
+        cuts.push(p.c.sram()?);
+    }
+    for (i, sram) in cuts.into_iter().enumerate() {
+        let mut p = Player::new(PadSession::open_with_sram(rom, sram)?)?;
+        p.wake()?;
+        ensure(p.get("st_live")? == 1, || format!("cut {i}: the signed night was lost"))?;
+        p.tap(super::replay::START)?;
+        let screen = p.read()?;
+        ensure(screen == CARD && p.get("mt_nights")? == 2, || format!("cut {i}: the night went on after the record was signed, on screen {screen}"))?;
+    }
+    // Known bad: a night that was not signed does go on.
+    let mut p = Player::new(PadSession::open_with_sram(rom, before)?)?;
+    p.wake()?;
+    let kept = p.bytes("st", sim::SIZE)?;
+    p.tap(super::replay::RIGHT)?;
+    p.tap(super::replay::START)?;
+    p.frames(0, 60)?;
+    ensure(p.get("ui_mode")? == super::replay::TITLE && p.bytes("st", sim::SIZE)? == kept, || "a new night took the saved one without asking".into())?;
+    // The pointer waits on KEEP.
+    p.tap(super::replay::START)?;
+    p.frames(0, 20)?;
+    ensure(p.bytes("st", sim::SIZE)? == kept && p.get("title_sel")? == 1, || "KEEP IT did not keep the night".into())?;
+    p.tap(super::replay::RIGHT)?;
+    p.tap(super::replay::START)?;
+    p.frames(0, 20)?;
+    p.tap(super::replay::RIGHT)?;
+    p.tap(super::replay::START)?;
+    ensure(p.read()? == BAR && p.get("st_turn")? == 0, || "a new night did not start when asked for twice".into())
+}
+
 /// Play, pull the plug, and come back to the same minute.
-fn saves(rom: &[u8]) -> Result<(), String> {
+pub fn saves(rom: &[u8]) -> Result<(), String> {
     let open = |sram: Vec<u8>| PadSession::open_with_sram(rom, sram).and_then(Player::new);
     let mut p = Player::new(PadSession::open(rom)?)?;
     p.begin()?;
@@ -604,7 +658,7 @@ pub fn cartridge() -> Result<(), String> {
     six_nights(&mut p)?;
     println!("  in-repo core: six endings by controller in {} frames", p.log.len());
     let (nights, acts) = side_by_side(&rom, 6, 11)?;
-    println!("  in-repo core: {nights} random nights, {acts} acts, every saved byte the same as the rules that were searched");
+    println!("  in-repo core: {nights} random nights, {acts} acts, every saved byte and every message the same as in the rules that were searched");
     println!("  in-repo core: {}", pace(&rom)?);
     rope(&mut player()?).map_err(|e| format!("rope: {e}"))?;
     care(&mut player()?).map_err(|e| format!("care: {e}"))?;
@@ -621,6 +675,7 @@ pub fn cartridge() -> Result<(), String> {
     }
     saves(&rom)?;
     last_stroke(&rom).map_err(|e| format!("last stroke: {e}"))?;
+    signed(&rom).map_err(|e| format!("signed record: {e}"))?;
     println!("  in-repo core: typed and picked input, memory, townsfolk, STOP, mashed buttons and damaged saves");
     println!("  in-repo core: {}", sound(&rom)?);
 

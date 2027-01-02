@@ -47,6 +47,10 @@ title:
     sta DATA
     ptr16 p0, str_of6
     jsr puts
+    lda #5
+    sta note_i              ; the record named last
+    lda #0
+    sta ext                 ; 1 while the saved night is at stake
     ; Everything under the water uses the lamp palette.
     at $23F0
     lda #$FF
@@ -81,6 +85,10 @@ title:
     jsr ring_open
     jsr sfx_toll
 @nt:
+    lda hold_t
+    bne @nr
+    jsr title_records
+@nr:
     jsr title_pointer
     jsr take_pad
     sta pressed
@@ -98,10 +106,39 @@ title:
     and #BTN_A|BTN_START
     beq @l
     jsr sfx_click
+    lda title_sel
+    bne @keep
+    lda st_live
+    beq @leave
+    lda ext
+    bne @leave
+    ; A new night over a saved one asks first, with the pointer on KEEP.
+    inc ext
+    inc title_sel
+    ptr16 p0, str_menu3
+    lda #25
+    jsr title_row
+    ptr16 p0, str_stake
+@row:
+    lda #27
+    jsr title_row
+    jmp @l
+@keep:
+    lda ext
+    beq @leave
+    dec ext
+    ptr16 p0, str_menu2
+    lda #25
+    jsr title_row
+    ptr16 p0, str_blank
+    jmp @row
+@leave:
     jsr fade_out
     jsr stop_song
     lda title_sel
-    bne @r
+    beq @fresh
+    rts
+@fresh:
     jsr new_night
     ldx #SC_SHORE
     jsr f_stage
@@ -111,6 +148,33 @@ title:
     ldx #LN_INTRO1
     jsr f_say_line
     jmp fade_out
+
+; Write the string at p0 on row A, from column 1.
+title_row:
+    pha
+    jsr clear_line
+    ldx #1
+    jsr line_str
+    pla
+    jmp send_line
+
+; The bottom row tells the six records in turn, one for each time hold_t wraps.
+title_records:
+    lda ext
+    bne @r
+    ldx note_i
+    inx
+    cpx #6
+    bne @n
+    ldx #0
+@n:
+    stx note_i
+    jsr record_line
+    ptr16 p0, str_one
+    ldx #1
+    jsr line_str
+    lda #27
+    jmp send_line
 @r:
     rts
 
@@ -455,9 +519,8 @@ finish:
     lda end_bit-1,x
     ora mt_ends
     sta mt_ends
-    inc mt_nights
-    lda #0
-    sta st_live
+    lda ending
+    sta st_close            ; the night stays live until the card is up
     jsr f_save
     jsr fade_out
     ldx ending
@@ -516,6 +579,11 @@ finish:
     lda #200
     jsr wait_frames
 @card:
+    inc mt_nights
+    lda #0
+    sta st_live
+    sta st_close
+    jsr f_save
     jsr clear_text
     jsr clear_line
     ptr16 p0, str_record
@@ -549,9 +617,61 @@ finish:
     jsr take_pad
     and #BTN_A|BTN_START
     beq @w
+    ; All six, by name or by the shape of the name.
+    jsr clear_text
+    jsr clear_line
+    ptr16 p0, str_six
+    jsr note_title2
     lda #0
     sta ending
+    sta note_i
+@six:
+    jsr record_line
+    lda note_i
+    clc
+    adc #18
+    jsr send_line
+    inc note_i
+    lda note_i
+    cmp #6
+    bne @six
+    ptr16 p0, str_help_card
+    jsr help_line
+    jmp f_page_wait
+
+; Record note_i, 0 to 5, into linebuf: its number, and its name if it has been
+; written. If not, the shape of the name, one dot for each letter.
+record_line:
+    jsr clear_line
+    ldx note_i
+    lda end_lo,x
+    sta p0
+    lda end_hi,x
+    sta p0+1
+    txa
+    clc
+    adc #'1'
+    sta linebuf+8
+    ldx #11
+    jsr line_str
+    ldx note_i
+    lda end_bit,x
+    and mt_ends
+    bne @named
+    ldx #11
+@c:
+    lda linebuf,x
+    cmp #'A'
+    bcc @n
+    lda #11
+    sta linebuf,x
+@n:
+    inx
+    cpx #32
+    bne @c
     rts
+@named:
+    jmp line_amber
 
 end_cut:
     stx scene_now
@@ -608,6 +728,11 @@ str_nothing_yet: .byte "Nothing yet.", 0
 str_record:     .byte "RECORD   OF 6", 0
 str_menu1:      .byte "     NEW NIGHT", 0
 str_menu2:      .byte "  CONTINUE      NEW NIGHT", 0
+str_menu3:      .byte "  KEEP IT       NEW NIGHT", 0
+str_stake:      .byte " THE SAVED NIGHT WILL BE LOST", 0
+str_blank:      .byte 0
+str_one:        .byte "RECORD", 0
+str_six:        .byte "THE SIX RECORDS", 0
 str_byline:     .byte "   TOKENS4     RECORDS ", 0
 str_of6:        .byte " OF 6", 0
 end_scene:      .byte SC_HALL, SC_SHORE, SC_SQUARE, SC_SQUARE, SC_SQUARE, SC_SLUICE

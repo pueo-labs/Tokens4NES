@@ -471,7 +471,7 @@ fn tables_for_story(banks: &mut Banks) -> Result<String, String> {
     bytes(&mut inc, "things", &things);
     bytes(&mut inc, "item_noun", &story::ITEMS.map(|i| noun(i.0)));
     bytes(&mut inc, "item_flag", &story::ITEMS.map(|i| flag(i.1)));
-    let first: Vec<u8> = ["BELL", "NOBODY", "BOTH"].iter().chain(&PLACES).map(|w| noun(w)).collect();
+    let first: Vec<u8> = ["BELL", "NOBODY"].iter().chain(&PLACES).map(|w| noun(w)).collect();
     bytes(&mut inc, "first_words", &first);
     let _ = writeln!(inc, "first_words_n = {}", first.len());
     bytes(&mut inc, "bar_verb", &BAR.map(verb));

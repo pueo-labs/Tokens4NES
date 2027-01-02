@@ -147,7 +147,7 @@ impl Night {
             n.st[TRUST + i] = 1;
         }
         n.st[PLACE] = place("BELFRY");
-        for w in ["BELL", "NOBODY", "BOTH"].iter().chain(&story::PLACES) {
+        for w in ["BELL", "NOBODY"].iter().chain(&story::PLACES) {
             n.set(noun(w));
         }
         if before {
@@ -450,6 +450,9 @@ impl Night {
             "WITNESS",
             self.is("CONFESS") || self.is("ORDERED") || self.is("NOTSTOP"),
         );
+        if !self.has(noun("BOTH")) && self.is("SAYSRANG") && self.is("SAYSSTOP") && self.ending == 0 {
+            self.show(c, out, "LEARN_BOTH");
+        }
     }
     fn vision(&mut self, c: &Case, out: &mut Vec<Shown>) {
         self.show(

@@ -933,19 +933,16 @@ draw_picks:
 ; Picks are noun ids, 0 for the plain choice.
 line_pick:
     bne @noun
-    lda #<str_plain
     ldy cmd_verb
     cpy #V_ASK
-    bne @p
-    lda #<str_hello
-@p:
-    sta p0
-    lda #>str_plain
-    sta p0+1
+    beq @hello
+    ptr16 p0, str_plain
+    jmp line_str
+@hello:
+    ptr16 p0, str_hello
     jmp line_str
 @noun:
     jmp line_noun
-.assert >str_plain = >str_hello, error, "choice words cross a page"
 
 pick_pointer:
     ; A mark in the corner when there are more words below.

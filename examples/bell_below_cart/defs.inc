@@ -203,6 +203,7 @@ np_seen   = st+48       ; place the player last saw them, 255 never
 np_when   = st+52       ; and the turn
 np_heard  = st+56       ; 4 x 5 bytes, one bit per noun
 np_asked  = st+76       ; the same, for what this player asked them
+st_close  = st+17       ; the ending being told, so a power cut resumes it
 st_told   = st+96       ; one bit per rule, 56 bytes
 st_live   = st+152      ; 1 while a night can be continued
 mt_first  = st+153      ; kept from night to night

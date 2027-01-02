@@ -277,8 +277,13 @@ impl<C: Console> Player<C> {
     }
     /// Choose WRITE and a word, read the warning, then answer it with `pad`.
     pub fn write_and_answer(&mut self, word: &str, pad: u8) -> Result<u8, String> {
+        self.choose_only("WRITE", word)?;
+        self.warned(word, pad)
+    }
+    /// Choose a verb and one word, and leave what comes next unread.
+    pub fn choose_only(&mut self, verb: &str, word: &str) -> Result<(), String> {
         self.until(&[BAR], 400)?;
-        self.on_bar("WRITE")?;
+        self.on_bar(verb)?;
         self.tap(A)?;
         self.until(&[PICK], 300)?;
         self.frames(0, 6)?;
@@ -286,8 +291,7 @@ impl<C: Console> Player<C> {
         let offered = self.bytes("picks", n)?;
         let k = offered.iter().position(|&x| x == super::story::noun(word)).ok_or_else(|| format!("not offered among {offered:?}"))?;
         self.point("pick_cur", k as u8, 3)?;
-        self.tap(A)?;
-        self.warned(word, pad)
+        self.tap(A)
     }
     /// Read what the record still lacks, then answer the last warning.
     fn warned(&mut self, word: &str, pad: u8) -> Result<u8, String> {

@@ -505,6 +505,7 @@ const CLAIMS: &[(&str, Test)] = &[
     ("You write the NAME of someone", |_, n| {
         n.ending == 3 && at(n, "HALL")
     }),
+    ("ORIN says it had not.|If no", |_, n| n.is("SAYSRANG") && n.is("SAYSSTOP")),
     ("You write BOTH", |_, n| {
         n.ending == 4 && at(n, "HALL") && n.is("SAYSRANG") && n.is("SAYSSTOP")
     }),
@@ -607,7 +608,7 @@ const STANDING: &[&str] = &[
     "People talk about the SHORE, and about", "Everybody in the YARD has a NAME", "It is the one with no NAME on it", "THINK of the LOG and the MINUTES",
     "RING three and one in the BELFRY", "hold the page to the LIGHT: LOOK", "RING supper, two and two, in the BELFRY", "Even SABLE has to eat", "Her hut at the SLUICE is empty at supper",
     "When did the last people get out", "There is a time on it", "THINK of the LOG and the PICTURE", "ASK MAREN or SABLE about the HOUR, or", "Go to the HALL and WRITE", "The TARN is open. Go down",
-    "The record is written in the HALL", "BOTH accounts of what?", "Who keeps the names", "SABLE shows the LOG to people she knows", "THINK of the STONE and the REGISTER", "Be on the SHORE when the clock strikes",
+    "The record is written in the HALL", "Two accounts of what?", "If no NAME comes to light", "Who keeps the names", "SABLE shows the LOG to people she knows", "THINK of the STONE and the REGISTER", "Be on the SHORE when the clock strikes",
 ];
 
 /// Outside the walk: pages out of the story, read by hand.
@@ -762,7 +763,7 @@ pub fn wiring(rules: &[Rule]) -> Result<(), String> {
         let met = all
             .iter()
             .any(|t| t.split(|c: char| !c.is_ascii_uppercase()).any(|w| w == n));
-        ensure(met || n == "BOTH", || format!("{n} is never mentioned"))?;
+        ensure(met, || format!("{n} is never mentioned"))?;
     }
     for t in all {
         ensure(
