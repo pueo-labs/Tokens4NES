@@ -247,7 +247,7 @@ fn chance(notes: &mut Written) -> Made {
     notes.note("seed after waking", || store.clone());
     pool.mix(b"bytes from an adapter");
     notes.note("mixed in", || b"bytes from an adapter".to_vec());
-    let values: [u8; 1200] = fixed("presses");
+    let values: [u8; 1350] = fixed("presses");
     let mut all = Vec::new();
     for (at, value) in (1..=u16::MAX).zip(values.chunks(3)) {
         let press = Press {

@@ -1,4 +1,5 @@
-# The SHAKE256 generator of the SP 800-90A Rev. 2 initial preliminary draft (not final).
+# XDRBG-256 on SHAKE256 (Kelsey, Lucks and Mueller, ToSC 2024, issue 1, pages 5 to 34).
+# NIST has vectors for it. It is not a standard.
 # Origin: usnistgov/ACVP-Server, commit 3adf0837732eab0f801b387692b2db2166687208, gen-val/json-files.
 # License: developed by NIST, a service of the United States government, and not subject to
 # copyright protection there. Free to use, copy and change with this notice. Provided "AS IS"

@@ -1,7 +1,13 @@
 //! Chance from the player's own timing, counted carefully, and a refusal until there is enough.
 //!
-//! Key presses go into SHA3-512. What comes out feeds the SHAKE256 generator of the
-//! SP 800-90A Rev. 2 initial preliminary draft (XDRBG).
+//! Key presses go into SHA3-512. What comes out feeds XDRBG-256 on SHAKE256, by Kelsey, Lucks
+//! and Müller (ToSC 2024, issue 1, pages 5 to 34), in the form that NIST's ACVP vectors test.
+//! NIST has not standardised it: SP 800-90A Rev. 2 is only a call for comments so far.
+//!
+//! The chance in a press is the value of a fast timer at the moment the key goes down. Native
+//! code must wait for the key in a loop that reads key and timer again and again without a
+//! pause. Reading them once a frame gives nothing but the number of frames, which someone can
+//! guess. "At most 1 bit a press" is a judgement. Nobody has measured it on any machine.
 //!
 //! An adapter's random bytes and a seed from the save are mixed in and count for nothing. An
 //! adapter could know its bytes, and a restored save brings back the same seed.
@@ -20,6 +26,11 @@ pub const FOR_LETTERS: u32 = 64;
 pub const SEED: usize = 64;
 /// Frames that must pass between two presses that count.
 pub const APART: u16 = 3;
+/// How many earlier gaps a new one is compared with. A pattern that repeats after this many
+/// presses or fewer counts for nothing.
+pub const EARLIER: usize = 16;
+/// Two gaps closer than this are the same gap.
+pub const NEAR: u16 = 16;
 /// Health tests of SP 800-90B, section 4.4, for 1 bit a sample and a false alarm of 2^-20.
 pub const SAME_IN_A_ROW: u32 = 21;
 pub const WINDOW: u32 = 512;
@@ -29,7 +40,8 @@ pub const SAME_IN_WINDOW: u32 = 311;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Press {
     pub key: u8,
-    /// A counter that runs much faster than the screen, read when the press was seen.
+    /// A counter that runs much faster than the screen, read in the loop that waits for the
+    /// key. Read only once a frame, it says nothing new.
     pub fine: u16,
     /// Frames since power-on.
     pub frame: u16,
@@ -42,7 +54,7 @@ struct Generator {
     strong: bool,
 }
 
-/// How the preliminary draft joins its inputs: the use and the length of `extra` in one byte.
+/// How XDRBG joins its inputs: the use and the length of `extra` in one byte.
 fn xof(state: &[&[u8]], extra: &[u8], purpose: u8, out: &mut [u8]) {
     assert!(extra.len() <= 84, "the draft allows 84 extra bytes");
     let end = [purpose * 85 + extra.len() as u8];
@@ -77,8 +89,9 @@ pub struct Pool {
     /// Counted presses that nothing has been made from yet.
     fresh: u32,
     last: Option<Press>,
-    gap: u16,
-    change: u16,
+    /// The last gaps between presses, and how much each differed from the one before.
+    gaps: [u16; EARLIER],
+    changes: [u16; EARLIER],
     stuck: bool,
     in_a_row: u32,
     window: (u8, u32, u32),
@@ -93,8 +106,8 @@ impl Pool {
             presses: Sponge::sha3_512(),
             fresh: 0,
             last: None,
-            gap: 0,
-            change: 0,
+            gaps: [0; EARLIER],
+            changes: [0; EARLIER],
             stuck: false,
             in_a_row: 0,
             window: (0, 0, 0),
@@ -117,7 +130,8 @@ impl Pool {
     }
 
     /// Take a press in. Every press is mixed in, and few things count: at most 1 bit, and
-    /// nothing for a press that comes too soon or in step with the ones before.
+    /// nothing for a press that comes too soon or in step with the ones before. That finds
+    /// autofire and short patterns. It cannot find a clever machine.
     pub fn press(&mut self, press: Press) -> bool {
         let [f0, f1] = press.fine.to_le_bytes();
         let [g0, g1] = press.frame.to_le_bytes();
@@ -126,11 +140,14 @@ impl Pool {
             return false;
         };
         let gap = press.fine.wrapping_sub(last.fine);
-        let change = gap.wrapping_sub(self.gap);
-        let in_step = change == 0 || change == self.change;
+        let change = gap.wrapping_sub(self.gaps[0]);
+        let in_step = seen(&self.gaps, gap) || seen(&self.changes, change);
         let apart = press.frame.wrapping_sub(last.frame) >= APART;
-        self.watch(gap as u8, (self.gap) as u8);
-        (self.gap, self.change) = (gap, change);
+        self.watch(gap as u8, self.gaps[0] as u8);
+        for (kept, new) in [(&mut self.gaps, gap), (&mut self.changes, change)] {
+            kept.rotate_right(1);
+            kept[0] = new;
+        }
         let counts = apart && !in_step && !self.stuck;
         self.fresh += u32::from(counts);
         counts
@@ -234,6 +251,12 @@ impl Pool {
     }
 }
 
+/// Whether nearly the same value is among the earlier ones. The timer goes round, so this does.
+fn seen(earlier: &[u16], new: u16) -> bool {
+    let far = |old: &u16| new.wrapping_sub(*old).min(old.wrapping_sub(new));
+    earlier.iter().any(|old| far(old) < NEAR)
+}
+
 fn keep_seed(store: &mut impl Store, at: usize, seed: &Secret<SEED>) -> Result<(), Refusal> {
     store.write(at, seed.open());
     let found = Secret::<SEED>::with(|found| store.read(at, found));
@@ -243,8 +266,9 @@ fn keep_seed(store: &mut impl Store, at: usize, seed: &Secret<SEED>) -> Result<(
 
 impl Drop for Pool {
     fn drop(&mut self) {
-        (self.last, self.gap, self.change, self.fresh) = (None, 0, 0, 0);
-        black_box(&mut self.last);
+        (self.last, self.fresh) = (None, 0);
+        (self.gaps, self.changes) = ([0; EARLIER], [0; EARLIER]);
+        black_box(self);
     }
 }
 
