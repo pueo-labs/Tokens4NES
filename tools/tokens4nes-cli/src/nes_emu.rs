@@ -351,6 +351,71 @@ pub fn upscale_png_3x_in_place(path: &Path) -> Result<(), String> {
     write_png_rgb24(path, &fb)
 }
 
+/// What the board would show and `render_rgb24` does not, kept only to say so.
+struct Unseen {
+    /// A picture was shown that we draw from the wrong place.
+    shown: bool,
+    /// The two screens as the board itself stores them.
+    nametable: [u8; 2048],
+    mmc5_screens: u8,
+    mmc5_chr_mode: u8,
+    mmc5_chr_high: u16,
+    /// Banks for sprites, then for the background.
+    mmc5_chr: [u16; 12],
+    mmc5_background_last: bool,
+}
+
+impl Default for Unseen {
+    /// Every bank in its own place, as we draw them.
+    fn default() -> Self {
+        Self {
+            shown: false,
+            nametable: [0; 2048],
+            mmc5_screens: 0x50,
+            mmc5_chr_mode: 3,
+            mmc5_chr_high: 0,
+            mmc5_chr: [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3],
+            mmc5_background_last: false,
+        }
+    }
+}
+
+impl Unseen {
+    fn mmc5_write(&mut self, addr: u16, val: u8) {
+        match addr {
+            0x5101 => self.mmc5_chr_mode = val & 3,
+            0x5105 => self.mmc5_screens = val,
+            0x5120..=0x512b => {
+                let at = usize::from(addr - 0x5120);
+                self.mmc5_chr[at] = self.mmc5_chr_high | u16::from(val);
+                self.mmc5_background_last = at >= 8;
+            }
+            0x5130 => self.mmc5_chr_high = u16::from(val & 3) << 8,
+            _ => {}
+        }
+    }
+
+    /// nesdev "MMC5": tall sprites use the first eight registers and the
+    /// background the last four. Otherwise both use those written last.
+    fn mmc5_banks_moved(&self, ppuctrl: u8, by_tile: bool) -> bool {
+        let step = 8 >> self.mmc5_chr_mode;
+        let moved = |regs: &[u16]| {
+            let used = regs.iter().skip(step.min(regs.len()) - 1).step_by(step);
+            used.enumerate().any(|(place, &bank)| usize::from(bank) != place)
+        };
+        let (sprites, background) = self.mmc5_chr.split_at(8);
+        // The background's registers fill 4 KiB, and both tables show them.
+        let background = |tables: u8| moved(background) || ppuctrl & tables != 0;
+        if ppuctrl & 0x20 != 0 {
+            moved(sprites) || !by_tile && background(0x10)
+        } else if self.mmc5_background_last {
+            background(if by_tile { 0x08 } else { 0x18 })
+        } else {
+            moved(sprites)
+        }
+    }
+}
+
 struct NesState {
     a: u8,
     x: u8,
@@ -461,6 +526,16 @@ struct NesState {
     pal: bool,
     pal_dot_rem: u8,
     max_oam_dma_vblank_cyc: u64,
+    /// Where the next picture starts, as $2000, $2005 and $2006 leave it: the
+    /// PPU's own `t` and `x`.
+    ppu_start: u16,
+    ppu_fine_x: u8,
+    /// A picture was shown that did not start in the corner of the screen that
+    /// $2000 names, which `render_rgb24` does not draw.
+    scrolled: bool,
+    /// The game changed the picture part of the way down, which `render_rgb24` does not draw.
+    split: bool,
+    unseen: Unseen,
 }
 
 impl NesState {
@@ -628,6 +703,11 @@ impl NesState {
             pal,
             pal_dot_rem: 0,
             max_oam_dma_vblank_cyc: 0,
+            ppu_start: 0,
+            ppu_fine_x: 0,
+            scrolled: false,
+            split: false,
+            unseen: Unseen::default(),
         };
         s.pc = s.read16(0xFFFC);
         // The reset sequence takes RESET_CYCLES CPU cycles before the first opcode fetch.
@@ -674,6 +754,7 @@ impl NesState {
             if self.cfg.watch_nametable.contains(&a) {
                 self.tile_writes.push((self.frame_count, a, val));
             }
+            if let Some(at) = self.nt_board_offset(a) { self.unseen.nametable[at] = val; }
             self.nametable[self.nt_mirror_offset(a)] = val;
         } else {
             let mut pidx = (a & 0x1F) as usize;
@@ -701,6 +782,73 @@ impl NesState {
         } else {
             self.late_ppu_writes += 1;
         }
+    }
+
+    /// Remember that something the picture depends on changed while lines of it
+    /// were being shown.
+    fn note_split(&mut self) {
+        let vbl_clear = if self.pal { PAL_VBLANK_CLEAR_DOT } else { VBLANK_CLEAR_DOT };
+        // One more line passes between the end of vblank and the top of the picture.
+        self.split |= self.ppumask & 0x18 != 0 && self.frame_dot >= vbl_clear + 340;
+    }
+
+    /// Where the board keeps a screen byte, or `None` for the MMC5's other sources.
+    /// `nt_mirror_offset` is what we draw from, and it knows only the header.
+    fn nt_board_offset(&self, addr: u16) -> Option<usize> {
+        let screen = usize::from(addr >> 10 & 3);
+        let page = match self.mapper {
+            1 => match self.mmc1_ctrl & 3 {
+                2 => screen & 1,
+                3 => screen >> 1,
+                one => usize::from(one),
+            },
+            5 => usize::from(self.unseen.mmc5_screens >> (2 * screen) & 3),
+            _ => return Some(self.nt_mirror_offset(addr)),
+        };
+        (page < 2).then(|| page << 10 | usize::from(addr & 0x3ff))
+    }
+
+    /// Whether the board shows screens or picture banks where `render_rgb24`
+    /// draws others, for the whole picture and not only from some line on.
+    fn board_differs(&self) -> bool {
+        let start = 0x2000 | u16::from(self.ppuctrl & 3) << 10;
+        let ours = self.nt_mirror_offset(start);
+        let screen = self.nt_board_offset(start).is_none_or(|at| {
+            self.unseen.nametable[at..at + 0x400] != self.nametable[ours..ours + 0x400]
+        });
+        screen || match self.mapper {
+            1 => self.mmc1_ctrl & 0x10 != 0 && (self.mmc1_chr0 & 1, self.mmc1_chr1 & 1) != (0, 1),
+            5 => self.unseen.mmc5_banks_moved(self.ppuctrl, self.mmc5_exram_mode == 1),
+            _ => false,
+        }
+    }
+
+    /// Look at where the picture that was just shown started. $2006 moves it
+    /// as well as $2005 does, and the last one to write wins.
+    fn note_start(&mut self) {
+        let plain = u16::from(self.ppuctrl & 3) << 10;
+        let shown = self.ppumask & 0x18 != 0;
+        self.scrolled |= shown && (self.ppu_start != plain || self.ppu_fine_x != 0);
+        self.unseen.shown |= shown && matches!(self.mapper, 1 | 5) && self.board_differs();
+    }
+
+    /// The 64 colours as $2001 lets them through: bit 0 leaves only greys, and
+    /// bits 5 to 7 darken all but red, green or blue. PAL swaps the first two.
+    fn colors_shown(&self) -> [[u8; 3]; 64] {
+        let tint = self.ppumask >> 5;
+        let tint = if self.pal { tint & 4 | (tint & 1) << 1 | tint >> 1 & 1 } else { tint };
+        std::array::from_fn(|code| {
+            let code = if self.ppumask & 1 != 0 { code & 0x30 } else { code };
+            let mut color = NES_PAL_RGB[code];
+            for strong in (0..3).filter(|i| tint >> i & 1 == 1) {
+                for (i, part) in color.iter_mut().enumerate() {
+                    if i != strong {
+                        *part = (u16::from(*part) * 27 / 32) as u8;
+                    }
+                }
+            }
+            color
+        })
     }
 
     fn sprite_peak(&self) -> u8 {
@@ -735,7 +883,8 @@ impl NesState {
         } else {
             0x0000
         };
-        let bg_col = NES_PAL_RGB[(self.palette[0] & 0x3F) as usize];
+        let shown = self.colors_shown();
+        let bg_col = shown[(self.palette[0] & 0x3F) as usize];
         for px in fb.as_chunks_mut::<3>().0 {
             px.copy_from_slice(&bg_col);
         }
@@ -776,7 +925,7 @@ impl NesState {
                             let c = (self.palette[pal * 4 + ci] & 0x3F) as usize;
                             let off = ((ty * 8 + py) * 256 + (tx * 8 + px)) * 3;
                             opaque[off / 3] = true;
-                            fb[off..off + 3].copy_from_slice(&NES_PAL_RGB[c]);
+                            fb[off..off + 3].copy_from_slice(&shown[c]);
                         }
                     }
                 }
@@ -824,7 +973,7 @@ impl NesState {
                         let entry = usize::from(16 + (attr & 3) * 4 + ci);
                         let color = self.palette[entry] & 0x3f;
                         fb[index * 3..index * 3 + 3]
-                            .copy_from_slice(&NES_PAL_RGB[usize::from(color)]);
+                            .copy_from_slice(&shown[usize::from(color)]);
                     }
                 }
             }
@@ -1124,22 +1273,40 @@ impl NesState {
                         self.nmi_pending = true;
                         self.nmi_edge_dot = Some(self.dot_clock);
                     }
+                    if (self.ppuctrl ^ val) & 0x3b != 0 { self.note_split(); }
                     self.ppuctrl = val;
+                    self.ppu_start = self.ppu_start & !0x0c00 | u16::from(val & 3) << 10;
                 }
-                1 => self.ppumask = val,
+                1 => {
+                    if self.ppumask != val { self.note_split(); }
+                    self.ppumask = val;
+                }
                 3 => self.oamaddr = val,
                 4 => {
                     self.oam[self.oamaddr as usize] = val;
                     self.oamaddr = self.oamaddr.wrapping_add(1);
                 }
-                5 => self.ppu_latch ^= 1,
+                5 => {
+                    self.note_split();
+                    let val = u16::from(val);
+                    if self.ppu_latch == 0 {
+                        self.ppu_start = self.ppu_start & !0x001f | val >> 3;
+                        self.ppu_fine_x = (val & 7) as u8;
+                    } else {
+                        self.ppu_start = self.ppu_start & 0x0c1f | (val & 7) << 12 | (val & 0xf8) << 2;
+                    }
+                    self.ppu_latch ^= 1;
+                }
                 6 => {
+                    self.note_split();
                     if self.ppu_latch == 0 {
                         self.ppu_addr = (self.ppu_addr & 0x00FF) | (((val & 0x3F) as u16) << 8);
+                        self.ppu_start = self.ppu_start & 0x00ff | u16::from(val & 0x3f) << 8;
                         self.ppu_latch = 1;
                     } else {
                         if self.cfg.profile_render && self.in_nmi { self.current_render.address_pairs += 1; }
                         self.ppu_addr = (self.ppu_addr & 0xFF00) | (val as u16);
+                        self.ppu_start = self.ppu_start & 0xff00 | u16::from(val);
                         self.ppu_latch = 0;
                     }
                 }
@@ -1212,7 +1379,16 @@ impl NesState {
                 0x5100 => { self.mmc5_prg_mode = val & 0x03; return; }
                 0x5102 => { self.mmc5_ram_pro1 = val & 0x03; return; }
                 0x5103 => { self.mmc5_ram_pro2 = val & 0x03; return; }
-                0x5104 => { self.mmc5_exram_mode = val & 0x03; return; }
+                0x5101 | 0x5104..=0x5107 | 0x5120..=0x5130 => {
+                    self.ppu_catch_up();
+                    self.note_split();
+                    self.unseen.mmc5_write(addr, val);
+                    if addr == 0x5104 { self.mmc5_exram_mode = val & 0x03; }
+                    return;
+                }
+                // A screen of two halves side by side.
+                0x5200 => { self.split |= val & 0x80 != 0; return; }
+                0x5204 => { self.split |= val & 0x80 != 0; return; }
                 0x5113 => { self.mmc5_ram_bank = val & 0x07; return; }
                 0x5114 => { self.mmc5_prg_reg[0] = val; return; }
                 0x5115 => { self.mmc5_prg_reg[1] = val; return; }
@@ -1273,10 +1449,15 @@ impl NesState {
             return;
         }
         if addr >= 0x8000 && self.mapper == 3 {
+            let old = self.cnrom_bank;
             self.cnrom_bank = val;
             if !self.chr_rom.is_empty() {
                 let banks = (self.chr_rom.len() / 8192).max(1);
                 let b = usize::from(val) % banks;
+                if b != usize::from(old) % banks {
+                    self.ppu_catch_up();
+                    self.note_split();
+                }
                 self.chr_mem
                     .copy_from_slice(&self.chr_rom[b * 8192..(b + 1) * 8192]);
             }
@@ -1291,6 +1472,16 @@ impl NesState {
                 self.mmc1_sr = (self.mmc1_sr >> 1) | ((val & 0x01) << 4);
                 if complete {
                     let rv = self.mmc1_sr & 0x1F;
+                    let shown = match addr {
+                        0x8000..0xA000 => self.mmc1_ctrl ^ rv,
+                        0xA000..0xC000 => (self.mmc1_chr0 ^ rv) & 1,
+                        0xC000..0xE000 => (self.mmc1_chr1 ^ rv) & 1,
+                        _ => 0,
+                    };
+                    if shown & 0x13 != 0 {
+                        self.ppu_catch_up();
+                        self.note_split();
+                    }
                     if addr < 0xA000 { self.mmc1_ctrl = rv; }
                     else if addr < 0xC000 { self.mmc1_chr0 = rv; }
                     else if addr < 0xE000 { self.mmc1_chr1 = rv; }
@@ -1799,6 +1990,7 @@ impl NesState {
                     };
                     self.frame_starts.push(cyc_at);
                 }
+                self.note_start();
                 self.on_frame_boundary();
             }
         }
@@ -2111,6 +2303,78 @@ mod sprite_tests {
         assert_eq!(pixel(&s, 20, 11), NES_PAL_RGB[0x2a]);
         s.oam[2] = 0;
         assert_eq!(pixel(&s, 20, 11), NES_PAL_RGB[0x28]);
+    }
+    /// Boards that show other screens or banks than we draw have to say so.
+    #[test]
+    fn what_the_board_shows_and_we_do_not_is_noticed() {
+        let board = |mapper: u8, writes: &[(u16, u8)], ppuctrl: u8| {
+            let mut s = state();
+            s.mapper = mapper;
+            s.ppuctrl = ppuctrl;
+            s.ppu_start = u16::from(ppuctrl & 3) << 10;
+            for &(addr, val) in writes {
+                if mapper == 1 {
+                    (0..5).for_each(|bit| s.cpu_write(addr, val >> bit & 1));
+                } else {
+                    s.cpu_write(addr, val);
+                }
+            }
+            s.ppu_vram_write(0x2000, 1);
+            s.ppu_vram_write(0x2400, 2);
+            s.note_start();
+            assert!(!s.scrolled);
+            s.unseen.shown
+        };
+        // MMC1: screens above each other are as we draw them. Side by side, the
+        // second screen is another one.
+        assert!(!board(1, &[(0x8000, 0x0f)], 0));
+        assert!(board(1, &[(0x8000, 0x0e)], 0));
+        // Two small banks in place, and then swapped.
+        assert!(!board(1, &[(0x8000, 0x1f), (0xc000, 1)], 0));
+        assert!(board(1, &[(0x8000, 0x1f), (0xa000, 1), (0xc000, 0)], 0));
+        // MMC5: nothing set, one large bank in place, and one moved.
+        assert!(!board(5, &[], 0));
+        assert!(!board(5, &[(0x5101, 0), (0x5127, 0)], 0));
+        assert!(board(5, &[(0x5101, 0), (0x5127, 1)], 0));
+        assert!(board(5, &[(0x5121, 9)], 0));
+        // Tall sprites leave the last four to the background.
+        assert!(!board(5, &[(0x5128, 0)], 0x20));
+        assert!(board(5, &[(0x5128, 7)], 0x20));
+        assert!(board(5, &[(0x5105, 0x44)], 0));
+        assert!(board(5, &[(0x5105, 0xff)], 0));
+    }
+    #[test]
+    fn banks_switched_while_lines_are_shown_are_noticed() {
+        for (dot, bank, noticed) in [
+            (VBLANK_CLEAR_DOT + 5000, 1, true),
+            (VBLANK_CLEAR_DOT + 5000, 2, false),
+            (VBLANK_SET_DOT + 100, 1, false),
+        ] {
+            let mut s = state();
+            s.mapper = 3;
+            s.chr_rom = vec![0; 2 * 8192];
+            s.frame_dot = dot;
+            s.cpu_write(0x8000, bank);
+            assert_eq!(s.split, noticed, "{dot} {bank}");
+        }
+    }
+    #[test]
+    fn grey_and_tint_change_what_is_shown() {
+        let mut s = state();
+        assert_eq!(pixel(&s, 0, 0), NES_PAL_RGB[0x0f]);
+        s.palette[0] = 0x16;
+        let [r, g, b] = NES_PAL_RGB[0x16];
+        let dim = |part: u8| (u16::from(part) * 27 / 32) as u8;
+        let wanted = [[r, dim(g), dim(b)], [dim(r), g, dim(b)], [dim(r), dim(g), b]];
+        for (pal, order) in [(false, [0, 1, 2]), (true, [1, 0, 2])] {
+            s.pal = pal;
+            for (bit, strong) in order.into_iter().enumerate() {
+                s.ppumask = 0x1e | 0x20 << bit;
+                assert_eq!(pixel(&s, 0, 0), wanted[strong]);
+            }
+        }
+        s.ppumask = 0x1f;
+        assert_eq!(pixel(&s, 0, 0), NES_PAL_RGB[0x10]);
     }
     #[test]
     fn tall_sprite_uses_selected_bank_both_flips_and_left_clip() {

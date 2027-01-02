@@ -1,0 +1,13 @@
+t4 run 1
+name garden-rock
+example garden
+machine nes
+start seed 1 epoch 0 drag 0
+header 54345452010171a20100010007005ec1
+event 0100000001027800 # BEGIN agent 0 step 0 a 1 b 2 value 120 after 0
+event 0200000003020300 # INPUT agent 0 step 0 CUE b 2 value 3 after 0
+event 0301010001012df6 # CARD agent 0 step 1 a 1 b 1 value -2515 after 1
+event 0401010001831000 # PROPOSAL agent 0 step 1 CALL b 131 value 16 after 1
+event 0f01000000010100 # DATA [01, 00, 00, 00, 01, 01, 00] .......
+event 0501010023011915 # CHECK agent 0 step 1 BLOCKED b 1 value 5401 after 1
+event 0c01000004010100 # END agent 0 step 1 REFUSED b 1 value 1 after 0

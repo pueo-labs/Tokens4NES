@@ -5,6 +5,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 ## Getting started
 
 - [Platform overview](overview.md): what the platform provides, every cartridge build and what it is for, and how model output varies during play.
+- [Your first NES picture](make-pictures.md): draw, convert, play and test with `cargo t4 art`, `run` and `test`, in ten minutes.
 - [Hardware playtest guide](playtest-guide.md): build every cartridge with one command, what to try on each and a notes template.
 - [Capture gallery](captures.md): native screenshots, MesenCE controller replays, uncut playthroughs and level-matched audio comparisons, with ROM hashes.
 - [Homebrew and release policy](homebrew-release-policy.md): what may be shared, how to describe compatibility, and why no ROMs are distributed.
@@ -53,6 +54,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 ## Tools
 
 - Save export and import: `tokens4nes-cli save`, described in [the save gallery](save-format.md#host-tool).
+- Messages between machines: `cargo t4n link`, described in [sealed messages](sealed-messages.md). Experimental, unreviewed and not for real secrets.
 - Playtest kit: `cargo t4n playtest-kit`, described in [the playtest guide](playtest-guide.md#build-the-full-set).
 - Authored utility starter: `cargo t4n utility-starter`, described in [the utility starter guide](utility-starter.md).
 - Native NES scene composer: `cargo t4n scene-compose`, described in [the scene composer guide](scene-composer.md).
@@ -79,6 +81,9 @@ Every page in this folder, grouped by what you want to do. The [project README](
 
 ## Project
 
-- [Roadmap](../ROADMAP.md): project status, the parity ladder and the wave history.
+- [Roadmap](../ROADMAP.md): where the project is, what is next and what waits, with the parity and value ladders.
+- [Design guide](design-guide.md): what we love about this machine, and how we judge what we make for it.
+- [Family roadmap](family-roadmap.md): all six Tokens4 repositories on one page, with the order of work and what they share.
+- [Roadmap history](roadmap-history.md): earlier plans, wave tables and results, kept as written.
 - [Principles](../PRINCIPLES.md): goals and non-goals.
 - [Contributing](../CONTRIBUTING.md) and [agent and maintainer rules](../AGENTS.md).

@@ -1,0 +1,21 @@
+t4 run 1
+name desk-tool-too-slow
+example desk
+machine c64
+start seed 1 epoch 40 drag 9
+header 5434545201030aa8010029000f000303
+event 0100000001088403 # BEGIN agent 0 step 0 a 1 b 8 value 900 after 0
+event 02000000010d0000 # INPUT agent 0 step 0 TEXT b 13 value 0 after 0
+event 0f44495649444520 # DATA [44, 49, 56, 49, 44, 45, 20] DIVIDE
+event 0f39204259203300 # DATA [39, 20, 42, 59, 20, 33, 00] 9 BY 3.
+event 03010000010198e2 # CARD agent 0 step 1 a 1 b 1 value -7528 after 0
+event 04010100010d0a00 # PROPOSAL agent 0 step 1 CALL b 13 value 10 after 1
+event 0f00010000020100 # DATA [00, 01, 00, 00, 02, 01, 00] .......
+event 0501010000000688 # CHECK agent 0 step 1 OK b 0 value -30714 after 1
+event 070101000d000688 # TOOL agent 0 step 1 a 13 b 0 value -30714 after 1
+event 0801040001000000 # RESULT agent 0 step 1 SLOW b 0 value 0 after 4
+event 030201000102f136 # CARD agent 0 step 2 a 1 b 2 value 14065 after 1
+event 0402010005020c00 # PROPOSAL agent 0 step 2 CANNOT b 2 value 12 after 1
+event 0f00000000000100 # DATA [00, 00, 00, 00, 00, 01, 00] .......
+event 0502010000000000 # CHECK agent 0 step 2 OK b 0 value 0 after 1
+event 0c02010003022900 # END agent 0 step 2 CANNOT b 2 value 41 after 1

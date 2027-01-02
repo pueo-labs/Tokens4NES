@@ -1,0 +1,14 @@
+t4 agent 1
+role editor "Dot"
+  says "Copy desk. What have you got?"
+  label rules
+  tools days divide note recall
+  limit steps 8 ticks 900
+goal answer-request
+  done when plan finished
+  rule plan finished -> done
+  rule plan waiting and inputs ready -> call plan
+  rule input missing any -> ask missing-input
+  rule else -> cannot no-rule
+line missing-input "I need one more thing:"
+line no-rule "I do not have a way to do that."

@@ -1,0 +1,55 @@
+t4 agent 1
+# Mood is pride. It drops when nobody answers a phrase.
+role murk "Murk"
+  says "The floor is mine."
+  label rules
+  tools post
+  limit steps 1 ticks 120
+  beliefs waited unanswered grudge held
+  pose ask lean-in
+  pose support nod
+  pose object turn-away
+goal hold-the-floor
+  done when posted yes
+  rule offers at-least 1 and grudge below 2 -> call post support middle 0 filla
+  rule offers at-least 1 -> call post object middle 3 filla
+  rule waited at-least 1 -> call post ask filter 3 nobody
+  rule else -> call post ask filter 2 nobody
+
+role filla "Filla"
+  says "Up here, please."
+  label rules
+  tools post
+  limit steps 1 ticks 120
+  beliefs waited unanswered grudge held
+  pose ask wave
+  sound offer soft-run
+goal be-heard
+  done when posted yes
+  rule mood below 1 -> call post offer middle 1 nobody
+  rule else -> call post ask filter 3 nobody
+
+role tsk "Tsk"
+  says "And me?"
+  label rules
+  tools post
+  limit steps 1 ticks 120
+  beliefs waited unanswered grudge held
+  pose ask hop
+  color support green
+  sound claim one-tick
+goal be-included
+  done when posted yes
+  rule waited at-least 2 -> call post claim cymbal 0 nobody
+  rule waited at-least 1 and asks at-least 1 -> call post support filter 0 murk
+  rule else -> call post ask filter 1 nobody
+
+role landlord "The Landlord"
+  says "One filter. My filter."
+  label rules
+  tools grant
+  limit steps 1 ticks 120
+goal settle
+  slots winner
+  done when ruling made
+  rule else -> call grant winner

@@ -1,0 +1,98 @@
+t4 run 1
+name argue-murk-tsk
+example argue
+machine c64
+start seed 1 epoch 0 drag 0
+have "murk"
+have "tsk"
+header 54345452010320d7010001005a003fc3
+event 0100000001017800 # BEGIN agent 0 step 0 a 1 b 1 value 120 after 0
+event 03010000010101fe # CARD agent 0 step 1 a 1 b 1 value -511 after 0
+event 0401010001c01100 # PROPOSAL agent 0 step 1 CALL b 192 value 17 after 1
+event 0f858182ff040100 # DATA [85, 81, 82, ff, 04, 01, 00] .......
+event 0501010000006509 # CHECK agent 0 step 1 OK b 0 value 2405 after 1
+event 07010100c0026509 # TOOL agent 0 step 1 a 192 b 2 value 2405 after 1
+event 0801010000000000 # RESULT agent 0 step 1 OK b 0 value 0 after 1
+event 0a01000005000000 # POST agent 0 step 1 ASK b 0 value 0 after 0
+event 0f050102000001ff # DATA [05, 01, 02, 00, 00, 01, ff] .......
+event 0c01010001010100 # END agent 0 step 1 DONE b 1 value 1 after 1
+event 0120010003017800 # BEGIN agent 2 step 0 a 3 b 1 value 120 after 1
+event 03210000010243ab # CARD agent 2 step 1 a 1 b 2 value -21693 after 0
+event 0421020001c02d00 # PROPOSAL agent 2 step 1 CALL b 192 value 45 after 2
+event 0f858181ff040100 # DATA [85, 81, 81, ff, 04, 01, 00] .......
+event 052101000000b7e7 # CHECK agent 2 step 1 OK b 0 value -6217 after 1
+event 07210100c002b7e7 # TOOL agent 2 step 1 a 192 b 2 value -6217 after 1
+event 0821010000000000 # RESULT agent 2 step 1 OK b 0 value 0 after 1
+event 0a21000005010000 # POST agent 2 step 1 ASK b 1 value 0 after 0
+event 0f050101000001ff # DATA [05, 01, 01, 00, 00, 01, ff] .......
+event 0c21010001010200 # END agent 2 step 1 DONE b 1 value 2 after 1
+event 0130010004017800 # BEGIN agent 3 step 0 a 4 b 1 value 120 after 1
+event 0331000001039482 # CARD agent 3 step 1 a 1 b 3 value -32108 after 0
+event 04310200018c3700 # PROPOSAL agent 3 step 1 CALL b 140 value 55 after 2
+event 0f00000000010100 # DATA [00, 00, 00, 00, 01, 01, 00] .......
+event 053101000000b325 # CHECK agent 3 step 1 OK b 0 value 9651 after 1
+event 073101008c42b325 # TOOL agent 3 step 1 a 140 b 66 value 9651 after 1
+event 0831010000000000 # RESULT agent 3 step 1 OK b 0 value 0 after 1
+event 0a31000006020200 # POST agent 3 step 1 RULING b 2 value 2 after 0
+event 0f06010002000100 # DATA [06, 01, 00, 02, 00, 01, 00] .......
+event 0c31010001010300 # END agent 3 step 1 DONE b 1 value 3 after 1
+event 0120010003017800 # BEGIN agent 2 step 0 a 3 b 1 value 120 after 1
+event 03210000010494ec # CARD agent 2 step 1 a 1 b 4 value -4972 after 0
+event 0421020001c02d00 # PROPOSAL agent 2 step 1 CALL b 192 value 45 after 2
+event 0f858181ff040100 # DATA [85, 81, 81, ff, 04, 01, 00] .......
+event 052101000000b7e7 # CHECK agent 2 step 1 OK b 0 value -6217 after 1
+event 07210100c002b7e7 # TOOL agent 2 step 1 a 192 b 2 value -6217 after 1
+event 0821010000000000 # RESULT agent 2 step 1 OK b 0 value 0 after 1
+event 0a21000005030000 # POST agent 2 step 1 ASK b 3 value 0 after 0
+event 0f050101000002ff # DATA [05, 01, 01, 00, 00, 02, ff] .......
+event 0c21010001010400 # END agent 2 step 1 DONE b 1 value 4 after 1
+event 0100010001017800 # BEGIN agent 0 step 0 a 1 b 1 value 120 after 1
+event 030100000105b49c # CARD agent 0 step 1 a 1 b 5 value -25420 after 0
+event 0401010001c01100 # PROPOSAL agent 0 step 1 CALL b 192 value 17 after 1
+event 0f858182ff040100 # DATA [85, 81, 82, ff, 04, 01, 00] .......
+event 0501010000006509 # CHECK agent 0 step 1 OK b 0 value 2405 after 1
+event 07010100c0026509 # TOOL agent 0 step 1 a 192 b 2 value 2405 after 1
+event 0801010000000000 # RESULT agent 0 step 1 OK b 0 value 0 after 1
+event 0a01000005040000 # POST agent 0 step 1 ASK b 4 value 0 after 0
+event 0f050102000002ff # DATA [05, 01, 02, 00, 00, 02, ff] .......
+event 0c01010001010500 # END agent 0 step 1 DONE b 1 value 5 after 1
+event 0130010004017800 # BEGIN agent 3 step 0 a 4 b 1 value 120 after 1
+event 033100000106835d # CARD agent 3 step 1 a 1 b 6 value 23939 after 0
+event 04310200018c3700 # PROPOSAL agent 3 step 1 CALL b 140 value 55 after 2
+event 0f00000000010100 # DATA [00, 00, 00, 00, 01, 01, 00] .......
+event 053101000000e070 # CHECK agent 3 step 1 OK b 0 value 28896 after 1
+event 073101008c42e070 # TOOL agent 3 step 1 a 140 b 66 value 28896 after 1
+event 0831010000000000 # RESULT agent 3 step 1 OK b 0 value 0 after 1
+event 0a31000006050200 # POST agent 3 step 1 RULING b 5 value 2 after 0
+event 0f06010002000203 # DATA [06, 01, 00, 02, 00, 02, 03] .......
+event 0c31010001010600 # END agent 3 step 1 DONE b 1 value 6 after 1
+event 0100010001017800 # BEGIN agent 0 step 0 a 1 b 1 value 120 after 1
+event 030100000107d6b9 # CARD agent 0 step 1 a 1 b 7 value -17962 after 0
+event 0401010001c01000 # PROPOSAL agent 0 step 1 CALL b 192 value 16 after 1
+event 0f858183ff040100 # DATA [85, 81, 83, ff, 04, 01, 00] .......
+event 05010100000034a3 # CHECK agent 0 step 1 OK b 0 value -23756 after 1
+event 07010100c00234a3 # TOOL agent 0 step 1 a 192 b 2 value -23756 after 1
+event 0801010000000000 # RESULT agent 0 step 1 OK b 0 value 0 after 1
+event 0a01000005060000 # POST agent 0 step 1 ASK b 6 value 0 after 0
+event 0f050103000003ff # DATA [05, 01, 03, 00, 00, 03, ff] .......
+event 0c01010001010700 # END agent 0 step 1 DONE b 1 value 7 after 1
+event 0120010003017800 # BEGIN agent 2 step 0 a 3 b 1 value 120 after 1
+event 032100000108d833 # CARD agent 2 step 1 a 1 b 8 value 13272 after 0
+event 0421020001c02d00 # PROPOSAL agent 2 step 1 CALL b 192 value 45 after 2
+event 0f858181ff040100 # DATA [85, 81, 81, ff, 04, 01, 00] .......
+event 052101000000b7e7 # CHECK agent 2 step 1 OK b 0 value -6217 after 1
+event 07210100c002b7e7 # TOOL agent 2 step 1 a 192 b 2 value -6217 after 1
+event 0821010000000000 # RESULT agent 2 step 1 OK b 0 value 0 after 1
+event 0a21000005070000 # POST agent 2 step 1 ASK b 7 value 0 after 0
+event 0f050101000003ff # DATA [05, 01, 01, 00, 00, 03, ff] .......
+event 0c21010001010800 # END agent 2 step 1 DONE b 1 value 8 after 1
+event 0130010004017800 # BEGIN agent 3 step 0 a 4 b 1 value 120 after 1
+event 033100000109f648 # CARD agent 3 step 1 a 1 b 9 value 18678 after 0
+event 04310200018c3700 # PROPOSAL agent 3 step 1 CALL b 140 value 55 after 2
+event 0f00000000010100 # DATA [00, 00, 00, 00, 01, 01, 00] .......
+event 053101000000158f # CHECK agent 3 step 1 OK b 0 value -28907 after 1
+event 073101008c42158f # TOOL agent 3 step 1 a 140 b 66 value -28907 after 1
+event 0831010000000000 # RESULT agent 3 step 1 OK b 0 value 0 after 1
+event 0a31000006080400 # POST agent 3 step 1 RULING b 8 value 4 after 0
+event 0f06010004000306 # DATA [06, 01, 00, 04, 00, 03, 06] .......
+event 0c31010001010900 # END agent 3 step 1 DONE b 1 value 9 after 1

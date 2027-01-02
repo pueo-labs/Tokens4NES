@@ -29,6 +29,88 @@ impl Machine {
         Ok(Self { s: NesState::from_bytes(rom, cfg)?, rom_sha256: sha256_hex(rom) })
     }
 
+    /// Power on for play by the maker tools: `fill` gives what every kind of
+    /// memory holds before the game has written it, and every sound register
+    /// write is kept. An image that says it is for PAL consoles runs as PAL.
+    pub fn open_for_play(rom: &[u8], fill: &dyn Fn(usize) -> Vec<u8>) -> Result<Self, String> {
+        let pal = rom.len() >= 16 && rom[7] & 0x0c == 8 && rom[12] & 3 == 1;
+        let cfg = RunConfig { record_apu: true, pal, ..Default::default() };
+        let mut s = NesState::from_bytes(rom, cfg)?;
+        let noise = fill(2048 + 256 + 1024 + 2048 + 32 + 8192 + s.prg_ram.len());
+        let mut rest = noise.as_slice();
+        let mut take = |to: &mut [u8]| {
+            let (now, later) = rest.split_at(to.len());
+            to.copy_from_slice(now);
+            rest = later;
+        };
+        take(&mut s.ram);
+        take(&mut s.oam);
+        take(&mut s.exram);
+        take(&mut s.nametable);
+        take(&mut s.palette);
+        s.palette.iter_mut().for_each(|color| *color &= 0x3f);
+        if !s.chr_is_rom {
+            take(&mut s.chr_mem);
+        }
+        // A new cartridge has noise in its battery memory as well.
+        take(&mut s.prg_ram);
+        Ok(Self { s, rom_sha256: sha256_hex(rom) })
+    }
+
+    /// Everything the picture is made from, to see cheaply that nothing moved.
+    pub fn screen_state(&self) -> Vec<u8> {
+        let s = &self.s;
+        let registers = [s.ppuctrl, s.ppumask, s.mmc5_exram_mode];
+        let parts: [&[u8]; 6] = [&registers, &s.palette, &s.oam, &s.nametable, &s.exram, &s.chr_mem];
+        parts.concat()
+    }
+
+    /// Sprite memory and whether sprites are 16 lines tall, or `None` while
+    /// sprites are switched off.
+    pub fn sprites(&self) -> Option<(&[u8; 256], bool)> {
+        (self.s.ppumask & 0x10 != 0).then_some((&self.s.oam, self.s.ppuctrl & 0x20 != 0))
+    }
+
+    pub fn display_on(&self) -> bool {
+        self.s.ppumask & 0x18 != 0
+    }
+
+    /// Whether a picture ever started anywhere but in a corner, which
+    /// [`Machine::pixels`] does not draw.
+    pub fn scrolled(&self) -> bool {
+        self.s.scrolled
+    }
+
+    /// Whether the game ever changed the picture part of the way down, which
+    /// [`Machine::pixels`] does not draw either.
+    pub fn split(&self) -> bool {
+        self.s.split
+    }
+
+    /// Whether the board ever showed another screen or picture bank than
+    /// [`Machine::pixels`] draws.
+    pub fn unseen(&self) -> bool {
+        self.s.unseen.shown
+    }
+
+    pub fn is_pal(&self) -> bool {
+        self.s.pal
+    }
+
+    /// Sound register writes since power on, the CPU cycles that have passed,
+    /// and what the processor sees from $8000 up, where samples live.
+    pub fn sound_log(&mut self) -> (Vec<(u64, u16, u8)>, u64, Vec<u8>) {
+        let high = (0x8000..=0xFFFFu16).map(|at| self.s.cpu_read(at)).collect();
+        self.s.instr_bus = 0;
+        (self.s.apu_timed.clone(), self.s.cycles, high)
+    }
+
+    /// [`Machine::save`] for a machine that also keeps a sound log. The log
+    /// itself is not part of the snapshot.
+    pub fn save_playing(&self) -> Snapshot {
+        self.s.snapshot_without_sound_log().expect("open_for_play keeps no other log")
+    }
+
     pub fn rom_sha256(&self) -> &str {
         &self.rom_sha256
     }
