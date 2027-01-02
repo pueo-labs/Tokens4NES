@@ -9,7 +9,6 @@ use super::known_bad::{Pair, real_player};
 use super::letter::{self, Kind, LONGEST, OVERHEAD, Opening, SLICE, Writing};
 use super::packet::{self, Greeting, Kind as Parcel, LONGEST as LONGEST_PACKET, Packet};
 use super::random::{APART, FOR_KEYS, FOR_LETTERS, Pool, Press, SEED};
-use super::runs::vault;
 use super::wire::{Dice, Faults, Link, SPEEDS, by_name};
 use super::{command, distance, keccak, renew, xwing};
 use std::collections::HashMap;
@@ -40,35 +39,36 @@ fn letters_of_every_length_arrive_both_ways() {
     assert!(pair.friends.iter().all(|friend| friend.proven));
 }
 
-/// The layout of docs/sealed-messages.md, byte by byte, for both kinds of secret.
+/// The layout of docs/sealed-messages.md, byte by byte.
 #[test]
 fn a_letter_opens_by_hand_from_the_written_layout() {
-    for epoch in [0u16, 1] {
-        let mut pair = Pair::new("by hand");
-        pair.friends[0].line.epoch = epoch;
-        let letter = pair.write(0, b"Hi");
-        let secret = pair.friends[0].line.secret.copy();
-        let (header, rest) = letter.split_at(34);
-        let (hidden, tag) = rest.split_at(rest.len() - 16);
-        let kem = [[0, 0], [0x64, 0x7a]][usize::from(epoch)];
-        let input = [
-            &secret.open()[..],
-            b"HPKE-v1HPKE",
-            &kem,
-            &[0, 0x11, 0, 3, 0, 3],
-            b"sec",
-            &[0, 44],
-            b"t4-letter",
-            header,
-        ];
-        let mut key = [0; 44];
-        keccak::shake256(&input, &mut key);
-        let (key, nonce) = (take(&key, 0), take(&key, 32));
-        let job = Job::open(&key, &nonce, header, hidden.to_vec(), take(tag, 0));
-        assert_eq!(job.finish().unwrap().0, b"\0\0\0\0\0Hi");
-        assert_eq!(header[..4], [1, 1, 128, 1]);
-        assert_eq!(header[12..18], [epoch as u8, 0, 1, 0, 0, 0]);
+    let mut pair = Pair::new("by hand");
+    let letter = pair.write(0, b"Hi");
+    let secret = pair.friends[0].line.secret.copy();
+    let (header, rest) = letter.split_at(34);
+    let (hidden, tag) = rest.split_at(rest.len() - 16);
+    // KMAC256 as cSHAKE256, from SP 800-185: two full blocks, then the context and the length.
+    let mut names = b"\x01\x88\x01\x20KMAC\x01\x48t4-letter".to_vec();
+    names.resize(136, 0);
+    let mut key_block = b"\x01\x88\x02\x02\x00".to_vec();
+    key_block.extend(secret.open());
+    key_block.resize(136, 0);
+    let mut last = [header, b"\x01\x60\x02\x04"].concat();
+    last.resize(136, 0);
+    last[135] |= 0x80;
+    let mut lanes = [0u64; 25];
+    for block in [names, key_block, last] {
+        for (lane, bytes) in lanes.iter_mut().zip(block.as_chunks().0) {
+            *lane ^= u64::from_le_bytes(*bytes);
+        }
+        keccak::permute(&mut lanes, &mut Quiet);
     }
+    let both: Vec<u8> = lanes.iter().flat_map(|lane| lane.to_le_bytes()).collect();
+    let (key, nonce) = (take(&both, 0), take(&both, 32));
+    let job = Job::open(&key, &nonce, header, hidden.to_vec(), take(tag, 0));
+    assert_eq!(job.finish().unwrap().0, b"\0\0\0\0\0Hi");
+    assert_eq!(header[..4], [1, 1, 128, 1]);
+    assert_eq!(header[12..18], [0, 0, 1, 0, 0, 0]);
 }
 
 #[test]
@@ -115,11 +115,9 @@ fn the_friendship_survives_its_save() {
     for from in 0..2 {
         let friend = &pair.friends[from];
         pair.vaults[from].keep(friend).unwrap();
-        let again = pair.vaults[from].load(World::Test).unwrap();
-        // The giver has only ever saved twice, so no copy is missing.
-        if from == 0 {
-            assert_eq!(again.to_bytes(), friend.to_bytes());
-        }
+        let save = pair.vaults[from].store.clone();
+        let (_, again) = Vault::open(save, World::Test).unwrap();
+        assert_eq!(again.to_bytes(), friend.to_bytes());
     }
 }
 
@@ -186,12 +184,11 @@ fn a_lost_answer_can_be_asked_for_again() {
 fn a_restart_between_the_steps_of_a_renewal_loses_nothing() {
     let mut pair = Pair::proven("restart");
     let restart = |pair: &mut Pair, at: usize| {
-        pair.friends[at] = pair.vaults[at].load(World::Test).unwrap();
+        pair.restart(at, pair.vaults[at].store.clone());
     };
-    let (friend, vault) = (&mut pair.friends[0], &mut pair.vaults[0]);
-    let public = renew::ask(friend, vault, &mut pair.pools[0], &mut Quiet).unwrap();
+    let asked = pair.ask(0);
     restart(&mut pair, 0);
-    let answer = pair.answer(1, &public).unwrap();
+    let answer = pair.answer(1, &asked).unwrap();
     restart(&mut pair, 1);
     pair.finish(0, &answer).unwrap();
     restart(&mut pair, 0);
@@ -244,17 +241,13 @@ fn friends_at_a_distance_compare_a_code_first() {
     let (invite, waiting) = distance::invite(&mut pools[0], *b"Bea         ", &mut Quiet).unwrap();
     assert_eq!(invite.len(), distance::INVITE);
     let (welcome, ada) =
-        distance::welcome(&mut pools[1], &invite, *b"Ada         ", &mut Quiet).unwrap();
+        distance::welcome(&mut pools[1], &[], &invite, *b"Ada         ", &mut Quiet).unwrap();
     assert_eq!(welcome.len(), distance::WELCOME);
     let bea = distance::finish(&waiting, &welcome, &mut Quiet).unwrap();
     assert_eq!((&ada.name, &bea.name), (b"Bea         ", b"Ada         "));
     assert_eq!(ada.code(), bea.code());
-    assert_eq!(ada.code().len(), 24);
-    let mut pair = Pair {
-        friends: [bea, ada],
-        pools,
-        vaults: [vault(), vault()],
-    };
+    assert_eq!(ada.code().unwrap().len(), 24);
+    let mut pair = Pair::with([bea, ada], pools);
     let hello = pair.try_write(0, Kind::Hello, b"").unwrap();
     pair.open(1, &hello).unwrap();
     pair.friends
@@ -512,9 +505,9 @@ fn a_saved_seed_and_an_adapter_change_the_keys() {
 // Power
 
 /// A save whose power fails after some bytes.
-struct Failing {
-    bytes: Vec<u8>,
-    left: usize,
+pub struct Failing {
+    pub bytes: Vec<u8>,
+    pub left: usize,
 }
 
 impl Store for Failing {
@@ -565,11 +558,11 @@ fn a_power_cut_at_any_byte_never_repeats_a_number() {
                 seen.add_new_number(&pair.write(0, b"before too"), "before");
             }
             let bytes = pair.vaults[0].store.clone();
-            let mut failing = Vault::new(Failing {
+            let left_now = Failing {
                 bytes,
                 left: usize::MAX,
-            });
-            let mut friend = failing.load(World::Test).unwrap();
+            };
+            let (mut failing, mut friend) = Vault::open(left_now, World::Test).unwrap();
             failing.store.left = left;
             let mut pool = Pool::for_tests("the same chance every time");
             let cut = letter::write(&mut friend, &mut failing, &mut pool, Kind::Text, b"cut");
@@ -578,8 +571,7 @@ fn a_power_cut_at_any_byte_never_repeats_a_number() {
                 seen.add_new_number(letter, "cut");
             }
             // Power comes back.
-            let mut again = Vault::new(failing.store.bytes);
-            let mut friend = again.load(World::Test).unwrap();
+            let (mut again, mut friend) = Vault::open(failing.store.bytes, World::Test).unwrap();
             let mut pool = Pool::for_tests("the same chance every time");
             for text in [b"after one", b"after two"] {
                 let letter = letter::write(&mut friend, &mut again, &mut pool, Kind::Text, text);
@@ -598,7 +590,8 @@ fn a_damaged_copy_makes_the_numbers_jump() {
         let mut pair = Pair::new("damaged copy");
         let sent: Vec<_> = (0..4).map(|n| pair.write(0, &[n])).collect();
         pair.vaults[0].store[at * SLOT + 50] ^= 4;
-        let mut friend = pair.vaults[0].load(World::Test).unwrap();
+        let save = pair.vaults[0].store.clone();
+        let (_, mut friend) = Vault::open(save, World::Test).unwrap();
         let last = u32::from_le_bytes(take(sent.last().unwrap(), 14));
         assert!(friend.line.next > last, "{} after {last}", friend.line.next);
         assert!(friend.line.next <= last + 1 + SKIP);
@@ -616,16 +609,15 @@ fn a_cut_during_a_renewal_keeps_both_friends_together() {
         let asked = pair.ask(0);
         let answer = pair.answer(1, &asked).unwrap();
         let bytes = pair.vaults[0].store.clone();
-        let mut failing = Vault::new(Failing {
+        let whole = Failing {
             bytes,
             left: usize::MAX,
-        });
-        let mut friend = failing.load(World::Test).unwrap();
+        };
+        let (mut failing, mut friend) = Vault::open(whole, World::Test).unwrap();
         failing.store.left = left;
         let done = renew::finish(&mut friend, &mut failing, &answer, &mut Quiet);
         assert_eq!(done.is_ok(), left >= 2 * SLOT);
-        pair.vaults[0] = Vault::new(failing.store.bytes);
-        pair.friends[0] = pair.vaults[0].load(World::Test).unwrap();
+        pair.restart(0, failing.store.bytes);
         // Before the switch was saved, the same answer still works.
         if pair.friends[0].line.epoch == 0 {
             pair.finish(0, &answer).unwrap();
@@ -675,6 +667,7 @@ fn nothing_is_shown_before_the_tag_is_checked() {
             assert_eq!(job.held(), hidden, "shown too early");
         }
         assert_eq!(job.step().is_ok(), good);
+        assert_eq!(job.held() == [0; 200], !good, "left in memory");
         assert_eq!(job.held()[..64] == [b'a'; 64], good);
     }
 }

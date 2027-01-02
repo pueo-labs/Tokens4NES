@@ -4,16 +4,17 @@
 //! A power cut then wastes a number. It never uses one twice.
 
 use super::bytes::{Refusal, Secret, crc32, take};
-use super::hpke::{BY_HAND, HYBRID, SECRET, Suite, export};
+use super::hpke::SECRET;
+use super::keccak::Kmac;
 
 pub const ID: usize = 8;
 pub const NAME: usize = 12;
-/// Which algorithms, in every sealed thing next to the version. 1 is ChaCha20-Poly1305 with
-/// SHAKE256, and X-Wing draft 11 in HPKE draft 06 where a key exchange takes part. When the
-/// drafts change, the changed recipe gets a new number.
+/// Which algorithms, in every sealed thing next to the version, and in the save. 1 is
+/// ChaCha20-Poly1305 with keys from KMAC256, and X-Wing draft 11 in HPKE draft 06 where a key
+/// exchange takes part. When the drafts change, the changed recipe gets a new number.
 pub const RECIPE: u8 = 1;
 /// Bytes of one friendship record.
-pub const RECORD: usize = 276;
+pub const RECORD: usize = 348;
 /// A record with its turn number and checksum. Two of them are kept.
 pub const SLOT: usize = RECORD + 8;
 /// How far to jump when one of the two copies cannot be read.
@@ -21,8 +22,17 @@ pub const SKIP: u32 = 64;
 /// Test friendships say so at the start of their public name.
 pub const TEST_ID: &[u8; 4] = b"TEST";
 
-const LINE: usize = 110;
-const MARKS: usize = 8;
+const LINE: usize = 146;
+/// How many of the last letters are remembered one by one.
+pub const WINDOW: usize = 32;
+
+/// What the secret of an epoch is used for. Nothing else is ever made from it.
+pub mod label {
+    pub const LETTER: &[u8] = b"t4-letter";
+    pub const SALT: &[u8] = b"t4-salt";
+    pub const CODE: &[u8] = b"t4-code";
+    pub const RENEWAL: &[u8] = b"t4-renew";
+}
 
 mod flag {
     pub const TAKER: u8 = 1;
@@ -31,6 +41,7 @@ mod flag {
     pub const ASKED: u8 = 8;
     pub const CHECKED: u8 = 16;
     pub const TEST: u8 = 128;
+    pub const ALL: u8 = TAKER | PROVEN | SPARE | ASKED | CHECKED | TEST;
 }
 
 /// Whether this program may touch real friendships or only test ones. Never both.
@@ -40,7 +51,19 @@ pub enum World {
     Test,
 }
 
-/// One secret and the two counters that belong to it.
+/// How far a renewal is on this side. Show the player anything but `No` as "not finished".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Renewal {
+    No,
+    /// We asked, and have no answer yet.
+    Asked,
+    /// We answered, and still write with the old secret until the friend uses the new one.
+    Answered,
+    /// We write with the new secret, and still open letters with the old one.
+    Switched,
+}
+
+/// One secret and the counters that belong to it.
 #[derive(Debug)]
 pub struct Line {
     /// 0 for a secret handed over by cable, 1 for one made at a distance. A renewal adds 1.
@@ -51,8 +74,11 @@ pub struct Line {
     pub high: u32,
     /// Bit n is set when letter `high - n` was opened.
     window: u32,
-    /// The first bytes of the tags of the last letters opened.
-    marks: [[u8; 4]; MARKS],
+    /// The newest request for a renewal that we answered with this secret.
+    pub answered: u32,
+    /// Two bytes of the tag of every letter in the window. They tell the same letter that came
+    /// twice from another one under the same number.
+    marks: [[u8; 2]; WINDOW],
     pub secret: Secret<SECRET>,
 }
 
@@ -63,52 +89,47 @@ impl Line {
             next: 1,
             high: 0,
             window: 0,
-            marks: [[0; 4]; MARKS],
+            answered: 0,
+            marks: [[0; 2]; WINDOW],
             secret,
         }
     }
 
-    pub fn suite(&self) -> &'static Suite {
-        if self.epoch == 0 { &BY_HAND } else { &HYBRID }
+    /// The key derivation function of SP 800-108r1, section 4.4, with KMAC256: the secret of
+    /// the epoch is the key and `label` is the label. Absorb the context, then finish.
+    pub fn derive(&self, label: &[u8]) -> Kmac {
+        Kmac::new(self.secret.open(), label)
     }
 
     /// Note a genuine letter as opened, or say why it is not a new one.
-    pub fn accept(&mut self, number: u32, mark: [u8; 4]) -> Result<(), Refusal> {
-        let place = number as usize % MARKS;
+    pub fn accept(&mut self, number: u32, mark: [u8; 2]) -> Result<(), Refusal> {
+        let place = number as usize % WINDOW;
         if number > self.high {
             let by = number - self.high;
             self.window = self.window.checked_shl(by).unwrap_or(0) | 1;
-            // Forget the marks of numbers that were skipped.
-            for skipped in (self.high + 1..number).rev().take(MARKS) {
-                self.marks[skipped as usize % MARKS] = [0; 4];
-            }
             self.high = number;
             self.marks[place] = mark;
             return Ok(());
         }
         let back = self.high - number;
-        if number == 0 || back >= 32 {
+        if number == 0 || back >= WINDOW as u32 {
             return Err(Refusal::TooOld);
         }
-        let recent = back < MARKS as u32;
         if self.window >> back & 1 == 1 {
-            let other = recent && self.marks[place] != mark;
-            return Err(if other {
-                Refusal::WentBack
-            } else {
+            return Err(if self.marks[place] == mark {
                 Refusal::Repeat
+            } else {
+                Refusal::WentBack
             });
         }
         self.window |= 1 << back;
-        if recent {
-            self.marks[place] = mark;
-        }
+        self.marks[place] = mark;
         Ok(())
     }
 
     fn write(&self, out: &mut Vec<u8>) {
         out.extend(self.epoch.to_le_bytes());
-        for number in [self.next, self.high, self.window] {
+        for number in [self.next, self.high, self.window, self.answered] {
             out.extend(number.to_le_bytes());
         }
         out.extend(self.marks.as_flattened());
@@ -122,8 +143,9 @@ impl Line {
             next: number(2),
             high: number(6),
             window: number(10),
-            marks: std::array::from_fn(|i| take(bytes, 14 + 4 * i)),
-            secret: Secret::new(take(bytes, 46)),
+            answered: number(14),
+            marks: std::array::from_fn(|i| take(bytes, 18 + 2 * i)),
+            secret: Secret::new(take(bytes, 82)),
         }
     }
 }
@@ -181,7 +203,7 @@ impl Friend {
         out.extend([1, flags]);
         out.extend(self.name);
         out.extend(self.id);
-        out.extend([0; 2]);
+        out.extend([RECIPE, 0]);
         self.line.write(&mut out);
         match &self.spare {
             Some(line) => line.write(&mut out),
@@ -195,7 +217,8 @@ impl Friend {
 
     /// A test friendship is refused in the real world, and a real one in a test.
     pub fn from_bytes(world: World, bytes: &[u8; RECORD]) -> Result<Self, Refusal> {
-        if bytes[0] != 1 {
+        // A flag that is not known here may mean something that must not be ignored.
+        if bytes[0] != 1 || bytes[1] & !flag::ALL != 0 || bytes[22..24] != [RECIPE, 0] {
             return Err(Refusal::Version);
         }
         let has = |bit| bytes[1] & bit != 0;
@@ -217,26 +240,47 @@ impl Friend {
         })
     }
 
+    /// How far a renewal is. Letters still written with the old secret are only as safe as
+    /// that one was.
+    pub fn renewal(&self) -> Renewal {
+        match &self.spare {
+            Some(spare) if spare.epoch > self.line.epoch => Renewal::Answered,
+            Some(_) => Renewal::Switched,
+            None if self.asked.is_some() => Renewal::Asked,
+            None => Renewal::No,
+        }
+    }
+
     /// Twenty letters that are the same on both sides only if the secret is the same.
+    ///
+    /// During a renewal the two sides may be one epoch apart, so there is no code then.
     ///
     /// Friends read them to each other in person or by voice. Someone in the middle has a
     /// different secret with each of them. To get past the code they would have to try about
     /// 2^100 exchanges. A listener on a cable has the same secret, and this cannot show that.
-    pub fn code(&self) -> String {
+    pub fn code(&self) -> Result<String, Refusal> {
+        if self.renewal() != Renewal::No {
+            return Err(Refusal::Renewing);
+        }
         const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
         let mut bytes = [0; 13];
-        export(
-            self.line.suite(),
-            &self.line.secret,
-            &[b"t4-code"],
-            &mut bytes,
-        );
+        let mut kmac = self.line.derive(label::CODE);
+        kmac.absorb(&self.context());
+        kmac.finish(&mut bytes);
         let bit = |at: usize| usize::from(bytes[at / 8] >> (7 - at % 8) & 1);
         let letter = |n: usize| LETTERS[(5 * n..5 * n + 5).fold(0, |all, at| 2 * all + bit(at))];
         let groups: Vec<String> = (0..5)
             .map(|group| (0..4).map(|n| letter(4 * group + n) as char).collect())
             .collect();
-        groups.join(" ")
+        Ok(groups.join(" "))
+    }
+
+    /// The context of a value that belongs to the whole epoch: friendship and epoch.
+    pub(super) fn context(&self) -> [u8; ID + 2] {
+        let mut out = [0; ID + 2];
+        out[..ID].copy_from_slice(&self.id);
+        out[ID..].copy_from_slice(&self.line.epoch.to_le_bytes());
+        out
     }
 
     /// Use up the next number, in the save first. The ticket is the only way to seal a letter,
@@ -251,19 +295,30 @@ impl Friend {
             number,
         })
     }
+
+    /// A number without a save, for recorded runs. Only a test friend has one.
+    pub(super) fn recorded_ticket(&mut self) -> Ticket {
+        assert!(self.test, "a real letter needs its number in the save");
+        let number = self.line.next;
+        self.line.next += 1;
+        Ticket {
+            epoch: self.line.epoch,
+            number,
+        }
+    }
 }
 
 /// The right to seal one letter. It cannot be copied or made elsewhere.
 #[derive(Debug)]
 pub struct Ticket {
-    pub(super) epoch: u16,
-    pub(super) number: u32,
+    epoch: u16,
+    number: u32,
 }
 
 impl Ticket {
-    /// Only for recorded runs and tests, which need numbers without a save.
-    pub fn for_tests(epoch: u16, number: u32) -> Self {
-        Self { epoch, number }
+    /// Epoch and number. The ticket is gone after this.
+    pub(super) fn spend(self) -> (u16, u32) {
+        (self.epoch, self.number)
     }
 }
 
@@ -282,7 +337,19 @@ impl Store for Vec<u8> {
     }
 }
 
+impl<S: Store> Store for &mut S {
+    fn read(&self, at: usize, out: &mut [u8]) {
+        (**self).read(at, out);
+    }
+    fn write(&mut self, at: usize, bytes: &[u8]) {
+        (**self).write(at, bytes);
+    }
+}
+
 /// Two copies of one friendship. The older one is always the one written over.
+///
+/// There are two ways to get one, and no third: [`Vault::open`] what is there, or
+/// [`Vault::erase_and_create`].
 pub struct Vault<S> {
     pub store: S,
     turn: u32,
@@ -291,8 +358,24 @@ pub struct Vault<S> {
 impl<S: Store> Vault<S> {
     pub const SIZE: usize = 2 * SLOT;
 
-    pub fn new(store: S) -> Self {
-        Self { store, turn: 0 }
+    /// Open the friendship in the save. Nothing that can be read is written over here.
+    pub fn open(store: S, world: World) -> Result<(Self, Friend), Refusal> {
+        let mut vault = Self { store, turn: 0 };
+        let friend = vault.load(world)?;
+        Ok((vault, friend))
+    }
+
+    /// Put a new friendship in this place. Whatever was here before is gone for good, so ask
+    /// the player first. An old copy with a high turn number would otherwise come back.
+    pub fn erase_and_create(store: S, friend: &Friend) -> Result<Self, Refusal> {
+        let mut vault = Self { store, turn: 0 };
+        vault.store.write(0, &[0; 2 * SLOT]);
+        let empty = Secret::<{ 2 * SLOT }>::with(|all| vault.store.read(0, all));
+        if *empty.open() != [0; 2 * SLOT] {
+            return Err(Refusal::Save);
+        }
+        vault.keep_both(friend)?;
+        Ok(vault)
     }
 
     fn slot(&self, at: usize) -> Option<(u32, Secret<RECORD>)> {
@@ -305,17 +388,22 @@ impl<S: Store> Vault<S> {
 
     /// Write the friendship and read it back. Nothing may be sent before this has worked.
     pub fn keep(&mut self, friend: &Friend) -> Result<(), Refusal> {
-        self.turn = self.turn.checked_add(1).ok_or(Refusal::UsedUp)?;
+        let next = self.turn.checked_add(1).ok_or(Refusal::UsedUp)?;
         let record = friend.to_bytes();
-        let turn = self.turn.to_le_bytes();
+        let turn = next.to_le_bytes();
         let sum = crc32(&[&turn, record.open()]).to_le_bytes();
-        let at = self.turn as usize % 2;
+        let at = next as usize % 2;
         // The checksum goes last, so a cut leaves a copy that cannot be read.
         self.store.write(at * SLOT, &turn);
         self.store.write(at * SLOT + 4, record.open());
         self.store.write((at + 1) * SLOT - 4, &sum);
         match self.slot(at) {
-            Some((turn, found)) if turn == self.turn && found == record => Ok(()),
+            Some((turn, found)) if turn == next && found == record => {
+                self.turn = next;
+                Ok(())
+            }
+            // The turn stays, so that another try goes to the same place and the good copy is
+            // not touched.
             _ => Err(Refusal::Save),
         }
     }
@@ -328,7 +416,7 @@ impl<S: Store> Vault<S> {
 
     /// The newer good copy. If the other one cannot be read, it may have been newer still,
     /// so the numbers jump ahead.
-    pub fn load(&mut self, world: World) -> Result<Friend, Refusal> {
+    fn load(&mut self, world: World) -> Result<Friend, Refusal> {
         let (even, odd) = (self.slot(0), self.slot(1));
         let alone = even.is_none() || odd.is_none();
         let newest = [even, odd]

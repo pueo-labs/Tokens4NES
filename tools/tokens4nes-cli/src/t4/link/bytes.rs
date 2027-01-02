@@ -19,7 +19,8 @@ pub enum Refusal {
     Repeat,
     /// A genuine new letter under a number already used: the friend's save went back.
     WentBack,
-    /// Genuine, but so old that a repeat cannot be told from a late letter.
+    /// Genuine, but 32 or more behind. It may be late, a repeat, or a new letter from a save
+    /// that went back far. Nothing here can tell these apart.
     TooOld,
     /// Sealed with a secret that a renewal has replaced, or that is not here yet.
     OtherEpoch,
@@ -45,6 +46,10 @@ pub enum Refusal {
     CompareFirst,
     /// Nothing was asked, or something else is being renewed.
     NotNow,
+    /// The two sides may be one secret apart, so there is no code to compare.
+    Renewing,
+    /// Another friendship on this machine has the same number.
+    Taken,
 }
 
 impl fmt::Display for Refusal {
@@ -59,8 +64,12 @@ impl fmt::Display for Refusal {
             Self::Mirror => "This is your own letter, sent back to you.",
             Self::NotGenuine => "This letter was changed, or is not from your friend.",
             Self::Repeat => "You already have this letter.",
-            Self::WentBack => "Your friend's save went back. Write to them, then ask again.",
-            Self::TooOld => "This letter is too old to check.",
+            Self::WentBack => {
+                "Your friend's save went back. Write to them, then ask them to send it again."
+            }
+            Self::TooOld => {
+                "An old letter, or your friend's save went back. Write to them, then ask."
+            }
             Self::OtherEpoch => "This letter uses a secret that is not in this save.",
             Self::BadKey => "This is not a proper public key.",
             Self::ZeroShared => "This key exchange is broken or hostile.",
@@ -72,6 +81,8 @@ impl fmt::Display for Refusal {
             Self::SaveLost => "This friendship cannot be read. Meet again.",
             Self::CompareFirst => "Compare the code with your friend first.",
             Self::NotNow => "No renewal is waiting for this.",
+            Self::Renewing => "The renewal is not finished. Write to each other first.",
+            Self::Taken => "You already have a friendship with this number.",
         };
         f.write_str(text)
     }

@@ -48,10 +48,10 @@ fn show() -> Result<(), Refusal> {
         "Ada and Bea meet, and a cable carries {} bytes.",
         meet::ASK + meet::GIVE
     );
-    println!("Both screens show {}\n", bea.code());
+    println!("Both screens show {}\n", bea.code()?);
     let mut link = Link::new(1, Faults::all(80), one, two);
     let mut pools = [Pool::for_tests("show, one"), Pool::for_tests("show, two")];
-    let mut vaults = [runs::vault(), runs::vault()];
+    let mut vaults = [runs::vault(&bea)?, runs::vault(&ada)?];
     let texts: [&[u8]; 2] = [
         b"The key is under the blue pot.",
         b"Found it. Bring the cat.",

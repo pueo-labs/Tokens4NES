@@ -23,11 +23,28 @@ pub struct Pair {
 
 impl Pair {
     pub fn new(label: &str) -> Self {
+        let pools = ["one", "two"].map(|end| Pool::for_tests(&format!("{label}, {end}")));
+        Self::with(met(label, &mut Quiet).unwrap(), pools)
+    }
+    pub fn with(friends: [Friend; 2], pools: [Pool; 2]) -> Self {
         Self {
-            friends: met(label, &mut Quiet).unwrap(),
-            vaults: [vault(), vault()],
-            pools: ["one", "two"].map(|end| Pool::for_tests(&format!("{label}, {end}"))),
+            vaults: [0, 1].map(|at| vault(&friends[at]).unwrap()),
+            friends,
+            pools,
         }
+    }
+    /// Two who met at a distance and have not compared their codes.
+    pub fn far(label: &str) -> Self {
+        let mut pools = ["one", "two"].map(|end| Pool::for_tests(&format!("{label}, {end}")));
+        let (invite, waiting) = distance::invite(&mut pools[0], [1; 12], &mut Quiet).unwrap();
+        let (welcome, two) =
+            distance::welcome(&mut pools[1], &[], &invite, [2; 12], &mut Quiet).unwrap();
+        let one = distance::finish(&waiting, &welcome, &mut Quiet).unwrap();
+        Self::with([one, two], pools)
+    }
+    /// Power off and on, with the save as it was at some moment.
+    pub fn restart(&mut self, at: usize, save: Vec<u8>) {
+        (self.vaults[at], self.friends[at]) = Vault::open(save, World::Test).unwrap();
     }
     /// Both have opened a letter of the other.
     pub fn proven(label: &str) -> Self {
@@ -48,16 +65,20 @@ impl Pair {
     pub fn open(&mut self, at: usize, letter: &[u8]) -> Result<Opened, Refusal> {
         letter::open(&mut self.friends[at], letter)
     }
-    /// The public key, as it came out of the sealed letter.
-    pub fn ask(&mut self, from: usize) -> Vec<u8> {
+    /// The sealed letter that asks for a renewal.
+    pub fn ask_letter(&mut self, from: usize) -> Vec<u8> {
         let (friend, vault) = (&mut self.friends[from], &mut self.vaults[from]);
         let public = renew::ask(friend, vault, &mut self.pools[from], &mut Quiet).unwrap();
-        let letter = self.try_write(from, Kind::Renew, &public).unwrap();
-        self.open(1 - from, &letter).unwrap().text
+        self.try_write(from, Kind::Renew, &public).unwrap()
     }
-    pub fn answer(&mut self, at: usize, public: &[u8]) -> Result<Vec<u8>, Refusal> {
+    /// The same, opened by the other.
+    pub fn ask(&mut self, from: usize) -> Opened {
+        let letter = self.ask_letter(from);
+        self.open(1 - from, &letter).unwrap()
+    }
+    pub fn answer(&mut self, at: usize, asked: &Opened) -> Result<Vec<u8>, Refusal> {
         let (friend, vault) = (&mut self.friends[at], &mut self.vaults[at]);
-        renew::answer(friend, vault, &mut self.pools[at], public, &mut Quiet)
+        renew::answer(friend, vault, &mut self.pools[at], asked, &mut Quiet)
     }
     pub fn finish(&mut self, at: usize, answer: &[u8]) -> Result<(), Refusal> {
         renew::finish(
@@ -142,10 +163,9 @@ fn a_replayed_letter_is_refused() {
         pair.open(1, letter).unwrap();
     }
     for (n, letter) in letters.iter().enumerate() {
-        let why = if n < 8 {
-            Refusal::TooOld
-        } else {
-            Refusal::Repeat
+        let why = match n {
+            0..8 => Refusal::TooOld,
+            _ => Refusal::Repeat,
         };
         assert_eq!(pair.open(1, letter), Err(why), "{n}");
     }
@@ -162,9 +182,8 @@ fn a_save_put_back_is_noticed_and_heals() {
         pair.open(1, letter).unwrap();
     });
     // The save goes back, and the machine starts again with other chance.
-    pair.vaults[0] = Vault::new(old);
-    pair.friends[0] = pair.vaults[0].load(World::Test).unwrap();
-    pair.friends[0].line.next = 2;
+    pair.restart(0, old);
+    assert_eq!(pair.friends[0].line.next, 2);
     pair.pools[0] = Pool::for_tests("another day");
     let clash = pair.write(0, b"other second");
     assert_eq!(
@@ -183,17 +202,16 @@ fn a_save_put_back_is_noticed_and_heals() {
 
 #[test]
 fn a_lost_save_says_so() {
-    assert_eq!(vault().load(World::Test).unwrap_err(), Refusal::SaveLost);
+    let lost = |save: Vec<u8>| Vault::open(save, World::Test).map(|_| ()).unwrap_err();
+    assert_eq!(lost(vec![0; 2 * SLOT]), Refusal::SaveLost);
+    assert_eq!(lost(vec![0xff; 2 * SLOT]), Refusal::SaveLost);
     let mut pair = Pair::new("lost");
     pair.write(0, b"");
     pair.write(0, b"");
     for at in 0..2 {
         pair.vaults[0].store[at * SLOT + 9] ^= 1;
     }
-    assert_eq!(
-        pair.vaults[0].load(World::Test).unwrap_err(),
-        Refusal::SaveLost
-    );
+    assert_eq!(lost(pair.vaults[0].store.clone()), Refusal::SaveLost);
 }
 
 #[test]
@@ -249,14 +267,14 @@ fn the_secret_never_leaves_the_cable() {
     let given = meet::give(&mut pool, Path::Relayed, &ask, [0; 12]);
     assert_eq!(given.unwrap_err(), Refusal::CableOnly);
     let (give, _) = meet::give(&mut pool, Path::Cable, &ask, [0; 12]).unwrap();
-    let taken = meet::accept(&pool, Path::Relayed, &give);
+    let taken = meet::accept(&pool, Path::Relayed, &[], &give);
     assert_eq!(taken.unwrap_err(), Refusal::CableOnly);
     for length in 0..give.len() {
-        assert!(meet::accept(&pool, Path::Cable, &give[..length]).is_err());
+        assert!(meet::accept(&pool, Path::Cable, &[], &give[..length]).is_err());
     }
     let mut empty = give;
     empty[12..76].fill(0);
-    let taken = meet::accept(&pool, Path::Cable, &empty);
+    let taken = meet::accept(&pool, Path::Cable, &[], &empty);
     assert_eq!(taken.unwrap_err(), Refusal::BadKey);
 }
 
@@ -321,6 +339,7 @@ fn a_renewal_waits_for_proof_and_for_the_code() {
 fn badly_made_public_keys_are_refused_everywhere() {
     let mut pair = Pair::proven("bad key");
     let good = pair.ask(0);
+    let (asked, good) = (&good, &good.text);
     // The first number becomes 4095, which is more than 3328.
     let mut large = good.clone();
     large[0] = 0xff;
@@ -337,24 +356,36 @@ fn badly_made_public_keys_are_refused_everywhere() {
         (&point, Refusal::ZeroShared),
         (&good[1..], Refusal::BadKey),
     ] {
-        assert_eq!(pair.answer(1, bad), Err(why));
+        let bad_ask = Opened {
+            text: bad.to_vec(),
+            ..*asked
+        };
+        assert_eq!(pair.answer(1, &bad_ask), Err(why));
         let sent = xwing::encapsulate(bad, &[1; 64], &mut Quiet);
         assert_eq!(sent.map(|_| ()), Err(why));
     }
-    pair.answer(1, &good).unwrap();
+    pair.answer(1, asked).unwrap();
 }
 
 #[test]
 fn ml_kem_checks_its_inputs() {
     for size in [&ML_KEM_512, &ML_KEM_768] {
         let (public, private) = mlkem::key_pair(size, &[1; 32], &[2; 32], &mut Quiet);
-        // The last number of the key, at its largest good value and one above it.
-        let end = public.len() - 32;
-        for (value, good) in [(3328u16, true), (3329, false)] {
-            let mut key = public.clone();
-            key[end - 2] = key[end - 2] & 0x0f | (value << 4) as u8;
-            key[end - 1] = (value >> 4) as u8;
-            assert_eq!(mlkem::check_public_key(size, &key).is_ok(), good, "{value}");
+        // Every number of the key, at its largest good value and one above it.
+        for at in 0..(public.len() - 32) / 3 * 2 {
+            for (value, good) in [(3328u16, true), (3329, false)] {
+                let mut key = public.clone();
+                let [a, b, c] = &mut key[at / 2 * 3..][..3] else {
+                    unreachable!()
+                };
+                if at % 2 == 0 {
+                    (*a, *b) = (value as u8, *b & 0xf0 | (value >> 8) as u8);
+                } else {
+                    (*b, *c) = (*b & 0x0f | (value << 4) as u8, (value >> 4) as u8);
+                }
+                let found = mlkem::check_public_key(size, &key).is_ok();
+                assert_eq!(found, good, "number {at}, {value}");
+            }
         }
         let (_, sent) = mlkem::encapsulate(size, &public, &[3; 32], &mut Quiet).unwrap();
         for (private, sent) in [(&private.0[..], &sent[1..]), (&private.0[1..], &sent[..])] {
@@ -426,17 +457,15 @@ fn someone_in_the_middle_makes_the_codes_differ() {
     let [mut a, mut b, mut middle] = ["a", "b", "m"].map(Pool::for_tests);
     let (invite, waiting) = distance::invite(&mut a, *b"Bea         ", &mut Quiet).unwrap();
     let (fake, held) = distance::invite(&mut middle, *b"Bea         ", &mut Quiet).unwrap();
-    let (from_b, ada) = distance::welcome(&mut b, &fake, *b"Ada         ", &mut Quiet).unwrap();
-    let (to_a, _) = distance::welcome(&mut middle, &invite, *b"Ada         ", &mut Quiet).unwrap();
+    let (from_b, ada) =
+        distance::welcome(&mut b, &[], &fake, *b"Ada         ", &mut Quiet).unwrap();
+    let (to_a, _) =
+        distance::welcome(&mut middle, &[], &invite, *b"Ada         ", &mut Quiet).unwrap();
     distance::finish(&held, &from_b, &mut Quiet).unwrap();
     let bea = distance::finish(&waiting, &to_a, &mut Quiet).unwrap();
-    assert_ne!(bea.code(), ada.code());
+    assert_ne!(bea.code().unwrap(), ada.code().unwrap());
     // And nothing can be written before the codes were compared.
-    let mut pair = Pair {
-        friends: [bea, ada],
-        vaults: [vault(), vault()],
-        pools: [a, b],
-    };
+    let mut pair = Pair::with([bea, ada], [a, b]);
     for kind in [Kind::Text, Kind::Renew] {
         assert_eq!(
             pair.try_write(0, kind, b"secret"),
@@ -462,10 +491,10 @@ fn a_changed_invite_or_welcome_is_refused() {
     // A changed name in the invite shows when the welcome is opened.
     let mut renamed = invite.clone();
     renamed[12] = b'L';
-    let (welcome, _) = distance::welcome(&mut b, &renamed, [0; 12], &mut Quiet).unwrap();
+    let (welcome, _) = distance::welcome(&mut b, &[], &renamed, [0; 12], &mut Quiet).unwrap();
     let refused = distance::finish(&waiting, &welcome, &mut Quiet);
     assert_eq!(refused.unwrap_err(), Refusal::NotGenuine);
-    let (welcome, _) = distance::welcome(&mut b, &invite, [0; 12], &mut Quiet).unwrap();
+    let (welcome, _) = distance::welcome(&mut b, &[], &invite, [0; 12], &mut Quiet).unwrap();
     for at in (0..welcome.len())
         .step_by(43)
         .chain([12, 23, 24, welcome.len() - 1])
@@ -510,15 +539,15 @@ fn test_keys_and_real_ones_never_mix() {
     let refused = meet::give(&mut real, Path::Cable, &ask, [0; 12]);
     assert_eq!(refused.unwrap_err(), Refusal::TestKey);
     let (invite, _) = distance::invite(&mut test, [0; 12], &mut Quiet).unwrap();
-    let refused = distance::welcome(&mut real, &invite, [0; 12], &mut Quiet);
+    let refused = distance::welcome(&mut real, &[], &invite, [0; 12], &mut Quiet);
     assert_eq!(refused.unwrap_err(), Refusal::TestKey);
     // Real ones work among themselves, and are not marked.
     let ask = meet::ask(&mut real, [0; 12]).unwrap();
     let (give, mut friend) = meet::give(&mut real, Path::Cable, &ask, [0; 12]).unwrap();
     assert!(!friend.id.starts_with(TEST_ID) && !friend.test);
-    let refused = meet::accept(&test, Path::Cable, &give);
+    let refused = meet::accept(&test, Path::Cable, &[], &give);
     assert_eq!(refused.unwrap_err(), Refusal::TestKey);
-    let mut vault = super::runs::vault();
+    let mut vault = super::runs::vault(&friend).unwrap();
     let letter = letter::write(&mut friend, &mut vault, &mut real, Kind::Text, b"");
     let letter = letter.unwrap();
     assert_eq!(letter[2] & 128, 0);
@@ -559,7 +588,7 @@ fn a_letter_without_enough_presses_uses_no_number() {
     let mut pool = real_player(3, 4000);
     let ask = meet::ask(&mut pool, [0; 12]).unwrap();
     let (_, mut friend) = meet::give(&mut pool, Path::Cable, &ask, [0; 12]).unwrap();
-    let mut store = vault();
+    let mut store = vault(&friend).unwrap();
     let refused = letter::write(
         &mut friend,
         &mut store,

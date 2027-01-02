@@ -61,8 +61,14 @@ pub fn give(
     ))
 }
 
-/// Take a GIVE. `pool` only says whether this is a test.
-pub fn accept(pool: &Pool, path: Path, given: &[u8]) -> Result<Friend, Refusal> {
+/// Take a GIVE. `pool` only says whether this is a test, and `known` are the numbers of all
+/// friendships on this machine.
+pub fn accept(
+    pool: &Pool,
+    path: Path,
+    known: &[[u8; ID]],
+    given: &[u8],
+) -> Result<Friend, Refusal> {
     if path != Path::Cable {
         return Err(Refusal::CableOnly);
     }
@@ -71,6 +77,9 @@ pub fn accept(pool: &Pool, path: Path, given: &[u8]) -> Result<Friend, Refusal> 
     let secret = Secret::new(take(given, 12));
     if id.starts_with(TEST_ID) != pool.is_test() {
         return Err(Refusal::TestKey);
+    }
+    if known.contains(&id) {
+        return Err(Refusal::Taken);
     }
     if *secret.open() == [0; SECRET] {
         return Err(Refusal::BadKey);

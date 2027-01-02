@@ -17,6 +17,7 @@ use super::friend::{Friend, ID, Line, NAME};
 use super::hpke::{self, NOTHING};
 use super::meet::{check, mark, start};
 use super::random::Pool;
+use super::renew::for_key;
 use super::xwing;
 
 const HEAD: usize = 24;
@@ -66,8 +67,11 @@ fn info(invite: &[u8], welcome: &[u8]) -> Vec<u8> {
     [&invite[..HEAD], &welcome[..HEAD]].concat()
 }
 
+/// `known` are the numbers of all friendships on this machine. Whoever writes an INVITE picks
+/// its number, and could pick one that is in use here.
 pub fn welcome(
     pool: &mut Pool,
+    known: &[[u8; ID]],
     invite: &[u8],
     name: [u8; NAME],
     notes: &mut impl Notes,
@@ -78,15 +82,19 @@ pub fn welcome(
     if mark(id, test) != id {
         return Err(Refusal::TestKey);
     }
-    let chance: Secret<{ xwing::CHANCE }> = pool.key(&id)?;
+    if known.contains(&id) {
+        return Err(Refusal::Taken);
+    }
+    let public = &invite[HEAD..];
+    let chance: Secret<{ xwing::CHANCE }> = pool.key(&for_key(&id, public))?;
     notes.note("chance for X-Wing", || chance.open().to_vec());
     let mut out = head(8, test, &id, &name).to_vec();
     let info = info(invite, &out);
-    let (sent, mut context) = hpke::send(&invite[HEAD..], chance.open(), &info, NOTHING, notes)?;
+    let (sent, mut context) = hpke::send(public, chance.open(), &info, NOTHING, notes)?;
     let tag = context.seal(&out, &[])?;
     out.extend(sent);
     out.extend(tag);
-    let line = Line::new(1, context.exporter.copy());
+    let line = Line::new(1, context.epoch_secret(notes));
     Ok((out, Friend::new(id, take(invite, 12), true, test, line)))
 }
 
@@ -104,7 +112,7 @@ pub fn finish(
     let info = info(&waiting.head, head);
     let mut context = hpke::receive(waiting.private.open(), sent, &info, NOTHING, notes)?;
     context.open(head, tag)?;
-    let line = Line::new(1, context.exporter.copy());
+    let line = Line::new(1, context.epoch_secret(notes));
     let id = take(welcome, 4);
     Ok(Friend::new(
         id,

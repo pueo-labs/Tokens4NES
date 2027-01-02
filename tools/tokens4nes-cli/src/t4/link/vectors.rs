@@ -321,7 +321,7 @@ fn check_hpke(case: &Case) -> Result<(), String> {
     for line in case.all("export") {
         let [context, want] = words(line)?;
         let mut out = vec![0; want.len()];
-        hpke::export(&hpke::HYBRID, &receiver.exporter, &[&context], &mut out);
+        receiver.export(&context, &mut out);
         if out != want {
             return Err(format!("the export for {} differs", hex(&context)));
         }

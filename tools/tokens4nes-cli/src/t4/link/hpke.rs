@@ -9,21 +9,17 @@ use super::chacha::Job;
 use super::keccak::Sponge;
 use super::xwing;
 
-/// Bytes of an exporter secret, called Nh in HPKE.
+/// Bytes of an exporter secret, called Nh in HPKE. The secret of an epoch is as long.
 pub const SECRET: usize = 64;
 /// The suite name: "HPKE", then KEM, KDF and AEAD, high byte first as HPKE wants.
-pub type Suite = [u8; 10];
-pub const HYBRID: Suite = *b"HPKE\x64\x7a\x00\x11\x00\x03";
-/// The same with KEM number 0, which HPKE reserves. Used when the secret was handed over by
-/// cable and no KEM took part. HPKE itself does not define this.
-pub const BY_HAND: Suite = *b"HPKE\x00\x00\x00\x11\x00\x03";
+const SUITE: &[u8; 10] = b"HPKE\x64\x7a\x00\x11\x00\x03";
 
 /// The start of LabeledDerive of section 4.4: everything in front of the context.
-fn labeled(suite: &Suite, input: &[&[u8]], label: &[u8], out: usize) -> Sponge {
+fn labeled(input: &[&[u8]], label: &[u8], out: usize) -> Sponge {
     let mut sponge = Sponge::shake256();
     input.iter().for_each(|part| sponge.absorb(part));
     sponge.absorb(b"HPKE-v1");
-    sponge.absorb(suite);
+    sponge.absorb(SUITE);
     sponge.absorb(&length(label.len()));
     sponge.absorb(label);
     sponge.absorb(&length(out));
@@ -35,19 +31,6 @@ fn length(bytes: usize) -> [u8; 2] {
     u16::try_from(bytes)
         .expect("HPKE parts are short")
         .to_be_bytes()
-}
-
-/// Context.Export of section 5.3, before its context. Absorb the context in as many pieces as
-/// needed, then finish and read exactly `out` bytes. The context has to hold something new each
-/// time when the result is a key with a nonce.
-pub fn exporting(suite: &Suite, secret: &Secret<SECRET>, out: usize) -> Sponge {
-    labeled(suite, &[secret.open()], b"sec", out)
-}
-
-pub fn export(suite: &Suite, secret: &Secret<SECRET>, context: &[&[u8]], out: &mut [u8]) {
-    let mut sponge = exporting(suite, secret, out.len());
-    context.iter().for_each(|part| sponge.absorb(part));
-    sponge.finish().read(out);
 }
 
 /// A secret both friends already have, and its public name. Empty means none (base mode).
@@ -64,7 +47,7 @@ pub struct Context {
     key: Secret<32>,
     base_nonce: [u8; 12],
     sequence: u64,
-    pub exporter: Secret<SECRET>,
+    exporter: Secret<SECRET>,
 }
 
 impl Context {
@@ -81,7 +64,7 @@ impl Context {
         let mode = [u8::from(!known.psk.is_empty())];
         let psk_length = length(known.psk.len());
         let secrets = [&psk_length[..], known.psk, &length(32), shared.open()];
-        let mut sponge = labeled(&HYBRID, &secrets, b"secret", 108);
+        let mut sponge = labeled(&secrets, b"secret", 108);
         sponge.absorb(&mode);
         for part in [known.id, info] {
             sponge.absorb(&length(part.len()));
@@ -125,6 +108,23 @@ impl Context {
             self.sequence = before;
         }
         opened.map(|(text, _)| text)
+    }
+}
+
+impl Context {
+    /// Context.Export of section 5.3.
+    pub fn export(&self, context: &[u8], out: &mut [u8]) {
+        let mut sponge = labeled(&[self.exporter.open()], b"sec", out.len());
+        sponge.absorb(context);
+        sponge.finish().read(out);
+    }
+
+    /// The secret of an epoch. This is the only export, and it ends the use of HPKE: what
+    /// follows is [`super::secret`], the same as for a secret that came by cable.
+    pub fn epoch_secret(self, notes: &mut impl Notes) -> Secret<SECRET> {
+        let secret = Secret::with(|out| self.export(b"t4-epoch", out));
+        notes.note("epoch secret", || secret.open().to_vec());
+        secret
     }
 }
 

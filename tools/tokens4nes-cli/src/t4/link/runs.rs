@@ -6,7 +6,7 @@
 use super::bytes::{Notes, Quiet, Refusal, Written, hex};
 use super::carry::State;
 use super::chacha::{self, Poly1305};
-use super::friend::{Friend, Ticket, Vault};
+use super::friend::{Friend, Vault};
 use super::hpke::{self, Known, NOTHING};
 use super::letter::{self, Kind, Writing};
 use super::meet::{self, Path};
@@ -57,12 +57,13 @@ pub fn met(label: &str, notes: &mut impl Notes) -> Result<[Friend; 2], Refusal> 
     notes.note("ASK", || ask.clone());
     let (give, first) = meet::give(&mut giver, Path::Cable, &ask, name("Bea"))?;
     notes.note("GIVE", || give.clone());
-    let second = meet::accept(&taker, Path::Cable, &give)?;
+    let second = meet::accept(&taker, Path::Cable, &[], &give)?;
     Ok([first, second])
 }
 
-pub fn vault() -> Vault<Vec<u8>> {
-    Vault::new(vec![0; Vault::<Vec<u8>>::SIZE])
+/// A save of its own for a friend.
+pub fn vault(friend: &Friend) -> Result<Vault<Vec<u8>>, Refusal> {
+    Vault::erase_and_create(vec![0; Vault::<Vec<u8>>::SIZE], friend)
 }
 
 /// One letter with every value on the way, without a save.
@@ -73,9 +74,7 @@ fn noted(
     text: &[u8],
     notes: &mut impl Notes,
 ) -> Result<Vec<u8>, Refusal> {
-    let ticket = Ticket::for_tests(from.line.epoch, from.line.next);
-    from.line.next += 1;
-    let mut writing = Writing::with(from, ticket, kind, text);
+    let mut writing = Writing::recorded(from, kind, text);
     loop {
         if let Some(letter) = writing.step(pool, notes)? {
             return Ok(letter);
@@ -159,7 +158,8 @@ fn exchange(notes: &mut Written) -> Made {
 
 fn letters(notes: &mut Written) -> Made {
     let [mut bea, mut ada] = met("letters", notes)?;
-    notes.note("code", || bea.code().into_bytes());
+    let code = bea.code()?;
+    notes.note("code", || code.into_bytes());
     notes.note("record of the giver", || bea.to_bytes().open().to_vec());
     let mut pools = [
         Pool::for_tests("letters, one"),
@@ -182,7 +182,7 @@ fn renewal(notes: &mut Written) -> Made {
         Pool::for_tests("renewal, one"),
         Pool::for_tests("renewal, two"),
     ];
-    let mut vaults = [vault(), vault()];
+    let mut vaults = [vault(&bea)?, vault(&ada)?];
     let hello = noted(&mut bea, &mut pools[0], Kind::Hello, b"", &mut Quiet)?;
     letter::open(&mut ada, &hello)?;
     let hello = noted(&mut ada, &mut pools[1], Kind::Hello, b"", &mut Quiet)?;
@@ -191,7 +191,7 @@ fn renewal(notes: &mut Written) -> Made {
     let public = renew::ask(&mut bea, &mut vaults[0], &mut pools[0], notes)?;
     let asked = noted(&mut bea, &mut pools[0], Kind::Renew, &public, notes)?;
     let asked = letter::open(&mut ada, &asked)?;
-    let answer = renew::answer(&mut ada, &mut vaults[1], &mut pools[1], &asked.text, notes)?;
+    let answer = renew::answer(&mut ada, &mut vaults[1], &mut pools[1], &asked, notes)?;
     renew::finish(&mut bea, &mut vaults[0], &answer, &mut Quiet)?;
     notes.note("new secret", || bea.line.secret.open().to_vec());
     let hello = noted(&mut bea, &mut pools[0], Kind::Hello, b"", notes)?;
@@ -206,11 +206,13 @@ fn at_a_distance(notes: &mut Written) -> Made {
     ];
     let (invite, waiting) = distance::invite(&mut pools[0], name("Bea"), notes)?;
     notes.note("INVITE", || invite.clone());
-    let (welcome, ada) = distance::welcome(&mut pools[1], &invite, name("Ada"), notes)?;
+    let (welcome, ada) = distance::welcome(&mut pools[1], &[], &invite, name("Ada"), notes)?;
     notes.note("WELCOME", || welcome.clone());
     let bea = distance::finish(&waiting, &welcome, &mut Quiet)?;
-    notes.note("code of one", || bea.code().into_bytes());
-    notes.note("code of the other", || ada.code().into_bytes());
+    for (title, friend) in [("code of one", bea), ("code of the other", ada)] {
+        let code = friend.code()?;
+        notes.note(title, || code.into_bytes());
+    }
     Ok(())
 }
 

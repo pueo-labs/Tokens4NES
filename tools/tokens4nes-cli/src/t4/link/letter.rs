@@ -11,16 +11,17 @@
 //! | 14 | 4 | Number, low byte first |
 //! | 18 | 16 | Salt |
 //!
-//! Every letter has its own key and nonce. They come from HPKE's export function, with the
-//! whole header as its context. That is one stir of SHA-3's state.
+//! Every letter has its own key and nonce. They come from KMAC256 with the secret of the epoch
+//! as its key and the whole header as the context: three permutations of 24 rounds, or one when
+//! the state for the label is kept ready.
 //!
 //! [`Writing`] and [`Opening`] work in small slices. [`write`] and [`open`] do all at once.
 
-use super::bytes::{Notes, Quiet, Refusal, Secret, take, wipe};
+use super::bytes::{Notes, Quiet, Refusal, Secret, same, take, wipe};
 use super::chacha::{Job, TAG};
-use super::friend::{Friend, Line, RECIPE, Store, Ticket, Vault};
-use super::hpke::{export, exporting};
-use super::keccak::Sponge;
+use super::friend::{Friend, Line, RECIPE, Renewal, Store, Ticket, Vault, label};
+use super::hpke::SECRET;
+use super::keccak::Kmac;
 use super::random::Pool;
 
 pub const HEADER: usize = 34;
@@ -33,14 +34,12 @@ pub const LONGEST: usize = 1400;
 pub const SLICE: usize = 64;
 
 const WITHOUT_SALT: usize = HEADER - SALT;
-const KEY_LABEL: &[u8] = b"t4-letter";
-const SALT_LABEL: &[u8] = b"t4-salt";
 
 /// What a letter carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Text = 0,
-    /// Empty. Shows that the sender holds the secret.
+    /// Always empty. Shows that the sender holds the secret.
     Hello = 1,
     /// A public key that asks for a renewal.
     Renew = 2,
@@ -50,6 +49,8 @@ pub enum Kind {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Opened {
     pub kind: Kind,
+    /// Which secret it was sealed with, and its number there.
+    pub epoch: u16,
     pub number: u32,
     /// The highest of our letters that the friend had opened when writing.
     pub seen: u32,
@@ -57,6 +58,8 @@ pub struct Opened {
     pub we_went_back: bool,
     /// A renewal is complete here. Write the friendship with `keep_both`.
     pub old_secret_gone: bool,
+    /// Anything but `No` means that a renewal is not finished here. Tell the player.
+    pub renewal: Renewal,
     pub text: Vec<u8>,
 }
 
@@ -71,17 +74,24 @@ fn header(friend: &Friend, taker: bool, epoch: u16, number: u32) -> [u8; WITHOUT
 
 /// The key and the nonce of one letter.
 fn key(line: &Line, header: &[u8], notes: &mut impl Notes) -> (Secret<32>, [u8; 12]) {
-    let both =
-        Secret::<44>::with(|out| export(line.suite(), &line.secret, &[KEY_LABEL, header], out));
+    let both = Secret::<44>::with(|out| {
+        let mut kmac = line.derive(label::LETTER);
+        kmac.absorb(header);
+        kmac.finish(out);
+    });
     notes.note("letter key", || both.open()[..32].to_vec());
     notes.note("letter nonce", || both.open()[32..].to_vec());
     (Secret::new(take(both.open(), 0)), take(both.open(), 32))
 }
 
-/// A friend made at a distance hears nothing but hello until the codes were compared.
-fn allowed(friend: &Friend, kind: Kind) -> Result<(), Refusal> {
-    let allowed = friend.checked || kind == Kind::Hello;
-    allowed.then_some(()).ok_or(Refusal::CompareFirst)
+/// A friend made at a distance hears nothing but hello until the codes were compared. A hello
+/// has no text for anyone, so that it cannot be used to say something before that.
+fn allowed(friend: &Friend, kind: Kind, text: usize) -> Result<(), Refusal> {
+    match kind {
+        Kind::Hello if text > 0 => Err(Refusal::Shape),
+        Kind::Text | Kind::Renew if !friend.checked => Err(Refusal::CompareFirst),
+        _ => Ok(()),
+    }
 }
 
 /// Use up a number, then seal. What comes back may be sent again as often as needed,
@@ -107,7 +117,7 @@ pub struct Writing {
     inside: Vec<u8>,
     line: Line,
     /// The hash that the salt comes from, and how much of the text is in it.
-    salt: Option<(Sponge, usize)>,
+    salt: Option<(Kmac, usize)>,
     job: Option<Job>,
 }
 
@@ -126,21 +136,27 @@ impl Writing {
         if pool.is_test() != friend.test {
             return Err(Refusal::TestKey);
         }
-        allowed(friend, kind)?;
+        allowed(friend, kind, text.len())?;
         pool.ready_for_letters()?;
         let ticket = friend.reserve(vault)?;
         Ok(Self::with(friend, ticket, kind, text))
     }
 
-    pub fn with(friend: &Friend, ticket: Ticket, kind: Kind, text: &[u8]) -> Self {
-        let head = header(friend, friend.taker, ticket.epoch, ticket.number).to_vec();
+    /// The same without a save, for recorded runs. Only for test friends.
+    pub(super) fn recorded(friend: &mut Friend, kind: Kind, text: &[u8]) -> Self {
+        let ticket = friend.recorded_ticket();
+        Self::with(friend, ticket, kind, text)
+    }
+
+    fn with(friend: &Friend, ticket: Ticket, kind: Kind, text: &[u8]) -> Self {
+        let (epoch, number) = ticket.spend();
+        let head = header(friend, friend.taker, epoch, number).to_vec();
         let mut inside = Vec::with_capacity(INSIDE + text.len());
         inside.push(kind as u8);
         inside.extend(friend.line.high.to_le_bytes());
         inside.extend(text);
         let line = &friend.line;
-        let mut salt = exporting(line.suite(), &line.secret, 32);
-        salt.absorb(SALT_LABEL);
+        let mut salt = line.derive(label::SALT);
         salt.absorb(&head);
         Self {
             head,
@@ -157,19 +173,19 @@ impl Writing {
         pool: &mut Pool,
         notes: &mut impl Notes,
     ) -> Result<Option<Vec<u8>>, Refusal> {
-        if let Some((sponge, at)) = &mut self.salt {
+        if let Some((kmac, at)) = &mut self.salt {
             let to = self.inside.len().min(*at + SLICE);
-            sponge.absorb(&self.inside[*at..to]);
+            kmac.absorb(&self.inside[*at..to]);
             *at = to;
             if to < self.inside.len() {
                 return Ok(None);
             }
         }
-        if let Some((sponge, _)) = self.salt.take() {
+        if let Some((kmac, _)) = self.salt.take() {
             // The salt is also made from the text and the secret. Even if a restored machine
             // repeats its number and its chance exactly, another text gets another salt, and
             // with it another key and nonce.
-            let bound = Secret::<32>::with(|out| sponge.finish().read(out));
+            let bound = Secret::<32>::with(|out| kmac.finish(out));
             notes.note("salt input", || bound.open().to_vec());
             self.head.extend(pool.salt::<SALT>(bound.open())?);
             notes.note("letter header", || self.head.clone());
@@ -208,10 +224,15 @@ pub fn open(friend: &mut Friend, letter: &[u8]) -> Result<Opened, Refusal> {
 }
 
 /// A letter being opened. It gives nothing of the text before [`Opening::finish`].
+///
+/// It belongs to the exact secret it began with. If a renewal replaces that secret in between,
+/// even by another one of the same epoch, the letter is refused and changes nothing. A small
+/// machine can instead throw away every unfinished opening when a secret changes.
 pub struct Opening {
     epoch: u16,
+    secret: Secret<SECRET>,
     number: u32,
-    mark: [u8; 4],
+    mark: [u8; 2],
     job: Job,
 }
 
@@ -241,10 +262,12 @@ impl Opening {
         }
         let lines = [Some(&friend.line), friend.spare.as_ref()];
         let line = lines.into_iter().flatten().find(|line| line.epoch == epoch);
-        let (key, nonce) = key(line.ok_or(Refusal::OtherEpoch)?, head, &mut Quiet);
+        let line = line.ok_or(Refusal::OtherEpoch)?;
+        let (key, nonce) = key(line, head, &mut Quiet);
         let (hidden, tag) = rest.split_last_chunk().ok_or(Refusal::Shape)?;
         Ok(Self {
             epoch,
+            secret: line.secret.copy(),
             number,
             mark: take(tag, 0),
             job: Job::open(key.open(), &nonce, head, hidden.to_vec(), *tag),
@@ -265,16 +288,18 @@ impl Opening {
             2 => Kind::Renew,
             _ => return Err(Refusal::Version),
         };
-        allowed(friend, kind)?;
+        allowed(friend, kind, inside.len() - INSIDE)?;
         let on_spare = self.epoch != friend.line.epoch;
         let line = match on_spare {
             true => friend.spare.as_mut(),
             false => Some(&mut friend.line),
         };
         let line = line
-            .filter(|line| line.epoch == self.epoch)
+            .filter(|line| line.epoch == self.epoch && same(line.secret.open(), self.secret.open()))
             .ok_or(Refusal::OtherEpoch)?;
         let seen = u32::from_le_bytes(take(&inside, 1));
+        // This also counts for a letter that is refused below: it is genuine, and the numbers
+        // only ever move up.
         let we_went_back = seen >= line.next;
         if we_went_back {
             line.next = seen.checked_add(1).ok_or(Refusal::UsedUp)?;
@@ -284,10 +309,12 @@ impl Opening {
         let old_secret_gone = super::renew::heard_from(friend, on_spare);
         Ok(Opened {
             kind,
+            epoch: self.epoch,
             number: self.number,
             seen,
             we_went_back,
             old_secret_gone,
+            renewal: friend.renewal(),
             text: inside.split_off(INSIDE),
         })
     }
