@@ -114,7 +114,7 @@ The NES can show a mirror image only by spending tiles on it, and it cannot bend
 | CPU while the water shows | the NMI holds the CPU for those lines, so text runs in what is left of the frame |
 | Extra tiles | none. Both pictures share 256 tiles |
 | VRAM per frame | at most 100 queued bytes, or the palette, or one pose of the bell (96 tiles) |
-| Display update | at most 1,959 of 2,273 cycles of vertical blank on the route the check plays |
+| Display update | at most 1,946 of 2,273 cycles of vertical blank on the route the check plays |
 
 Nothing else may write to the PPU outside the NMI, so a long turn cannot tear the picture.
 
