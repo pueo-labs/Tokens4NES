@@ -316,7 +316,7 @@ pub const FOLLOW: &[(&str, &[&str], &str)] = &[
     ("hold the page to the LIGHT", &["GO HALL", "LOOK LIGHT"], "EARLY"),
     ("LOOK at the LOG in the SLUICE now", &["GO SLUICE", "LOOK LOG"], "EIGHT"),
     ("RING supper, two and two, in the BELFRY", &["GO BELFRY", "RING 1", "GO SLUICE", "LOOK LOG"], "EIGHT"),
-    ("Her hut at the SLUICE is empty at supper", &["GO SLUICE", "WAIT", "WAIT", "WAIT", "WAIT", "WAIT", "LOOK LOG"], "EIGHT"),
+    ("Her hut at the SLUICE is empty at supper", &["GO SLUICE", "OUTSIT SABLE", "LOOK LOG"], "EIGHT"),
     ("SABLE shows the LOG to people she knows", SABLE, ""),
     ("LOOK at the PICTURE in the STOVE", &["GO STOVE", "LOOK PICTURE"], "LASTCART"),
     ("THINK of the LOG and the PICTURE", &["THINK LOG PICTURE"], "EARLY"),
@@ -343,13 +343,21 @@ pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<String> {
         let w: Vec<&str> = line.split(' ').collect();
         let who = |p: &str| story::PEOPLE.iter().position(|x| *x == p).unwrap_or(0);
         let word = |k: usize| w.get(k).map_or(0, |w| if *w == "-" { 0 } else { noun(w) });
+        // Somebody on the move may have left again by the time you arrive.
+        if w[0] == "FIND" {
+            for _ in 0..4 {
+                if n.here(who(w[1])) || n.ending != 0 {
+                    break;
+                }
+                let act = Act::Go(n.where_is(who(w[1])));
+                log.push(name(act));
+                n.act(c, act);
+            }
+            continue;
+        }
         let act = match w[0] {
-            "GO" | "FIND" => {
-                let to = if w[0] == "GO" {
-                    place(w[1])
-                } else {
-                    n.where_is(who(w[1]))
-                };
+            "GO" => {
+                let to = place(w[1]);
                 if to == n.place() {
                     continue;
                 }
@@ -358,6 +366,14 @@ pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<String> {
             // Stay until the water has shown what it shows.
             "WATCH" => {
                 while !n.is("LAMP") && n.ending == 0 {
+                    log.push(name(Act::Wait));
+                    n.act(c, Act::Wait);
+                }
+                continue;
+            }
+            // Stay until this person has left the room.
+            "OUTSIT" => {
+                while n.here(who(w[1])) && n.ending == 0 {
                     log.push(name(Act::Wait));
                     n.act(c, Act::Wait);
                 }
