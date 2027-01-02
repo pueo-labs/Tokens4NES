@@ -103,6 +103,13 @@ impl Project {
             if path.is_dir() {
                 return Err(format!("{name} is a folder"));
             }
+            // A link stays, and the file it leads to is replaced. `path` has
+            // seen that it is in the project.
+            let linked = fs::symlink_metadata(&path).is_ok_and(|m| m.is_symlink());
+            let path = match linked.then(|| path.canonicalize()) {
+                Some(real) => real.map_err(|e| format!("cannot follow {name}: {e}"))?,
+                None => path,
+            };
             let folder = path.parent().unwrap_or(&self.root);
             let waiting = fs::create_dir_all(folder)
                 .and_then(|()| Waiting::write(folder, bytes))
@@ -334,6 +341,11 @@ mod tests {
         project.write("art/a", b"1").unwrap();
         symlink("art", inside("pictures")).unwrap();
         assert_eq!(project.read("pictures/a").unwrap(), b"1");
+        // Writing through it changes the file and not the link.
+        symlink("art/a", inside("b")).unwrap();
+        project.write("b", b"2").unwrap();
+        assert!(fs::symlink_metadata(inside("b")).unwrap().is_symlink());
+        assert_eq!(project.read("art/a").unwrap(), b"2");
     }
 
     #[test]
