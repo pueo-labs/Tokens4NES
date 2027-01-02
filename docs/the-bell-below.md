@@ -13,6 +13,8 @@ cargo t4n bell-cart truth 400000            # only the random nights that test e
 cargo t4n bell-cart search wide             # only the search for ways to the best ending
 ```
 
+The full check takes about a quarter of an hour of processor time. The CI stage and `all` run the quick one: a tenth of the random nights and a narrower search, with everything else the same.
+
 The image is NES 2.0, mapper 1 (SXROM), 512 KiB PRG with 8 of 32 banks in use besides the fixed bank, 8 KiB CHR-RAM, battery-backed PRG-RAM, NTSC. Nothing outside the console is used while playing. See [real-hardware.md](real-hardware.md) for cartridges.
 
 ## How to play

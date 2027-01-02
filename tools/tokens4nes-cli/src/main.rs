@@ -1661,7 +1661,7 @@ pub(crate) fn dispatch(args: &[String]) -> Result<(), String> {
                 music_deadline::check()?;
                 g2p_tree::check()?;
                 nes_emu::bell_below::check()?;
-                bell_cart::check::check(false)?;
+                bell_cart::check::check(true)?;
                 scene_profile::run(&root, false)?;
                 player::verify(&root)?;
                 nes_emu::roof::verify(&root,None)?;
