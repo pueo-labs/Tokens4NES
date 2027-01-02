@@ -104,6 +104,10 @@ hide_sprites:
 
 ; Wait for the next frame. Counts a lag frame if we were late.
 wait_frame:
+    lda walk_any
+    beq @now
+    jsr walk_step
+@now:
     lda frame
     cmp seen_frame
     beq @wait
@@ -151,9 +155,9 @@ nmi:
 @pal:
     lda pal_now,x
     sta DATA
-    inx
-    lda pal_now,x
+    lda pal_now+1,x
     sta DATA
+    inx
     inx
     cpx #32
     bne @pal
@@ -174,12 +178,24 @@ nmi:
     inx
     inx
     inx
-@byte:
+    tya                     ; two bytes a turn, so an odd count sends one first
+    lsr a
+    tay
+    bcc @pair
     lda queue,x
     sta DATA
     inx
+    cpy #0
+    beq @entry
+@pair:
+    lda queue,x
+    sta DATA
+    lda queue+1,x
+    sta DATA
+    inx
+    inx
     dey
-    bne @byte
+    bne @pair
     beq @entry
 @qdone:
     lda #0
@@ -489,6 +505,7 @@ load_scene:
     sta q_len
     sta q_ready
     sta raster
+    sta walk_any
     jsr hide_sprites
     ldx t7
     lda scene_bank,x
@@ -600,6 +617,7 @@ show:
     lda #0
     sta pad_edge
     jsr sync_nmi
+    sta seen_frame          ; the dark while a picture loads is not a late frame
     lda #1
     sta render_on
     rts
@@ -609,6 +627,7 @@ sync_nmi:
 @w:
     cmp frame
     beq @w
+    lda frame
     rts
 
 ; Derive pal_now from pal_want and fade.

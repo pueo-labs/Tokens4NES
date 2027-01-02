@@ -1,7 +1,11 @@
 ; =============================================================================
-; Battery save. Two slots, written in turn. A slot is "BB1", a sequence number,
-; a CRC-16 and 128 bytes of state. The marker is wiped first and written last,
-; so pulling the power mid-save leaves the older slot whole.
+; Battery save. Two slots, written in turn. A slot is "BB2", a sequence number,
+; a CRC-16 and the state. The marker is wiped first and written last, so pulling
+; the power mid-save leaves the older slot whole.
+;
+; A slot with its marker in place and a wrong CRC was damaged after it was
+; written. "BELL" at KEPT says that something was saved once. Between them the
+; cartridge can tell a lost save from a new cartridge, and say so.
 ; =============================================================================
 save_game:
     lda save_ok             ; 1 = slot A is the newest, 2 = slot B
@@ -16,6 +20,8 @@ save_game:
 @go:
     sta save_ok
     stx p0+1
+    lda cur_bank
+    sta bank_save
     lda #0
     sta p0
     jsr state_crc
@@ -46,22 +52,29 @@ save_game:
     cpx #ST_SIZE
     bne @d
     ldy #2
-    lda #'1'
+    lda #'2'
     sta (p0),y
     dey
     lda #'B'
     sta (p0),y
     dey
     sta (p0),y
-    lda cur_bank
+    ldx #3
+@k:
+    lda kept_mark,x
+    sta KEPT,x
+    dex
+    bpl @k
+    lda bank_save
     jmp setbank
+kept_mark: .byte "BELL"
 
-; Load the newest good slot, or start fresh.
+; Load the newest good slot, or start fresh. lost says what to tell the player.
 load_game:
     lda #0
     sta save_ok
     sta save_seq
-    sta cur_bank
+    sta lost
     ldx #>SLOT_A
     jsr try_slot
     bcs @b
@@ -89,14 +102,31 @@ load_game:
 @pick:
     lda save_ok
     beq @fresh
-    cmp #1
-    bne @sb
     ldx #>SLOT_A
-    bne try_slot
-@sb:
+    cmp #1
+    beq try_slot
     ldx #>SLOT_B
     bne try_slot
 @fresh:
+    lda #0
+    jsr setbank_raw
+    ldx #3
+@k:
+    lda KEPT,x
+    cmp kept_mark,x
+    bne @new
+    dex
+    bpl @k
+    lda #2
+    sta lost
+@new:
+    lda lost
+    beq @none
+    lda #1
+    sta lost
+@none:
+    lda #0
+    jsr setbank
     jmp wipe_state
 
 ; Copy slot page X into st and check it. Carry clear and crc = sequence if good.
@@ -115,26 +145,23 @@ try_slot:
     cpx #ST_SIZE
     bne @d
     jsr state_crc
-    ldy #0
+    lda #0
+    jsr setbank_raw
+    ldy #2
+@m:
     lda (p0),y
-    cmp #'B'
+    cmp slot_mark,y
     bne @bad
-    iny
-    lda (p0),y
-    cmp #'B'
-    bne @bad
-    iny
-    lda (p0),y
-    cmp #'1'
-    bne @bad
+    dey
+    bpl @m
     ldy #4
     lda (p0),y
     cmp crc
-    bne @bad
+    bne @torn
     iny
     lda (p0),y
     cmp crc+1
-    bne @bad
+    bne @torn
     ldy #3
     lda (p0),y
     sta crc
@@ -142,24 +169,31 @@ try_slot:
     jsr setbank
     clc
     rts
+@torn:
+    lda #2
+    sta lost
 @bad:
     lda #0
     jsr setbank
     jsr wipe_state
     sec
     rts
+slot_mark: .byte "BB2"
 
 wipe_state:
-    ldx #ST_SIZE-1
+    ldx #ST_SIZE
     lda #0
 @z:
-    sta st,x
+    sta st-1,x
     dex
-    bpl @z
+    bne @z
     rts
 
-; CRC-16 (CCITT, start $FFFF) of the state.
+; CRC-16 (CCITT, start $FFFF) of the state, a byte at a time from a table.
+; Leaves the rules bank mapped and battery RAM off.
 state_crc:
+    lda #rules_bank
+    jsr setbank
     lda #$FF
     sta crc
     sta crc+1
@@ -167,21 +201,12 @@ state_crc:
 @b:
     lda st,x
     eor crc+1
-    sta crc+1
-    ldy #8
-@i:
-    asl crc
-    rol crc+1
-    bcc @n
+    tay
     lda crc
-    eor #$21
-    sta crc
-    lda crc+1
-    eor #$10
+    eor crc_hi,y
     sta crc+1
-@n:
-    dey
-    bne @i
+    lda crc_lo,y
+    sta crc
     inx
     cpx #ST_SIZE
     bne @b

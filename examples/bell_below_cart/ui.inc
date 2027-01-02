@@ -5,6 +5,8 @@
 ; built and 27 for button help. Everything reaches the screen through the NMI queue.
 ; =============================================================================
 
+QUEUE_MAX = 100            ; bytes one vertical blank can take with room to spare
+
 ; Make room for A bytes. The queue is held back while we add to it, and sent
 ; early if it would not fit one vertical blank.
 q_room:
@@ -15,7 +17,7 @@ q_room:
     lda q_len
     clc
     adc t5
-    cmp #107
+    cmp #QUEUE_MAX
     bcc @r
     lda #1
     sta q_ready
@@ -186,63 +188,72 @@ draw_status:
     sta linebuf+30
     lda #0
     sta linebuf+2
-    ldx st_place
+    ldx view_place
     lda place_nouns,x
     ldx #3
     jsr line_noun
     lda #0
     sta linebuf,x
-    ; Clock: eight o'clock plus five minutes a turn.
+    lda #0
+    sta linebuf+22
+    sta linebuf+23
+    sta linebuf+28
+    sta linebuf+29
+    ldx #24
     lda st_turn
-    ldx #'8'
+    cmp #24                 ; from ten the hour has two figures
+    bcc @clock
+    dex
+@clock:
+    jsr line_time
+    jsr line_amber
+    lda #16
+    jmp send_line
+
+; A = turn. Print the time of it into linebuf at X: eight o'clock plus five
+; minutes a turn.
+line_time:
+    ldy #8
 @h:
     cmp #12
     bcc @m
     sbc #12
-    inx
+    iny
     bne @h
 @m:
     sta t0
-    lda #0
-    sta linebuf+22
-    sta linebuf+29
-    cpx #'9'+1
+    tya
+    cmp #10
     bcc @one
-    lda #'1'
-    sta linebuf+23
-    txa
-    sec
     sbc #10
-    bne @hour
+    tay
+    lda #'1'
+    sta linebuf,x
+    inx
+    tya
 @one:
-    lda #0
-    sta linebuf+23
-    txa
-@hour:
-    sta linebuf+24
+    ora #'0'
+    sta linebuf,x
     lda #':'
-    sta linebuf+25
+    sta linebuf+1,x
     lda t0
     asl a
     asl a
     clc
     adc t0                  ; minutes = turn in the hour x 5
-    ldx #'0'
+    ldy #'0'
 @t:
     cmp #10
     bcc @u
     sbc #10
-    inx
+    iny
     bne @t
 @u:
-    stx linebuf+26
     ora #'0'
-    sta linebuf+27
-    lda #0
-    sta linebuf+28
-    jsr line_amber
-    lda #16
-    jmp send_line
+    sta linebuf+3,x
+    tya
+    sta linebuf+2,x
+    rts
 
 draw_rule:
     jsr clear_line
@@ -770,6 +781,7 @@ idle_frame:
 ; Picker: words in three columns. picks[], pick_n filled by the caller.
 ; Returns carry clear and A = noun id, X = button (A or SELECT); carry set on B.
 ; -----------------------------------------------------------------------------
+PICKS_SHOWN = 9
 picker:
     lda #0
     sta pick_cur
@@ -846,33 +858,26 @@ picker:
     bcs @wait               ; also catches going below zero
     sta pick_cur
     jsr sfx_move
-    ; Scroll by whole rows of three, five rows at a time.
+    ; Scroll by whole rows of three, three rows at a time.
     lda pick_cur
     sec
     sbc pick_top
     bcc @up
-    cmp #15
+    cmp #PICKS_SHOWN
     bcc @wait
     lda pick_top
     clc
-    adc #15
+    adc #PICKS_SHOWN
     sta pick_top
     jmp @draw
 @up:
     lda pick_top
     sec
-    sbc #15
+    sbc #PICKS_SHOWN
     sta pick_top
     jmp @draw
 
 draw_picks:
-    lda #0                  ; nine words or fewer get air between the rows
-    ldx pick_n
-    cpx #10
-    bcs @tight
-    lda #1
-@tight:
-    sta pick_gap
     lda #17
     jsr blank_row
     lda pick_top
@@ -881,12 +886,9 @@ draw_picks:
     sta k2
 @row:
     jsr clear_line
-    lda pick_gap
-    beq @words
-    lda k2
+    lda k2                  ; a blank row between words, always
     lsr a
     bcs @line
-@words:
     lda #0
     sta k3
 @w:
@@ -935,7 +937,7 @@ pick_pointer:
     ldx #$F8
     lda pick_top
     clc
-    adc #15
+    adc #PICKS_SHOWN
     cmp pick_n
     bcs @last
     ldx #182
@@ -963,10 +965,7 @@ pick_pointer:
     asl a
     asl a
     asl a
-    ldx pick_gap
-    beq @near
     asl a
-@near:
     clc
     adc #143
     sta OAM+4
@@ -983,488 +982,3 @@ pick_pointer:
     sta OAM+7
     rts
 
-; -----------------------------------------------------------------------------
-; Letter board. Letters that continue a word you know are bright. SELECT takes
-; the first suggestion, START says the line, B rubs out, B on nothing leaves.
-; Carry clear when a line was entered.
-; -----------------------------------------------------------------------------
-keyboard:
-    lda #0
-    sta line_len
-    sta line
-    sta kb_cur
-    sta speaker
-    lda #16                 ; the letters start right below, so give them air
-    jsr blank_row
-    jsr clear_text
-    lda #3
-    sta ui_mode
-    lda kb_mode
-    bne @h1
-    ptr16 p0, str_help_type
-    jmp @h
-@h1:
-    ptr16 p0, str_help_stone
-@h:
-    jsr help_line
-@redraw:
-    jsr suggest
-    jsr draw_typed
-    jsr draw_keys
-@wait:
-    jsr key_pointer
-    jsr idle_frame
-    jsr take_pad
-    sta pressed
-    beq @wait
-    and #BTN_START
-    beq @ns
-@say:
-    lda line_len
-    beq @wait
-    jsr kb_leave
-    clc
-    rts
-@ns:
-    lda pressed
-    and #BTN_SELECT
-    beq @nsel
-    jsr complete
-    jmp @redraw
-@nsel:
-    lda pressed
-    and #BTN_B
-    beq @nb
-@rub:
-    lda line_len
-    beq @quit
-    dec line_len
-    ldx line_len
-    lda #0
-    sta line,x
-    jsr sfx_click
-    jmp @redraw
-@quit:
-    lda kb_mode
-    bne @wait
-    jsr kb_leave
-    sec
-    rts
-@nb:
-    lda pressed
-    and #BTN_A
-    beq @dir
-    ldx kb_cur
-    cpx #27
-    bcc @letter
-    beq @space
-    cpx #28
-    beq @rub_soft
-    jmp @say
-@rub_soft:
-    lda line_len
-    beq @wait
-    bne @rub
-@space:
-    lda #' '
-    bne @type
-@letter:
-    txa
-    clc
-    adc #'A'
-    cpx #26
-    bne @type
-    lda #$27                ; apostrophe
-@type:
-    jsr type_char
-    jmp @redraw
-@dir:
-    jsr kb_move
-    jmp @wait
-
-kb_leave:
-    lda kb_mode             ; an ending has no status row to put back
-    bne @bare
-    jsr draw_status
-@bare:
-    lda #$F8
-    sta OAM+4
-    lda #0
-    sta ui_mode
-    jmp sfx_click
-
-type_char:
-    sta t0
-    lda line_len
-    ldy kb_mode
-    cmp kb_max,y
-    bcs @full
-    tax
-    lda t0
-    sta line,x
-    inx
-    lda #0
-    sta line,x
-    stx line_len
-    jmp sfx_click
-@full:
-    jmp sfx_no
-
-; 3 rows of 9, then SPACE, ERASE, SAY (27, 28, 29).
-kb_move:
-    jsr sfx_move
-    lda pressed
-    lsr a
-    bcc @l
-    inc kb_cur
-    lda kb_cur
-    cmp #30
-    bcc @r
-    lda #0
-    sta kb_cur
-@r:
-    rts
-@l:
-    lsr a
-    bcc @d
-    dec kb_cur
-    bpl @r
-    lda #29
-    sta kb_cur
-    rts
-@d:
-    lsr a
-    bcc @u
-    lda kb_cur
-    cmp #27
-    bcs @top
-    cmp #18
-    bcs @to_bottom
-    adc #9
-    sta kb_cur
-    rts
-@top:
-    sbc #27
-    tax
-    lda kb_up,x
-    sec
-    sbc #18
-    sta kb_cur
-    rts
-@to_bottom:
-    ldx #27
-    cmp #21
-    bcc @b
-    inx
-    cmp #24
-    bcc @b
-    inx
-@b:
-    stx kb_cur
-    rts
-@u:
-    lda kb_cur
-    cmp #27
-    bcs @from_bottom
-    sec
-    sbc #9
-    bcs @s
-    adc #27
-    jmp @to_bottom
-@from_bottom:
-    sbc #27
-    tax
-    lda kb_up,x
-@s:
-    sta kb_cur
-    rts
-
-key_pointer:
-    ldx kb_cur
-    cpx #27
-    bcs @low
-    lda key_row,x
-    asl a
-    asl a
-    asl a
-    asl a
-    adc #135
-    sta OAM+4
-    lda key_col,x
-    bne @x
-@low:
-    lda #183
-    sta OAM+4
-    lda key_low-27,x
-@x:
-    asl a
-    asl a
-    asl a
-    sec
-    sbc #9
-    sta OAM+7
-    lda #S_POINT
-    sta OAM+5
-    lda #0
-    sta OAM+6
-    rts
-
-draw_typed:
-    jsr clear_line
-    lda #5
-    sta linebuf+2
-    ldx #0
-@c:
-    cpx line_len
-    beq @caret
-    lda line,x
-    sta linebuf+4,x
-    inx
-    bne @c
-@caret:
-    lda #'_'
-    sta linebuf+4,x
-    lda #25
-    jmp send_line
-
-draw_keys:
-    lda #0
-    sta k0                  ; key
-    lda #17
-    sta k2
-@row:
-    jsr clear_line
-@k:
-    ldx k0
-    lda key_col,x
-    tay
-    cpx #26
-    beq @apos
-    txa
-    jsr key_bright
-    sta linebuf,y
-    jmp @n
-@apos:
-    lda #$27
-    sta linebuf,y
-@n:
-    inc k0
-    lda k0
-    cmp #9
-    beq @send
-    cmp #18
-    beq @send
-    cmp #27
-    bne @k
-@send:
-    lda k2
-    jsr send_line
-    inc k2
-    inc k2
-    lda k2
-    cmp #23
-    bne @row
-    jsr clear_line
-    ptr16 p0, str_keys
-    ldx #2
-    jsr line_str
-    jsr line_amber
-    lda #23
-    jsr send_line
-    ; Suggestions.
-    jsr clear_line
-    lda #0
-    sta k0
-    ldx #4
-@s:
-    ldy k0
-    cpy sug_n
-    beq @sent
-    lda sugs,y
-    jsr line_word
-    inx
-    inx
-    inc k0
-    bne @s
-@sent:
-    lda #26
-    jmp send_line
-
-; A = letter 0-25. Bright if a known word goes on with it. Keeps Y.
-key_bright:
-    sta t0
-    lsr a
-    lsr a
-    lsr a
-    tax
-    lda kb_mask,x
-    sta t1
-    lda t0
-    and #7
-    tax
-    lda bit_mask,x
-    and t1
-    beq @dim
-    lda t0
-    clc
-    adc #'A'
-    rts
-@dim:
-    lda t0
-    clc
-    adc #$C0
-    rts
-
-; Word ids: 1-63 nouns, 64+ verbs. Print at X.
-line_word:
-    cmp #64
-    bcc @n
-    sbc #63
-    jmp line_verb
-@n:
-    jmp line_noun
-
-; Work out which known words start with the last typed word.
-suggest:
-    lda #0
-    sta sug_n
-    sta kb_mask
-    sta kb_mask+1
-    sta kb_mask+2
-    sta kb_mask+3
-    lda kb_mode
-    beq @cmd
-    lda #$FF
-    sta kb_mask
-    sta kb_mask+1
-    sta kb_mask+2
-    sta kb_mask+3
-    rts
-@cmd:
-    ; Start of the last word.
-    ldx line_len
-@b:
-    dex
-    bmi @s0
-    lda line,x
-    cmp #' '
-    bne @b
-@s0:
-    inx
-    stx word_at
-    txa
-    bne @nouns
-    lda #1
-@v:
-    sta k3
-    tax
-    lda verb_lo-1,x
-    sta p0
-    lda verb_hi-1,x
-    sta p0+1
-    lda k3
-    clc
-    adc #63
-    jsr try_word
-    lda k3
-    clc
-    adc #1
-    cmp #VERBS_SHOWN+1
-    bne @v
-@nouns:
-    lda #1
-@n:
-    sta k3
-    jsr has_flag
-    beq @skip
-    ldx k3
-    lda noun_lo-1,x
-    sta p0
-    lda noun_hi-1,x
-    sta p0+1
-    lda k3
-    jsr try_word
-@skip:
-    lda k3
-    clc
-    adc #1
-    cmp #NOUNS+1
-    bne @n
-    rts
-
-; A = word id, p0 = letters. Compare with line from word_at.
-try_word:
-    sta t2
-    ldy #0
-    ldx word_at
-@c:
-    cpx line_len
-    beq @fits
-    lda (p0),y
-    beq @r
-    cmp line,x
-    bne @r
-    inx
-    iny
-    bne @c
-@fits:
-    lda (p0),y
-    beq @r                  ; already whole
-    sec
-    sbc #'A'
-    sta t0
-    lsr a
-    lsr a
-    lsr a
-    tax
-    lda t0
-    and #7
-    tay
-    lda bit_mask,y
-    ora kb_mask,x
-    sta kb_mask,x
-    cpx #4
-    lda word_at
-    cmp line_len
-    beq @r                  ; no letters yet: no suggestion
-    ldy sug_n
-    cpy #3
-    bcs @r
-    lda t2
-    sta sugs,y
-    inc sug_n
-@r:
-    rts
-
-; Put the first suggestion in place of the half word.
-complete:
-    lda sug_n
-    bne @go
-    jmp sfx_no
-@go:
-    jsr clear_line
-    lda sugs
-    ldx #0
-    jsr line_word
-    ldx word_at
-    ldy #0
-@c:
-    lda linebuf,y
-    beq @e
-    cpx #27
-    bcs @e
-    sta line,x
-    inx
-    iny
-    bne @c
-@e:
-    cpx #27
-    bcs @z
-    lda #' '
-    sta line,x
-    inx
-@z:
-    lda #0
-    sta line,x
-    stx line_len
-    jmp sfx_click

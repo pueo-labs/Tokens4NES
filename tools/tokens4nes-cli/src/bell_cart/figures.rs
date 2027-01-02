@@ -242,8 +242,38 @@ const SMALL: [(&str, [&str; 8]); 5] = [
     ("S_FLAKE", ["33", "", "", "", "", "", "", ""]),
 ];
 
+/// Two hands on a rope, one above the other.
+const HANDS: [&str; 16] = [
+    ".....1111.......", "...11222211.....", "..1222222221....", "..1211333321....", "..1233333331....", "..1231111331....", "..1333333331....", "...11333311.....",
+    "....111111......", "...13333331.....", "..1333111321....", "..1333333321....", "..1231111321....", "...12222221.....", "....112221......", "......111.......",
+];
+
 pub struct Sprites {
     pub names: Vec<(&'static str, u8)>,
+}
+
+/// Letters cut into the stone: A to Z, an apostrophe, and bare stone. They sit
+/// in the picture page, in the stone's own gray.
+pub const CARVED: usize = 28;
+pub fn carved(font: &[u8]) -> Vec<Tile> {
+    (0..CARVED)
+        .map(|i| {
+            let ch = match i {
+                0..26 => 0x41 + i,
+                26 => 0x27,
+                _ => 0x20,
+            };
+            let on = |x: i32, y: i32| (0..8).contains(&x) && (0..8).contains(&y) && font[ch * 16 + y as usize] >> (7 - x) & 1 != 0;
+            let mut t = [2u8; 64];
+            for y in 0..8 {
+                for x in 0..8 {
+                    // Dark where it is cut, and light on the lower lip of the cut.
+                    t[(y * 8 + x) as usize] = if on(x, y) { 0 } else if on(x - 1, y - 1) { 3 } else { 2 };
+                }
+            }
+            t
+        })
+        .collect()
 }
 
 /// The second pattern page: text, interface, portrait slots and sprites.
@@ -308,6 +338,7 @@ pub fn page(font: &[u8]) -> (Vec<u8>, Sprites) {
         add(&mut page, name, &art(rows));
     }
     add(&mut page, "S_BOAT", &art(&BOAT));
+    add(&mut page, "S_HANDS", &art(&HANDS));
     // One block: the cartridge finds a person's six tiles by number.
     let people: Vec<Tile> = [MAREN, ORIN, SABLE, EDDA].iter().flat_map(|a| art(a)).collect();
     add(&mut page, "S_PEOPLE", &people);

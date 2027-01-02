@@ -359,11 +359,23 @@ pub fn hall() -> Scene {
     Scene { name: "HALL", pal, top: c, under: None }
 }
 
+/// Tile rows and columns the swinging bell may touch.
+pub const BELL_ROW: usize = 2;
+pub const BELL_COL: usize = 10;
+pub const BELL_ROWS: usize = 8;
+pub const BELL_COLS: usize = 12;
+
 pub fn belfry() -> Scene {
+    belfry_leaning(0)
+}
+
+/// The belfry with the bell swung `lean` tenths about its headstock. Only the
+/// tiles around the bell differ.
+pub fn belfry_leaning(lean: i32) -> Scene {
     let pal = [NIGHT, WOOD, SLATE, LAMP];
     let mut c = Canvas::new(SCENE_H);
-    bricks(&mut c, 0, 0, 256, 136, 2, 0.42, (18, 8));
-    // Three open arches over the valley.
+    bricks(&mut c, 0, 0, 256, 136, 2, 0.42, (16, 8));
+    // Two open arches over the valley.
     for &(ax, aw) in &[(14i32, 54i32), (188, 54)] {
         for y in 14i32..98 {
             for x in ax..ax + aw {
@@ -384,21 +396,19 @@ pub fn belfry() -> Scene {
         c.lamp(20 + i * 7, 86 - (i % 3) * 3, 2, 2, 3, 0.9);
     }
     // Bell frame.
-    planks(&mut c, 72, 8, 112, 9, 1, 0.8, 28);
-    c.rect(78, 17, 7, 119, 1, 0.55);
-    c.rect(171, 17, 7, 119, 1, 0.45);
-    c.poly(&[(85, 17), (104, 17), (85, 36)], 1, |_, _| 0.45);
-    c.poly(&[(152, 17), (171, 17), (171, 36)], 1, |_, _| 0.35);
+    planks(&mut c, 64, 8, 128, 9, 1, 0.8, 32);
+    c.rect(70, 17, 7, 119, 1, 0.55);
+    c.rect(179, 17, 7, 119, 1, 0.45);
     // Floor boards.
     c.poly(&[(0, 112), (256, 112), (256, 136), (0, 136)], 1, |x, y| {
         let k = (x - 128) * 20 / (y - 88);
         if k.rem_euclid(12) == 0 { 0.1 } else { 0.42 + 0.12 * hash(k.div_euclid(12), 1, 9) }
     });
     // The loft behind the bell is dark, so the bronze reads cleanly.
-    c.rect(96, 17, 64, 79, 3, 0.0);
-    bell(&mut c, 128, 20, 0);
+    c.rect(80, 17, 96, 79, 3, 0.0);
+    bell(&mut c, 128, 20, lean);
     // Rope, knot and the wax.
-    for y in 74..126 {
+    for y in 80..126 {
         c.set(128, y, 3, if y % 3 == 0 { 0.4 } else { 0.8 });
         c.set(129, y, 3, if y % 3 == 1 { 0.2 } else { 0.5 });
     }
@@ -657,8 +667,68 @@ pub fn street() -> Scene {
     Scene { name: "STREET", pal, top: c, under: None }
 }
 
+/// The row of bare stone that takes the player's line, in tiles.
+pub const STONE_ROW: usize = 6;
+pub const STONE_COL: usize = 5;
+pub const STONE_COLS: usize = 22;
+
+/// The pale stone, close enough to read. `STONE_ROW` is left flat, because the
+/// cartridge cuts letters there one tile at a time.
+pub fn stone_face() -> Scene {
+    let pal = [NIGHT, [0x0F, 0x09, 0x1A, 0x39], SLATE, LAMP];
+    let mut c = Canvas::new(SCENE_H);
+    c.fill(0, 0, 256, 136, 0, |x, y| if hash(x, y, 71) > 0.992 && y < 70 { 0.9 } else { 0.05 + 0.10 * (y as f32 / 128.0) });
+    // The body, with its round shoulders and a worn edge.
+    for y in 4..128i32 {
+        let inset = if y < 32 { 14 - ((28 * 28 - (32 - y).pow(2)).max(0) as f32).sqrt() as i32 / 2 } else { 0 };
+        for x in 16 + inset..240 - inset {
+            let edge = (x - 16 - inset).min(239 - inset - x).min(y - 4);
+            let v = match edge {
+                0..=2 => 0.95,
+                3..=5 if x > 128 => 0.35,
+                _ => 2.0 / 3.0,
+            };
+            c.set(x, y, 2, v);
+        }
+    }
+    // Two ruled lines hold the place for a name, and weather has been at the rest.
+    for y in [41, 63] {
+        c.rect(36, y, 184, 1, 2, 0.15);
+        c.rect(36, y + 1, 184, 1, 2, 0.95);
+    }
+    for i in 0..26 {
+        let (x, y) = (26 + (hash(i, 1, 72) * 200.0) as i32, 14 + (hash(i, 2, 72) * 100.0) as i32);
+        if !(40..66).contains(&y) {
+            c.rect(x, y, 2 + (hash(i, 3, 72) * 5.0) as i32, 1, 2, 0.35);
+        }
+    }
+    // Low down, in a hurry: I V.
+    for (k, v) in [(0, 0.05), (1, 1.0)] {
+        c.rect(108 + k, 84 + k, 2, 15, 2, v);
+        for j in 0..15 {
+            c.rect(122 + j / 2 + k, 84 + j + k, 2, 1, 2, v);
+            c.rect(137 - j / 2 + k, 84 + j + k, 2, 1, 2, v);
+        }
+    }
+    // Moss from the grass up, parted where somebody has knelt.
+    for x in 16..240i32 {
+        let near = 1.0 - ((x - 124).abs() as f32 / 50.0).min(1.0);
+        let top = 122 - ((mist(x, 73, 1.0) * 30.0 + 2.0) * (1.0 - near * 0.8)) as i32;
+        for y in top..128 {
+            // Colors come in squares of sixteen, so above the last row moss is dark.
+            let (ramp, v) = if y < 112 { (2, 0.3) } else { (1, 0.25 + 0.45 * hash(x / 2, y / 2, 74)) };
+            c.set(x, y, ramp, v);
+        }
+    }
+    for x in 0..256 {
+        let h = 4 + (hash(x, 1, 75) * 9.0) as i32;
+        c.rect(x, 128 - h, 1, h, 1, if x % 3 == 0 { 0.6 } else { 0.3 });
+    }
+    Scene { name: "STONE", pal, top: c, under: None }
+}
+
 pub fn all() -> Vec<Scene> {
-    vec![title(), shore(), square(), hall(), belfry(), stove(), yard(), sluice(), street()]
+    vec![title(), shore(), square(), hall(), belfry(), stove(), yard(), sluice(), street(), stone_face()]
 }
 
 /// Cells that must survive tile merging untouched: the title lettering, above
