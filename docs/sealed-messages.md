@@ -75,6 +75,7 @@ An adapter that offers to encrypt for us could read the text. We seal on the mac
 - Anything from a machine whose program was changed, or from a save state someone else holds. An emulator can copy everything.
 - The screen, the room, and the friend.
 - A friend's name. It is only text for the screen.
+- A machine put back exactly to an earlier moment. It can send the same INVITE twice, because the other side has given nothing yet that could be mixed in.
 - Delivery. A relay can drop everything.
 - Time and power use on real hardware. See [Limits](#limits).
 
