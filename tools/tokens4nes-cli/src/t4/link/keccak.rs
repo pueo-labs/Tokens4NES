@@ -1,4 +1,4 @@
-//! SHA-3 and SHAKE (FIPS 202, final), for whole bytes.
+//! SHA-3 and SHAKE (FIPS 202, final), and KMAC256 (SP 800-185, final), for whole bytes.
 //!
 //! The state is 200 bytes: 25 lanes of 8 bytes, low byte first. Input is mixed straight into
 //! the state, so there is no block buffer. That is how small machines should do it too.
@@ -92,6 +92,7 @@ pub fn permute(a: &mut Lanes, notes: &mut impl Notes) {
 }
 
 /// One running hash. `rate` is how many bytes fit before the state is stirred.
+#[derive(Clone)]
 pub struct Sponge {
     lanes: Lanes,
     rate: usize,
@@ -169,6 +170,68 @@ impl Output {
     }
 }
 
+/// KMAC256 of SP 800-185, section 4.3: `KMAC256(key, input, length, label)`.
+///
+/// This is the whole key derivation function of SP 800-108r1, section 4.4, when `key` is the
+/// key-derivation key, the input is the context, and the label says what the result is for.
+/// The state after [`Kmac::new`] depends only on key and label, and can be copied and kept.
+#[derive(Clone)]
+pub struct Kmac(Sponge);
+
+impl Kmac {
+    /// Two permutations of 24 rounds: one for the names, and one for a key of up to 131 bytes.
+    /// The first one holds no secret, so its result may be a constant in a program.
+    pub fn new(key: &[u8], label: &[u8]) -> Self {
+        let mut sponge = Sponge::new(136, 0x04);
+        sponge.padded(&[b"KMAC", label]);
+        sponge.padded(&[key]);
+        Self(sponge)
+    }
+
+    pub fn absorb(&mut self, bytes: &[u8]) {
+        self.0.absorb(bytes);
+    }
+
+    /// The length is the last part of the input, in bits, so a longer output is not the
+    /// shorter one with more behind it.
+    pub fn finish(self, out: &mut [u8]) {
+        let Self(mut sponge) = self;
+        let (bytes, from) = number(8 * out.len() as u64);
+        sponge.absorb(&bytes[from..]);
+        sponge.absorb(&[(8 - from) as u8]);
+        sponge.finish().read(out);
+    }
+}
+
+/// A number, high byte first, and where it starts. Zero takes one byte.
+fn number(value: u64) -> ([u8; 8], usize) {
+    (
+        value.to_be_bytes(),
+        (value.leading_zeros() as usize / 8).min(7),
+    )
+}
+
+impl Sponge {
+    /// left_encode of SP 800-185, section 2.3.1.
+    fn left(&mut self, value: u64) {
+        let (bytes, from) = number(value);
+        self.absorb(&[(8 - from) as u8]);
+        self.absorb(&bytes[from..]);
+    }
+
+    /// bytepad over encode_string of each part: lengths in bits, and zeros to a full block.
+    fn padded(&mut self, parts: &[&[u8]]) {
+        self.left(self.rate as u64);
+        for part in parts {
+            self.left(8 * part.len() as u64);
+            self.absorb(part);
+        }
+        while self.at != 0 {
+            self.absorb(&[0]);
+        }
+    }
+}
+
 fn run(mut sponge: Sponge, parts: &[&[u8]], out: &mut [u8]) {
     parts.iter().for_each(|part| sponge.absorb(part));
     sponge.finish().read(out);
@@ -211,6 +274,37 @@ mod tests {
         for (t, (to, turn)) in WALK.into_iter().enumerate() {
             (x, y) = (y, (2 * x + 3 * y) % 5);
             assert_eq!((to, turn as usize), (x + 5 * y, (t + 1) * (t + 2) / 2 % 64));
+        }
+    }
+
+    /// The examples in SP 800-185, section 2.3, and the widths around them.
+    #[test]
+    fn numbers_are_encoded_as_sp_800_185_says() {
+        for (value, want) in [
+            (0, &[0][..]),
+            (136, &[136]),
+            (255, &[255]),
+            (256, &[1, 0]),
+            (65_536, &[1, 0, 0]),
+        ] {
+            let (bytes, from) = number(value);
+            assert_eq!(&bytes[from..], want);
+        }
+    }
+
+    #[test]
+    fn a_prepared_state_gives_the_same_kmac() {
+        let prepared = Kmac::new(&[7; 64], b"label");
+        assert_eq!(prepared.0.at, 0);
+        for context in [&b"one"[..], b"two", &[3; 200]] {
+            let (mut a, mut b) = ([0; 44], [0; 44]);
+            let mut kmac = prepared.clone();
+            kmac.absorb(context);
+            kmac.finish(&mut a);
+            let mut kmac = Kmac::new(&[7; 64], b"label");
+            context.chunks(5).for_each(|piece| kmac.absorb(piece));
+            kmac.finish(&mut b);
+            assert_eq!(a, b);
         }
     }
 

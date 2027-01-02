@@ -5,7 +5,7 @@ command.rs 0a61
 distance.rs 5666
 friend.rs b5a4
 hpke.rs 1b62
-keccak.rs 3e75
+keccak.rs 97b8
 known_bad.rs 9ec9
 letter.rs 571e
 meet.rs 65eb
@@ -16,10 +16,11 @@ packet.rs b930
 random.rs 3a65
 renew.rs 1371
 runs.rs 5362
-vectors.rs b5e2
+vectors.rs 2be3
 vectors/chacha.txt 286d
 vectors/drbg.txt 9d0e
 vectors/hpke.txt ee78
+vectors/kmac.txt bb23
 vectors/mlkem.txt fe1f
 vectors/sha3.txt 4a96
 vectors/x25519.txt 4690

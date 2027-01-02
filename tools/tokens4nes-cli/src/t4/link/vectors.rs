@@ -10,8 +10,9 @@ use crate::t4::shelf::json::{self, Value};
 use std::path::Path;
 
 /// The sets that are kept here, by name.
-pub const KEPT: [(&str, &str); 7] = [
+pub const KEPT: [(&str, &str); 8] = [
     ("SHA-3 and SHAKE", include_str!("vectors/sha3.txt")),
+    ("KMAC256", include_str!("vectors/kmac.txt")),
     ("ML-KEM", include_str!("vectors/mlkem.txt")),
     ("X25519", include_str!("vectors/x25519.txt")),
     ("ChaCha20-Poly1305", include_str!("vectors/chacha.txt")),
@@ -138,6 +139,14 @@ pub fn check(case: &Case) -> Result<(), String> {
             let mut out = vec![0; case.bytes("output")?.len()];
             sponge.finish().read(&mut out);
             case.want("output", &out)
+        }
+        // KMAC256 on its own, and as the key derivation function of SP 800-108r1, section 4.4.
+        "kmac256" => {
+            let mut kmac = keccak::Kmac::new(&case.bytes("key")?, &case.bytes("label")?);
+            kmac.absorb(&case.bytes("context")?);
+            let mut out = vec![0; case.bytes("out")?.len()];
+            kmac.finish(&mut out);
+            case.want("out", &out)
         }
         "x25519" => {
             let out = x25519::x25519(&case.array("key")?, &case.array("point")?, &mut Quiet);
@@ -321,13 +330,14 @@ fn check_hpke(case: &Case) -> Result<(), String> {
 }
 
 /// The official files that the full run wants, and where they come from.
-pub const FULL: [(&str, &str); 13] = [
+pub const FULL: [(&str, &str); 14] = [
     (NIST, "SHA3-256-2.0"),
     (NIST, "SHA3-512-2.0"),
     (NIST, "SHAKE-128-1.0"),
     (NIST, "SHAKE-256-1.0"),
     (NIST, "SHAKE-128-FIPS202"),
     (NIST, "SHAKE-256-FIPS202"),
+    (NIST, "KDF-KMAC-Sp800-108r1"),
     (NIST, "ML-KEM-keyGen-FIPS203"),
     (NIST, "ML-KEM-encapDecap-FIPS203"),
     (NIST, "ML-KEM-encapDecap-FIPS203-tr1"),
@@ -478,6 +488,20 @@ fn nist_case(name: &str, group: &Value, test: &Value) -> Result<Option<Case>, St
                 _ => Case::new("shake256", [("message", message), ("output", get("md")?)]),
             }
         }
+        ("KDF-KMAC-Sp800-108r1", _) => {
+            if text(group, "macMode")? != "KMAC-256" || bits("derivedKeyLength")? % 8 != 0 {
+                return Ok(None);
+            }
+            Case::new(
+                "kmac256",
+                [
+                    ("key", get("keyDerivationKey")?),
+                    ("context", get("context")?),
+                    ("label", get("label")?),
+                    ("out", get("derivedKey")?),
+                ],
+            )
+        }
         ("ML-KEM-keyGen-FIPS203", _) => Case::new(
             "mlkem-key",
             [
@@ -594,7 +618,7 @@ mod tests {
     #[test]
     #[ignore = "takes many minutes"]
     fn a_million_rounds_of_x25519() {
-        let cases = read(KEPT[2].1).unwrap();
+        let cases = read(KEPT[3].1).unwrap();
         let long = cases.iter().find(|case| case.is_long());
         check(long.unwrap()).unwrap();
     }
