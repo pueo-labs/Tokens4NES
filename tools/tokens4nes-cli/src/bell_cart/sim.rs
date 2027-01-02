@@ -24,7 +24,7 @@ pub const WHEN: usize = 52;
 pub const HEARD: usize = 56;
 pub const ASKED: usize = 76;
 pub const TOLD: usize = 96;
-pub const SIZE: usize = 152;
+pub const SIZE: usize = 160;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Act {

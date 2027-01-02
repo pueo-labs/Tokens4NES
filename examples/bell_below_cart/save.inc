@@ -1,5 +1,5 @@
 ; =============================================================================
-; Battery save. Two slots, written in turn. A slot is "BB4", a sequence number,
+; Battery save. Two slots, written in turn. A slot is "BB5", a sequence number,
 ; a CRC-16 and the state. The marker is wiped first and written last, so pulling
 ; the power mid-save leaves the older slot whole.
 ;
@@ -52,7 +52,7 @@ save_game:
     cpx #ST_SIZE
     bne @d
     ldy #2
-    lda #'4'
+    lda #'5'
     sta (p0),y
     dey
     lda #'B'
@@ -178,7 +178,7 @@ try_slot:
     jsr wipe_state
     sec
     rts
-slot_mark: .byte "BB4"
+slot_mark: .byte "BB5"
 
 wipe_state:
     ldx #ST_SIZE

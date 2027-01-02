@@ -204,13 +204,13 @@ np_when   = st+52       ; and the turn
 np_heard  = st+56       ; 4 x 5 bytes, one bit per noun
 np_asked  = st+76       ; the same, for what this player asked them
 st_close  = st+19       ; the ending being told, so a power cut resumes it
-st_told   = st+96       ; one bit per rule, 56 bytes
-st_live   = st+152      ; 1 while a night can be continued
-mt_first  = st+153      ; kept from night to night
-mt_ends   = st+153
-mt_nights = st+154
-mt_stone  = st+155      ; 23 characters and a zero
-ST_SIZE   = 180
+st_told   = st+96       ; one bit per rule, 64 bytes
+st_live   = st+160      ; 1 while a night can be continued
+mt_first  = st+161      ; kept from night to night
+mt_ends   = st+161
+mt_nights = st+162
+mt_stone  = st+163      ; 23 characters and a zero
+ST_SIZE   = 188
 
 ; --- more work memory ---
 rg_groups = $0498       ; strokes in each group, 12

@@ -323,7 +323,7 @@ choose:
     sta cmd_who
     jsr draw_cmd
 @words:
-    jsr list_words
+    far list_words
     lda pick_n
     bne @any
     ldx #LN_NOTHING
@@ -362,7 +362,7 @@ choose:
     beq @now
 @second:
     jsr draw_cmd
-    jsr list_words
+    far list_words
     ptr16 p0, str_help_one
     jsr help_line
     jsr picker
@@ -401,127 +401,6 @@ list_people:
     inx
     cpx #4
     bne @p
-    rts
-
-; picks = the words cmd_verb can use now.
-list_words:
-    lda #0
-    sta pick_n
-    lda cmd_verb
-    cmp #V_LOOK
-    beq @things
-    cmp #V_TAKE
-    beq @things
-    cmp #V_SHOW
-    beq @held
-    cmp #V_GIVE
-    bne @t0
-@held:
-    jmp @items
-@t0:
-    cmp #V_GO
-    bne @t2
-    jmp @places
-@t2:
-    ldy #8
-    cmp #V_WRITE
-    beq @class
-    ldy #2
-    cmp #V_THINK
-    beq @class
-    ldy #1
-    lda cmd_a
-    bne @class              ; a second topic cannot be a greeting
-    lda #0
-    jsr pick_add
-    ldy #1
-@class:
-    sty k1
-    lda #1
-@n:
-    sta k0
-    tax
-    lda noun_class-1,x
-    and k1
-    beq @skip
-    lda k0
-    cmp cmd_who
-    beq @skip               ; nobody is their own subject
-    jsr has_flag
-    beq @skip
-    lda cmd_verb
-    cmp #V_ASK
-    bne @offer
-    jsr can_answer          ; only what this person can talk about
-    beq @skip
-@offer:
-    lda k0
-    jsr pick_add
-@skip:
-    lda k0
-    clc
-    adc #1
-    cmp #NOUNS+1
-    bne @n
-    rts
-@things:
-    lda cmd_verb
-    cmp #V_LOOK
-    bne @t1
-    lda #0
-    jsr pick_add
-@t1:
-    lda st_place
-    asl a
-    asl a
-    asl a
-    sta k0
-@t:
-    ldx k0
-    lda things,x
-    beq @r
-    jsr pick_add
-    inc k0
-    bne @t
-@r:
-    rts
-@items:
-    ldx #0
-@i:
-    stx k0
-    lda item_flag,x
-    jsr has_flag
-    beq @in
-    ldx k0
-    lda item_noun,x
-    jsr pick_add
-@in:
-    ldx k0
-    inx
-    cpx #ITEMS
-    bne @i
-    rts
-@places:                    ; always all seven, so each keeps its spot
-    ldx #0
-@g:
-    lda place_nouns,x
-    jsr pick_add
-    inx
-    cpx #7
-    bne @g
-    rts
-; Z clear if person cmd_who has anything to say about noun k0.
-can_answer:
-    lda k0
-    ldx cmd_who
-    jsr heard_at
-    lda topic_bits,x
-    and bit_mask,y
-    rts
-pick_add:
-    ldy pick_n
-    sta picks,y
-    inc pick_n
     rts
 
 ; -----------------------------------------------------------------------------
