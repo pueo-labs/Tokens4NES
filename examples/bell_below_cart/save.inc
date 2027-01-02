@@ -4,8 +4,9 @@
 ; the power mid-save leaves the older slot whole.
 ;
 ; A slot with its marker in place and a wrong CRC was damaged after it was
-; written. "BELL" at KEPT says that something was saved once. Between them the
-; cartridge can tell a lost save from a new cartridge, and say so.
+; written. "BELL", kept in four places far from one another, says that something
+; was saved once. If any of them is whole and no slot is, a save was lost, and
+; the cartridge says so. A memory that holds none of them is a new one.
 ; =============================================================================
 save_game:
     lda save_ok             ; 1 = slot A is the newest, 2 = slot B
@@ -63,11 +64,15 @@ save_game:
 @k:
     lda kept_mark,x
     sta KEPT,x
+    sta KEPT+$0A00,x
+    sta KEPT+$1400,x
+    sta KEPT+$1D00,x
     dex
     bpl @k
     lda bank_save
     jmp setbank
 kept_mark: .byte "BELL"
+kept_hi:   .byte >KEPT, >KEPT+$0A, >KEPT+$14, >KEPT+$1D
 
 ; Load the newest good slot, or start fresh. lost says what to tell the player.
 load_game:
@@ -110,16 +115,22 @@ load_game:
 @fresh:
     lda #0
     jsr setbank_raw
+    sta p0                  ; still 0
     ldx #3
+@copy:
+    lda kept_hi,x
+    sta p0+1
+    ldy #3
 @k:
-    lda KEPT,x
-    cmp kept_mark,x
-    bne @new
-    dex
+    lda (p0),y
+    cmp kept_mark,y
+    bne @next
+    dey
     bpl @k
-    lda #2
-    sta lost
-@new:
+    sty lost                ; not 0
+@next:
+    dex
+    bpl @copy
     lda lost
     beq @none
     lda #1
