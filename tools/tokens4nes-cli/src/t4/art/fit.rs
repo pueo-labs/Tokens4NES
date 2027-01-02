@@ -507,7 +507,7 @@ fn too_many_palettes(
                         ),
                         evidence: Some(Evidence::Calculated),
                     },
-                    advice(format!("See what the least visible change looks like: cargo t4 art {} --reduce", plan.name)),
+                    advice("See what the least visible change looks like with --reduce."),
                 ],
                 ..Finding::default()
             };

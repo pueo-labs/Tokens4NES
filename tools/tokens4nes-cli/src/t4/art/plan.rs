@@ -13,9 +13,7 @@
 //! ```
 
 use super::super::run::game::{ArtLine, check_art_name};
-#[cfg(test)]
-use super::super::shelf::lines;
-use super::super::shelf::lines::{Line, Problem};
+use super::super::shelf::lines::{self, Line, Problem};
 use super::super::shelf::png::{self, Image, Pixels};
 use super::color::{self, Nearest, Rgb, code_of, rgb_of};
 use std::collections::BTreeMap;
@@ -38,6 +36,8 @@ pub enum Kind {
 #[derive(Clone, Debug)]
 pub struct Plan {
     pub name: String,
+    /// The words that name it in a command: its name, or its file and kind.
+    pub call: String,
     pub file: String,
     pub kind: Kind,
     pub backdrop: Option<u8>,
@@ -95,12 +95,18 @@ impl Plan {
             .collect();
         check_art_name(&name)
             .map_err(|problem| format!("{file} needs a simpler name: {problem}"))?;
-        Ok(Self::new(&name, file, kind))
+        let mut plan = Self::new(&name, file, kind);
+        plan.call = lines::quoted(file);
+        if kind != Kind::Background {
+            plan.call += &format!(" --as {}", words.join(" "));
+        }
+        Ok(plan)
     }
 
     fn new(name: &str, file: &str, kind: Kind) -> Self {
         Self {
             name: name.into(),
+            call: name.into(),
             file: file.into(),
             kind,
             backdrop: None,

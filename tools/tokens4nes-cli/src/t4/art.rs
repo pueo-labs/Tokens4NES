@@ -199,7 +199,7 @@ impl One<'_> {
 
     fn again(&self, more: &str) -> String {
         let plan = &self.plan;
-        format!("cargo t4 art {}{more}{}", plan.name, self.place.suffix)
+        format!("cargo t4 art {}{more}{}", plan.call, self.place.suffix)
     }
 
     fn convert(mut self, report: &mut Report) -> Value {

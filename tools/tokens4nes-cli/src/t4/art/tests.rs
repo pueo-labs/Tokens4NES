@@ -580,6 +580,20 @@ fn words_it_does_not_know_are_wrong_use() {
     assert!(report.to_text().contains("There are: all, 16,0"));
 }
 
+/// The command in `Again` is one that works, for a picture without a line too.
+#[test]
+fn commands_it_suggests_can_be_typed() {
+    let studio = Studio::new(SCENE);
+    studio.draw("art/other kite.png", 8, 8, |_, y| {
+        if y < 4 { FIVE[y][0] } else { 0xff }
+    });
+    let report = studio.art(&["art/other kite.png", "--as", "sprite", "8x8"]);
+    breaks(&report, "nes.sprite-colors");
+    let again = report.findings[0].again.as_deref().unwrap();
+    let start = "cargo t4 art \"art/other kite.png\" --as sprite 8x8 --project ";
+    assert!(again.starts_with(start), "{again}");
+}
+
 #[test]
 fn a_grid_of_digits_is_a_picture_too() {
     let studio = Studio::new("art tip tip.px as sprite 8x8\n  palette 0 $07 $17 $27\n");
