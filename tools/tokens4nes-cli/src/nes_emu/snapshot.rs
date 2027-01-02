@@ -97,6 +97,14 @@ pub struct Snapshot {
 impl NesState {
     /// Capture the whole mutable machine. Fails while a telemetry log is enabled.
     pub(crate) fn snapshot(&self) -> Result<Snapshot, String> {
+        if self.cfg.record_apu {
+            return Err("snapshots need a run without a sound log".into());
+        }
+        self.snapshot_without_sound_log()
+    }
+
+    /// [`NesState::snapshot`] where the caller keeps the sound log itself.
+    pub(crate) fn snapshot_without_sound_log(&self) -> Result<Snapshot, String> {
         // No `..`: adding a field to NesState fails to compile until it is
         // either saved here or listed as constant or telemetry.
         let NesState {
@@ -112,6 +120,9 @@ impl NesState {
             instr_bus: _, instr_dots: _, vbl_suppressed: _, nmi_edge_dot: _,
             // Diagnostic only: the RAM bytes of the instruction in flight at the last frame end.
             instr_writes: _,
+            // A remark about the whole run, never read by the machine.
+            scrolled: _,
+            split: _,
             pad_state, pad_shift, pad_strobe, pad_polls,
             cfg, tokens, expect_idx, done, fail_msg, preset_injected, prev_token_cycles,
             t1_layers: _, ram_writes: _, render_work: _, current_render, tile_writes: _,
@@ -121,7 +132,6 @@ impl NesState {
             pal: _, pal_dot_rem: _, max_oam_dma_vblank_cyc: _,
         } = self;
         if cfg.record_t1
-            || cfg.record_apu
             || cfg.watch_ram.is_some()
             || cfg.profile_render
             || !cfg.watch_nametable.is_empty()

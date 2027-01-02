@@ -461,6 +461,10 @@ struct NesState {
     pal: bool,
     pal_dot_rem: u8,
     max_oam_dma_vblank_cyc: u64,
+    /// The game wrote a scroll position other than 0, which `render_rgb24` does not draw.
+    scrolled: bool,
+    /// The game changed the picture part of the way down, which `render_rgb24` does not draw.
+    split: bool,
 }
 
 impl NesState {
@@ -628,6 +632,8 @@ impl NesState {
             pal,
             pal_dot_rem: 0,
             max_oam_dma_vblank_cyc: 0,
+            scrolled: false,
+            split: false,
         };
         s.pc = s.read16(0xFFFC);
         // The reset sequence takes RESET_CYCLES CPU cycles before the first opcode fetch.
@@ -701,6 +707,14 @@ impl NesState {
         } else {
             self.late_ppu_writes += 1;
         }
+    }
+
+    /// Remember that something the picture depends on changed while lines of it
+    /// were being shown.
+    fn note_split(&mut self) {
+        let vbl_clear = if self.pal { PAL_VBLANK_CLEAR_DOT } else { VBLANK_CLEAR_DOT };
+        // One more line passes between the end of vblank and the top of the picture.
+        self.split |= self.ppumask & 0x18 != 0 && self.frame_dot >= vbl_clear + 340;
     }
 
     fn sprite_peak(&self) -> u8 {
@@ -1124,16 +1138,25 @@ impl NesState {
                         self.nmi_pending = true;
                         self.nmi_edge_dot = Some(self.dot_clock);
                     }
+                    if (self.ppuctrl ^ val) & 0x3b != 0 { self.note_split(); }
                     self.ppuctrl = val;
                 }
-                1 => self.ppumask = val,
+                1 => {
+                    if self.ppumask != val { self.note_split(); }
+                    self.ppumask = val;
+                }
                 3 => self.oamaddr = val,
                 4 => {
                     self.oam[self.oamaddr as usize] = val;
                     self.oamaddr = self.oamaddr.wrapping_add(1);
                 }
-                5 => self.ppu_latch ^= 1,
+                5 => {
+                    self.ppu_latch ^= 1;
+                    self.scrolled |= val != 0;
+                    self.note_split();
+                }
                 6 => {
+                    self.note_split();
                     if self.ppu_latch == 0 {
                         self.ppu_addr = (self.ppu_addr & 0x00FF) | (((val & 0x3F) as u16) << 8);
                         self.ppu_latch = 1;
@@ -1212,7 +1235,13 @@ impl NesState {
                 0x5100 => { self.mmc5_prg_mode = val & 0x03; return; }
                 0x5102 => { self.mmc5_ram_pro1 = val & 0x03; return; }
                 0x5103 => { self.mmc5_ram_pro2 = val & 0x03; return; }
-                0x5104 => { self.mmc5_exram_mode = val & 0x03; return; }
+                0x5104 | 0x5105 | 0x5120..=0x5130 => {
+                    self.ppu_catch_up();
+                    self.note_split();
+                    if addr == 0x5104 { self.mmc5_exram_mode = val & 0x03; }
+                    return;
+                }
+                0x5204 => { self.split |= val & 0x80 != 0; return; }
                 0x5113 => { self.mmc5_ram_bank = val & 0x07; return; }
                 0x5114 => { self.mmc5_prg_reg[0] = val; return; }
                 0x5115 => { self.mmc5_prg_reg[1] = val; return; }
@@ -1291,6 +1320,16 @@ impl NesState {
                 self.mmc1_sr = (self.mmc1_sr >> 1) | ((val & 0x01) << 4);
                 if complete {
                     let rv = self.mmc1_sr & 0x1F;
+                    let shown = match addr {
+                        0x8000..0xA000 => self.mmc1_ctrl ^ rv,
+                        0xA000..0xC000 => (self.mmc1_chr0 ^ rv) & 1,
+                        0xC000..0xE000 => (self.mmc1_chr1 ^ rv) & 1,
+                        _ => 0,
+                    };
+                    if shown & 0x13 != 0 {
+                        self.ppu_catch_up();
+                        self.note_split();
+                    }
                     if addr < 0xA000 { self.mmc1_ctrl = rv; }
                     else if addr < 0xC000 { self.mmc1_chr0 = rv; }
                     else if addr < 0xE000 { self.mmc1_chr1 = rv; }
