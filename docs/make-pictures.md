@@ -74,7 +74,7 @@ nes.block-colors  Too many colours in one 16 by 16 block
 Your numbers depend on where you painted. You choose what happens next:
 
 - Repaint it yourself. `problems.png` shows where.
-- Let the tool do fix 1: `cargo t4 art hill --apply 144,192 --project ../my-game`. Your old picture is kept in `build/art/hill/`. Copy it from there before you delete `build/`.
+- Let the tool do fix 1: `cargo t4 art hill --apply 144,192 --project ../my-game`. Your old picture is kept in `build/art/hill/`. Copy it from there before you delete `build/`. With `--apply all` it repairs every place it can, and with `--apply tiles` it only makes the closest tiles alike until they fit.
 - Do nothing. Without `--apply`, no command changes your picture.
 
 ## 5. Check the whole game
@@ -94,7 +94,7 @@ until score = 1 within 60
 expect late = 0
 ```
 
-If you forget to convert or to build, `test` fails and names the file that is newer than the game.
+If you forget to convert or to build, `test` fails and names the file that the game was not built from. It looks at every file that could be part of a game, and at each one your program includes. The first time it sees a build it goes by dates, and after that by what the files hold. What it could not look at is listed under Not checked.
 
 `expect picture evening` compares the screen with `tests/pictures/evening.png`. If you changed the hill on purpose, that picture is out of date and the test says so. Look at the new one, then store it:
 
