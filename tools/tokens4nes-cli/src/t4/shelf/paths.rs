@@ -7,6 +7,7 @@
 //! This protects against a project that points somewhere it should not. It
 //! does not protect against another program swapping folders while we work.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
@@ -92,8 +93,9 @@ impl Project {
         self.write_all(&[(name, bytes)])
     }
 
-    /// Write several files. All of them are on disk under other names before
-    /// the first one takes its place, so a full disk changes nothing.
+    /// Write several files. All of them are on the disk itself under other names
+    /// before the first one takes its place, so neither a full disk nor a power
+    /// cut leaves half a file, or loses a copy that was made just before.
     pub fn write_all(&self, files: &[(&str, &[u8])]) -> Result<(), String> {
         let mut ready = Vec::new();
         for (name, bytes) in files {
@@ -107,8 +109,15 @@ impl Project {
                 .map_err(|e| format!("cannot write {name}: {e}"))?;
             ready.push((name, waiting, path));
         }
+        let mut folders = BTreeSet::new();
         for (name, waiting, path) in ready {
-            fs::rename(&waiting.0, path).map_err(|e| format!("cannot replace {name}: {e}"))?;
+            fs::rename(&waiting.0, &path).map_err(|e| format!("cannot replace {name}: {e}"))?;
+            folders.extend(path.parent().map(Path::to_path_buf));
+        }
+        // The new names have to last as well. Not every system can promise
+        // that for a folder, and the files are whole either way.
+        for folder in folders {
+            let _ = File::open(folder).and_then(|folder| folder.sync_all());
         }
         Ok(())
     }
@@ -125,6 +134,7 @@ impl Waiting {
         )?;
         let waiting = Self(waiting);
         file.write_all(bytes)?;
+        file.sync_all()?;
         Ok(waiting)
     }
 }
