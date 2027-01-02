@@ -7,7 +7,7 @@
 | | |
 | --- | --- |
 | Board | SXROM class: MMC1, 512 KiB PRG-ROM, 32 KiB battery-backed PRG-RAM, 8 KiB CHR-RAM |
-| Actually used | PRG banks 0 to 6, the fixed bank, and the first 512 bytes of PRG-RAM |
+| Actually used | PRG banks 0 to 7, bank 23 (a copy of 7), the fixed bank, and the first 516 bytes of PRG-RAM |
 | Mirroring | horizontal, set by the mapper |
 | Console | NTSC (2C02). Timing of the water is counted for 113 2/3 cycles a line |
 | Input | a standard controller in port 1, or the expansion port pad |
