@@ -85,7 +85,7 @@ txt_bank   = $5C
 speaker    = $5D
 face_now   = $5E    ; portrait in pattern memory, $FF none
 rule       = $5F    ; 2 bytes
-rule_id    = $61
+rule_id    = $61    ; low byte, see rule_hi
 mind       = $62    ; townsperson whose turn it is
 m_tool     = $63
 m_arg      = $64
@@ -108,7 +108,7 @@ noun_n     = $76
 saw_ask    = $77
 toll_wait  = $78    ; title: wraps of hold_t until the next toll
 crc        = $79    ; 2 bytes
-ui_mode    = $7B    ; for tests: 0 title, 1 bar, 2 picker, 3 keyboard, 4 page wait, 5 sure, 6 ending card
+ui_mode    = $7B    ; for tests: 0 title, 1 bar, 2 picker, 3 keyboard, 4 page wait, 6 ending card, 7 rope
 pressed    = $7C
 people_n   = $7D
 tolled     = $7E
@@ -126,7 +126,6 @@ hold_t     = $89
 r_gain     = $8A
 r_act      = $8B
 r_set      = $8C    ; 2 bytes
-new_fact   = $8E
 scene_now  = $8F
 flake      = $90    ; snow or sparks, 8 x and 8 y
 h_who      = $A0
@@ -134,7 +133,37 @@ h_noun     = $A1
 note_i     = $A2
 save_seq   = $A3
 pad_rep    = $A4    ; frames a direction has been held
-pick_gap   = $A5    ; 1 when a word list is short enough for a blank row between
+rule_hi    = $A5
+r_slot     = $A6    ; person or place whose rows are being read
+q_a        = $A7    ; the two nouns as asked, before one is tried alone
+q_b        = $A8
+view_place = $A9    ; place on screen: where the player is, or where the bell reached
+lost       = $AA    ; 1 the save was lost, 2 an older one was used
+
+; --- zero page, people walking in and out ---
+walk_any   = $AB
+w0         = $AC    ; scratch of its own: wait_frame draws walkers in the middle of other work
+w1         = $AD
+w2         = $AE
+w_who      = $AF
+
+; --- zero page, the rope ---
+swing_t    = $B0    ; frames since the last pull
+rg_gap     = $B1    ; the same, for telling groups apart. 255 before the first
+rg_n       = $B2    ; groups so far
+rg_total   = $B3    ; strokes so far
+rg_col     = $B4    ; where the next mark goes
+rg_kind    = $B5
+rg_split   = $B6    ; 1 once the pause has been long enough to start a group
+
+; --- zero page, letter board ---
+rg_frame   = $B9    ; picture of the bell being drawn: 0 upright, 1 away, 2 back
+rg_row     = $BA    ; and the row it has reached, 8 when done
+rg_twice   = $BB    ; 1 when the flood was cried before
+care_ans   = $BC    ; what the last typed line was answered with, 0 for nothing
+kb_said    = $BD    ; redraws until the help line is put back over a message
+care_met   = $B7
+kb_warn    = $B8    ; 1 after START on an empty stone
 
 linebuf   = $05A0   ; 32 bytes
 picks     = $05C0   ; 40 bytes
@@ -142,39 +171,48 @@ sugs      = $05E8   ; 3 noun or verb ids
 kb_mask   = $05EC   ; 4 bytes
 nouns_in  = $05F0   ; up to 3 nouns from a typed line
 
-; --- saved state, one 128 byte block ---
+; --- saved state, one block. The night comes first, in the order of sim.rs ---
 st        = $0600
 st_flags  = st          ; 12
 st_turn   = st+12
 st_place  = st+13
 st_last   = st+14       ; last person spoken to
-st_rung   = st+15
-np_place  = st+16       ; four of each
-np_trust  = st+20
-np_alarm  = st+24
-np_hold   = st+28
-np_tool   = st+32
-np_arg    = st+36
-np_result = st+40       ; 0 did it, 1 held, 2 refused
-np_seen   = st+44
-np_heard  = st+48       ; 4 x 5 bytes, one bit per noun
-st_told   = st+68       ; one bit per rule, 32 bytes
-st_live   = st+100      ; 1 while a night can be continued
-mt_first  = st+101      ; kept from night to night
-mt_ends   = st+101
-mt_nights = st+102
-mt_stone  = st+103      ; 23 characters and a zero
-ST_SIZE   = 128
+st_rung   = st+15       ; turn at which the last peal lets people go
+st_rings  = st+16       ; peals rung tonight. Three spare bytes follow
+np_place  = st+20       ; four of each
+np_trust  = st+24
+np_alarm  = st+28
+np_hold   = st+32
+np_tool   = st+36
+np_arg    = st+40
+np_result = st+44       ; 0 did it, 1 held
+np_seen   = st+48       ; place the player last saw them, 255 never
+np_when   = st+52       ; and the turn
+np_heard  = st+56       ; 4 x 5 bytes, one bit per noun
+np_asked  = st+76       ; the same, for what this player asked them
+st_told   = st+96       ; one bit per rule, 44 bytes
+st_live   = st+140      ; 1 while a night can be continued
+mt_first  = st+141      ; kept from night to night
+mt_ends   = st+141
+mt_nights = st+142
+mt_stone  = st+143      ; 23 characters and a zero
+ST_SIZE   = 168
 
-line      = $0680       ; typed line, 32
-events    = $06A0       ; 12
-trace     = $06AC       ; last deeds: turn, person, tool, arg, result. 8 rows
-trace_at  = $06D4
-unknown   = $06D8       ; the word nobody knows, 24
+; --- more work memory ---
+rg_groups = $0498       ; strokes in each group, 12
+walk_dir  = $04A4       ; four of each: 0 still, 1 coming, 2 leaving
+walk_off  = $04A8       ; pixels from their place in the picture
+drawn     = $04AC       ; 1 if they are in the picture
+line      = $0720       ; typed line, 32
+events    = $0740       ; 12
+trace     = $074C       ; last deeds: turn, person, tool, arg, result. 8 rows
+trace_at  = $0774
+unknown   = $0778       ; the word nobody knows, 24
 
 ; --- battery memory ---
 SLOT_A = $6000
 SLOT_B = $6100
+KEPT   = $6200          ; "BELL" once anything has been saved
 SLOT_DATA = 8
 
 OAM     = $0200
@@ -197,4 +235,9 @@ pal_now  = $0580    ; 32 bytes
     sta dst
     lda #>(addr)
     sta dst+1
+.endmacro
+; Call code in the far bank.
+.macro far label
+    jsr map_far
+    jsr label
 .endmacro

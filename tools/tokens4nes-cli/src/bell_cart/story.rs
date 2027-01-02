@@ -13,35 +13,84 @@ pub const NOUNS: [&str; 36] = [
 pub const PEOPLE: [&str; 4] = ["MAREN", "ORIN", "SABLE", "EDDA"];
 pub const PLACES: [&str; 7] = ["SQUARE", "HALL", "BELFRY", "STOVE", "SHORE", "YARD", "SLUICE"];
 
-/// Facts, after the noun flags. Each has the line shown in the notebook.
-pub const FACTS: [(&str, &str); 22] = [
-    ("SCRAPE", "A line scraped from page 4."),
+/// Facts, after the noun flags. Each has the line shown in the notebook, which
+/// may only hold what was said or seen when the fact was set. `truth.rs` lists
+/// the words that count as proof for each one.
+pub const FACTS: [(&str, &str); 26] = [
+    ("SCRAPE", "One line scraped, page 4."),
     ("HAVESEAL", "I have the green wax SEAL."),
     ("SAWKNOT", "A mooring KNOT on the ROPE."),
-    ("INITIALS", "The STONE says only I V."),
-    ("LASTCART", "Last CART left at nine, lit."),
-    ("EIGHT", "The LOG: GATE open at eight."),
-    ("NINE", "The MINUTES: GATE at nine."),
+    ("HALLWAX", "The green wax is MAREN's."),
+    ("BOATKNOT", "EDDA's BOAT has that KNOT."),
+    ("INITIALS", "The pale STONE says I V."),
+    ("LASTCART", "The last CART left at nine."),
+    ("EIGHT", "LOG: GATE open at eight."),
+    ("NINE", "MINUTES: GATE open at nine."),
     ("LAMP", "A LIGHT burns in the TARN."),
+    ("SISTER", "EDDA had a sister."),
     ("TRUENAME", "Her NAME was ILSA VANE."),
     ("RINGER", "Somebody stayed to ring."),
     ("EARLY", "GATE opened an HOUR early."),
     ("HANDS", "EDDA ties. MAREN lends wax."),
     ("CONFESS", "MAREN held the lamp for it."),
-    ("SAYSRANG", "ORIN: it rang past the GATE."),
-    ("SAYSSTOP", "MAREN: it stopped before."),
-    ("ORDERED", "SABLE: COUNCIL said eight."),
+    ("SAYSRANG", "ORIN: it was still ringing."),
+    ("SAYSSTOP", "MAREN: it had stopped."),
+    ("ORDERED", "SABLE: eight, by order."),
+    ("NOTSTOP", "SABLE: she had not stopped."),
     ("HAVEKEY", "I have the cabinet KEY."),
     ("HAVECANDLE", "I have a CANDLE."),
     ("PARDON", "EDDA never hated MAREN."),
-    ("TWOBELLS", "The BELL above is the newer."),
-    ("THELINE", "The scraped line fits I V."),
+    ("TWOBELLS", "The BELFRY BELL is newer."),
+    ("THELINE", "I V fits the scraped line."),
     ("GIRL", "A girl put ORIN on the CART."),
 ];
-/// World flags with no notebook line.
-pub const WORLD: [&str; 12] = [
-    "SEALGONE", "NOMINUTES", "LITSTONE", "RUNG", "ACCUSED", "SHOWNSEAL", "GAVECANDLE", "LATE", "SAWLIGHT", "BEFORE", "ENDED", "SUPPER",
+/// World flags with no notebook line. OUT means away from home, PAIR that
+/// Maren and Edda are in one place, R_ the ring that is still holding people,
+/// K_ a pattern the player can read in the ringing book, MET that they spoke.
+pub const WORLD: [&str; 30] = [
+    "SEALGONE", "NOMINUTES", "LITSTONE", "ACCUSED", "GAVECANDLE", "BEFORE", "SAWWAX", "OUT_M", "OUT_O", "OUT_S", "OUT_E", "PAIR",
+    "R_CALL", "R_SOUP", "R_FLOOD", "R_HOME", "R_ODD", "K_CALL", "K_SOUP", "K_FLOOD", "K_HOME", "CRIED", "RANGHOME", "SPENT", "GOSSIPED", "WITNESS",
+    "MET_M", "MET_O", "MET_S", "MET_E",
 ];
+
+/// The clock. A turn is five minutes and the night starts at eight.
+pub const MIDNIGHT: u8 = 48;
+/// The book closes a quarter of an hour after midnight.
+pub const LAST: u8 = 51;
+/// How many times the player's arms will ring in one night.
+pub const RINGS: u8 = 3;
+
+/// What the bell above can say. Strokes come in groups: a quick pull joins the
+/// group, a pause starts another. Order matters: it is the id on the cartridge.
+pub struct Peal {
+    /// Name in the ringing book, and where it sends them.
+    pub name: &'static str,
+    pub to: &'static str,
+    /// Flag while it holds people, and flag for "the player can read this".
+    pub live: &'static str,
+    pub known: &'static str,
+    /// Strokes in each group.
+    pub groups: &'static [u8],
+    /// Turns people stay away after the turn it is rung.
+    pub hold: u8,
+}
+pub const PEALS: [Peal; 5] = [
+    Peal { name: "THE CALL", to: "SQUARE", live: "R_CALL", known: "K_CALL", groups: &[1, 1, 1], hold: 4 },
+    Peal { name: "SUPPER", to: "STOVE", live: "R_SOUP", known: "K_SOUP", groups: &[2, 2], hold: 5 },
+    Peal { name: "FLOOD", to: "YARD", live: "R_FLOOD", known: "K_FLOOD", groups: &[5], hold: 4 },
+    Peal { name: "HOME", to: "SHORE", live: "R_HOME", known: "K_HOME", groups: &[3, 1], hold: 5 },
+    Peal { name: "", to: "BELFRY", live: "R_ODD", known: "", groups: &[], hold: 3 },
+];
+pub const ODD: usize = 4;
+
+/// Which peal a set of groups is. Five or more without a pause is the flood
+/// warning however long it goes on.
+pub fn peal(groups: &[u8]) -> usize {
+    match groups {
+        [n] if *n >= 5 => 2,
+        g => PEALS[..ODD].iter().position(|p| p.groups == g).unwrap_or(ODD),
+    }
+}
 
 /// Noun id from its word.
 pub fn noun(w: &str) -> u8 {
@@ -64,9 +113,12 @@ pub fn flag(w: &str) -> u8 {
     noun(w)
 }
 
-pub const VERBS: [&str; 15] = [
-    "LOOK", "ASK", "SHOW", "GO", "THINK", "NOTES", "GIVE", "TAKE", "WAIT", "WRITE", "RING", "HELP", "ACCUSE", "STOP", "PRAY",
+/// NUDGE is not a word anyone can say. Its rules are the notebook's last page.
+pub const VERBS: [&str; 16] = [
+    "LOOK", "ASK", "SHOW", "GO", "THINK", "NOTES", "GIVE", "TAKE", "WAIT", "WRITE", "RING", "HELP", "ACCUSE", "STOP", "PRAY", "NUDGE",
 ];
+/// The verb bar: six and then five.
+pub const BAR: [&str; 11] = ["LOOK", "ASK", "GO", "RING", "THINK", "NOTES", "SHOW", "GIVE", "TAKE", "WAIT", "WRITE"];
 pub fn verb(w: &str) -> u8 {
     VERBS.iter().position(|v| *v == w).map_or_else(|| panic!("verb {w}"), |i| i as u8 + 1)
 }
@@ -79,9 +131,9 @@ pub const SYNONYMS: &[(&str, &str)] = &[
     ("PRESENT", "SHOW"), ("WALK", "GO"), ("VISIT", "GO"), ("LEAVE", "GO"), ("ENTER", "GO"), ("CLIMB", "GO"),
     ("LINK", "THINK"), ("JOIN", "THINK"), ("COMPARE", "THINK"), ("COMBINE", "THINK"), ("CONNECT", "THINK"),
     ("LOOKUP", "NOTES"), ("JOURNAL", "NOTES"), ("BAG", "NOTES"), ("NOTEBOOK", "NOTES"), ("INVENTORY", "NOTES"),
-    ("OFFER", "GIVE"), ("RETURN", "GIVE"), ("GET", "TAKE"), ("PICK", "TAKE"), ("PULL", "TAKE"), ("UNTIE", "TAKE"),
+    ("OFFER", "GIVE"), ("RETURN", "GIVE"), ("GET", "TAKE"), ("PICK", "TAKE"), ("UNTIE", "TAKE"),
     ("SLEEP", "WAIT"), ("REST", "WAIT"), ("LISTEN", "WAIT"), ("RECORD", "WRITE"), ("SIGNED", "WRITE"), ("ENTRY", "WRITE"), ("FILE", "WRITE"),
-    ("TOLL", "RING"), ("HINT", "HELP"), ("BLAME", "ACCUSE"), ("LIAR", "ACCUSE"), ("HOLD", "STOP"), ("STAY", "STOP"), ("HALT", "STOP"),
+    ("TOLL", "RING"), ("PULL", "RING"), ("STRIKE", "RING"), ("HINT", "NOTES"), ("HINTS", "NOTES"), ("BLAME", "ACCUSE"), ("LIAR", "ACCUSE"), ("HOLD", "STOP"), ("STAY", "STOP"), ("HALT", "STOP"),
     ("KNEEL", "PRAY"), ("SING", "PRAY"), ("SWIM", "PRAY"), ("DIVE", "PRAY"), ("DRINK", "PRAY"),
     ("REGISTRAR", "MAREN"), ("HOLT", "MAREN"), ("PELL", "ORIN"), ("KEEPER", "SABLE"), ("ROOK", "SABLE"), ("FERRY", "EDDA"), ("SISTER", "ILSA"),
     ("VANE", "ILSA"), ("TOWER", "BELFRY"), ("INN", "STOVE"), ("FIRE", "STOVE"), ("HEARTH", "STOVE"), ("BEACH", "SHORE"),
@@ -91,24 +143,86 @@ pub const SYNONYMS: &[(&str, &str)] = &[
     ("HITCH", "KNOT"), ("TIED", "KNOT"), ("TIE", "KNOT"), ("GRAVE", "STONE"), ("LETTERS", "STONE"), ("INITIALS", "STONE"),
     ("PAINTING", "PICTURE"), ("PHOTO", "PICTURE"), ("WAGON", "CART"), ("WHEEL", "GATE"), ("GATEBOOK", "LOG"), ("LEDGER", "LOG"),
     ("CABINET", "MINUTES"), ("ORDER", "MINUTES"), ("DROWNED", "FLOOD"), ("DROWN", "FLOOD"), ("LAMP", "LIGHT"), ("WINDOW", "LIGHT"), ("GLOW", "LIGHT"),
-    ("TIME", "HOUR"), ("CLOCK", "HOUR"), ("EIGHT", "HOUR"), ("NINE", "HOUR"), ("EARLY", "HOUR"), ("BOARD", "SIGN"),
+    ("TIME", "HOUR"), ("CLOCK", "HOUR"), ("EIGHT", "HOUR"), ("NINE", "HOUR"), ("EARLY", "HOUR"), ("BOARD", "SIGN"), ("RULE", "SIGN"), ("RULES", "SIGN"),
     ("LAKE", "TARN"), ("WATER", "TARN"), ("NONE", "NOBODY"), ("NOONE", "NOBODY"), ("TWO", "BOTH"), ("ACCOUNTS", "BOTH"),
     ("WHO", "?"), ("WHAT", "?"), ("WHY", "?"), ("WHEN", "?"), ("WHERE", "?"), ("HOW", "?"), ("DID", "?"), ("DO", "?"), ("WAS", "?"), ("IS", "?"),
     ("THE", "."), ("A", "."), ("AN", "."), ("AT", "."), ("TO", "."), ("ABOUT", "."), ("ON", "."), ("OF", "."), ("IN", "."), ("AND", "."), ("WITH", "."),
     ("FOR", "."), ("FROM", "."), ("MY", "."), ("YOUR", "."), ("HER", "."), ("HIS", "."), ("YOU", "."), ("I", "."), ("IT", "."), ("THAT", "."), ("THIS", "."),
     ("UP", "."), ("DOWN", "."), ("UNDER", "."), ("BELOW", "."), ("PLEASE", "."), ("BY", "."), ("ARE", "."), ("WERE", "."), ("HAD", "."), ("HAVE", "."),
-    ("LIT", "LIGHT"), ("BURNS", "LIGHT"), ("OPENED", "GATE"), ("CUT", "STONE"), ("LOST", "FLOOD"), ("DIED", "FLOOD"), ("STOPPED", "BELL"), ("RANG", "BELL"), ("RUNG", "BELL"), ("WROTE", "MINUTES"), ("LAST", "."), ("NIGHT", "."), ("ME", "."), ("SHE", "."), ("HE", "."), ("THEY", "."),
+    ("LIT", "LIGHT"), ("BURNS", "LIGHT"), ("OPENED", "GATE"), ("CUT", "STONE"), ("LOST", "FLOOD"), ("DIED", "FLOOD"), ("STOPPED", "BELL"), ("RANG", "BELL"), ("RUNG", "BELL"), ("WROTE", "MINUTES"), ("LAST", "."), ("NIGHT", "."), ("ME", "."), ("SHE", "."), ("HE", "."), ("THEY", "."), ("SUPPER", "."), ("CALL", "."), ("THREE", "."), ("ONE", "."), ("BACK", "."), ("HOME", "."),
 ];
+
+/// Words that may mean the person holding the pad is not all right. They are
+/// looked for in every typed line before it is read as a command. Spaces are
+/// part of a phrase. The sum of the classes met decides the answer: see
+/// `care`, and `care_scan` on the cartridge.
+pub const CARE_SOLO: u8 = 1;
+pub const CARE_SELF: u8 = 2;
+pub const CARE_HARM: u8 = 4;
+pub const CARE_LOSS: u8 = 8;
+pub const CARE_KIN: u8 = 16;
+pub const CARE_AWAY: u8 = 32;
+pub const CARE_REAL: u8 = 64;
+/// The letters on the STONE are I V, and that I is not the player.
+pub const CARE_STONE: u8 = 128;
+pub const CARE_WORDS: &[(u8, &[&str])] = &[
+    (CARE_SOLO, &[
+        "MYSELF", "MY SELF", "SUICIDE", "SUICIDAL", "SUISIDE", "SUICDE", "SUCIDE", "SUICIDEL", "SELFHARM", "SELF HARM", "UNALIVE", "KMS", "KYS",
+        "HOPELESS", "WORTHLESS", "DEPRESSED", "DEPRESED", "ABUSED", "ABUSES", "RAPED", "CARES", "END IT ALL", "BETTER OFF", "OF LIVING", "MOLESTED",
+    ]),
+    (CARE_SELF, &["I", "IM", "I'M", "ID", "IVE", "I'VE", "ME", "MY", "WANT", "WANNA", "REASON"]),
+    (CARE_HARM, &[
+        "DIE", "DYING", "KILL", "KILLED", "KILLS", "HURT", "HURTS", "HURTING", "HARM", "HANG", "DROWN", "JUMP", "BLEED", "CUTTING", "SAD", "ALONE", "LONELY",
+        "SCARED", "AFRAID", "UNSAFE", "HIT", "HITS", "BEAT", "BEATS", "TOUCHES", "TOUCHED", "LIVE", "LIVING", "ALIVE", "LIFE", "END IT", "GO ON", "GIVE UP",
+    ]),
+    (CARE_LOSS, &["DIED", "DEAD", "PASSED", "PASSED AWAY"]),
+    (CARE_KIN, &["MOM", "MUM", "DAD", "MOMMY", "DADDY", "MAMA", "PAPA", "GRANDMA", "GRANDPA"]),
+    (CARE_AWAY, &["GONE", "LOST"]),
+    (CARE_REAL, &["REAL", "HUMAN", "ROBOT", "PERSON"]),
+    (CARE_STONE, &["V"]),
+];
+
+/// What a typed line is answered with, out of the story: 0 nothing, 1 care,
+/// 2 sorrow for a death, 3 that nobody here is real. A line for the stone may
+/// speak of the dead, so only words of harm stop it.
+pub fn care(line: &str, stone: bool) -> u8 {
+    let padded = format!(" {line} ");
+    let mut met = 0;
+    for (class, words) in CARE_WORDS {
+        if words.iter().any(|w| padded.contains(&format!(" {w} "))) {
+            met |= class;
+        }
+    }
+    care_answer(met, stone)
+}
+pub fn care_answer(met: u8, stone: bool) -> u8 {
+    let has = |m: u8| met & m != 0;
+    if has(CARE_SOLO) {
+        1
+    } else if has(CARE_STONE) {
+        0
+    } else if has(CARE_SELF) && has(CARE_HARM) {
+        1
+    } else if stone {
+        0
+    } else if has(CARE_LOSS) && has(CARE_SELF | CARE_KIN) || has(CARE_AWAY) && has(CARE_KIN) {
+        2
+    } else if has(CARE_REAL) {
+        3
+    } else {
+        0
+    }
+}
 
 /// Things worth a look in each place, in the order of `PLACES`.
 pub const THINGS: [&[&str]; 7] = [
     &["SIGN", "BELL", "HALL", "STOVE"],
-    &["REGISTER", "SEAL", "MINUTES", "BELL"],
-    &["BELL", "ROPE", "KNOT", "SEAL", "TARN"],
+    &["REGISTER", "SEAL", "MINUTES", "LIGHT", "BELL"],
+    &["SIGN", "ROPE", "KNOT", "BELL", "SEAL", "TARN"],
     &["PICTURE", "CANDLE", "HOUR"],
-    &["TARN", "BOAT", "STREET", "LIGHT"],
-    &["STONE", "CANDLE", "GATE"],
-    &["GATE", "LOG", "TARN", "SIGN"],
+    &["BOAT", "TARN", "STREET", "LIGHT"],
+    &["STONE", "CANDLE"],
+    &["LOG", "GATE", "TARN", "SIGN"],
 ];
 
 /// What a noun can be picked for: 1 topic, 2 clue, 4 place, 8 record.
@@ -128,24 +242,35 @@ pub const ITEMS: [(&str, &str); 4] = [("SEAL", "HAVESEAL"), ("KEY", "HAVEKEY"), 
 pub const ACT_NONE: u8 = 0;
 pub const ACT_ALARM: u8 = 1;
 pub const ACT_SCORN: u8 = 2;
-pub const ACT_RING: u8 = 3;
+/// Shows the stone close up while the text is read.
+pub const ACT_STONE: u8 = 3;
 pub const ACT_HOLD: u8 = 4;
 /// Hand the thing over: clears the first needed flag.
 pub const ACT_GIVEN: u8 = 5;
 
+/// Bytes in one row of the rule table.
+pub const ROW: usize = 21;
+
+#[derive(Clone)]
 pub struct Rule {
     pub verb: u8,
     /// Person for ASK, SHOW, GIVE, ACCUSE, STOP. Place for everything else.
     pub who: u8,
     pub a: u8,
     pub b: u8,
-    pub need: [u8; 2],
-    pub not: u8,
+    pub need: [u8; 3],
+    pub not: [u8; 3],
     pub trust: u8,
     pub set: [u8; 2],
     pub gain: i8,
     pub cost: u8,
     pub act: u8,
+    /// Place the player must be in, 1 to 7, or with the top bit the place they
+    /// must not be in. 0 is anywhere.
+    pub at: u8,
+    /// First turn it fits, and the first turn it no longer does.
+    pub from: u8,
+    pub until: u8,
     pub text: &'static str,
 }
 
@@ -156,7 +281,9 @@ fn place_or_person(w: &str) -> u8 {
     PEOPLE.iter().position(|p| *p == w).or_else(|| PLACES.iter().position(|p| *p == w)).map_or_else(|| panic!("who {w}"), |i| i as u8 + 1)
 }
 
-/// A compact row: "VERB WHO A B", "need need !not t3", "set set +1 c1 act".
+/// A compact row: "VERB WHO A B", then what must hold and what it does.
+/// When: `FLAG`, `!FLAG`, `t3` trust, `@SHORE`, `@!SHORE`, `<24` before that
+/// turn, `>24` from that turn. Then: `FLAG`, `+1`, `c0` minutes, an act.
 pub fn r(head: &str, when: &str, then: &str, text: &'static str) -> Rule {
     let h: Vec<&str> = head.split(' ').collect();
     let n = |w: Option<&&str>| match w {
@@ -169,24 +296,37 @@ pub fn r(head: &str, when: &str, then: &str, text: &'static str) -> Rule {
         who: h.get(1).map_or(0, |w| if *w == "-" { 0 } else { place_or_person(w) }),
         a: n(h.get(2)),
         b: n(h.get(3)),
-        need: [0; 2],
-        not: 0,
+        need: [0; 3],
+        not: [0; 3],
         trust: 0,
         set: [0; 2],
         gain: 0,
         cost: 1,
         act: ACT_NONE,
+        at: 0,
+        from: 0,
+        until: 255,
         text,
     };
-    let mut k = 0;
+    let (mut needs, mut nots) = (0, 0);
     for w in when.split_whitespace() {
+        let number = |p: char| w.strip_prefix(p).and_then(|t| t.parse::<u8>().ok());
         if let Some(f) = w.strip_prefix('!') {
-            rule.not = flag(f);
-        } else if let Some(t) = w.strip_prefix('t').and_then(|t| t.parse().ok()) {
+            rule.not[nots] = flag(f);
+            nots += 1;
+        } else if let Some(p) = w.strip_prefix("@!") {
+            rule.at = 0x80 | (place(p) + 1);
+        } else if let Some(p) = w.strip_prefix('@') {
+            rule.at = place(p) + 1;
+        } else if let Some(t) = number('<') {
+            rule.until = t;
+        } else if let Some(t) = number('>') {
+            rule.from = t;
+        } else if let Some(t) = number('t') {
             rule.trust = t;
         } else {
-            rule.need[k] = flag(w);
-            k += 1;
+            rule.need[needs] = flag(w);
+            needs += 1;
         }
     }
     let mut k = 0;
@@ -199,7 +339,7 @@ pub fn r(head: &str, when: &str, then: &str, text: &'static str) -> Rule {
             match w {
                 "alarm" => rule.act = ACT_ALARM,
                 "scorn" => rule.act = ACT_SCORN,
-                "ring" => rule.act = ACT_RING,
+                "stone" => rule.act = ACT_STONE,
                 "hold" => rule.act = ACT_HOLD,
                 "given" => rule.act = ACT_GIVEN,
                 _ => {
@@ -214,318 +354,438 @@ pub fn r(head: &str, when: &str, then: &str, text: &'static str) -> Rule {
 
 /// Speaker prefixes: M O S E are townsfolk, I is the voice below, N narrates.
 /// Words in capitals that are nouns become known when the text is shown.
+/// Every line must be true wherever and whenever its row can fire. `truth.rs`
+/// holds what each one claims and plays a great many nights to test it.
 pub fn rules() -> Vec<Rule> {
     vec![
         // ---- LOOK ----
-        r("LOOK SQUARE SIGN", "", "c0", "N:The Hall's public SIGN. LAST NIGHT THE BELL RANG FOR, and then bare board. They paint the NAME in when they have one."),
-        r("LOOK SQUARE BELL", "", "c0", "N:The BELL hangs in the BELFRY over the roofs, quite still. Its ROPE runs down inside."),
-        r("LOOK SQUARE HALL", "", "c0", "N:The HALL. A lamp in every window and one person awake. MAREN Holt keeps the REGISTER there."),
-        r("LOOK SQUARE STOVE", "", "c0", "N:The STOVE. Inn, kitchen and gossip under one roof. ORIN Pell keeps it."),
-        r("LOOK SQUARE -", "", "c0", "N:The SQUARE at Upper Venn. The HALL to the left, the STOVE to the right, and the BELFRY behind the public SIGN.|Below the town the road ends at the SHORE. Above it are the YARD and the SLUICE."),
-        r("LOOK HALL REGISTER", "", "SCRAPE", "N:The REGISTER of Venn, page four, the winter of the FLOOD.|Between VALE and VARLEY one line has been scraped down to the fibre. Someone took their time. There was a NAME here."),
-        r("LOOK HALL SEAL", "", "c0", "N:An unlocked drawer. A stick of green wax and the Hall's SEAL, a small bell. A finger of wax is missing, cut clean."),
-        r("LOOK HALL MINUTES", "HAVEKEY !NOMINUTES", "NINE", "N:The KEY turns. The COUNCIL's MINUTES for that night.|GATE TO OPEN AT NINE, WHEN THE BELL STOPS. ALL REPORTED CLEAR. The word nine sits on top of another word."),
-        r("LOOK HALL MINUTES", "NOMINUTES", "c0", "N:The cabinet stands open and one shelf is bare. The dust has a clean square in it the size of a book."),
-        r("LOOK HALL MINUTES", "", "c0", "N:A cabinet marked COUNCIL, MINUTES. Locked. The KEY is on a ring at MAREN's belt."),
-        r("LOOK HALL BELL", "", "c0", "N:From the window you can see the BELFRY. MAREN's chair is turned to face it."),
-        r("LOOK HALL -", "", "c0", "N:Shelves of ledgers and one good lamp. The REGISTER lies open on the desk. Behind it, a cabinet of MINUTES.|When you are ready, you WRITE the record here."),
-        r("LOOK BELFRY BELL", "", "TWOBELLS", "N:A fine BELL, and not an old one. Cast round the lip: GIVEN BY THE COUNCIL THE SPRING AFTER THE FLOOD.|So this is the second bell."),
-        r("LOOK BELFRY ROPE", "!HAVESEAL SEALGONE", "c0", "N:A green smear on the ROPE where wax has been pulled away. The KNOT is still there. Someone came up here before you."),
-        r("LOOK BELFRY ROPE", "HAVESEAL", "c0", "N:The ROPE, with a KNOT at the height of your chest."),
-        r("LOOK BELFRY ROPE", "", "", "N:Something green is pressed into the ROPE above the KNOT. It is a wax SEAL, torn across. You could TAKE it."),
-        r("LOOK BELFRY KNOT", "", "SAWKNOT", "N:Not a ringer's KNOT. It is a mooring hitch, the kind that holds a BOAT, tied wet and pulled tight by someone who has done it all their life."),
-        r("LOOK BELFRY SEAL", "HAVESEAL", "c0", "N:Green wax, stamped with a small bell. The HALL uses it. The tear is fresh."),
-        r("LOOK BELFRY SEAL", "SEALGONE", "c0", "N:Only a smear is left."),
-        r("LOOK BELFRY SEAL", "", "c0", "N:Green wax with a small bell stamped in it, pressed over the KNOT. You could TAKE it."),
-        r("LOOK BELFRY TARN", "", "c0", "N:Through the arch, the whole TARN, black and flat. From here it looks like a field someone forgot to plough."),
-        r("LOOK BELFRY -", "", "c0", "N:The BELFRY. One BELL, one ROPE, two arches full of night. The floor is dry except for a line of wet footprints."),
-        r("LOOK STOVE PICTURE", "", "LASTCART", "N:A painted board: THE LAST CART, NINE O'CLOCK. Children, a mule, a CART on the hill road.|Far behind them is the old belfry, and in its window the painter put one dot of yellow. A LIGHT."),
+        r("LOOK SQUARE SIGN", "", "c0", "N:LAST NIGHT THE BELL RANG FOR, and then bare board. The space is waiting for a NAME."),
+        r("LOOK SQUARE BELL", "", "c0", "N:The BELL hangs in the BELFRY over the roofs."),
+        r("LOOK SQUARE HALL", "OUT_M", "c0", "N:A lamp in the HALL, and nobody in the chair."),
+        r("LOOK SQUARE HALL", "", "c0", "N:A lamp in the HALL. MAREN Holt sits up with the REGISTER."),
+        r("LOOK SQUARE STOVE", "", "c0", "N:The STOVE, inn and kitchen. ORIN Pell keeps it."),
+        r("LOOK SQUARE -", "", "c0", "N:The SQUARE. HALL on the left, STOVE on the right. The road goes down to the SHORE, and up to the YARD and the SLUICE."),
+        r("LOOK HALL REGISTER", "TRUENAME", "c0", "N:VALE, a scraped line, VARLEY. There is room for her."),
+        r("LOOK HALL REGISTER", "", "SCRAPE", "N:Page four, the winter of the FLOOD. Between VALE and VARLEY one line has been scraped off. There was a NAME here."),
+        r("LOOK HALL SEAL", "", "HALLWAX", "N:In MAREN's drawer, a stick of green wax and a SEAL with a small bell on it. A finger of wax has been cut off."),
+        r("LOOK HALL MINUTES", "NOMINUTES", "c0", "N:One shelf is bare. The dust has a clean square in it the size of a book."),
+        r("LOOK HALL MINUTES", "HAVEKEY", "NINE", "N:The KEY turns. GATE TO OPEN AT NINE, WHEN THE BELL STOPS. The word nine is written over another word."),
+        r("LOOK HALL MINUTES", "OUT_M", "NINE", "N:MAREN is out, and her KEY is in the cabinet door. GATE TO OPEN AT NINE, WHEN THE BELL STOPS. Nine is written over another word."),
+        r("LOOK HALL MINUTES", "", "c0", "N:A cabinet marked MINUTES. Locked. The KEY is on MAREN's belt."),
+        r("LOOK HALL LIGHT", "NINE HAVEKEY !NOMINUTES", "EARLY", "N:You hold the page to the lamp. Under nine there is another word. Eight. The GATE opened an HOUR early."),
+        r("LOOK HALL LIGHT", "NINE OUT_M !NOMINUTES", "EARLY", "N:You hold the page to the lamp. Under nine there is another word. Eight. The GATE opened an HOUR early."),
+        r("LOOK HALL LIGHT", "", "c0", "N:One good lamp, trimmed. You could read anything by it."),
+        r("LOOK HALL BELL", "", "c0", "N:The window faces the BELFRY. So does MAREN's chair."),
+        r("LOOK HALL -", "", "c0", "N:The HALL. The REGISTER lies open on the desk. Behind it, a cabinet of MINUTES. This is where you WRITE the record."),
+        r("LOOK BELFRY SIGN", "", "K_CALL K_SOUP", "N:THREE SLOW, THE CALL: TO THE SQUARE. TWO AND TWO, SUPPER: TO THE STOVE. A third rule has been scraped off."),
+        r("LOOK BELFRY BELL", "", "TWOBELLS", "N:Cast round the lip: GIVEN BY THE COUNCIL THE SPRING AFTER THE FLOOD. So this BELL is not the first one."),
+        r("LOOK BELFRY ROPE", "HAVESEAL", "c0", "N:The ROPE, and the KNOT on it."),
+        r("LOOK BELFRY ROPE", "SEALGONE", "SAWWAX c0", "N:A green smear where wax has been, above the KNOT."),
+        r("LOOK BELFRY ROPE", "", "SAWWAX", "N:Green wax is pressed into the ROPE above a KNOT. It is a SEAL. You could TAKE it."),
+        r("LOOK BELFRY KNOT", "BOATKNOT", "c0", "N:The mooring KNOT. The one on EDDA's BOAT."),
+        r("LOOK BELFRY KNOT", "", "SAWKNOT", "N:Not a ringer's KNOT. This is a mooring hitch, the kind that holds a BOAT."),
+        r("LOOK BELFRY SEAL", "HAVESEAL", "c0", "N:It is in your pocket. Green wax, and a small bell stamped in it."),
+        r("LOOK BELFRY SEAL", "SEALGONE", "SAWWAX c0", "N:Only a green smear is left."),
+        r("LOOK BELFRY SEAL", "", "SAWWAX c0", "N:Green wax, a small bell stamped in it, pressed over the KNOT. You could TAKE it."),
+        r("LOOK BELFRY TARN", "R_HOME", "c0", "N:Rings are still going out across the TARN."),
+        r("LOOK BELFRY TARN", "", "c0", "N:Through the arch, the TARN, black and flat, like a field someone forgot to plough."),
+        r("LOOK BELFRY -", "", "c0", "N:The BELFRY. One BELL, one ROPE, and a painted SIGN with the ringers' rules on it."),
+        r("LOOK STOVE PICTURE", "LASTCART OUT_O", "RINGER K_HOME", "N:Nobody to mind, so you turn it round. In pencil: SHE RANG US UP THE HILL. THREE AND ONE. THREE AND ONE."),
+        r("LOOK STOVE PICTURE", "LASTCART", "c0", "N:There is pencil on the back, but ORIN is watching you look."),
+        r("LOOK STOVE PICTURE", "", "LASTCART", "N:THE LAST CART, NINE O'CLOCK. Far behind it, one yellow dot in the old belfry: a LIGHT. The PICTURE hangs crooked."),
         r("LOOK STOVE CANDLE", "HAVECANDLE", "c0", "N:The shelf is bare now."),
-        r("LOOK STOVE CANDLE", "", "c0", "N:One white CANDLE on the shelf, wrapped in paper, kept for somebody."),
-        r("LOOK STOVE HOUR", "", "c0", "N:The clock over the STOVE is five minutes fast, so that people go home."),
-        r("LOOK STOVE -", "", "c0", "N:The STOVE. Firelight, one long bench, a smell of onions. A PICTURE hangs by the chimney. There is a CANDLE on the shelf."),
-        r("LOOK SHORE TARN", "", "c0", "N:The TARN. Venn stands on its head in it, every window. On a still night it is hard to say which town is the copy."),
-        r("LOOK SHORE BOAT", "", "SAWKNOT", "N:EDDA's BOAT, black and narrow. It is moored with a hitch you would know again anywhere. The same KNOT as the BELFRY ROPE."),
-        r("LOOK SHORE STREET", "", "c0", "N:The roofs of Lower Venn are down there. People here say the lower STREET, as if it were only a walk away."),
+        r("LOOK STOVE CANDLE", "GAVECANDLE", "c0", "N:The shelf is bare now."),
+        r("LOOK STOVE CANDLE", "", "c0", "N:One white CANDLE in paper, kept for somebody."),
+        r("LOOK STOVE HOUR", "", "c0", "N:The clock runs five minutes fast, so that people go home."),
+        r("LOOK STOVE -", "", "c0", "N:The STOVE. A fire, a bench, a smell of onions, and a PICTURE by the chimney."),
+        r("LOOK SHORE TARN", "", "c0", "N:Venn stands on its head in the TARN, every window of it."),
+        r("LOOK SHORE BOAT", "SAWKNOT !BOATKNOT", "BOATKNOT", "N:EDDA's BOAT, moored with the same KNOT as the bell ROPE. There is carving under the seat."),
+        r("LOOK SHORE BOAT", "OUT_E", "SISTER K_HOME", "N:Nobody is here to mind. Cut under the seat: EDDA AND HER SISTER, THEIR BOAT. Below it, three notches, and one."),
+        r("LOOK SHORE BOAT", "", "c0", "N:EDDA's BOAT, black and narrow. Something is carved under the seat, and EDDA is sitting on it."),
+        r("LOOK SHORE STREET", "LAMP", "c0", "N:It is down there, under the town. You have seen it."),
+        r("LOOK SHORE STREET", "", "c0", "N:Lower Venn is down there. People still call it the lower STREET, as if you could walk to it."),
+        r("LOOK SHORE LIGHT", "R_HOME", "c0", "N:It is open still. Forty feet down, one small window, lit."),
         r("LOOK SHORE LIGHT", "LAMP", "c0", "N:Only the moon now. You saw what you saw."),
-        r("LOOK SHORE LIGHT", "", "c0", "N:Nothing but the moon. It is not the hour yet."),
+        r("LOOK SHORE LIGHT", "", "c0", "N:Only the moon, for now."),
         r("LOOK SHORE -", "", "c0", "N:The SHORE. The road walks down into the TARN and does not come back up. A BOAT knocks against its post."),
-        r("LOOK YARD STONE", "BEFORE", "INITIALS", "N:A pale STONE. Low down under the moss, two letters cut in a hurry: I V.|Above them is a newer line. You do not remember cutting it. It reads:^"),
-        r("LOOK YARD STONE", "", "INITIALS", "N:The only STONE with no NAME on it. Low down, under the moss, two letters cut by someone in a hurry: I V."),
-        r("LOOK YARD CANDLE", "LITSTONE", "c0", "N:A new CANDLE burns at the foot of the pale STONE. It was not there before."),
-        r("LOOK YARD CANDLE", "", "c0", "N:Thirty stubs of CANDLE in a neat row. One for each year."),
-        r("LOOK YARD GATE", "", "c0", "N:The yard gate. It does not creak. Someone oils it."),
-        r("LOOK YARD -", "", "c0", "N:The YARD. Slate for the COUNCIL, oak for everyone else, and one pale STONE standing apart by the wall."),
-        r("LOOK SLUICE GATE", "", "c0", "N:The GATE. Nine tons of oak with the whole TARN leaning on it. Since the FLOOD it has only ever been opened a hand's width."),
+        r("LOOK YARD STONE", "BEFORE", "INITIALS stone", "N:Low under the moss, I V. Above it a newer line. You do not remember cutting it."),
+        r("LOOK YARD STONE", "", "INITIALS stone", "N:The only STONE with no NAME on it. Low under the moss, two letters cut in a hurry: I V."),
+        r("LOOK YARD CANDLE", "LITSTONE", "c0", "N:A new CANDLE burns at the foot of the pale STONE."),
+        r("LOOK YARD CANDLE", "", "c0", "N:Thirty stubs of CANDLE in a row by the pale STONE. One for each year."),
+        r("LOOK YARD -", "", "c0", "N:The YARD. Rows of slate, and one pale STONE standing apart by the wall."),
+        r("LOOK SLUICE GATE", "", "c0", "N:Nine tons of oak, with the whole TARN leaning on it."),
         r("LOOK SLUICE LOG", "EIGHT", "c0", "N:The gate LOG. Eight o'clock. It has not changed."),
-        r("LOOK SLUICE LOG", "SUPPER", "EIGHT", "N:SABLE is at her supper. The gate LOG is on the sill, open, as if it had been left for someone.|GATE OPENED, EIGHT O'CLOCK, BY ORDER. BELL STILL RINGING."),
-        r("LOOK SLUICE LOG", "", "c0", "N:The gate LOG is in the hut window. SABLE puts her hand flat on the cover. Not unkindly."),
+        r("LOOK SLUICE LOG", "OUT_S", "EIGHT", "N:The hut is empty and the LOG is on the sill. GATE OPENED EIGHT O'CLOCK, BY ORDER. BELL STILL RINGING."),
+        r("LOOK SLUICE LOG", "", "c0", "N:SABLE puts her hand flat on the cover of the LOG. Not unkindly."),
         r("LOOK SLUICE TARN", "", "c0", "N:From up here the TARN is one long held breath."),
-        r("LOOK SLUICE SIGN", "", "c0", "N:A gauge board. One mark near the top is cut deeper than the rest, with a date. The FLOOD."),
-        r("LOOK SLUICE -", "", "c0", "N:The SLUICE. Water combs itself white through the GATE. There is a hut with a lamp, and a LOG on the sill."),
+        r("LOOK SLUICE SIGN", "", "c0", "N:A gauge board. One mark near the top is cut deeper, with a date. The FLOOD."),
+        r("LOOK SLUICE -", "", "c0", "N:The SLUICE. Water combs itself white through the GATE. A hut, a lamp, and a LOG on the sill."),
         r("LOOK - ILSA", "TRUENAME", "c0", "N:You look for her where people look. Then you look at the water."),
         // ---- TAKE ----
-        r("TAKE BELFRY SEAL", "!HAVESEAL SEALGONE", "c0", "N:It is gone. Someone took it first."),
         r("TAKE BELFRY SEAL", "HAVESEAL", "c0", "N:You have it already."),
-        r("TAKE BELFRY SEAL", "", "HAVESEAL", "N:The wax comes away in your hand, cold and whole but for the tear. You have the SEAL."),
-        r("TAKE BELFRY ROPE", "", "c0", "N:You put your hand on the ROPE and then think about what it does. If you mean it, RING."),
-        r("TAKE BELFRY KNOT", "", "SAWKNOT", "N:You try the KNOT. It was tied by a better hand than yours. A mooring hitch."),
+        r("TAKE BELFRY SEAL", "SEALGONE", "SAWWAX c0", "N:There is only a smear of it left."),
+        r("TAKE BELFRY SEAL", "", "HAVESEAL SEALGONE", "N:The wax comes away cold in your hand. You have the SEAL."),
+        r("TAKE BELFRY ROPE", "", "c0", "N:You take hold of the ROPE. If you mean it, RING."),
+        r("TAKE BELFRY KNOT", "", "SAWKNOT", "N:Pulled too tight to shift. A mooring hitch, this KNOT."),
         r("TAKE STOVE CANDLE", "HAVECANDLE", "c0", "N:You have it already."),
-        r("TAKE STOVE CANDLE", "", "c0", "N:It is wrapped and waiting for somebody. ASK ORIN for it."),
+        r("TAKE STOVE CANDLE", "GAVECANDLE", "c0", "N:The shelf is bare now."),
+        r("TAKE STOVE CANDLE", "OUT_O", "c0", "N:It is not yours, and ORIN is not here to ask."),
+        r("TAKE STOVE CANDLE", "", "c0", "N:It is being kept for somebody. ASK ORIN about it."),
         r("TAKE YARD CANDLE", "", "c0", "N:No. Not from here."),
-        r("TAKE HALL REGISTER", "", "c0", "N:It weighs as much as the town. You came to add to it, not to carry it."),
+        r("TAKE HALL REGISTER", "", "c0", "N:It weighs as much as the town."),
         r("TAKE HALL SEAL", "", "c0", "N:You have no business with a whole stick of it."),
+        r("TAKE HALL KEY", "HAVEKEY", "c0", "N:You have it already."),
+        r("TAKE HALL KEY", "OUT_M !NOMINUTES", "c0", "N:It is in the cabinet door. LOOK at the MINUTES while you can."),
         r("TAKE SHORE BOAT", "", "c0", "N:It is the only thing here that would come back without you."),
-        r("TAKE - *", "", "c0", "N:That stays where it is."),
+        r("TAKE - *", "", "c0", "N:That is not yours to take."),
         r("TAKE - -", "", "c0", "N:TAKE what? Name it."),
         // ---- MAREN ----
-        r("ASK MAREN ILSA", "TRUENAME", "CONFESS +2", "M:ILSA VANE.|I was nineteen. I held the lamp while my father scraped her out. I have read that blank every day since.|WRITE it. I will not stop you."),
-        r("ASK MAREN ILSA", "", "alarm -1 c0", "M:Who said that NAME to you?|Nobody here has said it. Nobody here says it."),
-        r("ASK MAREN EDDA", "PARDON", "HAVEKEY +3", "M:She said that? EDDA said that?|Thirty years I have sat facing her belfry.|Take the KEY. The MINUTES are in the cabinet. Read what we wrote."),
-        r("ASK MAREN SEAL KNOT", "HAVESEAL", "HANDS +1", "M:My wax. Not my KNOT. I can hardly lace a boot.|Each year on this night I leave the drawer open and look out of the window. I do not ask EDDA. She does not say."),
-        r("ASK MAREN LOG MINUTES", "EIGHT NINE", "EARLY CONFESS", "M:Eight in one book, nine in the other.|He scraped the one line that could say which was true. I held the lamp."),
-        r("ASK MAREN PICTURE LIGHT", "LASTCART", "+1", "M:It is only a dot of paint.|I know whose lamp it was. Ask me when you have her NAME."),
-        r("ASK MAREN HOUR", "EARLY", "CONFESS +1", "M:An hour. Yes. The GATE was opened with the BELL still ringing.|He scraped her line so nobody would ask who rang it. I held the lamp."),
-        r("ASK MAREN SEAL", "HANDS", "+1", "M:I leave the drawer open. That is all I have ever done about it. It is not enough."),
-        r("ASK MAREN SEAL", "HAVESEAL t4", "HANDS +1", "M:You could have shouted about that wax, and you did not.|I leave the drawer open on this night. EDDA comes. We have never spoken of it."),
-        r("ASK MAREN SEAL", "HAVESEAL", "alarm", "M:That is Hall wax. It lives in my drawer, and my drawer lives in my desk.|How it came to be on a ROPE I could not tell you. Could not, or will not. Put down which you like."),
-        r("ASK MAREN SEAL", "", "c0", "M:The Hall's SEAL is green, and it stays in the drawer."),
-        r("ASK MAREN KNOT", "SAWKNOT", "", "M:I am a clerk. I know red tape and no other kind. Try the SHORE."),
-        r("ASK MAREN REGISTER NAME", "SCRAPE", "alarm", "M:There is no NAME there. That is what a blank is."),
-        r("ASK MAREN REGISTER", "SCRAPE", "+1", "M:Page four. A blot, my father said.|He had a very steady hand, for a man who made blots."),
-        r("ASK MAREN REGISTER", "", "+1", "M:Every soul in Venn, one line each. I have kept it nineteen years and he kept it before me.|Page four is the winter of the FLOOD."),
-        r("ASK MAREN NAME", "SCRAPE", "alarm", "M:You want me to tell you what is not written.|Bring me something that is."),
-        r("ASK MAREN BELL", "", "+1", "M:It rang last night with nobody in the BELFRY. I was at this window. I saw the ROPE hang still.|The county wants a NAME for it. So do I, if you care to know."),
-        r("ASK MAREN FLOOD", "", "SAYSSTOP", "M:The GATE was opened at nine. The BELL had stopped by then and the lower STREET was clear.|That is the record. ORIN will tell you otherwise. ORIN was six."),
-        r("ASK MAREN MINUTES", "NINE", "", "M:Then you have seen the word he wrote over. Hold it to the lamp. It is not a long word."),
-        r("ASK MAREN MINUTES", "t4", "HAVEKEY", "M:You ask like someone who means to read them and not to wave them.|Here is the KEY. I have to go and look at something in the next room."),
-        r("ASK MAREN MINUTES", "", "alarm", "M:The COUNCIL's MINUTES are in the cabinet. The cabinet is locked, and you are not the COUNCIL."),
+        r("ASK MAREN -", "@BELFRY R_ODD", "+1 c0", "M:That was no rule I know. I came up to see who was hurt."),
+        r("ASK MAREN -", "@SQUARE R_CALL", "+1 c0", "M:The COUNCIL's call. There is no COUNCIL. Who wants us?"),
+        r("ASK MAREN -", "@STOVE R_SOUP", "c0", "M:I heard supper, so I sat down. I am a creature of rules."),
+        r("ASK MAREN -", "@YARD R_FLOOD", "c0", "M:Where is the water? Tell me you saw water."),
+        r("ASK MAREN -", "!MET_M BEFORE", "+1 c0", "M:The county again. Have we met?|No. They send a new one every year."),
+        r("ASK MAREN -", "!MET_M", "+1 c0", "M:The county's clerk. I am MAREN Holt. I have a SIGN to paint and no NAME for it."),
+        r("ASK MAREN -", "", "c0", "M:Ask, then. I will answer what I can."),
+        r("ASK MAREN ILSA", "TRUENAME", "CONFESS +2", "M:ILSA VANE.|I held the lamp while my father scraped her out. WRITE it. I will not stop you."),
+        r("ASK MAREN ILSA", "", "alarm -1 c0", "M:Who said that NAME to you? Nobody here says it."),
+        r("ASK MAREN EDDA", "PARDON NOMINUTES", "NINE +3", "M:EDDA said that?|And I hid the MINUTES from you. They say nine. Nine is written over another word."),
+        r("ASK MAREN EDDA", "PARDON HAVEKEY", "+1", "M:EDDA said that? Thirty years I have sat facing her belfry."),
+        r("ASK MAREN EDDA", "PARDON", "HAVEKEY +3", "M:EDDA said that? Thirty years I have sat facing her belfry.|Take the KEY. Read the MINUTES."),
+        r("ASK MAREN EDDA", "PAIR", "+1", "M:She is standing right there. She used to bring me plums. You ask her."),
+        r("ASK MAREN EDDA", "", "", "M:Thirty years she has not set foot in the HALL. She used to bring me plums."),
+        r("ASK MAREN SEAL KNOT", "HAVESEAL SAWKNOT", "HANDS +1", "M:My wax. Not my KNOT.|I leave the drawer open one night a year. EDDA ties. We have never said so."),
+        r("ASK MAREN SEAL", "HANDS", "+1", "M:I leave the drawer open. That is all I have ever done about it."),
+        r("ASK MAREN SEAL", "HAVESEAL t4", "HANDS +1", "M:You could have shouted about that wax.|I leave my drawer open on this night. EDDA ties the KNOT. We never say so."),
+        r("ASK MAREN SEAL", "HAVESEAL", "HALLWAX alarm", "M:Green wax, from my drawer. How it came to be on a ROPE I will not say."),
+        r("ASK MAREN SEAL", "", "HALLWAX", "M:The HALL's SEAL is green. I keep the wax in my drawer."),
+        r("ASK MAREN KNOT", "", "", "M:I know red tape and no other kind."),
+        r("ASK MAREN ROPE", "", "", "M:I saw it hang still while the BELL was ringing."),
+        r("ASK MAREN SIGN", "", "", "M:I paint it myself, when there is a NAME to paint."),
+        r("ASK MAREN REGISTER NAME", "SCRAPE !TRUENAME", "alarm", "M:There is no NAME there. That is what a blank is."),
+        r("ASK MAREN REGISTER", "TRUENAME", "", "M:There is room on that line. I have kept the page flat."),
+        r("ASK MAREN REGISTER", "SCRAPE", "+1", "M:A blot, my father said. He had a steady hand, for a man who made blots."),
+        r("ASK MAREN REGISTER", "", "+1", "M:Every soul in Venn, one line each. Look for yourself."),
+        r("ASK MAREN NAME", "TRUENAME", "", "M:Say it to me, then. Say the whole of it."),
+        r("ASK MAREN NAME", "SCRAPE", "alarm", "M:You want me to tell you what is not written. Bring me something that is."),
+        r("ASK MAREN NAME", "", "", "M:The BELL rings for the lost. Nobody is missing. So I have no NAME."),
+        r("ASK MAREN BELL", "RANGHOME", "+1", "M:Three, and one. Our BELL has never said that. Only the other one."),
+        r("ASK MAREN BELL", "", "+1", "M:It rang last night with nobody up there. I saw the ROPE. It hung still."),
+        r("ASK MAREN FLOOD", "", "SAYSSTOP", "M:The BELL had stopped before the GATE was opened. That is the record.|ORIN says otherwise. ORIN was six."),
+        r("ASK MAREN MINUTES", "NOMINUTES", "", "M:There is a gap on that shelf. I put it there."),
+        r("ASK MAREN MINUTES", "NINE", "", "M:Then you saw the word he wrote over. Paper is thin, and the HALL has a good LIGHT."),
+        r("ASK MAREN MINUTES", "HAVEKEY", "", "M:You have the KEY. Do not make me watch."),
+        r("ASK MAREN MINUTES", "t4", "HAVEKEY", "M:You ask like someone who means to read them, not wave them.|Here is the KEY."),
+        r("ASK MAREN MINUTES", "", "alarm", "M:They are locked up, and you are not the COUNCIL."),
         r("ASK MAREN KEY", "HAVEKEY", "c0", "M:You have it. I did not see you take it."),
-        r("ASK MAREN KEY", "", "", "M:It stays on my belt. Give me a reason."),
-        r("ASK MAREN LOG", "EIGHT", "+1", "M:SABLE let you see it? Then she is braver than we were.|Put it beside the MINUTES."),
-        r("ASK MAREN PICTURE", "", "", "M:ORIN's last CART. He thinks a PICTURE is a witness."),
-        r("ASK MAREN LIGHT", "LAMP", "+1", "M:You saw it too.|I thought it was something wrong with me."),
+        r("ASK MAREN KEY", "", "", "M:It is mine to mind. Give me a reason."),
+        r("ASK MAREN LOG MINUTES", "EIGHT NINE", "EARLY CONFESS", "M:Eight in one book, nine in the other. An HOUR.|He scraped the one line that could say which. I held the lamp."),
+        r("ASK MAREN LOG", "EIGHT", "+1", "M:You have read it? Then put it beside the MINUTES."),
+        r("ASK MAREN LOG", "", "", "M:SABLE keeps that one."),
+        r("ASK MAREN HOUR", "EARLY", "CONFESS +1", "M:An HOUR early, yes, with the BELL still ringing.|He scraped her line so nobody would ask. I held the lamp."),
+        r("ASK MAREN HOUR", "", "", "M:Nine. It is written down. That is what writing is for."),
+        r("ASK MAREN LIGHT", "LAMP", "+1", "M:You saw it too. I thought it was something wrong with me."),
         r("ASK MAREN LIGHT", "", "", "M:There is no LIGHT in the TARN. There is a moon, and there are people who drink."),
-        r("ASK MAREN STONE", "INITIALS", "", "M:The parish paid for no such STONE. I would have the receipt.|I do go there. I do not know why I told you that."),
-        r("ASK MAREN COUNCIL", "", "", "M:Five men. Four are in the YARD. The fifth was my father, and he is beside them."),
-        r("ASK MAREN ORIN", "", "", "M:He says the HALL stole the town's memory. He says it loudly and pours himself another."),
-        r("ASK MAREN SABLE", "", "", "M:She has the GATE and the gate LOG. Her father had both before her. She comes down to the STOVE at nine."),
-        r("ASK MAREN EDDA", "", "", "M:She rows. She has not been inside the HALL for thirty years.|She used to bring me plums."),
+        r("ASK MAREN PICTURE", "", "", "M:ORIN thinks a PICTURE is a witness."),
+        r("ASK MAREN STONE", "", "", "M:There is no receipt for that STONE. I go and stand there. Why did I tell you that?"),
+        r("ASK MAREN COUNCIL", "", "", "M:Five men. My father was one. They are all in the YARD."),
+        r("ASK MAREN ORIN", "", "", "M:He says the HALL stole the town's memory. He says it loudly."),
+        r("ASK MAREN SABLE", "", "", "M:She has the GATE and the gate LOG. So did her father."),
         r("ASK MAREN TARN", "", "", "M:Forty feet at the middle. I have the survey."),
-        r("ASK MAREN -", "BEFORE", "+1 c0", "M:The county again. Have we met?|No. The ink is there. The REGISTER is here."),
-        r("ASK MAREN -", "", "+1 c0", "M:You are the county's clerk? MAREN Holt, registrar. The ink is there.|The BELL rang and I have no NAME to paint on the SIGN. Copy the REGISTER if it helps you."),
         // ---- ORIN ----
-        r("ASK ORIN ILSA", "TRUENAME", "GIRL +3", "O:ILSA.|ILSA. Yes. That was it.|Give me a moment. The smoke is bad tonight."),
-        r("ASK ORIN ILSA", "", "c0", "O:Say that again?|No. It went past. Like a word in a dream. Where did you hear it?"),
-        r("ASK ORIN PICTURE LIGHT", "LASTCART", "RINGER SAYSRANG", "O:You saw the dot. Nobody sees the dot.|Somebody was up there with a lamp when we left. Somebody was ringing us up the hill."),
-        r("ASK ORIN PICTURE", "LASTCART", "+1", "O:I am the boy at the tailboard. Look at the belfry behind us. Look at the window."),
-        r("ASK ORIN PICTURE", "", "+1", "O:My mother painted that. The last CART out. It is on the wall, go and LOOK. That is what it is for."),
-        r("ASK ORIN CART", "", "GIRL", "O:Nine o'clock, the last CART. There was a girl. She picked me up with one arm and put me on it.|Then she went back down. I have tried for thirty years to remember what my mother called her."),
-        r("ASK ORIN FLOOD", "", "SAYSRANG", "O:The water was already in the STREET when we left. And the BELL was still ringing. I heard it from the hill road.|MAREN's book says it had stopped. Ask who gains by that."),
-        r("ASK ORIN BELL", "", "SAYSRANG +1", "O:It rang last night as it does each year on the day. They tell you wind. Wind does not count to nine.|The night of the FLOOD it rang until the water reached it."),
-        r("ASK ORIN NAME", "", "GIRL", "O:There was a girl who rang. She put me on the CART. I had her NAME once, and I was six, and I lost it."),
-        r("ASK ORIN SEAL KNOT", "HAVESEAL SAWKNOT", "HANDS", "O:HALL wax on a BOAT KNOT. Well.|That is MAREN and EDDA in one fist. I never thought I would see that."),
-        r("ASK ORIN SEAL", "HAVESEAL", "", "O:HALL wax. So MAREN does climb those stairs. Or she lends it."),
-        r("ASK ORIN KNOT", "SAWKNOT", "", "O:That is a mooring hitch. Nobody on this hill ties that. Go and ask at the SHORE."),
+        r("ASK ORIN -", "@SQUARE R_CALL", "+1 c0", "O:Who calls a meeting at this hour? I left the soup on."),
+        r("ASK ORIN -", "@YARD R_FLOOD", "c0", "O:I was six the last time I ran up here. Do not do that for a joke."),
+        r("ASK ORIN -", "@SHORE", "+1 c0", "O:I do not come down here. I am only looking."),
+        r("ASK ORIN -", "@STOVE !MET_O BEFORE", "+1 c0", "O:Sit by the fire. You look like someone I told all this to before."),
+        r("ASK ORIN -", "@STOVE !MET_O", "+1 c0", "O:ORIN Pell. Sit by the fire. You are here about the BELL. Nobody else is."),
+        r("ASK ORIN -", "!MET_O", "+1 c0", "O:ORIN Pell. You are the clerk. You are here about the BELL."),
+        r("ASK ORIN -", "", "c0", "O:Go on. I have time and no customers."),
+        r("ASK ORIN ILSA", "TRUENAME", "GIRL +3", "O:ILSA. Yes. That was it. She put me on the last CART.|Give me a moment."),
+        r("ASK ORIN ILSA", "", "c0", "O:Say that again?|No. It went past, like a word in a dream."),
+        r("ASK ORIN PICTURE LIGHT", "LASTCART", "RINGER SAYSRANG", "O:You saw the dot. Nobody sees the dot.|That is a lamp. Somebody was still ringing when we left."),
+        r("ASK ORIN PICTURE", "LASTCART", "+1", "O:I am the boy on the tailboard. My mother wrote on the back. I do not show that."),
+        r("ASK ORIN PICTURE", "", "+1", "O:My mother painted the last CART out. Go and look. That is what it is for."),
+        r("ASK ORIN CART", "", "GIRL", "O:There was a girl. She lifted me onto the last CART, and then she went back down."),
+        r("ASK ORIN FLOOD", "", "SAYSRANG", "O:The water was in the STREET and the BELL was still ringing. I heard it on the hill.|MAREN's book says it had stopped."),
+        r("ASK ORIN BELL", "RANGHOME", "RINGER +1", "O:Three and one! That is how she rang us up the hill. I had forgotten."),
+        r("ASK ORIN BELL", "K_HOME", "RINGER +1", "O:Three and one. Yes. That is how she rang us up the hill."),
+        r("ASK ORIN BELL", "", "SAYSRANG +1", "O:The night of the FLOOD? Still ringing when the water came. MAREN says not."),
+        r("ASK ORIN NAME", "TRUENAME", "", "O:I have it now. I will not lose it twice."),
+        r("ASK ORIN NAME", "", "GIRL", "O:A girl rang. She put me on the last CART. I was six. I had her NAME, and lost it."),
+        r("ASK ORIN SEAL KNOT", "HAVESEAL SAWKNOT", "HANDS", "O:MAREN's wax on a BOAT KNOT? EDDA ties those.|The two of them, in one fist. Well."),
+        r("ASK ORIN SEAL", "", "HALLWAX", "O:Green wax is HALL wax. MAREN cuts it, nobody else."),
+        r("ASK ORIN KNOT", "SAWKNOT", "", "O:A mooring hitch? Nobody on this hill ties that. Try down at the SHORE."),
+        r("ASK ORIN KNOT", "", "", "O:Depends who tied it."),
         r("ASK ORIN CANDLE", "HAVECANDLE", "c0", "O:You have it. Mind who you give it to."),
-        r("ASK ORIN CANDLE", "GAVECANDLE", "c0", "O:She took it from you? From a stranger? Well."),
-        r("ASK ORIN CANDLE", "", "HAVECANDLE", "O:That one is EDDA's. She buys one a year and pays in fish. She has not come up for it tonight.|Take it down to her, would you?"),
-        r("ASK ORIN MAREN", "", "", "O:Her father held the pen. She holds the chair. I do not say she is a bad woman. I say she is a quiet one."),
-        r("ASK ORIN SABLE", "", "", "O:She comes for soup at nine, if the GATE lets her, and leaves her hut open. Ask her what her father did at eight. She will leave the soup."),
-        r("ASK ORIN EDDA", "", "", "O:She talks to the TARN more than to us. It answers her better. She buys one CANDLE a year."),
-        r("ASK ORIN REGISTER", "", "", "O:If you want to know what happened in Venn, read the REGISTER. If you want to know what else happened, read the gaps."),
-        r("ASK ORIN STONE", "", "", "O:The pale one? It came up overnight, the year after. No mason in the valley owned to it."),
-        r("ASK ORIN LIGHT", "LAMP", "RINGER +1", "O:In the water. At the hour. So it is not only me.|She is still up there. Down there. Ringing us home."),
-        r("ASK ORIN LIGHT", "", "", "O:Stand on the SHORE when the hour strikes and do not blink. That is all I will say, and I will deny it."),
-        r("ASK ORIN GATE", "", "", "O:SABLE's. Her father opened it. On whose word is the question."),
-        r("ASK ORIN HOUR", "EARLY", "+1", "O:An hour. I was on that road for that hour.|They drowned the STREET with us still in it and wrote down that we were safe."),
-        r("ASK ORIN HOUR", "", "", "O:Nine, when we left. My mother wrote it on the PICTURE so that nobody could tell her different."),
-        r("ASK ORIN COUNCIL", "", "", "O:Five men who were sorry for the rest of their lives and never said what about."),
-        r("ASK ORIN -", "BEFORE", "+1 c0", "O:Sit by the fire. You have a look of someone I told all this to before."),
-        r("ASK ORIN -", "", "+1 c0", "O:Sit by the fire. You look like somebody the road argued with. ORIN Pell. Soup?|You are here about the BELL. Everyone should be. Nobody is."),
+        r("ASK ORIN CANDLE", "GAVECANDLE", "c0", "O:She took it from a stranger? Well."),
+        r("ASK ORIN CANDLE", "OUT_O", "c0", "O:It is on my shelf, and I am not. Ask me when I am home."),
+        r("ASK ORIN CANDLE", "", "HAVECANDLE", "O:That one is EDDA's. She buys one a year. Take it to her, would you?"),
+        r("ASK ORIN MAREN", "", "", "O:Her father held the pen. She holds the chair. Not a bad woman. A quiet one."),
+        r("ASK ORIN SABLE", "OUT_S", "K_SOUP", "O:She is off her hill just now, so her hut is empty.|She comes for soup at nine, or when supper is rung: two and two."),
+        r("ASK ORIN SABLE", "<12", "K_SOUP", "O:She comes for soup at nine and leaves her hut open.|Or ring supper, two and two, and she comes at once."),
+        r("ASK ORIN SABLE", "", "K_SOUP", "O:She has had her soup. Ring supper, two and two, and she would come down again."),
+        r("ASK ORIN EDDA", "", "", "O:She talks to the TARN more than to us. She buys one CANDLE a year."),
+        r("ASK ORIN REGISTER", "", "", "O:The REGISTER says what happened. The gaps in it say the rest."),
+        r("ASK ORIN STONE", "", "", "O:The pale one? It came up overnight, the year after. No mason owned to it."),
+        r("ASK ORIN LIGHT", "LAMP", "RINGER +1", "O:So it is not only me. She is still down there, ringing us home."),
+        r("ASK ORIN LIGHT", "@SHORE", "", "O:That is what I came down to see."),
+        r("ASK ORIN LIGHT", "<48", "", "O:Be on the SHORE when the hour strikes. That is all, and I will deny it."),
+        r("ASK ORIN LIGHT", "", "", "O:Go down to the SHORE now. Now, while it rings."),
+        r("ASK ORIN GATE", "", "", "O:SABLE's father opened it. On whose word is the question."),
+        r("ASK ORIN HOUR", "EARLY", "+1", "O:An HOUR. I was on that road for that HOUR."),
+        r("ASK ORIN HOUR", "", "", "O:Nine, when we left. My mother wrote it on the PICTURE, to be sure of it."),
+        r("ASK ORIN COUNCIL", "", "", "O:Five men who were sorry all their lives and never said what about."),
         // ---- SABLE ----
-        r("ASK SABLE ILSA", "TRUENAME", "ORDERED +2", "S:Then that is who he meant.|At the end my father kept saying, she had not stopped. She had not stopped. We thought he meant my mother."),
-        r("ASK SABLE ILSA", "", "c0", "S:I do not know that name. I feel as if I ought to."),
-        r("ASK SABLE LOG MINUTES", "EIGHT NINE", "EARLY ORDERED", "S:So they wrote nine.|Every year he asked them to write the true HOUR. Every year, until he died of asking.|If the HALL ever writes it down, I will draw the TARN down and let people see."),
-        r("ASK SABLE HOUR", "EARLY", "ORDERED +2", "S:You worked it out. Then put it in ink.|If the HALL writes the true HOUR I will draw the TARN down to the stones. I swear it on his LOG."),
-        r("ASK SABLE HOUR", "EIGHT", "ORDERED +1", "S:Eight. By order of the COUNCIL. They told him the STREET was clear, and he could hear that it was not."),
-        r("ASK SABLE LOG", "EIGHT", "ORDERED +1", "S:You read it. BELL STILL RINGING. He wrote that so somebody would ask.|You are the first."),
-        r("ASK SABLE LOG", "t3", "EIGHT +1", "S:Go on, then. Read the line for that night. I never knew what to do with it.|GATE OPENED, EIGHT O'CLOCK, BY ORDER. BELL STILL RINGING."),
-        r("ASK SABLE LOG", "", "", "S:The gate LOG is for keepers. I do not know you yet."),
+        r("ASK SABLE -", "@STOVE R_SOUP", "+1 c0", "S:Two and two, and no bowls out. Was that you?"),
+        r("ASK SABLE -", "@STOVE", "+1 c0", "S:Soup first. Then questions."),
+        r("ASK SABLE -", "@HALL", "+1 c0", "S:I came to see it written down."),
+        r("ASK SABLE -", "@SLUICE !MET_S", "+1 c0", "S:Mind the step. SABLE Rook. I keep the GATE, and the LOG, and mostly quiet."),
+        r("ASK SABLE -", "", "c0", "S:Yes?"),
+        r("ASK SABLE ILSA", "TRUENAME", "NOTSTOP +2", "S:Then that is who he meant.|At the end my father kept saying, she had not stopped. She had not stopped."),
+        r("ASK SABLE ILSA", "", "c0", "S:I do not know that NAME. I feel as if I ought to."),
+        r("ASK SABLE LOG MINUTES", "EIGHT NINE", "EARLY ORDERED", "S:So they wrote nine. They ordered it for eight. An HOUR.|If the HALL ever writes that down, I will draw the TARN to the stones."),
+        r("ASK SABLE HOUR", "EARLY", "ORDERED +2", "S:Eight, by order, and you worked it out.|If the HALL writes it down I will draw the TARN to the stones. I swear it on his LOG."),
+        r("ASK SABLE HOUR", "EIGHT", "ORDERED +1", "S:Eight, by order. They said the STREET was clear. He could hear it was not."),
+        r("ASK SABLE HOUR", "", "", "S:The GATE keeps one time. The HALL keeps another."),
+        r("ASK SABLE LOG", "EIGHT", "ORDERED +1", "S:You read it. Eight, by order, BELL still ringing. You are the first to ask."),
+        r("ASK SABLE LOG", "t5 @SLUICE", "EIGHT +1", "S:Go on, then. Read it.|GATE OPENED EIGHT O'CLOCK, BY ORDER. BELL STILL RINGING."),
+        r("ASK SABLE LOG", "@!SLUICE", "", "S:It is on my sill, and I am not. I would not know who read it."),
+        r("ASK SABLE LOG", "", "", "S:The LOG is for keepers. I do not know you yet."),
         r("ASK SABLE GATE", "", "+1", "S:Nine tons, and it does what it is told. So did my father."),
-        r("ASK SABLE FLOOD", "", "+1", "S:The dam was going. Open the GATE and lose the lower STREET, or keep it shut and lose the valley. I would have opened it too.|But I would have waited for the BELL to stop."),
-        r("ASK SABLE BELL", "", "+1", "S:On this night the water hums in the GATE. Then I hear it. From below, not above.|Be on the SHORE when the clock strikes. Watch the reflection, not the town."),
-        r("ASK SABLE LIGHT", "LAMP", "+1", "S:So it was lit. My father used to go down and look. He came back wet to the knee."),
-        r("ASK SABLE LIGHT", "", "", "S:Ask that on the SHORE, at the HOUR."),
-        r("ASK SABLE KNOT", "SAWKNOT", "", "S:That is a BOAT KNOT. I work in chain. EDDA, on the SHORE, she works in rope."),
-        r("ASK SABLE SEAL", "HAVESEAL", "", "S:HALL green. I get a letter with that on it every spring. It always says no."),
-        r("ASK SABLE MINUTES", "", "", "S:The COUNCIL's book? I have asked to see it. MAREN says the cabinet sticks."),
-        r("ASK SABLE COUNCIL", "", "+1", "S:They sent a boy up with the order. Eight o'clock, in writing. Then they asked for the paper back."),
-        r("ASK SABLE PICTURE", "", "", "S:The CART? I eat my soup under it. Nine o'clock, it says. I do the sum every night and I do not like the answer."),
+        r("ASK SABLE FLOOD", "", "+1", "S:Open the GATE and lose the lower STREET, or lose the valley. I would have opened it too. But not while the BELL rang."),
+        r("ASK SABLE BELL", "RANGHOME", "+1", "S:That one I know. It comes up through the GATE, this night, every year."),
+        r("ASK SABLE BELL", "CRIED", "", "S:You rang the flood. I had both hands on the wheel. Do not do that again."),
+        r("ASK SABLE BELL", "", "K_FLOOD +1", "S:Ring on and on and they all run to the YARD. They scraped that rule off."),
+        r("ASK SABLE LIGHT", "LAMP", "+1", "S:So it was lit. My father went down to look. He came back wet to the knee."),
+        r("ASK SABLE LIGHT", "<48", "", "S:Be on the SHORE when the hour strikes. Watch the water, not the town."),
+        r("ASK SABLE LIGHT", "", "", "S:It is striking now. Go down to the SHORE."),
+        r("ASK SABLE KNOT", "", "", "S:I work in chain. EDDA works in rope."),
+        r("ASK SABLE SEAL", "", "HALLWAX", "S:Green wax? MAREN sends me a letter with that on it every spring. It says no."),
+        r("ASK SABLE MINUTES", "NINE", "", "S:Nine, is it? Put that beside my LOG."),
+        r("ASK SABLE MINUTES", "", "", "S:I have asked to see them. MAREN says the cabinet sticks."),
+        r("ASK SABLE COUNCIL", "", "+1", "S:They sent a boy up with the order. Then they asked for the paper back."),
+        r("ASK SABLE PICTURE", "", "", "S:Nine o'clock, it says. I eat my soup, do the sum, and do not like the answer."),
         r("ASK SABLE STONE", "", "", "S:My father used to scrub it. He would not say why."),
+        r("ASK SABLE NAME", "TRUENAME", "", "S:Then put it in ink."),
         r("ASK SABLE NAME", "", "", "S:Nobody told him one. I think that was the worst of it."),
         r("ASK SABLE MAREN", "", "", "S:Writes a good letter. They all say no."),
         r("ASK SABLE ORIN", "", "", "S:Good soup. Loud."),
         r("ASK SABLE EDDA", "", "", "S:She and I nod. It is a good nod. I would not waste it on a question."),
         r("ASK SABLE TARN", "", "", "S:It could be lower. It has only ever needed somebody to ask."),
-        r("ASK SABLE -", "", "+1 c0", "S:Mind the step. Below it there is forty feet of the same step.|SABLE Rook. I keep the GATE, and the LOG, and mostly quiet."),
         // ---- EDDA ----
-        r("ASK EDDA ILSA", "TRUENAME", "+1", "E:My sister. She could tie that hitch with one hand and ring with the other.|She rang so they could find the road in the dark."),
-        r("ASK EDDA ILSA", "", "TRUENAME c1", "E:Say that again. Say it again, clerk.|ILSA. ILSA VANE. I have not heard it in another mouth since I was forty."),
-        r("ASK EDDA SEAL KNOT", "HAVESEAL SAWKNOT", "HANDS +2", "E:The wax is MAREN's. The KNOT is mine. I seal the ROPE so that one night a year nobody rings but her.|MAREN leaves the drawer open. We have never spoken of it. It is a long conversation."),
-        r("ASK EDDA NAME STONE", "INITIALS", "TRUENAME +2", "E:Two letters. They stopped me before I could cut the rest.|I L S A. V A N E. ILSA. There. Now it is in your hand."),
-        r("ASK EDDA STONE", "INITIALS", "TRUENAME +2", "E:You got down in the moss to read it? Then you can have the rest.|ILSA VANE. My sister. She rang so they could find the road, and they opened the GATE on her."),
-        r("ASK EDDA STONE", "", "", "E:There is a STONE in the YARD. Go and read it on your knees. Then ask me."),
-        r("ASK EDDA LIGHT", "LAMP", "TRUENAME +2", "E:You saw her lamp.|Then you are the first from up there who ever looked. ILSA VANE. My sister. Put that in your book."),
-        r("ASK EDDA LIGHT", "", "+1", "E:Stay until the HOUR strikes. The water shows the town as it is. Then, for a little, it shows it as it was."),
-        r("ASK EDDA NAME", "t5", "TRUENAME", "E:You have been kind, and you have been slow, and I have liked both.|ILSA VANE. My sister. Write it carefully."),
-        r("ASK EDDA NAME", "", "", "E:You want me to say it so you can write it down.|The last man who had it in writing took a knife to it. Show me you can look at a thing first."),
-        r("ASK EDDA KNOT", "SAWKNOT", "+1", "E:My father's hitch. He had two girls, and both of us could tie it blind.|Yes. Two."),
-        r("ASK EDDA SEAL", "HANDS", "PARDON", "E:She was nineteen. She held the lamp for him. I have never hated MAREN.|I have never told her so, either."),
-        r("ASK EDDA SEAL", "HAVESEAL", "", "E:So you pulled it off. Well. It did its work.|Look at what it was holding."),
-        r("ASK EDDA MAREN", "HANDS", "PARDON +1", "E:She was nineteen. She held the lamp for him. I have never hated MAREN.|I have never told her so, either. You could."),
+        r("ASK EDDA -", "@BELFRY R_HOME !TRUENAME", "SISTER +1 c0", "E:Three, and one. That was ours, my sister's and mine.|Who taught it to you? Who are you ringing for?"),
+        r("ASK EDDA -", "@SQUARE R_CALL", "+1 c0", "E:I do not come to meetings. I came because the BELL asked."),
+        r("ASK EDDA -", "@YARD R_FLOOD", "c0", "E:I do not run from water. I came to see who did."),
+        r("ASK EDDA -", "@YARD LITSTONE", "c0", "E:There. That is lit."),
+        r("ASK EDDA -", "@YARD", "+1 c0", "E:I come up once a year. My knees know the way."),
+        r("ASK EDDA -", "!MET_E BEFORE", "+1 c0", "E:You again.|No. I have not met you. Why did I say again?"),
+        r("ASK EDDA -", "!MET_E", "+1 c0", "E:EDDA. No crossings tonight. Not on this night."),
+        r("ASK EDDA -", "TRUENAME", "c0", "E:You have her NAME. Mind how you carry it."),
+        r("ASK EDDA -", "", "c0", "E:Well?"),
+        r("ASK EDDA ILSA", "TRUENAME", "SISTER +1", "E:My sister. She could tie that hitch with one hand and ring with the other."),
+        r("ASK EDDA ILSA", "", "TRUENAME SISTER", "E:Say that again. Say it again, clerk.|ILSA. ILSA VANE. My sister. Thirty years since I heard it in another mouth."),
+        r("ASK EDDA NAME", "TRUENAME", "c0", "E:You have it. ILSA VANE. WRITE it carefully."),
+        r("ASK EDDA NAME", "RANGHOME INITIALS", "TRUENAME SISTER +2", "E:You rang it back to her, and you have read her STONE.|ILSA VANE. My sister. WRITE it carefully."),
+        r("ASK EDDA NAME", "RANGHOME RINGER", "TRUENAME SISTER +2", "E:You rang it back to her, and you know that somebody stayed to ring.|ILSA VANE. My sister. WRITE it carefully."),
+        r("ASK EDDA NAME", "THELINE", "TRUENAME SISTER +2", "E:I V, you say, and a gap in the REGISTER that fits. You knelt for that.|ILSA VANE. My sister."),
+        r("ASK EDDA NAME", "HANDS", "TRUENAME SISTER", "E:My KNOT and MAREN's wax, you say. And you have not shouted it.|ILSA VANE. My sister."),
+        r("ASK EDDA NAME", "EIGHT", "", "E:What did you read up the hill, clerk? Tell me about the HOUR first."),
+        r("ASK EDDA NAME", "RANGHOME", "", "E:You rang it well. But who did you ring it for?|There is a STONE in the YARD. Read it on your knees, and then ask me."),
+        r("ASK EDDA NAME", "LAMP !SPENT", "K_HOME", "E:You saw the LIGHT. Seeing is not knowing.|RING it back to her from the BELFRY. Three, and one. Then ask me."),
+        r("ASK EDDA NAME", "", "", "E:The last man to have it took a knife to it. Show me you can work a thing out."),
+        r("ASK EDDA STONE", "TRUENAME", "", "E:I L S A. I had the chisel for all of it. They stopped me at two."),
+        r("ASK EDDA STONE", "THELINE", "TRUENAME SISTER +2", "E:You found the line it belongs to. Then you can have the rest.|ILSA VANE. My sister."),
+        r("ASK EDDA STONE", "INITIALS", "", "E:Two letters. They stopped me before the rest. Where else is there a gap?"),
+        r("ASK EDDA STONE", "", "", "E:There is a STONE in the YARD. Go and read it on your knees."),
+        r("ASK EDDA LIGHT", "LAMP SPENT", "SISTER K_HOME +2", "E:You saw her lamp. My sister's.|She rings three, and one. Three, and one. I only listen."),
+        r("ASK EDDA LIGHT", "LAMP", "SISTER K_HOME +2", "E:You saw her lamp. My sister's.|She rings three, and one, and nobody rings it back. You have a BELL. RING it."),
+        r("ASK EDDA LIGHT", "<48 @SHORE", "+1", "E:Stay here until the HOUR strikes. The water shows the town as it was."),
+        r("ASK EDDA LIGHT", "<48", "+1", "E:Be on the SHORE when the HOUR strikes. The water shows the town as it was."),
+        r("ASK EDDA LIGHT", "", "", "E:It is striking. Be on the SHORE."),
+        r("ASK EDDA SEAL KNOT", "HAVESEAL SAWKNOT !HANDS", "", "E:Whose wax? Whose KNOT? Tell me when you have worked it out."),
+        r("ASK EDDA KNOT", "HANDS", "SISTER +1", "E:My father's hitch. He taught my sister and me. We could both tie it blind."),
+        r("ASK EDDA KNOT", "", "", "E:A KNOT is a KNOT until you look at it."),
+        r("ASK EDDA SEAL", "HANDS", "PARDON", "E:MAREN was nineteen. She held the lamp for him. I have never hated her.|I have never told her so, either."),
+        r("ASK EDDA SEAL", "HAVESEAL", "", "E:So you pulled it off. Well. Look at what it was holding."),
+        r("ASK EDDA SEAL", "", "", "E:Ask whose drawer it comes out of."),
+        r("ASK EDDA MAREN", "HANDS PAIR", "PARDON +1", "E:There she stands. I never hated MAREN. You tell her. It is too far across."),
+        r("ASK EDDA MAREN", "HANDS", "PARDON +1", "E:MAREN was nineteen. She held the lamp for him. I have never hated her.|I have never told her so. You could."),
+        r("ASK EDDA MAREN", "PAIR", "", "E:Not with her standing there."),
         r("ASK EDDA MAREN", "", "", "E:I used to bring her plums. Ask me something else."),
-        r("ASK EDDA BELL", "", "TWOBELLS +1", "E:Which one? The one up there is a good BELL. They bought it the spring after.|Ours is still hung where it was."),
-        r("ASK EDDA TARN", "", "+1", "E:Forty feet. On a still night you can see roofs. On this night, when the HOUR strikes, you can see the LIGHT."),
-        r("ASK EDDA STREET", "", "+1", "E:Baker, smith, chandler, us. Then the belfry. I could walk it now. I do, some nights."),
-        r("ASK EDDA FLOOD", "", "+1", "E:They said the GATE would wait for the BELL. So as long as it rang, everyone below was safe. You see?|So she did not stop."),
+        r("ASK EDDA BELL", "RANGHOME", "SISTER +2", "E:That was you ringing. Thirty years, and nobody has rung that back to her. My sister and I made it up in the BOAT."),
+        r("ASK EDDA BELL", "", "TWOBELLS +1", "E:Which one? The one in the BELFRY came after. Ours still hangs where it was."),
+        r("ASK EDDA TARN", "", "+1", "E:On a still night you can see roofs. When the HOUR strikes, more than roofs."),
+        r("ASK EDDA STREET", "", "+1", "E:Baker, smith, chandler, us. Then the old belfry. Some nights I walk it."),
+        r("ASK EDDA FLOOD", "", "+1", "E:They said the GATE would wait for the BELL. While it rang, everyone was safe."),
+        r("ASK EDDA BOAT", "SISTER", "", "E:My sister's and mine. I still sit on my own side."),
         r("ASK EDDA BOAT", "", "", "E:She floats. That is her whole character."),
-        r("ASK EDDA CANDLE", "GAVECANDLE", "c0", "E:I will take it up to the YARD before ten. She liked a white one."),
+        r("ASK EDDA CANDLE", "LITSTONE", "c0", "E:It is lit. She will know."),
+        r("ASK EDDA CANDLE", "GAVECANDLE", "c0", "E:I will take it up to the YARD tonight."),
         r("ASK EDDA CANDLE", "HAVECANDLE", "c0", "E:Is that from ORIN? I would be glad of it, if you mean to GIVE it."),
-        r("ASK EDDA CANDLE", "", "", "E:ORIN keeps one for me. My knees did not want the hill tonight."),
-        r("ASK EDDA ORIN", "", "", "E:She put him on the CART. He was six. He does not know what it is he remembers."),
-        r("ASK EDDA SABLE", "", "", "E:Her father came down here every year and stood in the water. He never said a word. I let him."),
-        r("ASK EDDA GATE", "", "", "E:It opened while she was ringing. That is all I know about the GATE."),
-        r("ASK EDDA HOUR", "EARLY", "+2", "E:An HOUR. They could have waited an HOUR.|No. I always knew. It is different in someone else's voice."),
-        r("ASK EDDA -", "BEFORE", "+1 c0", "E:You again.|No. I have not met you. Why did I say again?"),
-        r("ASK EDDA -", "", "+1 c0", "E:No crossings tonight. Not on this night.|EDDA. If you have come about the BELL you have come down the right road. Few do."),
+        r("ASK EDDA CANDLE", "", "", "E:ORIN keeps one for me. I have not been up for it."),
+        r("ASK EDDA ORIN", "", "", "E:He was six. He does not know what it is he remembers."),
+        r("ASK EDDA SABLE", "", "", "E:Her father came down to the TARN every year and stood in it. I let him."),
+        r("ASK EDDA GATE", "EIGHT !TRUENAME", "TRUENAME SISTER", "E:Eight? They told me nine. Thirty years they told me nine.|ILSA VANE. My sister. She was still up there."),
+        r("ASK EDDA GATE", "", "", "E:It opened while the BELL was ringing. That is all I know about the GATE."),
+        r("ASK EDDA LOG", "EIGHT !TRUENAME", "TRUENAME SISTER", "E:Eight? They told me nine. Thirty years they told me nine.|ILSA VANE. My sister. She was still up there."),
+        r("ASK EDDA LOG", "", "", "E:SABLE's business. Nobody ever told me what it says."),
+        r("ASK EDDA HOUR", "EIGHT !TRUENAME", "TRUENAME SISTER", "E:Eight? They told me nine. Thirty years they told me nine.|ILSA VANE. My sister. She was still up there."),
+        r("ASK EDDA HOUR", "EARLY", "+2", "E:They could have waited an HOUR. I always knew. Hearing it is different."),
+        r("ASK EDDA HOUR", "", "", "E:Do not ask a clock. Ask a BELL."),
         // ---- SHOW ----
-        r("SHOW MAREN SEAL", "HAVESEAL", "SHOWNSEAL alarm", "M:Where did you find that? No. I know where.|ORIN will say I put it there. I did not. But it is mine, and I will say that much."),
-        r("SHOW ORIN SEAL", "HAVESEAL", "SHOWNSEAL", "O:HALL wax! I knew it. MAREN has been up there!|Hm. And yet that is not her KNOT, is it? She would need a form."),
-        r("SHOW SABLE SEAL", "HAVESEAL", "", "S:Green. A letter with no letter. Ask who ties things down for a living."),
-        r("SHOW EDDA SEAL", "HAVESEAL", "HANDS +1", "E:That is MAREN's wax on my KNOT. I tie it. She lends it. We do not discuss it.|Keep it. She has been sealed up long enough."),
-        r("SHOW EDDA CANDLE", "HAVECANDLE", "c0", "E:A white one. Are you going to GIVE it to me or only hold it?"),
+        r("SHOW MAREN SEAL", "HAVESEAL", "HALLWAX alarm", "M:Where did you find that? No. I know where.|It is my wax. I will say that much."),
+        r("SHOW ORIN SEAL", "HAVESEAL", "HALLWAX", "O:HALL wax! I knew it. MAREN has been up there."),
+        r("SHOW SABLE SEAL", "HAVESEAL", "HALLWAX", "S:Green. MAREN's. A letter with no letter."),
+        r("SHOW EDDA SEAL", "HAVESEAL", "", "E:So you pulled it off. Look at what it was holding."),
+        r("SHOW EDDA CANDLE", "HAVECANDLE", "c0", "E:A white one. Are you going to GIVE it to me, or only hold it?"),
         r("SHOW MAREN KEY", "HAVEKEY", "c0", "M:Put that away before I notice it."),
         r("SHOW - NAME", "TRUENAME", "c0", "N:You say it aloud. ILSA. ASK about her, and watch what it does to a face."),
+        r("SHOW - CANDLE", "HAVECANDLE", "c0", "N:They look at the paper round it. This one is EDDA's."),
+        r("SHOW - KEY", "HAVEKEY", "c0", "N:They know whose KEY it is. They look away."),
         r("SHOW - *", "", "c0", "N:You are not carrying that."),
         // ---- GIVE ----
-        r("GIVE EDDA CANDLE", "HAVECANDLE", "GAVECANDLE +4 given", "E:For her? From you?|She liked a white one. I will take it up to the YARD. Ask me what you came to ask me."),
+        r("GIVE EDDA CANDLE", "HAVECANDLE", "GAVECANDLE SISTER +3 given", "E:For my sister? From you?|She liked a white one. I will see to it."),
         r("GIVE - CANDLE", "HAVECANDLE", "c0", "N:They look at the paper round it. This one is for EDDA."),
-        r("GIVE MAREN SEAL", "HAVESEAL", "HANDS +3 given", "M:You are giving it back?|You could have nailed it to the SIGN. Thank you.|I leave the drawer open on this night. EDDA does the rest. There. That is the secret of the HALL."),
-        r("GIVE EDDA SEAL", "HAVESEAL", "HANDS +1", "E:No. You keep it. Show MAREN that somebody noticed. Give it to her, if you are gentle."),
-        r("GIVE - SEAL", "HAVESEAL", "c0", "N:They do not want it. It belongs to the HALL."),
+        r("GIVE MAREN SEAL", "HAVESEAL", "HANDS +3 given", "M:You could have nailed it to the SIGN. Thank you.|I leave the drawer open on this night. EDDA ties the KNOT. Keep that too."),
+        r("GIVE EDDA SEAL", "HAVESEAL", "HALLWAX", "E:No. It is MAREN's wax. Give it back to her, if you are gentle."),
+        r("GIVE - SEAL", "HAVESEAL", "HALLWAX c0", "N:They do not want it. It is MAREN's wax."),
         r("GIVE MAREN KEY", "HAVEKEY", "c0 +1", "M:Keep it until you have written what you came to write."),
-        r("GIVE - *", "", "c0", "N:That is not yours to give."),
+        r("GIVE - KEY", "HAVEKEY", "c0", "N:That is MAREN's, and she gave it to you."),
+        r("GIVE - NAME", "TRUENAME", "c0", "N:A NAME goes in the REGISTER. Or ASK about ILSA."),
+        r("GIVE - *", "", "c0", "N:You are not carrying that."),
         // ---- THINK ----
-        r("THINK - SEAL KNOT", "SAWKNOT", "HANDS c0", "N:HALL wax over a BOAT KNOT. Two people who do not speak did this together.|MAREN lends the wax. EDDA ties the hitch."),
-        r("THINK - LOG MINUTES", "EIGHT NINE", "EARLY c0", "N:Eight in the gate LOG. Nine in the MINUTES, written over something.|The GATE opened an HOUR early, while the BELL still rang."),
-        r("THINK - LOG PICTURE", "EIGHT LASTCART", "EARLY RINGER c0", "N:The GATE opened at eight. The last CART left at nine.|For one HOUR they were climbing out of a rising flood, in the dark, by the sound of a BELL."),
-        r("THINK - PICTURE LIGHT", "LASTCART", "RINGER c0", "N:The last CART had gone and the belfry lamp was still lit.|Somebody stayed to ring. The REGISTER says nobody was lost."),
-        r("THINK - STONE REGISTER", "INITIALS SCRAPE", "THELINE c0", "N:I V. The register goes by surname. VALE, then a scraped line, then VARLEY.|The line and the STONE are the same person. EDDA would know the STONE."),
-        r("THINK - STONE NAME", "INITIALS SCRAPE", "THELINE c0", "N:I V, between VALE and VARLEY. A NAME was cut here and a NAME was scraped there. They are one NAME."),
-        r("THINK - BELL LIGHT", "LAMP TWOBELLS", "RINGER c0", "N:The BELL above is the second one. The first is still hung under the TARN, with a lamp beside it.|It was not wind last night. It was the bell below."),
-        r("THINK - REGISTER MINUTES", "SCRAPE NINE", "c0", "N:The same steady hand scraped the one and wrote over the other. The registrar before MAREN was her father."),
+        r("THINK - SEAL KNOT", "SAWWAX HALLWAX BOATKNOT", "HANDS c0", "N:MAREN's wax over EDDA's KNOT. MAREN lends, EDDA ties, and neither says so."),
+        r("THINK - SEAL KNOT", "", "c0", "N:Somebody's wax over somebody's KNOT. Whose? Find out where each one comes from."),
+        r("THINK - LOG MINUTES", "EIGHT NINE", "EARLY c0", "N:Eight in the LOG. Nine in the MINUTES, over another word. The GATE opened an HOUR early."),
+        r("THINK - LOG PICTURE", "EIGHT LASTCART", "EARLY RINGER c0", "N:GATE open at eight, BELL still ringing. Last CART out at nine. For an HOUR they climbed from the water, and somebody stayed to ring."),
+        r("THINK - PICTURE LIGHT", "LASTCART", "RINGER c0", "N:The last CART had gone, and the belfry lamp was still lit. Somebody stayed to ring."),
+        r("THINK - STONE REGISTER", "INITIALS SCRAPE", "THELINE c0", "N:VALE, a scraped line, VARLEY. I V would fit between them. It is one person."),
+        r("THINK - STONE NAME", "INITIALS SCRAPE", "THELINE c0", "N:VALE, a scraped line, VARLEY. I V would fit between them. It is one person."),
+        r("THINK - BELL LIGHT", "LAMP TWOBELLS", "RINGER c0", "N:There is another BELL, and a lamp burning beside it under the water. Somebody stayed to ring."),
+        r("THINK - REGISTER MINUTES", "SCRAPE NINE", "c0", "N:One line scraped, one word written over. The same careful hand."),
         r("THINK - * *", "", "c0", "N:You lay the two side by side. They have nothing to say to each other yet."),
         r("THINK - * -", "", "c0", "N:One thing alone is only a thing. THINK of two."),
-        // ---- ACCUSE, STOP, RING, WAIT, PRAY ----
-        r("ACCUSE MAREN", "", "ACCUSED scorn", "M:I see. You have been to the STOVE.|Put it in writing, then, and put your own NAME under it."),
-        r("ACCUSE ORIN", "", "ACCUSED scorn", "O:Me? I was six years old. Finish your soup somewhere else."),
-        r("ACCUSE SABLE", "", "ACCUSED scorn", "S:My father turned the wheel. Everybody up here has already thought it. You are only the first to say it to me."),
-        r("ACCUSE EDDA", "", "ACCUSED scorn", "E:Of what? Of tying a KNOT?|Go up the hill, clerk. Your sort keep the books up there."),
+        // ---- ACCUSE, STOP, PRAY, HELP ----
+        r("ACCUSE MAREN", "", "ACCUSED scorn", "M:I see. Put it in writing, then, and put your own NAME under it."),
+        r("ACCUSE ORIN", "", "ACCUSED scorn", "O:Me? I was six years old. I have nothing more to say to you."),
+        r("ACCUSE SABLE", "", "ACCUSED scorn", "S:My father turned the wheel. Everybody has thought it. You are the first to say it."),
+        r("ACCUSE EDDA", "", "ACCUSED scorn", "E:Of what? Of tying a KNOT? Your sort keep the books, clerk."),
         r("STOP MAREN", "t2", "hold c0", "M:Very well. I will stay where I am until you have finished."),
-        r("STOP ORIN", "", "hold c0", "O:Where would I go? I live here."),
-        r("STOP SABLE", "t2", "hold c0", "S:The GATE will keep. I will wait."),
+        r("STOP ORIN", "", "hold c0", "O:Where would I go? I will stay put."),
+        r("STOP SABLE", "t2", "hold c0", "S:I can wait."),
         r("STOP EDDA", "t2", "hold c0", "E:I have waited thirty years. I can wait for a clerk."),
-        r("STOP MAREN", "", "c0", "M:I do not take orders in my own HALL."),
+        r("STOP MAREN", "", "c0", "M:I do not take orders from the county."),
         r("STOP SABLE", "", "c0", "S:The GATE does not wait, so I do not."),
         r("STOP EDDA", "", "c0", "E:The TARN does not stop, and neither do I."),
-        r("RING BELFRY", "RUNG", "c0", "N:Once was enough. They are still looking at the tower."),
-        r("RING BELFRY", "", "RUNG ring", "N:You pull. The whole tower leans into it.|Doors open all over the hill. You will find everyone in the SQUARE for a while, and none of them pleased."),
-        r("RING", "", "c0", "N:There is no ROPE here. The BELL is in the BELFRY."),
-        r("PRAY YARD", "", "", "N:You stand a while. It is the first quiet you have had since the county road."),
+        r("PRAY YARD", "", "", "N:You stand a while. It is the quietest place in Venn."),
         r("PRAY SHORE", "", "", "N:You put a hand in the TARN. It is so cold that it feels like being held."),
         r("PRAY", "", "c0", "N:This is not the place for that."),
-        r("HELP", "", "c0", "N:LOOK at things. ASK people about a word, or about two at once. SHOW and GIVE what you carry. THINK joins two clues.|TAKE the wax, RING the bell, WAIT for the hour. Ask someone to STOP and they will stay. WRITE the record in the HALL before midnight."),
+        r("HELP", "", "c0", "N:RING the BELL to move people, then LOOK where they were. ASK about what you find. THINK joins two clues.|WRITE the record in the HALL by midnight. NOTES ends with a hint."),
+        // ---- the last page of the notebook: the first thing not done yet ----
+        r("NUDGE", ">48 TRUENAME", "c0", "N:Midnight. Go to the HALL and WRITE her NAME while it still rings."),
+        r("NUDGE", ">48", "c0", "N:Midnight. Go to the HALL and WRITE what you can while it still rings."),
+        r("NUDGE", "!K_SOUP !SPENT", "c0", "N:The SIGN in the BELFRY says what the BELL can do. Move people, and you can look where they were."),
+        r("NUDGE", "!SCRAPE !TRUENAME", "c0", "N:The REGISTER in the HALL is where names are kept."),
+        r("NUDGE", "!LAMP K_HOME !SPENT", "c0", "N:Three, and one, from under the water. RING it back from the BELFRY, then go down to the SHORE and look."),
+        r("NUDGE", "!LAMP <48", "c0", "N:People talk about the SHORE, and the hour. Be there when the clock strikes."),
+        r("NUDGE", "!TRUENAME K_HOME !SPENT", "c0", "N:RING three and one. Somebody will know it, and she will come up to you."),
+        r("NUDGE", "!TRUENAME !INITIALS", "c0", "N:There is a STONE in the YARD with no NAME on it."),
+        r("NUDGE", "!TRUENAME !THELINE", "c0", "N:I V on a STONE, and a gap in the REGISTER. THINK of them together."),
+        r("NUDGE", "!TRUENAME", "c0", "N:I V is one person. Whoever cut the STONE knows who. Try the SHORE."),
+        r("NUDGE", "!EIGHT !EARLY !SPENT", "c0", "N:The LOG at the SLUICE has the hour in it. RING supper, two and two, and the hut will be empty."),
+        r("NUDGE", "!EIGHT !EARLY <17", "c0", "N:The LOG at the SLUICE has the hour in it. The hut is empty at supper, after nine."),
+        r("NUDGE", "!EIGHT !EARLY", "c0", "N:Two books have the HOUR in them. SABLE shows the LOG to people she knows. The MINUTES are open when MAREN is out."),
+        r("NUDGE", "!EARLY EIGHT NINE", "c0", "N:Eight in the LOG, nine in the MINUTES. THINK of them together."),
+        r("NUDGE", "!EARLY !LASTCART", "c0", "N:The GATE at eight. When did the last people get out? ORIN has a PICTURE of it in the STOVE."),
+        r("NUDGE", "!EARLY", "c0", "N:Eight in the LOG, nine on the PICTURE. THINK of them together."),
+        r("NUDGE", "!WITNESS", "c0", "N:Somebody alive must say it too. ASK MAREN or SABLE about the HOUR, or about ILSA."),
+        r("NUDGE", "", "c0", "N:You have a NAME, a reason and a witness. Go to the HALL and WRITE ILSA."),
     ]
 }
 
-/// Said when a townsperson has no rule for the topic. Two each.
+/// Said when a townsperson has no rule for a typed topic. Two each. The word
+/// lists never offer a word the listener has nothing to say about.
 pub const SHRUGS: [[&str; 2]; 4] = [
     ["M:I have nothing written down about that.", "M:That is not in any book I keep."],
-    ["O:You have me there. Ask me about the BELL.", "O:That one went up the chimney years ago."],
-    ["S:I keep a GATE. I do not keep opinions.", "S:Could not say."],
-    ["E:Hm.", "E:The TARN might know that. I do not."],
+    ["O:You have me there.", "O:That one went up the chimney years ago."],
+    ["S:I keep water. I do not keep opinions.", "S:Could not say."],
+    ["E:Hm.", "E:The water might know that. I do not."],
 ];
-/// First line when you ask the same thing twice, and when gossip got there first.
-pub const AGAIN: [&str; 4] = ["I have said this once.", "Again? All right.", "Same as before.", "You asked me that."];
+/// First line when you ask the same thing again, and when gossip got there first.
+pub const AGAIN: [&str; 4] = ["As I said.", "Same as I told you.", "Same as before.", "You asked me that."];
 pub const HEARD: [&str; 4] = ["I heard you would ask.", "Word got here first.", "Somebody told me.", "They talk, up there."];
 
 /// Messages the program shows by name.
 pub const LINES: &[(&str, &str)] = &[
-    ("INTRO1", "N:The county sent you up to Venn to copy one line.|Last night the town's BELL rang by itself. The county wants to know who it rang for.|The registrar cannot say. The public SIGN is blank. You have until midnight."),
+    ("INTRO1", "N:Last night the BELL of Venn rang by itself. It rings for the lost, and the county wants a NAME.|You have until midnight, and one ROPE."),
     ("NOBODY_HERE", "N:There is nobody here to hear you."),
     ("NOT_HERE", "N:They are not here. NOTES will say where you saw them last."),
-    ("NOTHING", "N:You look. Nothing here answers to that."),
+    ("NOTHING", "N:Nothing comes of that here."),
+    ("EMPTY_HANDS", "N:You are not carrying anything yet."),
     ("SAME_PLACE", "N:You are there already."),
     ("GO_WHERE", "N:GO where? The SQUARE, HALL, BELFRY, STOVE, SHORE, YARD or SLUICE."),
     ("CANNOT_GO", "N:You cannot walk there. Not tonight."),
-    ("NO_VERB", "N:Start with something to do. LOOK, ASK, SHOW, GO, THINK."),
     ("UNKNOWN", "N:Nobody in Venn knows that word.^"),
     ("EMPTY", "N:Say it in a few words. LOOK ROPE. ASK MAREN BELL."),
     ("ACCUSE_WHO", "N:Accuse whom? They must be here to hear it."),
     ("WRITE_WHERE", "N:The record is written in the HALL, in the REGISTER."),
     ("WRITE_WHO", "N:WRITE which NAME? One of theirs, NOBODY, or BOTH accounts."),
-    ("WRITE_GUESS", "N:You have heard the name but you have no source for it. The REGISTER wants a source."),
-    ("WRITE_BOTH", "N:Both accounts of what? You need MAREN's and ORIN's, and you must have heard them say it. ASK each about the FLOOD."),
-    ("SURE", "N:Ink does not come out. Not honestly.|Press A to WRITE it. Press B to put the pen down."),
+    ("WRITE_GUESS", "N:You have no source for that NAME. The REGISTER wants a source."),
+    ("WRITE_BOTH", "N:BOTH accounts of what? ASK MAREN and ORIN about the FLOOD first."),
+    ("WANT_EARLY", "N:You have her NAME. You do not have the HOUR the GATE was opened."),
+    ("WANT_WITNESS", "N:You have her NAME and the HOUR. Nobody living has owned to it yet. ASK MAREN or SABLE."),
+    ("WANT_LAMP", "N:You have it all on paper. You have not seen the LIGHT in the TARN for yourself."),
+    ("SURE", "N:Ink does not come out. Not honestly. A to WRITE it, B to put the pen down."),
     ("KEPT", "N:You put the pen down."),
-    ("WAITED", "N:You wait. The night goes on without asking you."),
-    ("TOLL", "N:A bell. Not from the BELFRY. It comes up through the ground, slow, and you count it without meaning to."),
-    ("TOLL_BELFRY", "N:A bell strikes the hour. You are standing beside the BELL of Venn, and it has not moved."),
-    ("TOLL_SHORE", "N:The hour strikes, under the water.|The ring goes out from the bank, and behind it the town in the TARN is not the town on the hill.|It is the lower STREET. In the old belfry a lamp is burning. There is a LIGHT down there."),
-    ("SPEAK_EMPTY", "N:Your question hangs there. Name a thing you know."),
-    ("COME0", "N:MAREN comes in, still holding a pen."), ("COME1", "N:ORIN comes in, smelling of smoke."),
-    ("COME2", "N:SABLE comes in, wet to the knee."), ("COME3", "N:EDDA comes in quietly, a rope over her shoulder."),
-    ("LEAVE0", "N:MAREN takes her keys and goes out."), ("LEAVE1", "N:ORIN banks the fire and goes out."),
-    ("LEAVE2", "N:SABLE looks at the clock and goes out."), ("LEAVE3", "N:EDDA nods to nobody and goes."),
-    ("GOSSIP", "N:They talk with their backs to you. You hear your own question in it."),
+    ("WAITED", "N:You wait."),
+    ("WAIT_LATE", "N:You wait. The strokes are coming slower."),
+    ("TOLL", "N:The hour. It does not come from the BELFRY. It comes up from the SHORE: three, and one. Three, and one. It does not stop at once."),
+    ("TOLL_AGAIN", "N:The hour, from down at the SHORE. Three, and one."),
+    ("TOLL_BELFRY", "N:The hour. Three, and one. You are standing beside the BELL of Venn, and it has not moved. It comes up from the SHORE."),
+    ("TOLL_MIDNIGHT", "N:Midnight. Three, and one, from the SHORE. While it rings the night is not over. You have a quarter of an hour. WRITE in the HALL."),
+    ("VISION", "N:Three, and one, from under the water.|Inside the ring it is not the town on the hill. It is the lower STREET, and in the old belfry there burns a LIGHT."),
+    ("VISION_AGAIN", "N:Three, and one. The LIGHT is still burning."),
+    ("RING_WHERE", "N:There is no ROPE here. The BELL is in the BELFRY."),
+    ("RING_SPENT", "N:Three times is all your arms have in them tonight."),
+    ("RING_NONE", "N:You let go of the ROPE."),
+    ("RANG0", "N:The call. They come to the SQUARE and look at each other. They will wait about twenty minutes."),
+    ("RANG1", "N:Supper. They come to the STOVE and sit down. They will stay nearly half an hour."),
+    ("RANG2", "N:The flood warning. They run up to the YARD and turn round. There is no water. They will not thank you."),
+    ("RANG3", "N:From under the water another BELL answers, three, and one. Down at the SHORE the TARN has opened. And somebody is on your stairs."),
+    ("RANG3_ALONE", "N:From under the water another BELL answers, three, and one. Down at the SHORE the TARN has opened."),
+    ("RANG4", "N:That is no rule they know. Windows open all over the hill, and close again."),
+    ("RANG_TWICE", "N:The flood warning again. Nobody runs twice."),
+    ("RANG_ALONE", "N:Nobody comes."),
+    ("GOSSIP", "N:Behind you one of them passes your question on to the next, word for word."),
     ("SNATCH", "N:MAREN reaches up, pulls the wax SEAL off the ROPE and puts it in her pocket."),
-    ("BURN", "N:MAREN opens the cabinet, takes out one book and locks it again. She does not look at you."),
+    ("BURN", "N:MAREN opens the cabinet, takes out the MINUTES and locks it again. She does not look at you."),
     ("KINDLE", "N:EDDA kneels and lights a CANDLE at the pale STONE."),
-    ("HINT_SCRAPE", "N:The county wants a NAME. The REGISTER in the HALL is where names are kept."),
-    ("HINT_KNOT", "N:The BELL rang. Somebody should go up to the BELFRY and LOOK at the ROPE and the KNOT."),
-    ("HINT_LAMP", "N:People talk about the SHORE, and the hour. Be there when the clock strikes. WAIT if you must."),
-    ("HINT_STONE", "N:There is a STONE in the YARD with no NAME on it."),
-    ("HINT_NAME", "N:Two letters, or a lamp in the water. EDDA on the SHORE might finish the word."),
-    ("HINT_EIGHT", "N:SABLE's gate LOG has the hour in it. She would show it to someone she trusted. She leaves it open at supper, after nine."),
-    ("HINT_CART", "N:ORIN has a PICTURE on the wall of the STOVE. Look behind the CART."),
-    ("HINT_EARLY", "N:You have two hours that do not agree. THINK of them together."),
-    ("HINT_WITNESS", "N:Someone alive must say it too. ASK MAREN or SABLE about the HOUR, or about ILSA."),
-    ("HINT_WRITE", "N:You have a NAME, a reason and a witness. Go to the HALL and WRITE ILSA."),
+    ("LOST", "N:The last save in this cartridge was damaged and could not be read. This is a fresh case book. I am sorry."),
+    ("OLDER", "N:The last save in this cartridge was damaged. This is the one before it, a few minutes earlier."),
+    ("CARE", "N:This is not part of the story. If you are hurting, please tell someone you trust today. In the US or Canada, call or text 988."),
+    ("SORRY", "N:This is not part of the story. That is a real loss, and I am sorry. Venn can wait as long as you like."),
+    ("REAL", "N:No. This is a game on a cartridge. Nobody is reading this, and everyone in Venn is made up."),
     ("FILLED", "N:WHAT SHOULD THE STONE SAY?"),
-    ("END1", "N:Midnight. You sit in the HALL with a dry pen.|MAREN does not ask. In the morning the SIGN still says LAST NIGHT THE BELL RANG FOR, and then bare board.|Next year it will ring again. It is in no hurry."),
-    ("END2", "N:You write NOBODY, in a good clear hand.|The COUNCIL's word stands. The SIGN is painted: THE BELL RANG FOR NO ONE.|That night, from the SHORE, one stroke. Only one. Then somebody down there seems to put down the ROPE."),
-    ("END3", "N:You write the NAME of someone who was there and is still here to be hated.|By spring the house is empty and the shutters are nailed. People say it is for the best.|The BELL rings all night. Nobody in Venn looks at the water."),
-    ("END4", "N:You write both. MAREN Holt says the BELL had stopped. ORIN Pell says it had not. You sign under neither.|People stop at the SIGN and argue. Then, for the first time in thirty years, they ask EDDA.|A question left open is a kind of lamp."),
-    ("END5", "N:You write ILSA VANE on the scraped line. The pen catches on the rough place and goes on.|MAREN paints it on the SIGN herself. ORIN reads it aloud until he is hoarse.|That night the BELL rings once, above and below together. Then it is quiet."),
-    ("END6", "N:You write it all. ILSA VANE. Rang until the last cart was clear. GATE opened at eight by order, one HOUR before the time. Nobody argues.|At dawn SABLE puts both hands to the wheel, and the TARN goes down."),
-    ("END6B", "N:By noon there is a STREET. Baker, smith, chandler, Vane.|EDDA walks it in dry shoes and nobody follows her.|In the belfry the first BELL is still hung where it was. The KNOT on its ROPE has never been untied."),
+    ("END1", "N:The last stroke. You sit in the HALL with a dry pen. In the morning the SIGN still ends in bare board.|Next year it will ring again. It is in no hurry."),
+    ("END2", "N:You write NOBODY, in a good clear hand. The SIGN is painted: THE BELL RANG FOR NO ONE.|That night, from the SHORE, one stroke. Only one. Then somebody down there seems to put down the ROPE."),
+    ("END3", "N:You write the NAME of someone who is still here to be hated. By spring the house is empty.|The BELL rings all night. Nobody in Venn looks at the water."),
+    ("END4", "N:You write BOTH. MAREN Holt says the BELL had stopped. ORIN Pell says it had not.|People stop at the SIGN and argue. Then, for the first time in thirty years, they ask EDDA."),
+    ("END5", "N:You write ILSA VANE on the scraped line. MAREN paints it on the SIGN herself.|That night the BELL rings once, above and below together. Then it is quiet."),
+    ("END6", "N:You write it all. ILSA VANE. Rang until the last CART was clear. GATE opened at eight, by order, one HOUR early.|At dawn SABLE puts both hands to the wheel, and the TARN goes down."),
+    ("END6B", "N:By noon there is a STREET. EDDA walks it in dry shoes, and nobody follows her.|In the belfry the first BELL is still hung where it was."),
     ("END6C", "I:You were a long time coming.|Did they all get up the hill?"),
-    ("END6D", "N:EDDA puts her hand on the BELL. She tells her yes. All of them. Every one."),
+    ("END6R", "N:EDDA holds out the ROPE to you. RING it back to her."),
+    ("END6D", "N:Three, and one. She tells her yes. All of them. Every one."),
+    ("END6E", "N:It rings over the whole valley. EDDA tells her yes. All of them. Every one."),
 ];
 
 /// Endings in order, with the title card each one earns.
 pub const ENDINGS: [&str; 6] = ["THE BLANK LINE", "NO LOSS", "THE EASY NAME", "TWO ACCOUNTS", "ILSA VANE", "THE BELL BELOW"];
 
-/// Hints in order: the first whose flag is missing is the one NOTES shows.
-pub const HINTS: [(&str, &str); 9] = [
-    ("SCRAPE", "HINT_SCRAPE"), ("SAWKNOT", "HINT_KNOT"), ("INITIALS", "HINT_STONE"), ("LAMP", "HINT_LAMP"), ("TRUENAME", "HINT_NAME"),
-    ("LASTCART", "HINT_CART"), ("EIGHT", "HINT_EIGHT"), ("EARLY", "HINT_EARLY"), ("CONFESS", "HINT_WITNESS"),
-];
-
 /// The tool catalog for townsfolk. Order matters: it is the id on the cartridge.
 pub const TOOLS: [&str; 7] = ["STAY", "WALK", "TELL", "SNATCH", "HIDE", "KINDLE", "GATHER"];
 
+#[derive(Clone)]
 pub struct Habit {
     pub who: u8,
     /// Place they must be in, or 255.
@@ -540,7 +800,6 @@ pub struct Habit {
 }
 
 /// The policy table. The first row that fits is the act a person proposes.
-/// A turn is five minutes and the night starts at eight.
 pub fn habits() -> Vec<Habit> {
     let h = |who: &str, at: &str, span: (u8, u8), need: &str, not: &str, alarm: u8, tool: &str, arg: &str| Habit {
         who: PEOPLE.iter().position(|p| *p == who).unwrap_or_else(|| panic!("{who}")) as u8,
@@ -553,35 +812,48 @@ pub fn habits() -> Vec<Habit> {
         tool: TOOLS.iter().position(|t| *t == tool).unwrap_or_else(|| panic!("{tool}")) as u8,
         arg: if arg.is_empty() { 0 } else { place(arg) },
     };
-    let always = (0, 48);
-    let mut all = Vec::new();
-    // Talk first: anyone with fresh news and someone to hear it.
-    for who in PEOPLE {
-        all.push(h(who, "", always, "", "", 0, "TELL", ""));
-    }
-    for who in PEOPLE {
-        all.push(h(who, "", always, "RUNG", "LATE", 0, "GATHER", "SQUARE"));
-    }
-    all.extend([
+    let always = (0, 255);
+    vec![
+        // The bell first. What it says decides who leaves what empty.
+        h("MAREN", "", always, "R_CALL", "", 0, "GATHER", "SQUARE"),
+        h("ORIN", "", always, "R_CALL", "", 0, "GATHER", "SQUARE"),
+        h("EDDA", "", always, "R_CALL", "", 0, "GATHER", "SQUARE"),
+        h("MAREN", "", always, "R_SOUP", "", 0, "GATHER", "STOVE"),
+        h("ORIN", "", always, "R_SOUP", "", 0, "GATHER", "STOVE"),
+        h("SABLE", "", always, "R_SOUP", "", 0, "GATHER", "STOVE"),
+        h("MAREN", "", always, "R_FLOOD", "", 0, "GATHER", "YARD"),
+        h("ORIN", "", always, "R_FLOOD", "", 0, "GATHER", "YARD"),
+        h("EDDA", "", always, "R_FLOOD", "", 0, "GATHER", "YARD"),
+        h("SABLE", "", always, "R_FLOOD", "", 0, "GATHER", "SLUICE"),
+        h("EDDA", "", always, "R_HOME", "", 0, "GATHER", "BELFRY"),
+        h("ORIN", "", always, "R_HOME", "", 0, "GATHER", "SHORE"),
+        h("MAREN", "BELFRY", always, "R_ODD", "SEALGONE", 2, "SNATCH", ""),
+        h("MAREN", "", always, "R_ODD", "", 0, "GATHER", "BELFRY"),
+        // Then talk: anyone with fresh news and someone to hear it.
+        h("MAREN", "", always, "", "", 0, "TELL", ""),
+        h("ORIN", "", always, "", "", 0, "TELL", ""),
+        h("SABLE", "", always, "", "", 0, "TELL", ""),
+        h("EDDA", "", always, "", "", 0, "TELL", ""),
         // Maren: a frightened registrar tidies.
         h("MAREN", "HALL", always, "", "NOMINUTES", 4, "HIDE", ""),
         h("MAREN", "BELFRY", always, "", "SEALGONE", 2, "SNATCH", ""),
-        h("MAREN", "", always, "", "HAVESEAL", 2, "WALK", "BELFRY"),
+        h("MAREN", "", always, "", "SEALGONE", 2, "WALK", "BELFRY"),
         h("MAREN", "", (30, 36), "", "", 0, "WALK", "YARD"),
         h("MAREN", "", always, "", "", 0, "WALK", "HALL"),
         // Orin: walks down to the water once he has the name.
-        h("ORIN", "", (26, 48), "TRUENAME", "", 0, "WALK", "SHORE"),
+        h("ORIN", "", (26, 255), "TRUENAME", "", 0, "WALK", "SHORE"),
         h("ORIN", "", always, "", "", 0, "WALK", "STOVE"),
         // Sable: soup at nine.
         h("SABLE", "", (13, 21), "", "", 0, "WALK", "STOVE"),
-        h("SABLE", "", (38, 48), "EARLY", "", 0, "WALK", "HALL"),
+        h("SABLE", "", (38, 255), "EARLY", "", 0, "WALK", "HALL"),
         h("SABLE", "", always, "", "", 0, "WALK", "SLUICE"),
-        // Edda: the candle before ten, then back to the boat.
-        h("EDDA", "YARD", (17, 24), "GAVECANDLE", "LITSTONE", 0, "KINDLE", ""),
+        // Edda: up to the stone at half past nine, and with the candle whenever
+        // she has one after that.
+        h("EDDA", "YARD", (17, 255), "GAVECANDLE", "LITSTONE", 0, "KINDLE", ""),
+        h("EDDA", "", (17, 255), "GAVECANDLE", "LITSTONE", 0, "WALK", "YARD"),
         h("EDDA", "", (17, 23), "", "", 0, "WALK", "YARD"),
         h("EDDA", "", always, "", "", 0, "WALK", "SHORE"),
-    ]);
-    all
+    ]
 }
 
 pub fn place(w: &str) -> u8 {

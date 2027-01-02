@@ -33,221 +33,72 @@ flag_at:
     rts
 
 ; -----------------------------------------------------------------------------
+; Code that is not needed every frame lives in the far bank. far calls it. A
+; routine here that maps a bank of its own is called from there through one of
+; the back doors below, which bring the far bank back.
+; -----------------------------------------------------------------------------
+; Map the far bank. Keeps A, X, Y and the flags.
+map_far:
+    php
+    pha
+    lda #far_bank
+    jsr setbank
+    pla
+    plp
+    rts
+f_say_line:
+    jsr say_line
+    jmp map_far
+f_say:
+    jsr say
+    jmp map_far
+f_stage:
+    jsr stage
+    jmp map_far
+f_load_scene:
+    jsr load_scene
+    jmp map_far
+f_page_wait:
+    jsr page_wait
+    jmp map_far
+f_save:
+    jsr save_game
+    jmp map_far
+f_turns:
+    jsr turns_pass
+    jmp map_far
+f_settle:
+    jsr settle
+    jmp map_far
+f_arrive:
+    jsr arrive_scene
+    jmp map_far
+
+; -----------------------------------------------------------------------------
 main:
     jsr load_ui
     jsr load_game
-title:
-    jsr fade_out
-    jsr song_title
-    ldx #SC_TITLE
-    jsr load_scene
-    ; Menu on the near bank, under the water.
-    at $2321                ; row 25
-    lda st_live
-    sta title_sel
-    beq @new
-    ptr16 p0, str_menu2
-    jmp @m
-@new:
-    ptr16 p0, str_menu1
-@m:
-    jsr puts
-    at $2361                ; row 27
-    ptr16 p0, str_byline
-    jsr puts
-    jsr count_ends
-    ora #'0'
-    sta DATA
-    ptr16 p0, str_of6
-    jsr puts
-    ; Everything under the water uses the lamp palette.
-    at $23F0
-    lda #$FF
-    ldx #16
-@at:
-    sta DATA
-    dex
-    bne @at
-    lda #$98
-    sta exit_ctrl
-    lda #0
-    sta ui_mode
-    sta hold_t
-    sta toll_wait
-    lda #2
-    ldy #126
-    jsr show
-    jsr fade_in
-@l:
-    jsr wait_frame
-    ; The town tolls for the first time two seconds in, then once for each time through the tune.
-    inc hold_t
-    lda hold_t
-    cmp #150
-    bne @nt
-    dec toll_wait
-    bpl @nt
-    lda #9                  ; about forty seconds, once through the tune
-    sta toll_wait
-    lda ring_state
-    bne @nt
-    jsr ring_open
-    jsr sfx_toll
-@nt:
-    jsr title_pointer
-    jsr take_pad
-    sta pressed
-    lda st_live
-    beq @go
-    lda pressed
-    and #BTN_LEFT|BTN_RIGHT|BTN_SELECT|BTN_UP|BTN_DOWN
-    beq @go
-    lda title_sel
-    eor #1
-    sta title_sel
-    jsr sfx_move
-@go:
-    lda pressed
-    and #BTN_A|BTN_START
-    beq @l
-    jsr sfx_click
-    jsr fade_out
-    jsr stop_song
-    lda title_sel
-    beq *+5
-    jmp resume
-    jsr new_night
-    jsr intro
-    jmp resume
-
-title_pointer:
-    lda #S_POINT
-    sta OAM+5
-    lda #0
-    sta OAM+6
-    lda #199
-    sta OAM+4
-    ldx #38
-    lda st_live
-    beq @p
-    ldx #14
-    lda title_sel
-    bne @p
-    ldx #126
-@p:
-    stx OAM+7
-    rts
-
-puts:
-    ldy #0
-@c:
-    lda (p0),y
-    beq @r
-    sta DATA
-    iny
-    bne @c
-@r:
-    rts
-
-count_ends:
-    lda mt_ends
-    ldx #0
-@c:
-    lsr a
-    bcc @n
-    inx
-@n:
-    cmp #0
-    bne @c
-    txa
-    rts
-
-new_night:
-    ldx #mt_first-st-1
-    lda #0
-@z:
-    sta st,x
-    dex
-    bpl @z
-    ldx #3
-@p:
-    lda home,x
-    sta np_place,x
-    sta np_seen,x
-    lda #1
-    sta np_trust,x
-    dex
-    bpl @p
-    ; What a newcomer already knows.
-    ldx #first_words_n-1
-@w:
-    stx k0
-    lda first_words,x
-    jsr set_flag
-    ldx k0
-    dex
-    bpl @w
-    lda mt_ends
-    and #%00111000          ; a night that named her leaves a mark
-    beq @s
-    lda #FL_BEFORE
-    jsr set_flag
-@s:
-    lda #1
-    sta st_live
-    rts
-
-intro:
-    lda #0
-    sta st_place
-    ldx #SC_SHORE
-    jsr stage
-    lda #1
-    jsr song_play
-    jsr fade_in
-    ldx #LN_INTRO1
-    jsr say_line
-    jmp fade_out
-
-; Load picture X with the text area under it.
-stage:
-    jsr load_scene
-    lda #$FF
-    sta face_now
-    ; Text rows take the lamp palette.
-    at $23E0
-    lda #$FF
-    ldx #32
-@a:
-    sta DATA
-    dex
-    bne @a
-    lda #$98
-    sta exit_ctrl
-    ldx t7
-    lda scene_water,x
-    beq @dry
-    sec
-    sbc #2
-    tay
-    lda #2
-    jmp show
-@dry:
-    ldy #126
-    lda #1
-    jmp show
-
-resume:
+    far lost_pages
+to_title:
+    far title               ; a night is waiting in st when this returns
     jsr arrive
     jsr save_game
 ; -----------------------------------------------------------------------------
 play:
     lda ending
-    beq @on
-    jmp finish
+    bne @over
+    lda st_turn             ; the power went while the last stroke was written
+    cmp #TURN_LAST
+    bcc @on
+    lda #1
+    sta ending
+@over:
+    far finish
+    jmp to_title
 @on:
     jsr clear_text
-    jsr draw_place
+    jsr draw_status
+    jsr draw_rule
 bar:
     lda #0
     sta cmd_verb
@@ -283,17 +134,20 @@ bar:
     jsr leave_bar
     lda #0
     sta kb_mode
-    jsr keyboard
+    far keyboard
+    bcs play
+    far care_check          ; before anything reads it as a command
     bcs play
     jsr parse
     bcs @back
+    jsr wait_frame
     jsr draw_cmd
     jsr run_cmd
 @back:
     jmp play
 @notes:
     jsr leave_bar
-    jsr notes
+    jsr cmd_notes
     jmp play
 @pick:
     jsr leave_bar
@@ -304,6 +158,52 @@ bar:
     bcs @back
     jsr run_cmd
     jmp play
+
+cmd_notes:
+    lda #0
+    sta prefix
+    far notes
+    bcs @r
+    ; The last page is the first thing not done yet.
+    lda #V_NUDGE
+    sta cmd_verb
+    lda #0
+    sta cmd_a
+    sta cmd_b
+    jsr find_rule
+    bcs @r
+    jsr rule_text
+    jmp say
+@r:
+    rts
+
+; Load picture X with the text area under it.
+stage:
+    jsr load_scene
+    lda #$FF
+    sta face_now
+    ; Text rows take the lamp palette.
+    at $23E0
+    lda #$FF
+    ldx #32
+@a:
+    sta DATA
+    dex
+    bne @a
+    lda #$98
+    sta exit_ctrl
+    ldx t7
+    lda scene_water,x
+    beq @dry
+    sec
+    sbc #2
+    tay
+    lda #2
+    jmp show
+@dry:
+    ldy #126
+    lda #1
+    jmp show
 
 leave_bar:
     lda #$F8
@@ -366,10 +266,6 @@ bar_move:
 @q:
     jmp sfx_move
 
-; -----------------------------------------------------------------------------
-; Fill in the command for cmd_verb by picking words. Carry set if the player
-; backed out.
-; -----------------------------------------------------------------------------
 choose:
     lda cmd_verb
     cmp #V_NOTES
@@ -416,6 +312,14 @@ choose:
     lda pick_n
     bne @any
     ldx #LN_NOTHING
+    lda cmd_verb
+    cmp #V_SHOW
+    beq @empty
+    cmp #V_GIVE
+    bne @none
+@empty:
+    ldx #LN_EMPTY_HANDS
+@none:
     jsr say_line
     sec
     rts
@@ -494,11 +398,16 @@ list_words:
     cmp #V_TAKE
     beq @things
     cmp #V_SHOW
-    beq @items
+    beq @held
     cmp #V_GIVE
-    beq @items
+    bne @t0
+@held:
+    jmp @items
+@t0:
     cmp #V_GO
-    beq @places
+    bne @t2
+    jmp @places
+@t2:
     ldy #8
     cmp #V_WRITE
     beq @class
@@ -525,6 +434,12 @@ list_words:
     beq @skip               ; nobody is their own subject
     jsr has_flag
     beq @skip
+    lda cmd_verb
+    cmp #V_ASK
+    bne @offer
+    jsr can_answer          ; only what this person can talk about
+    beq @skip
+@offer:
     lda k0
     jsr pick_add
 @skip:
@@ -583,6 +498,14 @@ list_words:
     cpx #7
     bne @g
     rts
+; Z clear if person cmd_who has anything to say about noun k0.
+can_answer:
+    lda k0
+    ldx cmd_who
+    jsr heard_at
+    lda topic_bits,x
+    and bit_mask,y
+    rts
 pick_add:
     ldy pick_n
     sta picks,y
@@ -613,6 +536,8 @@ parse:
     bne @sp
 @start:
     stx k3
+    jsr wait_frame          ; the dictionary is long
+    ldx k3
     jsr find_word
     bcs @unknown
     ldx word_len
@@ -807,12 +732,16 @@ run_cmd:
 @ng:
     cmp #V_NOTES
     bne @nn
-    jmp notes
+    jmp cmd_notes
 @nn:
     cmp #V_WAIT
     bne @nw
     jmp cmd_wait
 @nw:
+    cmp #V_RING
+    bne @nb
+    jmp cmd_ring
+@nb:
     cmp #V_WRITE
     bne @nr
     jmp cmd_write
@@ -837,6 +766,10 @@ run_cmd:
     ldx #LN_ACCUSE_WHO
     jmp say_line
 @rule:
+    lda cmd_a
+    sta q_a
+    lda cmd_b
+    sta q_b
     jsr find_rule
     bcc @found
     ; Two topics with no answer together: try each alone.
@@ -883,82 +816,166 @@ default_person:
     rts
 
 ; Find the first rule that fits. Carry set if none does.
-; Row: verb who a b need need not trust:cost set set gain act bank lo hi pad.
+; Find the first rule that fits, in the rows for this person or place and then
+; in the rows for anyone. Carry set if none does.
+; Row: verb who a b, need x3, not x3, trust:cost, set x2, gain act bank lo hi,
+; place, first turn, turn it ends. Rows are sorted, and rule_first says where
+; each group begins and what number its first row has.
 find_rule:
     lda #rules_bank
     jsr setbank
-    ptr16 rule, rules_addr
-    lda #0
-    sta rule_id
-@row:
-    ldy #0
-    lda (rule),y
-    bne @live
-    sec
-    rts
-@live:
-    cmp cmd_verb
-    bne @no
-    iny
-    lda (rule),y
-    beq @nouns
-    sta t0
     lda cmd_verb
     jsr wants_person
     lda cmd_who
-    bcs @cmp
+    bcs @slot
     lda st_place
     adc #1                  ; carry is clear here
-@cmp:
-    cmp t0
-    bne @no
-@nouns:
+@slot:
+    sta r_slot
+    jsr @group
+    bcs @anywhere
+    rts
+@anywhere:
+    lda r_slot
+    beq @none
+    lda #0
+    sta r_slot
+@group:
+    ldx cmd_verb
+    dex
+    txa
+    asl a
+    asl a
+    asl a
+    ora r_slot
+    tax
+    lda rule_first+128,x
+    beq @none
+    sta rule+1
+    lda rule_first,x
+    sta rule
+    lda rule_first+256,x
+    sta rule_id
+    lda rule_first+384,x
+    sta rule_hi
+    jmp @row
+@none:
+    sec
+    rts
+@no:
+    inc rule_id
+    bne @s
+    inc rule_hi
+@s:
+    lda rule
+    clc
+    adc #ROW
+    sta rule
+    bcc @row
+    inc rule+1
+@row:
+    ldy #0
+    lda (rule),y
+    cmp cmd_verb
+    bne @none
+    iny
+    lda (rule),y
+    cmp r_slot
+    bne @none
     jsr nouns_fit
     bcs @no
     ldy #4
+@need:
     lda (rule),y
-    beq @n2
+    beq @needed
+    sty t3
     jsr has_flag
     beq @no
-@n2:
-    ldy #5
+    ldy t3
+@needed:
+    iny
+    cpy #7
+    bne @need
+@not:
     lda (rule),y
-    beq @n3
-    jsr has_flag
-    beq @no
-@n3:
-    ldy #6
-    lda (rule),y
-    beq @tr
+    beq @nn
+    sty t3
     jsr has_flag
     bne @no
-@tr:
-    ldy #7
-    lda (rule),y
+    ldy t3
+@nn:
+    iny
+    cpy #10
+    bne @not
+    lda (rule),y            ; trust
     lsr a
     lsr a
     lsr a
     lsr a
-    beq @yes
+    beq @at
     sta t0
     ldx cmd_who
     lda np_trust-1,x
     cmp t0
     bcc @no
-@yes:
+@at:
+    ldy #18
+    lda (rule),y
+    beq @when
+    bmi @away
+    sec
+    sbc #1
+    cmp st_place
+    bne @no
+    beq @when
+@away:
+    and #$7F
+    sec
+    sbc #1
+    cmp st_place
+    beq @no
+@when:
+    iny
+    lda st_turn
+    cmp (rule),y
+    bcc @late
+    iny
+    cmp (rule),y
+    bcs @late
     clc
     rts
-@no:
-    inc rule_id
-    lda rule
-    clc
-    adc #16
-    sta rule
-    bcc @row
-    inc rule+1
-    jmp @row
+@late:
+    jmp @no
 
-; Do the rule's two nouns match the command's, in either order?
+; Point the speech at the found rule. The rules bank is still mapped.
+rule_text:
+    ldy #15
+    lda (rule),y
+    sta txt_bank
+    iny
+    lda (rule),y
+    sta txt
+    iny
+    lda (rule),y
+    sta txt+1
+    rts
+
+; X, Y = byte and bit of the found rule in st_told. Z clear if it was told.
+told_at:
+    lda rule_hi
+    lsr a
+    lda rule_id
+    ror a
+    lsr a
+    lsr a
+    tax
+    lda rule_id
+    and #7
+    tay
+    lda st_told,x
+    and bit_mask,y
+    rts
+
 nouns_fit:
     ldy #2
     lda (rule),y
@@ -1004,9 +1021,6 @@ nouns_fit:
 ; Nothing authored for this. Townsfolk shrug in their own way.
 no_rule:
     lda cmd_verb
-    jsr wants_person
-    bcc @plain
-    lda cmd_verb
     cmp #V_ASK
     bne @plain
     jsr hear_topics
@@ -1021,60 +1035,35 @@ no_rule:
     clc
     adc #LN_SHRUG
     tax
-    jsr say_line
-    jmp after_talk
+    jmp say_line
 @plain:
     ldx #LN_NOTHING
     jmp say_line
 
 do_rule:
-    ; The stone in the yard shows what an earlier night wrote there.
-    ldx #23
-@st:
-    lda mt_stone,x
-    sta unknown,x
-    dex
-    bpl @st
     ; Copy what we need before another bank is mapped.
-    ldy #7
+    jsr rule_text
+    ldy #10
     lda (rule),y
     and #$0F
     sta turns_left
-    ldy #12
-    lda (rule),y
-    sta txt_bank
     iny
-    lda (rule),y
-    sta txt
-    iny
-    lda (rule),y
-    sta txt+1
-    ldy #11
-    lda (rule),y
-    sta r_act
-    dey
-    lda (rule),y
-    sta r_gain
-    dey
-    lda (rule),y
-    sta r_set+1
-    dey
     lda (rule),y
     sta r_set
+    iny
+    lda (rule),y
+    sta r_set+1
+    iny
+    lda (rule),y
+    sta r_gain
+    iny
+    lda (rule),y
+    sta r_act
     ldy #4
     lda (rule),y
     sta ext
     ; Have we been told this before?
-    lda rule_id
-    and #7
-    tay
-    lda rule_id
-    lsr a
-    lsr a
-    lsr a
-    tax
-    lda st_told,x
-    and bit_mask,y
+    jsr told_at
     beq @fresh
     lda #1
     sta prefix
@@ -1091,14 +1080,18 @@ do_rule:
     bcc @flags
     lda cmd_a
     beq @flags
+    ; They have heard the word, and not from you: somebody passed it on.
     ldx cmd_who
-    jsr heard_noun
+    jsr heard_at
+    lda np_heard,x
+    and bit_mask,y
     beq @flags
+    lda np_asked,x
+    and bit_mask,y
+    bne @flags
     lda #2
     sta prefix
 @flags:
-    lda #0
-    sta new_fact
     lda r_set
     beq @f1
     jsr gain_flag
@@ -1124,17 +1117,29 @@ do_rule:
 @t1:
     sta np_trust-1,x
 @act:
+    lda r_act
+    cmp #ACT_HOLD           ; every time it is promised
+    bne @once
+    ldx cmd_who
+    lda #6
+    sta np_hold-1,x
+@once:
     lda prefix
     cmp #1
     beq @say                ; consequences land once
     jsr rule_act
 @say:
+    lda r_act
+    cmp #ACT_STONE
+    bne @talk
+    far stone_look
+    jmp after_talk
+@talk:
     jsr say
 after_talk:
     jsr turns_pass
     jmp settle
 
-; Set flag A. A new fact earns the chime.
 gain_flag:
     pha
     jsr has_flag
@@ -1145,8 +1150,6 @@ gain_flag:
     bcc @set
     cmp #FIRST_WORLD
     bcs @set
-    lda #1
-    sta new_fact
     jsr sfx_clue
 @set:
     pla
@@ -1162,15 +1165,17 @@ rule_act:
     cmp #ACT_ALARM
     bne @n1
     inc np_alarm-1,x
+@r:
     rts
 @n1:
     cmp #ACT_SCORN
-    bne @n2
+    bne not_scorn
     ; Word of an accusation reaches everybody.
     lda #0
     sta np_trust-1,x
     inc np_alarm-1,x
     inc np_alarm-1,x
+chill:
     ldx #3
 @s:
     lda np_trust,x
@@ -1179,34 +1184,15 @@ rule_act:
 @sn:
     dex
     bpl @s
+chilled:
     rts
-@n2:
-    cmp #ACT_RING
-    bne @n3
-    jsr sfx_toll
-    lda st_turn
-    clc
-    adc #5
-    sta st_rung
-    rts
-@n3:
-    cmp #ACT_HOLD
-    bne @n4
-    lda #6
-    sta np_hold-1,x
-    rts
-@n4:
+not_scorn:
+    cmp #ACT_GIVEN
+    bne chilled
     lda ext
     jmp clear_flag
-@r:
-    rts
 
-; Nouns as heard bits: X = person 1-4, A = noun. Z clear if already heard.
-heard_noun:
-    jsr heard_at
-    lda np_heard,x
-    and bit_mask,y
-    rts
+; X = person 1-4, A = noun: byte X and bit Y of their row in np_heard.
 heard_at:
     sta h_noun
     dex
@@ -1227,60 +1213,92 @@ heard_at:
     and #7
     tay
     rts
-mark_heard:
+
+; The listener remembers what this player asked about, and the player now knows
+; who they are.
+hear_topics:
+    lda cmd_who
+    jsr set_flag            ; the first four nouns are the four people
+    lda cmd_who
+    clc
+    adc #FL_MET_M-1
+    jsr set_flag
+    lda q_a
+    jsr @one
+    lda q_b
+@one:
+    beq @r
+    pha
+    jsr set_flag            ; a word you typed is a word you know
+    pla
+    ldx cmd_who
     jsr heard_at
     lda np_heard,x
     ora bit_mask,y
     sta np_heard,x
-    rts
-
-; The listener remembers what this player asked about.
-hear_topics:
-    lda cmd_a
-    beq @r
-    jsr set_flag            ; a word you typed is a word you know
-    lda cmd_a
-    ldx cmd_who
-    jsr mark_heard
-    lda cmd_b
-    beq @r
-    jsr set_flag
-    lda cmd_b
-    ldx cmd_who
-    jmp mark_heard
+    lda np_asked,x
+    ora bit_mask,y
+    sta np_asked,x
 @r:
     rts
 
 ; -----------------------------------------------------------------------------
-; Time. turns_left turns pass, five minutes each, and the townsfolk act.
+; Time. turns_left turns pass, five minutes each, and the townsfolk act. An
+; hour, the end, or something happening in the room cuts the time short.
 ; -----------------------------------------------------------------------------
 turns_pass:
     lda turns_left
     beq @r
     dec turns_left
     inc st_turn
+    jsr wait_frame          ; each turn of the town gets a frame of its own
     jsr minds_turn
     lda st_turn
-    cmp #48
-    bcs @r
-    ldx #2
+    cmp #TURN_LAST
+    bcs @stop
+    ldx #3
 @t:
     cmp toll_turn,x
     beq @toll
     dex
     bpl @t
-    bmi turns_pass
-@toll:
-    lda #1
-    sta tolled
+    lda ev_n
+    beq turns_pass
+@stop:
     lda #0
     sta turns_left
 @r:
     rts
+@toll:
+    lda #1
+    sta tolled
+    bne @stop
 
-; After a command: show who came and went, the toll, and the hour; then save.
+; The player sees everyone who is at place A.
+mark_seen:
+    ldx #3
+@p:
+    cmp np_place,x
+    bne @n
+    sta np_seen,x
+    pha
+    lda st_turn
+    sta np_when,x
+    pla
+@n:
+    dex
+    bpl @p
+    rts
+
+; After a command: people come and go, what was seen, the hour, then the save.
 settle:
-    jsr draw_place
+    jsr settle_still
+    jsr wait_frame
+    jmp save_game
+settle_still:
+    lda st_place
+    jsr mark_seen
+    jsr people_move
     ldx #0
 @e:
     cpx ev_n
@@ -1300,48 +1318,110 @@ settle:
     jsr toll
 @nt:
     lda st_turn
-    cmp #48
-    bcc @save
+    cmp #TURN_LAST
+    bcc @w
     lda ending
-    bne @save
+    bne @w
     lda #1
     sta ending
-@save:
-    jmp save_game
+@w:
+    ; Has anyone alive owned to the early hour?
+    lda #FL_CONFESS
+    jsr has_flag
+    bne @yes
+    lda #FL_ORDERED
+    jsr has_flag
+    bne @yes
+    lda #FL_NOTSTOP
+    jsr has_flag
+    bne @yes
+    lda #FL_WITNESS
+    jmp clear_flag
+@yes:
+    lda #FL_WITNESS
+    jmp set_flag
 
 toll:
     lda #0
     sta tolled
     jsr clear_text
     jsr draw_status
-    jsr sfx_toll
     lda st_place
     cmp #PL_SHORE
-    beq @shore
+    bne @away
+    jsr vision
+    jmp @late
+@away:
+    jsr sfx_toll
     lda #70
     jsr wait_frames
+@late:
+    ldx #LN_TOLL_MIDNIGHT
+    lda st_turn
+    cmp #TURN_MIDNIGHT
+    bcs @say
+    lda st_place
+    cmp #PL_SHORE
+    beq @heard
+    lda #FL_K_HOME
+    jsr has_flag
+    beq @first
+    ldx #LN_TOLL_AGAIN
+    bne @say
+@first:
     ldx #LN_TOLL
     lda st_place
     cmp #PL_BELFRY
     bne @say
     ldx #LN_TOLL_BELFRY
 @say:
-    jmp say_line
-@shore:
+    jsr say_line
+@heard:
+    lda #FL_K_HOME
+    jmp set_flag
+
+; The ring opens, and the water shows the town as it was.
+vision:
     lda #1
     sta ring_keep
     jsr ring_open
+    jsr sfx_toll
     lda #140
     jsr wait_frames
+    lda #FL_LAMP
+    jsr has_flag
+    php
+    lda #FL_LAMP
+    jsr gain_flag
+    plp
+    beq @first
+    ldx #LN_VISION_AGAIN
+    bne @say
+@first:
     jsr sfx_toll
     lda #60
     jsr wait_frames
-    ldx #LN_TOLL_SHORE
+    ldx #LN_VISION
+@say:
     jsr say_line
-    lda #FL_LAMP
-    jsr gain_flag
-    lda #0
-    sta ring_keep
+    lda #FL_K_HOME
+    jsr set_flag
+; The ring stays open for as long as the peal for home is answered.
+water_open:
+    ldx #0
+    lda view_place
+    cmp #PL_SHORE
+    bne @shut
+    lda #FL_R_HOME
+    jsr has_flag
+    beq @shut0
+    jsr ring_open
+    ldx #1
+    bne @shut
+@shut0:
+    ldx #0
+@shut:
+    stx ring_keep
     lda #2
     sta ring_hold
     rts
@@ -1375,20 +1455,46 @@ cmd_go:
     jsr turns_pass
     lda #0
     sta ev_n
+    lda tolled
+    pha
     jsr arrive
-    jmp settle
+    jsr settle_still
+    pla
+    bne @save               ; the hour has just been heard
+    ; It goes on ringing for one more turn, and midnight to the end. While the
+    ; peal for home is answered the water is open as well.
+    lda ending
+    bne @save
+    lda st_place
+    cmp #PL_SHORE
+    bne @save
+    lda #FL_R_HOME
+    jsr has_flag
+    bne @open
+    lda st_turn
+    cmp #TURN_MIDNIGHT
+    bcs @open
+    ldx #2
+@t:
+    clc
+    lda toll_turn,x
+    adc #1
+    cmp st_turn
+    beq @open
+    dex
+    bpl @t
+    bmi @save
+@open:
+    jsr clear_text
+    jsr vision
+@save:
+    jmp save_game
 
 ; Show the current place, and describe it the first time.
 arrive:
-    ldx st_place
-    lda place_song,x
-    jsr song_play
-    ldx st_place
-    lda place_scene,x
-    tax
-    jsr stage
-    jsr draw_place
-    jsr fade_in
+    jsr arrive_scene
+    lda st_place
+    jsr mark_seen
     lda #V_LOOK
     sta cmd_verb
     lda #0
@@ -1397,34 +1503,38 @@ arrive:
     sta prefix
     jsr find_rule
     bcs @r
-    lda rule_id
-    and #7
-    tay
-    lda rule_id
-    lsr a
-    lsr a
-    lsr a
-    tax
-    lda st_told,x
-    and bit_mask,y
+    jsr told_at
     bne @r
     lda st_told,x
     ora bit_mask,y
     sta st_told,x
-    ldy #12
-    lda (rule),y
-    sta txt_bank
-    iny
-    lda (rule),y
-    sta txt
-    iny
-    lda (rule),y
-    sta txt+1
+    jsr rule_text
     jmp say
 @r:
     rts
+arrive_scene:
+    ldx st_place
+    stx view_place
+    lda place_song,x
+    jsr song_play
+    ldx st_place
+    cpx #PL_BELFRY
+    bne @bar
+    lda #3                  ; the pointer waits on RING
+    sta bar_cur
+@bar:
+    lda place_scene,x
+    tax
+    jsr stage
+    jsr draw_place
+    jsr water_open
+    jmp fade_in
 
-; Status row, people and boat. Notes where everyone here was last seen.
+; -----------------------------------------------------------------------------
+; People in the picture. Person k owns sprites 4+6k to 9+6k.
+; draw_place puts everyone where they stand. people_move, after a turn, lets
+; them walk in and out instead.
+; -----------------------------------------------------------------------------
 draw_place:
     jsr draw_status
     jsr draw_rule
@@ -1437,26 +1547,30 @@ draw_place:
     inx
     inx
     bne @h
-    ldx #16                 ; sprites 4 and up
-    lda #0
-    sta k0
-    sta people_n
+    stx walk_any
+    stx flake+15
+    ldx #3
 @p:
-    ldy k0
-    lda np_place,y
-    cmp st_place
+    lda #0
+    sta walk_dir,x
+    sta walk_off,x
+    sta drawn,x
+    lda np_place,x
+    cmp view_place
     bne @n
-    sta np_seen,y
-    inc people_n
+    inc drawn,x
+    stx w_who
+    txa
+    pha
     jsr draw_person
+    pla
+    tax
 @n:
-    inc k0
-    lda k0
-    cmp #4
-    bne @p
-    lda st_place
+    dex
+    bpl @p
+    lda view_place
     cmp #PL_SHORE
-    bne @r
+    bne draw_candle
     ; The boat: five by two, behind its owner.
     ldx #16+96
     ldy #0
@@ -1492,10 +1606,17 @@ draw_place:
     iny
     cpy #10
     bne @b
-@r:
-    lda #0
-    sta flake+15
-    lda st_place
+    ; Three planks, for anyone who comes down without a boat.
+    ldx #11
+@j:
+    lda jetty,x
+    sta OAM+156,x
+    dex
+    bpl @j
+    rts
+jetty: .byte 114, S_BOAT+7, 0, 0, 114, S_BOAT+7, 0, 8, 114, S_BOAT+7, 0, 16
+draw_candle:
+    lda view_place
     cmp #PL_YARD
     bne @q
     lda #FL_LITSTONE
@@ -1511,53 +1632,181 @@ draw_place:
     rts
 candle: .byte 105, S_CANDLE, 0, 124
 
-; Person k0 into six sprites at OAM,X.
-draw_person:
-    lda st_place
+people_move:
+    jsr draw_status
+    ldx #3
+@p:
+    lda np_place,x
+    cmp view_place
+    beq @here
+    lda drawn,x
+    beq @n
+    lda #0
+    sta drawn,x
+    lda #2
+    bne @go
+@here:
+    lda drawn,x
+    bne @n
+    jsr far_side
+    sta walk_off,x
+    lda #1
+    sta drawn,x
+@go:
+    sta walk_dir,x
+    lda #1
+    sta walk_any
+@n:
+    dex
+    bpl @p
+    jsr water_open
+    jmp draw_candle
+
+; A = pixels from person X's place in the picture to the nearer edge, even.
+far_side:
+    txa
+    sta w0
+    lda view_place
     asl a
     asl a
-    ora k0
+    ora w0
     tay
     lda person_x,y
-    sta t0
-    ldy st_place
+    bpl @left
+    eor #$FF
+    sec
+    sbc #8
+@left:
+    and #$FE
+    rts
+
+; One step for everyone who is walking. wait_frame calls this, so it may touch
+; nothing but its own scratch.
+walk_step:
+    txa
+    pha
+    tya
+    pha
+    lda #0
+    sta walk_any
+    ldx #3
+@p:
+    lda walk_dir,x
+    beq @n
+    cmp #1
+    beq @in
+    jsr far_side
+    cmp walk_off,x
+    bne @out
+    lda #0
+    sta walk_dir,x
+    jsr hide_person
+    jmp @n
+@out:
+    inc walk_off,x
+    inc walk_off,x
+    bne @draw
+@in:
+    lda walk_off,x
+    bne @near
+    sta walk_dir,x
+    beq @n
+@near:
+    dec walk_off,x
+    dec walk_off,x
+@draw:
+    inc walk_any
+    stx w_who
+    txa
+    pha
+    jsr draw_person
+    pla
+    tax
+@n:
+    dex
+    bpl @p
+    pla
+    tay
+    pla
+    tax
+    rts
+hide_person:
+    ldy person_oam,x
+    lda #$F8
+    sta OAM,y
+    sta OAM+4,y
+    sta OAM+8,y
+    sta OAM+12,y
+    sta OAM+16,y
+    sta OAM+20,y
+    rts
+person_oam: .byte 16, 40, 64, 88
+
+; Person w_who into their six sprites, walk_off pixels out from their place.
+draw_person:
+    ldx w_who
+    lda view_place
+    asl a
+    asl a
+    ora w_who
+    tay
+    lda person_x,y
+    bmi @right_side
+    sec
+    sbc walk_off,x
+    jmp @x
+@right_side:
+    clc
+    adc walk_off,x
+@x:
+    sta w0
+    ldy view_place
     lda person_y,y
-    sta t1
-    lda k0
+    sta w1
+    lda walk_off,x          ; a small step up and down
+    lsr a
+    lsr a
+    lsr a
+    bcc @flat
+    dec w1
+@flat:
+    txa
     asl a
-    sta t2
+    sta w2
     asl a
-    adc t2
+    adc w2
     adc #S_PEOPLE
-    sta t2
+    sta w2
+    lda person_oam,x
+    tax
     ldy #6
 @s:
-    lda t1
+    lda w1
     sta OAM,x
-    lda t2
+    lda w2
     sta OAM+1,x
-    lda k0
+    lda w_who
     sta OAM+2,x
-    lda t0
+    lda w0
     sta OAM+3,x
-    inc t2
+    inc w2
     tya
     and #1
     bne @right
-    lda t0
+    lda w0
     clc
     adc #8
-    sta t0
+    sta w0
     bne @nx
 @right:
-    lda t0
+    lda w0
     sec
     sbc #8
-    sta t0
-    lda t1
+    sta w0
+    lda w1
     clc
     adc #8
-    sta t1
+    sta w1
 @nx:
     inx
     inx
@@ -1569,11 +1818,32 @@ draw_person:
 
 ; -----------------------------------------------------------------------------
 cmd_wait:
-    lda #3
-    sta turns_left
     ldx #LN_WAITED
+    lda #3
+    ldy st_turn
+    cpy #TURN_MIDNIGHT
+    bcc @w
+    ldx #LN_WAIT_LATE
+    lda #1
+@w:
+    sta turns_left
     jsr say_line
     jmp after_talk
+
+cmd_ring:
+    ldx #LN_RING_WHERE
+    lda st_place
+    cmp #PL_BELFRY
+    bne @say
+    ldx #LN_RING_SPENT
+    lda st_rings
+    cmp #RINGS
+    bcc @ring
+@say:
+    jmp say_line
+@ring:
+    far ring_cmd
+    rts
 
 cmd_write:
     lda st_place
@@ -1619,20 +1889,23 @@ cmd_write:
     ldx #LN_WRITE_GUESS
     jmp say_line
 @known:
+    ; What the record still lacks, before the pen is offered.
+    ldx #LN_WANT_EARLY
     lda #FL_EARLY
-    jsr has_flag
+    jsr has_want
     beq @five
-    lda #FL_CONFESS
-    jsr has_flag
-    bne @six
-    lda #FL_ORDERED
-    jsr has_flag
-    bne @six
+    ldx #LN_WANT_WITNESS
+    lda #FL_WITNESS
+    jsr has_want
+    beq @five
+    ldx #LN_WANT_LAMP
+    lda #FL_LAMP
+    jsr has_want
+    beq @five
+    lda #6
+    bne @sure
 @five:
     lda #5
-    bne @sure
-@six:
-    lda #6
 @sure:
     pha
     ldx #LN_SURE
@@ -1647,278 +1920,17 @@ cmd_write:
 @kept:
     ldx #LN_KEPT
     jmp say_line
-
-; -----------------------------------------------------------------------------
-; Notebook: facts, then people, then one nudge. A turns the page, B closes.
-; -----------------------------------------------------------------------------
-notes:
-    lda #0
-    sta speaker
-    sta note_i
-    sta ext                 ; lines on this page
-    jsr clear_text
-    ptr16 p0, str_know
-    jsr note_title
-@f:
-    ldx note_i
-    cpx #FACTS
-    beq @people
-    txa
-    clc
-    adc #FIRST_FACT
-    jsr has_flag
-    beq @nf
-    lda ext
-    cmp #4
-    bne @room
-    jsr note_wait
-    bcc *+5
-    jmp @r
-    jsr clear_text
-    lda #0
-    sta ext
-    ptr16 p0, str_know
-    jsr note_title
-@room:
-    lda #rules_bank
-    jsr setbank
-    jsr clear_line
-    ldx note_i
-    lda fact_lo,x
-    sta p0
-    lda fact_hi,x
-    sta p0+1
-    lda #11
-    sta linebuf+1
-    ldx #2
-    jsr line_str
-    lda ext
-    asl a
-    adc #19
-    jsr send_line
-    inc ext
-@nf:
-    inc note_i
-    bne @f
-@people:
-    lda ext
-    bne @any
-    jsr clear_line
-    ptr16 p0, str_nothing_yet
-    ldx #2
-    jsr line_str
-    lda #19
-    jsr send_line
-@any:
-    jsr note_wait
-    bcc *+5
-    jmp @r
-    jsr clear_text
-    ptr16 p0, str_folk
-    jsr note_title
-    lda #0
-    sta note_i
-@p:
-    jsr clear_line
-    lda note_i
-    clc
-    adc #1
-    ldx #2
-    jsr line_noun
-    ldy note_i
-    ldx np_seen,y
-    lda place_nouns,x
-    ldx #10
-    jsr line_noun
-    ldy note_i
-    lda np_trust,y
-    lsr a
-    cmp #4
-    bcc @tw
-    lda #3
-@tw:
-    tax
-    lda trust_lo,x
-    sta p0
-    lda trust_hi,x
-    sta p0+1
-    ldx #21
-    jsr line_str
-    lda note_i
-    asl a
-    adc #19
-    jsr send_line
-    inc note_i
-    lda note_i
-    cmp #4
-    bne @p
-    jsr note_wait
-    bcs @r
-    jsr draw_status
-    ldx #0
-@h:
+; Is flag A set? If not, say line X. Z set if it was missing.
+has_want:
     stx k0
-    lda hint_flag,x
     jsr has_flag
-    beq @nudge
+    bne @r
     ldx k0
-    inx
-    cpx #HINTS
-    bne @h
-    ldx #LN_HINT_WRITE
-    jmp say_line
-@nudge:
-    ldx k0
-    lda hint_line,x
-    tax
-    jmp say_line
+    jsr say_line
+    lda #0
 @r:
     rts
 
-note_title:
-    jsr clear_line
-    ldx #2
-    jsr line_str
-    jsr line_amber
-    lda #16                 ; in place of the status, which play draws again
-    jmp send_line
-
-note_wait:
-    ptr16 p0, str_help_notes
-    jsr help_line
-    jsr page_wait
-    lda pressed
-    and #BTN_B
-    beq @on
-    sec
-    rts
-@on:
-    clc
-    rts
-
-; -----------------------------------------------------------------------------
-; Endings.
-; -----------------------------------------------------------------------------
-finish:
-    ldx ending
-    lda end_bit-1,x
-    ora mt_ends
-    sta mt_ends
-    inc mt_nights
-    lda #0
-    sta st_live
-    jsr save_game
-    jsr fade_out
-    ldx ending
-    lda end_song-1,x
-    jsr song_play
-    ldx ending
-    lda end_scene-1,x
-    tax
-    jsr end_stage
-    lda ending
-    clc
-    adc #LN_END1-1
-    tax
-    jsr say_line
-    lda ending
-    cmp #6
-    bne @stone
-    ldx #SC_STREET
-    jsr end_cut
-    ldx #LN_END6B
-    jsr say_line
-    ldx #LN_END6C
-    jsr say_line
-    ldx #LN_END6D
-    jsr say_line
-@stone:
-    lda ending
-    cmp #4
-    bcc @card
-    ; The player's own line goes on the stone, and stays there.
-    ldx #SC_YARD
-    jsr end_cut
-    ldx #LN_FILLED
-    jsr say_line
-    lda #1
-    sta kb_mode
-    jsr keyboard
-    lda #0
-    sta kb_mode
-    ldx #22
-@c:
-    lda line,x
-    sta mt_stone,x
-    dex
-    bpl @c
-    lda #0
-    sta mt_stone+23
-    jsr save_game
-    jsr clear_text
-    jsr clear_line
-    ; Centered under the stone.
-    lda #32
-    sec
-    sbc line_len
-    lsr a
-    tax
-    ptr16 p0, mt_stone
-    jsr line_str
-    lda #20
-    jsr send_line
-    lda #200
-    jsr wait_frames
-@card:
-    jsr clear_text
-    jsr clear_line
-    ptr16 p0, str_record
-    ldx #11
-    jsr line_str
-    lda ending
-    ora #'0'
-    sta linebuf+18
-    lda #18
-    jsr send_line
-    jsr clear_line
-    ldx ending
-    lda end_lo-1,x
-    sta p0
-    lda end_hi-1,x
-    sta p0+1
-    lda end_x-1,x
-    tax
-    jsr line_str
-    jsr line_amber
-    lda #20
-    jsr send_line
-    ptr16 p0, str_help_card
-    jsr help_line
-    lda #6
-    sta ui_mode
-    lda #0
-    sta pad_edge
-@w:
-    jsr idle_frame
-    jsr take_pad
-    and #BTN_A|BTN_START
-    beq @w
-    lda #0
-    sta ending
-    jmp title
-
-end_cut:
-    stx scene_now
-    jsr fade_out
-    ldx scene_now
-end_stage:
-    stx scene_now
-    jsr stage
-    jmp fade_in
-
-; -----------------------------------------------------------------------------
-; Small life in each picture. Runs while the cartridge waits.
-; -----------------------------------------------------------------------------
 animate:
     lda fade
     bne @r
@@ -2038,45 +2050,24 @@ animate:
     rts
 
 ; strings the program itself needs
+; strings the fixed program needs
 str_plain:      .byte "AROUND", 0
 str_hello:      .byte "HELLO", 0
 str_help_bar:   .byte "A choose   SELECT type", 0
 str_help_who:   .byte "Who?   A choose   B back", 0
 str_help_one:   .byte "A choose   B back", 0
 str_help_two:   .byte "A ask   SELECT add a word", 0
-str_help_type:  .byte "START say it  SELECT finish", 0
-str_help_stone: .byte "START carve it   B rub out", 0
-str_help_notes: .byte "A more   B close", 0
-str_help_card:  .byte "A back to the shore", 0
-str_keys:       .byte "   SPACE    ERASE    SAY", 0
-str_know:       .byte "WHAT I KNOW", 0
-str_folk:       .byte "WHO WAS WHERE", 0
-str_nothing_yet: .byte "Nothing yet.", 0
-str_record:     .byte "RECORD   OF 6", 0
-str_menu1:      .byte "     NEW NIGHT", 0
-str_menu2:      .byte "  CONTINUE      NEW NIGHT", 0
-str_byline:     .byte "   TOKENS4     RECORDS ", 0
-str_of6:        .byte " OF 6", 0
 bit_mask:       .byte 1, 2, 4, 8, 16, 32, 64, 128
 pick_x:         .byte 3, 13, 23
-bar_verb:       .byte V_LOOK, V_ASK, V_SHOW, V_GO, V_THINK, V_NOTES, V_GIVE, V_TAKE, V_WAIT, V_WRITE, V_RING
-bar_col:        .byte 2, 7, 11, 16, 19, 25, 2, 7, 12, 17, 23
-kb_max:         .byte 26, 22
-kb_up:          .byte 19, 22, 25
-key_row:        .byte 0,0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,1, 2,2,2,2,2,2,2,2,2
-key_col:        .byte 3,6,9,12,15,18,21,24,27, 3,6,9,12,15,18,21,24,27, 3,6,9,12,15,18,21,24,27
-key_low:        .byte 5, 14, 23
+bar_col:        .byte 2, 7, 11, 14, 19, 25, 2, 7, 12, 17, 22
 patch_lo:       .byte <576, <672, <768
 patch_hi:       .byte >576, >672, >768
 patch_to:       .byte $E0, $40, $A0
 patch_to_hi:    .byte 0, 1, 1
-toll_turn:      .byte 12, 24, 36
+toll_turn:      .byte 12, 24, 36, 48
 home:           .byte PL_HALL, PL_STOVE, PL_SLUICE, PL_SHORE
 place_scene:    .byte SC_SQUARE, SC_HALL, SC_BELFRY, SC_STOVE, SC_SHORE, SC_YARD, SC_SLUICE
 place_song:     .byte 1, 2, 3, 2, 3, 3, 1
-end_scene:      .byte SC_HALL, SC_SHORE, SC_SQUARE, SC_SQUARE, SC_SQUARE, SC_SLUICE
-end_song:       .byte 3, 3, 3, 1, 4, 4
-end_bit:        .byte 1, 2, 4, 8, 16, 32
 fire_mid:       .byte $16, $17, $16, $16
 fire_hot:       .byte $27, $37, $27, $27
 fall_dark:      .byte $0C, $0C, $1C, $0C
@@ -2089,6 +2080,6 @@ person_x:
     .byte 212, 28, 48, 232
     .byte 92, 176, 60, 148
     .byte 60, 166, 200, 30
-    .byte 24, 44, 220, 148
+    .byte 24, 4, 220, 148
     .byte 88, 190, 60, 152
     .byte 44, 24, 214, 70

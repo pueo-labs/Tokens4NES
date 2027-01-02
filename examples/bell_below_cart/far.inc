@@ -1,0 +1,611 @@
+; =============================================================================
+; The far bank: everything that runs before, after or beside the night itself.
+; The title, the notebook, the endings and the stone. rope.inc has the bell and
+; board.inc the letter board. This code may call the fixed bank freely, but any
+; routine there that maps a bank has to be called by its f_ name.
+; =============================================================================
+far_bank = 7
+
+; A save that could not be read is worth a page before the title.
+lost_pages:
+    lda lost
+    beq @r
+    ldx #SC_HALL
+    jsr f_stage
+    jsr fade_in
+    ldx #LN_LOST
+    lda lost
+    cmp #1
+    beq @say
+    ldx #LN_OLDER
+@say:
+    jsr f_say_line
+@r:
+    rts
+
+title:
+    jsr fade_out
+    jsr song_title
+    ldx #SC_TITLE
+    jsr f_load_scene
+    ; Menu on the near bank, under the water.
+    at $2321                ; row 25
+    lda st_live
+    sta title_sel
+    beq @new
+    ptr16 p0, str_menu2
+    jmp @m
+@new:
+    ptr16 p0, str_menu1
+@m:
+    jsr puts
+    at $2361                ; row 27
+    ptr16 p0, str_byline
+    jsr puts
+    jsr count_ends
+    ora #'0'
+    sta DATA
+    ptr16 p0, str_of6
+    jsr puts
+    ; Everything under the water uses the lamp palette.
+    at $23F0
+    lda #$FF
+    ldx #16
+@at:
+    sta DATA
+    dex
+    bne @at
+    lda #$98
+    sta exit_ctrl
+    lda #0
+    sta ui_mode
+    sta hold_t
+    sta toll_wait
+    lda #2
+    ldy #126
+    jsr show
+    jsr fade_in
+@l:
+    jsr wait_frame
+    ; The town tolls for the first time two seconds in, then once for each time through the tune.
+    inc hold_t
+    lda hold_t
+    cmp #150
+    bne @nt
+    dec toll_wait
+    bpl @nt
+    lda #9                  ; about forty seconds, once through the tune
+    sta toll_wait
+    lda ring_state
+    bne @nt
+    jsr ring_open
+    jsr sfx_toll
+@nt:
+    jsr title_pointer
+    jsr take_pad
+    sta pressed
+    lda st_live
+    beq @go
+    lda pressed
+    and #BTN_LEFT|BTN_RIGHT|BTN_SELECT|BTN_UP|BTN_DOWN
+    beq @go
+    lda title_sel
+    eor #1
+    sta title_sel
+    jsr sfx_move
+@go:
+    lda pressed
+    and #BTN_A|BTN_START
+    beq @l
+    jsr sfx_click
+    jsr fade_out
+    jsr stop_song
+    lda title_sel
+    bne @r
+    jsr new_night
+    ldx #SC_SHORE
+    jsr f_stage
+    lda #1
+    jsr song_play
+    jsr fade_in
+    ldx #LN_INTRO1
+    jsr f_say_line
+    jmp fade_out
+@r:
+    rts
+
+title_pointer:
+    lda #S_POINT
+    sta OAM+5
+    lda #0
+    sta OAM+6
+    lda #199
+    sta OAM+4
+    ldx #38
+    lda st_live
+    beq @p
+    ldx #14
+    lda title_sel
+    bne @p
+    ldx #126
+@p:
+    stx OAM+7
+    rts
+
+puts:
+    ldy #0
+@c:
+    lda (p0),y
+    beq @r
+    sta DATA
+    iny
+    bne @c
+@r:
+    rts
+
+count_ends:
+    lda mt_ends
+    ldx #0
+@c:
+    lsr a
+    bcc @n
+    inx
+@n:
+    cmp #0
+    bne @c
+    txa
+    rts
+
+; A fresh night. Night::new in sim.rs is the same list.
+new_night:
+    ldx #mt_first-st
+    lda #0
+@z:
+    sta st-1,x
+    dex
+    bne @z
+    ldx #3
+@p:
+    lda home,x
+    sta np_place,x
+    lda #1
+    sta np_trust,x
+    lda #$FF
+    sta np_seen,x
+    dex
+    bpl @p
+    lda #PL_BELFRY
+    sta st_place
+    ; What a newcomer already knows.
+    ldx #first_words_n-1
+@w:
+    stx k0
+    lda first_words,x
+    jsr set_flag
+    ldx k0
+    dex
+    bpl @w
+    lda mt_ends
+    and #%00111000          ; a night that named her leaves a mark
+    beq @s
+    lda #FL_BEFORE
+    jsr set_flag
+@s:
+    lda #1
+    sta st_live
+    rts
+
+; -----------------------------------------------------------------------------
+; Notebook: facts, then people, then the rules of ringing. A turns the page, B
+; closes it: carry set. The caller adds the last page, a nudge.
+; -----------------------------------------------------------------------------
+notes:
+    lda #0
+    sta speaker
+    sta note_i
+    sta ext                 ; lines on this page
+    jsr clear_text
+    ptr16 p0, str_know
+    jsr note_title
+@f:
+    ldx note_i
+    cpx #FACTS
+    beq @people
+    txa
+    clc
+    adc #FIRST_FACT
+    jsr has_flag
+    beq @nf
+    lda ext
+    cmp #4
+    bne @room
+    jsr note_wait
+    bcs @r
+    jsr clear_text
+    lda #0
+    sta ext
+    ptr16 p0, str_know
+    jsr note_title
+@room:
+    jsr clear_line
+    ldx note_i
+    lda fact_lo,x
+    sta p0
+    lda fact_hi,x
+    sta p0+1
+    lda #11
+    sta linebuf+1
+    ldx #2
+    jsr line_str
+    jsr note_line
+@nf:
+    inc note_i
+    bne @f
+@people:
+    lda ext
+    bne @any
+    jsr clear_line
+    ptr16 p0, str_nothing_yet
+    ldx #2
+    jsr line_str
+    jsr note_line
+@any:
+    jsr note_wait
+    bcc @folk
+@r:
+    rts
+@folk:
+    jsr clear_text
+    ptr16 p0, str_folk
+    jsr note_title
+    lda #0
+    sta note_i
+    sta ext
+@p:
+    jsr folk_line
+    jsr note_line
+    inc note_i
+    lda note_i
+    cmp #4
+    bne @p
+    jsr note_wait
+    bcs @r
+    jsr clear_text
+    jsr rings_left          ; on the title row, after the title
+    ptr16 p0, str_bell
+    jsr note_title2
+    lda #18
+    sta cur_row
+    jsr draw_peals
+    jsr note_wait
+    bcs @r
+    jsr draw_status
+    clc
+    rts
+
+; Send linebuf as the next of four lines on a page.
+note_line:
+    lda ext
+    asl a
+    adc #19
+    inc ext
+    jmp send_line
+
+; Who, where, when, and how they feel about you.
+folk_line:
+    jsr clear_line
+    lda note_i
+    clc
+    adc #1
+    ldx #2
+    jsr line_noun
+    ldy note_i
+    ldx np_seen,y
+    cpx #7
+    bcc @seen
+    ptr16 p0, str_not_seen
+    ldx #10
+    jmp line_str
+@seen:
+    lda place_nouns,x
+    ldx #10
+    jsr line_noun
+    ldy note_i
+    lda np_when,y
+    ldx #19
+    cmp #24
+    bcc @one
+    dex
+@one:
+    jsr line_time
+    lda note_i              ; how a stranger feels is not known
+    clc
+    adc #FL_MET_M
+    jsr has_flag
+    bne @met
+    rts
+@met:
+    ldy note_i
+    lda np_trust,y
+    lsr a
+    cmp #4
+    bcc @tw
+    lda #3
+@tw:
+    tax
+    lda trust_lo,x
+    sta p0
+    lda trust_hi,x
+    sta p0+1
+    ldx #25
+    jmp line_str
+
+note_title:
+    jsr clear_line
+note_title2:
+    ldx #2
+    jsr line_str
+    jsr line_amber
+    lda #16                 ; in place of the status, which play draws again
+    jmp send_line
+
+note_wait:
+    ptr16 p0, str_help_notes
+    jsr help_line
+    jsr f_page_wait
+    lda pressed
+    and #BTN_B
+    beq @on
+    sec
+    rts
+@on:
+    clc
+    rts
+
+; -----------------------------------------------------------------------------
+; The stone, close up. The picture keeps one row clear for the player's line.
+; -----------------------------------------------------------------------------
+stone_scene:
+    jsr fade_out
+    ldx #SC_STONE
+    jsr f_stage
+    rts
+
+; LOOK at it in the yard: the old letters, and whatever was cut above them.
+stone_look:
+    lda txt
+    pha
+    lda txt+1
+    pha
+    lda txt_bank
+    pha
+    jsr stone_scene
+    ptr16 p0, mt_stone
+    jsr stone_letters
+    jsr fade_in
+    pla
+    sta txt_bank
+    pla
+    sta txt+1
+    pla
+    sta txt
+    jsr f_say
+    jsr fade_out
+    jmp f_arrive
+
+; The string at p0, cut into the stone and centered. Spaces are bare stone.
+stone_letters:
+    ldy #0
+@n:
+    lda (p0),y
+    beq @len
+    iny
+    cpy #STONE_COLS
+    bne @n
+@len:
+    sty k0
+    lda #STONE_COLS
+    sec
+    sbc k0
+    lsr a
+    sta k1                  ; bare cells before the line
+    lda #STONE_ROW
+    sta cur_row
+    lda #STONE_COL
+    sta cur_col
+    lda #STONE_COLS
+    jsr q_open
+    lda #0
+    sta k2
+    ldy #0
+@c:
+    lda k1
+    beq @letter
+    dec k1
+@bare:
+    lda #STONE_GLYPHS+27
+    bne @put
+@letter:
+    cpy k0
+    bcs @bare
+    lda (p0),y
+    iny
+    cmp #' '
+    beq @bare
+    cmp #$27
+    bne @az
+    lda #STONE_GLYPHS+26
+    bne @put
+@az:
+    clc
+    adc #STONE_GLYPHS-'A'
+@put:
+    jsr q_put
+    inc k2
+    lda k2
+    cmp #STONE_COLS
+    bne @c
+    jmp q_send
+
+; -----------------------------------------------------------------------------
+; Endings.
+; -----------------------------------------------------------------------------
+finish:
+    ldx ending
+    lda end_bit-1,x
+    ora mt_ends
+    sta mt_ends
+    inc mt_nights
+    lda #0
+    sta st_live
+    jsr f_save
+    jsr fade_out
+    ldx ending
+    lda end_song-1,x
+    jsr song_play
+    ldx ending
+    lda end_scene-1,x
+    tax
+    jsr end_stage
+    lda ending
+    clc
+    adc #LN_END1-1
+    tax
+    jsr f_say_line
+    lda ending
+    cmp #6
+    bne @stone
+    ldx #SC_STREET
+    jsr end_cut
+    ldx #LN_END6B
+    jsr f_say_line
+    ldx #LN_END6C
+    jsr f_say_line
+    jsr ring_her_back
+@stone:
+    lda ending
+    cmp #4
+    bcc @card
+    ; The player's own line goes on the stone, and stays there.
+    jsr stone_scene
+    jsr fade_in
+    ldx #LN_FILLED
+    jsr f_say_line
+    lda #1
+    sta kb_mode
+    jsr keyboard
+    lda #0
+    sta kb_mode
+    ldx #22
+@c:
+    lda line,x
+    sta mt_stone,x
+    dex
+    bpl @c
+    lda #0
+    sta mt_stone+23
+    jsr f_save
+    jsr clear_text
+    lda #200
+    jsr wait_frames
+@card:
+    jsr clear_text
+    jsr clear_line
+    ptr16 p0, str_record
+    ldx #11
+    jsr line_str
+    lda ending
+    ora #'0'
+    sta linebuf+18
+    lda #18
+    jsr send_line
+    jsr clear_line
+    ldx ending
+    lda end_lo-1,x
+    sta p0
+    lda end_hi-1,x
+    sta p0+1
+    lda end_x-1,x
+    tax
+    jsr line_str
+    jsr line_amber
+    lda #20
+    jsr send_line
+    ptr16 p0, str_help_card
+    jsr help_line
+    lda #6
+    sta ui_mode
+    lda #0
+    sta pad_edge
+@w:
+    jsr idle_frame
+    jsr take_pad
+    and #BTN_A|BTN_START
+    beq @w
+    lda #0
+    sta ending
+    rts
+
+end_cut:
+    stx scene_now
+    jsr fade_out
+    ldx scene_now
+end_stage:
+    jsr f_stage
+    jmp fade_in
+
+; The best ending is rung by the player. Anything will do, and three and one
+; is heard for what it is.
+ring_her_back:
+    jsr fade_out
+    jsr stop_song
+    ldx #SC_BELFRY
+    jsr f_stage
+    lda #PL_BELFRY
+    sta view_place
+    lda #3
+    sta w_who
+    lda #0
+    sta walk_off+3
+    jsr draw_person
+    jsr fade_in
+    ldx #LN_END6R
+    jsr f_say_line
+@again:
+    jsr clear_text
+    jsr ring_play
+    bcs @again
+    sta rg_kind
+    lda #40
+    jsr wait_frames
+    jsr sfx_toll
+    lda #90
+    jsr wait_frames
+    lda #4
+    jsr song_play
+    ldx #LN_END6D
+    lda rg_kind
+    cmp #3
+    beq @say
+    ldx #LN_END6E
+@say:
+    jmp f_say_line
+
+str_help_notes: .byte "A more   B close", 0
+str_help_card:  .byte "A back to the shore", 0
+str_know:       .byte "WHAT I KNOW", 0
+str_folk:       .byte "WHO WAS WHERE, LAST SEEN", 0
+str_bell:       .byte "WHAT THE BELL SAYS", 0
+str_not_seen:   .byte "not seen tonight", 0
+str_nothing_yet: .byte "Nothing yet.", 0
+str_record:     .byte "RECORD   OF 6", 0
+str_menu1:      .byte "     NEW NIGHT", 0
+str_menu2:      .byte "  CONTINUE      NEW NIGHT", 0
+str_byline:     .byte "   TOKENS4     RECORDS ", 0
+str_of6:        .byte " OF 6", 0
+end_scene:      .byte SC_HALL, SC_SHORE, SC_SQUARE, SC_SQUARE, SC_SQUARE, SC_SLUICE
+end_song:       .byte 3, 3, 3, 1, 4, 4
+end_bit:        .byte 1, 2, 4, 8, 16, 32
+.include "examples/bell_below_cart/rope.inc"
+.include "examples/bell_below_cart/board.inc"
+.include "tables/far.inc"

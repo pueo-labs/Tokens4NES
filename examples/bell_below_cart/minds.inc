@@ -12,37 +12,62 @@
 ;   out   carry clear: m_tool (0-6) and m_arg hold a proposal.
 ;         carry set:   nothing left to propose. The person stays put.
 ;
-; Every proposal goes through tool_check. A bad one is counted and refused, and
+; Every proposal goes through tool_check. A bad one is refused, and
 ; the next is tried. STOP sets np_hold, and a held person proposes nothing.
 ; =============================================================================
 
 minds_turn:
+    lda #rules_bank         ; the habits are there
+    jsr setbank
     lda #0
     sta mind
-    ; Supper: the hut is empty and the gate book is out.
-    lda np_place+2
-    cmp #PL_SLUICE
-    beq @in
-    lda #FL_SUPPER
-    jsr set_flag
-    jmp @late
-@in:
-    lda #FL_SUPPER
+    ; People held by the bell go home when its time is up.
+    lda st_turn
+    cmp st_rung
+    bcc @each
+    ldx #PEALS-1
+@free:
+    stx k0
+    lda peal_live,x
     jsr clear_flag
-@late:
-    lda st_rung
-    beq @each
-    cmp st_turn
-    bcs @each
-    lda #FL_LATE
-    jsr set_flag
+    ldx k0
+    dex
+    bpl @free
 @each:
     jsr mind_step
     inc mind
     lda mind
     cmp #4
     bne @each
-    rts
+    ; Who is away from home, and whether Maren and Edda are in one place.
+    ldx #3
+@out:
+    stx k0
+    lda np_place,x
+    cmp home,x
+    beq @in
+    lda #FL_OUT_M
+    clc
+    adc k0
+    jsr set_flag
+    jmp @next
+@in:
+    lda #FL_OUT_M
+    clc
+    adc k0
+    jsr clear_flag
+@next:
+    ldx k0
+    dex
+    bpl @out
+    lda np_place
+    cmp np_place+3
+    beq @pair
+    lda #FL_PAIR
+    jmp clear_flag
+@pair:
+    lda #FL_PAIR
+    jmp set_flag
 
 mind_step:
     ldx mind
@@ -60,15 +85,12 @@ mind_step:
     bcs @idle
     jsr tool_check
     bcc @do
-    ldx mind
-    lda #2
-    sta np_result,x
     jsr mind_next
     jmp @try
 @idle:
     lda #T_STAY
     sta m_tool
-    lda #0
+    sta m_arg
     beq @remember
 @do:
     jsr tool_do
@@ -217,7 +239,7 @@ tool_check:
     lda np_place,x
     cmp #PL_BELFRY
     bne @no
-    lda #FL_HAVESEAL
+    lda #FL_SEALGONE
     jsr has_flag
     bne @no
     clc
@@ -320,25 +342,9 @@ tool_do:
     jmp seen_here
 @walk:
     ldx mind
-    lda np_place,x
-    pha
     lda m_arg
     sta np_place,x
-    pla
-    cmp st_place
-    bne @came
-    txa
-    clc
-    adc #LN_LEAVE0
-    jmp add_event
-@came:
-    lda m_arg
-    cmp st_place
-    bne @r
-    txa
-    clc
-    adc #LN_COME0
-    jmp add_event
+    rts
 @tell:
     ; Pass it all on. Standing travels too: a warm word lifts the listener a
     ; little, a cold one costs you.
@@ -365,6 +371,15 @@ tool_do:
     sbc #1
     sta np_trust,y
 @told:
+    lda #FL_GOSSIPED        ; worth a line once a night
+    jsr has_flag
+    bne @r
+    ldx mind
+    lda np_place,x
+    cmp st_place
+    bne @r
+    lda #FL_GOSSIPED
+    jsr set_flag
     lda #LN_GOSSIP
     jmp seen_here
 @r:

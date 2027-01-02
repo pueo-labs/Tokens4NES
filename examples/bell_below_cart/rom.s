@@ -1,5 +1,5 @@
 ; The Bell Below, the finished cartridge (#140). MMC1 SXROM, NTSC.
-; Only PRG banks 0-15 hold anything. Banks 16-31 repeat the fixed bank, so the
+; Only PRG banks 0-15 hold anything that runs. Banks 16-31 repeat the fixed bank, so the
 ; same program also runs from a 256 KiB SNROM board.
 .setcpu "6502"
 
@@ -23,14 +23,18 @@
 .segment "BANK06"
     .incbin "tables/bank6.bin"
 
+; The program proper, and the far bank that goes with it, twice.
 .segment "FIXED_A"
+.define FAR_SEGMENT "BANK07"
 .scope fixed_a
     .include "examples/bell_below_cart/fixed.inc"
 .endscope
 .segment "VECTORS_A"
     .word fixed_a::nmi, fixed_a::reset, fixed_a::irq
 
+.undefine FAR_SEGMENT
 .segment "FIXED_B"
+.define FAR_SEGMENT "BANK23"
 .scope fixed_b
     .include "examples/bell_below_cart/fixed.inc"
 .endscope
