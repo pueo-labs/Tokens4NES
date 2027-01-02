@@ -157,8 +157,8 @@ rg_kind    = $B5
 rg_split   = $B6    ; 1 once the pause has been long enough to start a group
 
 ; --- zero page, letter board ---
-rg_frame   = $B9    ; picture of the bell being drawn: 0 upright, 1 away, 2 back
-rg_row     = $BA    ; and the row it has reached, 8 when done
+rg_left    = $B9    ; ticks left before the town takes the peal as rung
+bell_now   = $BA    ; pose the next NMI draws whole: 1 upright, 2 away, 3 back
 rg_twice   = $BB    ; 1 when the flood was cried before
 care_ans   = $BC    ; what the last typed line was answered with, 0 for nothing
 kb_said    = $BD    ; redraws until the help line is put back over a message
@@ -177,6 +177,7 @@ mean_at    = $C9
 mean_n     = $CA
 
 rg_edda    = $CB    ; where Edda was when the rope was pulled
+rg_tick    = $CC    ; frames until the next light goes out
 
 linebuf   = $05A0   ; 32 bytes
 picks     = $05C0   ; 40 bytes
@@ -217,6 +218,7 @@ rg_groups = $0498       ; strokes in each group, 12
 walk_dir  = $04A4       ; four of each: 0 still, 1 coming, 2 leaving
 walk_off  = $04A8       ; pixels from their place in the picture
 drawn     = $04AC       ; 1 if they are in the picture
+toll_t    = $0713       ; frames the bell still has, falling
 line      = $0720       ; typed line, 32
 events    = $0740       ; 12
 trace     = $074C       ; last deeds: turn, person, tool, arg, result. 8 rows

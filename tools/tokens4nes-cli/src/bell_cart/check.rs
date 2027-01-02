@@ -267,6 +267,51 @@ pub fn rope<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     ensure(p.get("st_turn")? == turn && p.get("st_rings")? == story::RINGS, || "a fourth ring was allowed".into())
 }
 
+/// WHAT TIME IS IT reads the clock at the top of the page, at any hour.
+pub fn clock(rom: &[u8]) -> Result<(), String> {
+    let mut p = Player::new(PadSession::open(rom)?)?;
+    p.begin()?;
+    for act in ["GO SQUARE", "GO HALL", "WAIT", "WAIT", "WAIT", "GO SQUARE", "WAIT"] {
+        p.act(act)?;
+        p.say("WHAT TIME IS IT")?;
+        let turn = usize::from(p.get("st_turn")?);
+        let want = format!("{}:{:02}", 8 + turn / 12, turn % 12 * 5);
+        let said: String = p.bytes("unknown", 24)?.into_iter().take_while(|b| *b != 0).map(char::from).collect();
+        ensure(said.trim() == want, || format!("at {want} the time was said to be {said}"))?;
+    }
+    Ok(())
+}
+
+/// Every frame of a swing shows the bell in one of its three poses, whole.
+pub fn poses(rom: &[u8]) -> Result<usize, String> {
+    use super::scenes::{BELL_COL, BELL_COLS, BELL_ROW, BELL_ROWS};
+    use std::{cell::RefCell, collections::HashSet, rc::Rc};
+    type Shapes = HashSet<Vec<u8>>;
+    let mut p = Player::new(PadSession::open(rom)?)?;
+    p.begin()?;
+    let seen: Rc<RefCell<Shapes>> = Rc::default();
+    let all = seen.clone();
+    let mode = p.at("ui_mode");
+    p.watch = Some(Box::new(move |c: &PadSession, _| {
+        if c.cpu_ram()[mode] == super::replay::ROPE {
+            let n = c.nametable();
+            all.borrow_mut().insert((BELL_ROW..BELL_ROW + BELL_ROWS).flat_map(|y| n[y * 32 + BELL_COL..y * 32 + BELL_COL + BELL_COLS].to_vec()).collect());
+        }
+    }));
+    p.ring(&[3, 1])?;
+    let n = seen.borrow().len();
+    ensure(n == 3, || format!("the bell was seen in {n} shapes, and it has three"))?;
+    // A slow hand is still ringing the same peal, and can see the time it has.
+    let mut p = Player::new(PadSession::open(rom)?)?;
+    p.begin()?;
+    p.on_bar("RING")?;
+    p.tap(super::replay::A)?;
+    p.pull_slowly(&[1, 1, 1], 120)?;
+    p.read()?;
+    ensure(p.get("rg_kind")? == 0, || "three strokes two seconds apart were not the call".into())?;
+    Ok(n)
+}
+
 /// Sentences about the writer. The first 44 are a tester's. The rest were
 /// written after the rule was, to see whether it holds for words it was not
 /// made for, with slips of the thumb and no I in some.
@@ -542,7 +587,7 @@ pub fn saves(rom: &[u8]) -> Result<(), String> {
 // ------------------------------------------------------------------ sound ---
 
 /// What the sound chip was told during the title and a bell stroke.
-fn sound(rom: &[u8]) -> Result<String, String> {
+pub fn sound(rom: &[u8]) -> Result<String, String> {
     let mut p = Player::new(PadSession::open_with_config(rom, RunConfig { record_apu: true, ..Default::default() })?)?;
     p.frames(0, 900)?;
     let log = p.c.apu_timed();
@@ -557,7 +602,20 @@ fn sound(rom: &[u8]) -> Result<String, String> {
     };
     let (lead, second, bass) = (pitches(0x4002), pitches(0x4006), pitches(0x400A));
     ensure(lead >= 6 && second >= 6 && bass >= 3, || format!("too few pitches: {lead} {second} {bass}"))?;
-    Ok(format!("{lead}, {second} and {bass} pitch values on the two pulses and triangle"))
+    // The bell is let ring until nothing is left of it.
+    let mut p = Player::new(PadSession::open_with_config(rom, RunConfig { record_apu: true, ..Default::default() })?)?;
+    let mut fall: Vec<u8> = Vec::new();
+    while fall.is_empty() || p.get("toll_t")? != 0 {
+        p.frames(0, 1)?;
+        ensure(p.log.len() < 1200, || "the bell never stopped, or never rang".into())?;
+        if p.get("toll_t")? != 0 {
+            fall.extend(p.c.apu_timed().iter().rev().find(|w| w.1 == 0x4000).map(|w| w.2 & 15));
+        }
+    }
+    let rings_out = |f: &[u8]| f.len() > 360 && f[1] >= 10 && f.last() == Some(&0) && f.windows(2).skip(1).all(|w| w[1] <= w[0] && w[0] - w[1] <= 2);
+    ensure(rings_out(&fall), || format!("the bell does not ring out: {fall:?}"))?;
+    ensure(!rings_out(&[vec![12; 400], vec![6]].concat()), || "the check accepts a bell cut short".into())?;
+    Ok(format!("{lead}, {second} and {bass} pitch values on the two pulses and triangle, and the bell rings out over {} frames", fall.len()))
 }
 
 /// Level, clipping and silence in rendered sound.
@@ -661,6 +719,8 @@ pub fn cartridge() -> Result<(), String> {
     println!("  in-repo core: {nights} random nights, {acts} acts, every saved byte and every message the same as in the rules that were searched");
     println!("  in-repo core: {}", pace(&rom)?);
     rope(&mut player()?).map_err(|e| format!("rope: {e}"))?;
+    clock(&rom)?;
+    poses(&rom).map_err(|e| format!("rope: {e}"))?;
     care(&mut player()?).map_err(|e| format!("care: {e}"))?;
     println!("  in-repo core: {} lines about the writer answered out of the story", HEAVY.len());
     spelling(&mut player()?).map_err(|e| format!("spelling: {e}"))?;

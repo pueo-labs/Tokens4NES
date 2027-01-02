@@ -2431,7 +2431,7 @@ patch_to_hi:    .byte 0, 1, 1
 toll_turn:      .byte 12, 24, 36, 48
 home:           .byte PL_HALL, PL_STOVE, PL_SLUICE, PL_SHORE
 place_scene:    .byte SC_SQUARE, SC_HALL, SC_BELFRY, SC_STOVE, SC_SHORE, SC_YARD, SC_SLUICE
-place_song:     .byte 1, 2, 3, 2, 3, 3, 1
+place_song:     .byte 1, 5, 3, 2, 3, 3, 1
 fire_mid:       .byte $16, $17, $16, $16
 fire_hot:       .byte $27, $37, $27, $27
 fall_dark:      .byte $0C, $0C, $1C, $0C

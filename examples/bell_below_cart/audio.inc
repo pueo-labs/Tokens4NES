@@ -18,12 +18,13 @@ au_home = $0704         ; 4 x 2, loop points
 au_hi   = $070C         ; last high period byte written, to avoid clicks
 fx_ptr  = $0710         ; 2, in RAM: copied to n0 when used
 fx_wait = $0712
-toll_t  = $0713
 song_id = $0714
 au_x    = $0715
 fx_y    = $0716
 au_mute = $0717
 toll_kind = $0718        ; 0 the bell below, 4 the bell above
+toll_far  = $07B0        ; 1 when it comes from over the roofs
+toll_again = $07B1       ; 1 when the upper tone has to be set up again
 
 audio_reset:
     lda #$0F
@@ -353,18 +354,28 @@ fx_step:
     rts
 
 ; Two bells. The one below: strike tone, a minor third above its octave, and a
-; hum an octave down, each dying at its own pace. The one above is the same bell
-; cast smaller, a fourth higher.
+; hum an octave down, each dying at its own pace until nothing is left. The one
+; above is the same bell cast smaller, a fourth higher. From far away there is
+; no blow and no hum: the tone swells, at half the level, and dies sooner.
 sfx_ring:
     lda #4
-    bne toll_start
+    bne toll_near
 sfx_toll:
+    lda st_place
+    cmp #PL_SHORE
+    beq sfx_toll_near
+    lda #1
+    sta toll_far
     lda #0
-toll_start:
     sta toll_kind
-    lda #150
-    sta toll_t
-    lda #$3F
+    beq toll_start
+sfx_toll_near:
+    lda #0
+toll_near:
+    sta toll_kind
+    lda #0
+    sta toll_far
+    lda #$3F                ; the blow itself
     sta $400C
     lda #$0A
     sta $400E
@@ -372,6 +383,9 @@ toll_start:
     sta $400F
     lda #2
     sta au_own+3
+toll_start:
+    lda #TOLL
+    sta toll_t
     rts
 
 toll_step:
@@ -379,7 +393,7 @@ toll_step:
     bne @on
     rts
 @on:
-    cmp #150
+    cmp #TOLL
     bne @ring
     ldx toll_kind
     lda bells,x             ; the strike, and the hum on the triangle
@@ -389,48 +403,94 @@ toll_step:
     ora #$08
     sta $4003
     sta $400B
-    lda bells+2,x
-    sta $4006
-    lda bells+3,x
-    ora #$08
-    sta $4007
-    lda toll_t
+    lda #1
+    sta toll_again
 @ring:
+    lda toll_t
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tay                     ; 15 at the blow, 0 at the end
+    lda toll_far
+    beq @near
+    ; Far: rise for eight frames, then the same fall at half the level.
+    lda #TOLL
+    sec
+    sbc toll_t
+    lsr a
+    cmp #4
+    bcc @far
+    lda toll_low,y
+    lsr a
+@far:
+    ora #$70
+    bne @strike
+@near:
+    lda toll_low,y
+    ora #$B0
+@strike:
+    sta $4000
+    lda #2
+    sta au_own
+    ; The hum has no level of its own, so it goes while the strike still covers it.
+    lda toll_far
+    bne @upper
+    cpy #12
+    bcc @upper
+    lda #$FF
+    sta $4008
+    lda #2
+    sta au_own+2
+@upper:
+    lda toll_high,y
+    beq @next
+    ldx toll_far
+    beq @loud
+    lsr a
+@loud:
+    ldx fx_wait             ; a voice or a click has the channel
+    beq @mine
+    lda #1
+    sta toll_again
+    bne @next
+@mine:
+    ora #$70
+    sta $4004
     ; Two frames in four the upper tone is a hair flat, so the two beat.
+    lda toll_t
     and #2
     lsr a
     ldx toll_kind
     clc
     adc bells+2,x
     sta $4006
-    lda toll_t
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    clc
-    adc #3
-    ora #$B0
-    sta $4000
-    lda toll_t
-    sec
-    sbc #70
-    bcs @up
+    lda toll_again
+    beq @held
+    lda bells+3,x
+    ora #$08
+    sta $4007
     lda #0
-@up:
-    lsr a
-    lsr a
-    lsr a
-    ora #$70
-    sta $4004
-    lda #$FF
-    sta $4008
+    sta toll_again
+@held:
     lda #2
-    sta au_own
     sta au_own+1
-    sta au_own+2
+@next:
+    ; Quick at first, then at half the pace: about seven seconds in all.
+    lda toll_t
+    cmp #TOLL_SLOW
+    bcs @dec
+    lda frame
+    lsr a
+    bcc @r
+@dec:
     dec toll_t
+@r:
     rts
+TOLL      = 250
+TOLL_SLOW = 176
+toll_low:  .byte 0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 7, 8, 10, 11, 12
+toll_high: .byte 0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 4, 5, 7, 9, 10
 
 bells: .word 427, 179, 320, 134
 fx_base:

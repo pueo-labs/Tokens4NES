@@ -92,7 +92,7 @@ impl<C: Console> Player<C> {
     pub fn new(c: C) -> Result<Self, String> {
         Ok(Self { c, sym: symbols()?, log: Vec::new(), watch: None })
     }
-    fn at(&self, name: &str) -> usize {
+    pub fn at(&self, name: &str) -> usize {
         *self.sym.get(name).unwrap_or_else(|| panic!("no symbol {name}"))
     }
     pub fn get(&self, name: &str) -> Result<u8, String> {
@@ -311,22 +311,25 @@ impl<C: Console> Player<C> {
         }
         self.read()
     }
-    fn on_bar(&mut self, verb: &str) -> Result<(), String> {
+    pub fn on_bar(&mut self, verb: &str) -> Result<(), String> {
         let v = story::BAR.iter().position(|v| *v == verb).ok_or_else(|| format!("{verb} is not on the bar"))?;
         self.point("bar_cur", v as u8, 6)
     }
     /// Pull the rope: quick inside a group, slow between groups, then listen.
     pub fn pull(&mut self, groups: &[u8]) -> Result<(), String> {
+        self.pull_slowly(groups, 30)
+    }
+    pub fn pull_slowly(&mut self, groups: &[u8], pause: usize) -> Result<(), String> {
         self.until(&[ROPE], 400)?;
         self.frames(0, 4)?;
         for (i, n) in groups.iter().enumerate() {
-            self.frames(0, if i > 0 { 30 } else { 0 })?;
+            self.frames(0, if i > 0 { pause } else { 0 })?;
             for _ in 0..*n {
                 self.frames(A, 4)?;
                 self.frames(0, 12)?;
             }
         }
-        for _ in 0..200 {
+        for _ in 0..260 {
             if self.screen()? != ROPE {
                 return Ok(());
             }

@@ -15,7 +15,7 @@ cargo t4n bell-cart search wide             # only the search for ways to the be
 
 The full check takes about a quarter of an hour of processor time. The CI stage and `all` run the quick one: a tenth of the random nights and a narrower search, with everything else the same.
 
-The image is NES 2.0, mapper 1 (SXROM), 512 KiB PRG with 8 of 32 banks in use besides the fixed bank, 8 KiB CHR-RAM, battery-backed PRG-RAM, NTSC. Nothing outside the console is used while playing. See [real-hardware.md](real-hardware.md) for cartridges.
+The image is NES 2.0, mapper 1 (SXROM), 512 KiB PRG with 9 of 32 banks in use besides the fixed bank, 8 KiB CHR-RAM, battery-backed PRG-RAM, NTSC. Nothing outside the console is used while playing. See [real-hardware.md](real-hardware.md) for cartridges.
 
 ## How to play
 
@@ -28,11 +28,11 @@ The image is NES 2.0, mapper 1 (SXROM), 512 KiB PRG with 8 of 32 banks in use be
 
 There are eleven verbs on the bar (LOOK ASK GO RING THINK NOTES, then SHOW GIVE TAKE WAIT WRITE) and a few more that only work typed: HELP, ACCUSE, STOP, PRAY. Word lists hold only words you have met. The letter board knows the same words: letters that continue one are bright and SELECT completes it. `WHO RANG THE BELL`, `ASK ORIN ABOUT THE BELL` and picking ASK, BELL all run the same rule.
 
-An act takes five minutes. The night runs from eight to midnight, forty-eight turns. Asking the same thing twice, a word the town does not know, and reading your notes cost nothing. NOTES ends with one nudge toward the first thing you have not found.
+An act takes five minutes. The night runs from eight to midnight, forty-eight turns. Asking the same thing twice, a word the town does not know, and reading your notes cost nothing. NOTES ends with one nudge toward the first thing you have not found. The first time it is a question. Look again and it is the whole step.
 
 ## The bell
 
-You may ring three times a night, and RING is an act you play. Each A, or Down, is one pull of the rope. Pulls close together make a group, about half a second of quiet starts the next group, and a second and a half ends the peal. The marks on the screen step apart as you hear it. B before the first pull lets go and costs nothing.
+You may ring three times a night, and RING is an act you play. Each A, or Down, is one pull of the rope. Pulls close together make a group, about half a second of quiet starts the next group, and then a row of ten lights shows the time left: they go out over a little more than two seconds, and any pull before the last one goes on with the same peal. B before the first pull lets go and costs nothing; after it, B says that is all. The marks on the screen step apart as you hear it.
 
 | Peal | What the town does |
 | --- | --- |
@@ -46,12 +46,12 @@ The picture cuts to the place you called and people walk in. That leaves other p
 
 ## Design
 
-- **The case.** Seven places, four people, 36 nouns, 26 facts, 331 authored rules, about 240 dictionary words. The best ending needs her name, the early hour, a witness, and the light under the water. Each can be reached in several ways, so no single missed hour ends a night. Edda gives the name only for something you worked out.
+- **The case.** Seven places, four people, 37 nouns, 26 facts, 407 authored rules, 251 dictionary words. The best ending needs her name, the early hour, a witness, and the light under the water. Each can be reached in several ways, so no single missed hour ends a night. Edda gives the name only for something you worked out.
 - **Combining.** THINK joins two clues; ASK can hold two words and people answer the pair. Eight in the gate log and nine in the minutes are only numbers until you put them together.
 - **Consequences.** Push Maren and she climbs the tower and takes the evidence, or empties the cabinet. Accuse someone and the town cools. Edda lights the candle only if you brought it.
-- **Hints are safe.** Whatever a person or the notebook tells you to do can be done, and doing it never costs you the night. At the hour, and for a few minutes after it, the SHORE shows what it shows. Midnight shows it too and leaves three acts to use it.
+- **Hints are safe.** Whatever a person or the notebook tells you to do can be done, and doing it never costs you the night. At the hour, and for a few minutes after it, the SHORE shows what it shows. Midnight shows it too and leaves three acts to use it. A hint goes away once it is done or can no longer help, and none asks for a ring that would bring nothing. When two clues are named together by a person or a page, THINK has an answer of its own for the pair, whatever you know so far.
 - **Six endings.** What you write, and what you can support, decides it. A name that you heard but cannot source is refused. Three endings let you write the line on the stone. The best one is rung by your own hands. The line is cut into the picture as you type it. It stays on the battery and is there on your next night.
-- **Reason to return.** The case book on the title screen counts the endings found, and townsfolk half remember a clerk who was here before.
+- **Reason to return.** The title names the six records in turn. One that has not been written is shown as the shape of its name. The whole list follows every ending, and townsfolk half remember a clerk who was here before.
 
 ## Words that are not about the story
 
@@ -100,7 +100,7 @@ The NES can show a mirror image only by spending tiles on it, and it cannot bend
 | Water | one line is 113 2/3 cycles and the loop uses all of it, for 48 lines at the SHORE and 64 on the title |
 | CPU while the water shows | the NMI holds the CPU for those lines, so text runs in what is left of the frame |
 | Extra tiles | none. Both pictures share 256 tiles |
-| VRAM per frame | at most 100 queued bytes, or the palette, never both |
+| VRAM per frame | at most 100 queued bytes, or the palette, or one pose of the bell (96 tiles) |
 | Display update | at most 1,922 of 2,273 cycles of vertical blank on the route the check plays |
 
 Nothing else may write to the PPU outside the NMI, so a long turn cannot tear the picture.
@@ -110,22 +110,24 @@ Nothing else may write to the PPU outside the NMI, so a long turn cannot tear th
 | Part | Bytes |
 | --- | --- |
 | Ten pictures and two water pictures | about 52,000 in banks 0 to 3 |
-| Rules, dictionary, habits | about 10,000 in bank 4 |
-| All text | about 28,000 in banks 5 and 6 |
+| Rules, dictionary, habits | about 11,500 in bank 4 |
+| All text | about 34,500 in banks 5, 6 and 8 |
 | Title, notebook, rope, letter board, endings | about 6,000 in bank 7, and again in bank 23 |
 | Program, sound, score, tables | about 14,400 of 16,378 in the fixed bank |
-| Score | five songs, about 2,000 |
-| Save | two slots of 176 bytes and a four byte mark |
+| Score | six songs, about 2,400 |
+| Save | two slots of 188 bytes and a four byte mark |
 
 ## Saves
 
 The night is saved after every turn to two battery slots in turn. A slot carries a marker, a sequence number and a CRC-16. The marker is cleared first and written last, and PRG-RAM is write protected at all other times. If the newest slot is damaged, the one before it is used. If both are, the cartridge starts a fresh case book. It says which of the two happened before the title, and says nothing on a battery that never held a save.
 
+A record is saved when the pen comes down, and the night is over only when its card is on the screen. Cut the power in between and CONTINUE tells the ending again from its start. NEW NIGHT over a saved night asks first, with the pointer on KEEP IT.
+
 ## What the check proves, and what it does not
 
-`bell-cart check` lints the case (a rule that can never fire is an error). Then it plays 400,000 random nights on a Rust copy of the rules (`sim.rs`). Each time a line is said, every claim it makes about the place, the clock, who is present and what has happened is tested against the night (`truth.rs`). A line that names a place or a moment with no claim behind it is an error, and so is a notebook line that nothing said supports. Eleven planted faults must all be found. A search (`search.rs`) then looks for the best ending with each main source taken away, from random positions at several hours, and by players who have one habit or only follow hints.
+`bell-cart check` lints the case (a rule that can never fire is an error). Then it plays 400,000 random nights on a Rust copy of the rules (`sim.rs`). Each time a line is said, every claim it makes about the place, the clock, who is present and what has happened is tested against the night (`truth.rs`). A line that names a place or a moment with no claim behind it is an error, and so is a notebook line that nothing said supports.  The endings are tested the same way from where the player stands. Every line of the narrator that mentions a place, a time, a person or what the picture shows must have a claim, or be in `STANDING`, a list of lines read and found true at any time. Every hint, and every line that asks for a ring, is followed on the spot from the night in which it was said, and must bring something new (`FOLLOW` in `search.rs`). The pairs of clues that lines name together are collected and printed, and THINK must answer each. Twenty planted faults must all be found. A search (`search.rs`) then looks for the best ending with each main source taken away, from random positions at several hours, and by players who have one habit or only follow hints.
 
-It also plays random nights act by act on the cartridge and on the copy and compares all 140 bytes of the night, which is what lets the search speak for the cartridge. It builds the image twice and compares, then plays the built file by controller from cold boot to all six endings in the in-repo core, and again in the Mesen and Nestopia libretro cores when they are installed. A missing core prints `skipped`. In the full cores it also requires that the raster split never lost sprite 0. It counts missed frames and the worst display update. An altered image whose rules cannot teach the name has to fail.
+It also plays random nights act by act on the cartridge and on the copy and compares all 152 bytes of the night and every message shown, which is what lets the search speak for the cartridge. It builds the image twice and compares, then plays the built file by controller from cold boot to all six endings in the in-repo core, and again in the Mesen and Nestopia libretro cores when they are installed. A missing core prints `skipped`. In the full cores it also requires that the raster split never lost sprite 0. It counts missed frames and the worst display update. It also checks that no frame shows the bell in two poses, that the bell falls to silence, that three strokes two seconds apart are still the call, that the clock is told right, and that a signed record survives a power cut. An altered image whose rules cannot teach the name has to fail.
 
 The in-repo core does not set the sprite 0 flag and draws whole frames, so it proves the rules and saves, not the water. The claims are written by hand, so a wrong line that no claim describes can still get through. No one has played this on a console, and the music has been measured but not listened to.
 

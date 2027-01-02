@@ -5,7 +5,8 @@
 ; in bell_tiles, three sets of eight rows by twelve.
 ; =============================================================================
 GAP_GROUP = 32              ; frames of quiet that end a group
-GAP_DONE  = 90              ; and that end the peal
+TICK      = 14              ; each tick of the wait after that
+TICKS     = 10              ; and the peal is done when they have gone
 SLACK     = 10              ; frames before the rope can be pulled again
 PULLS     = 10
 HANDS     = 156             ; the four sprites of the hands, in OAM
@@ -17,13 +18,12 @@ ring_play:
     sta rg_n
     sta rg_total
     sta rg_split
+    sta rg_left
     sta pad_edge
     sta speaker
     lda #255
     sta rg_gap
     sta swing_t
-    lda #8
-    sta rg_row
     lda #4
     sta rg_col
     lda #24
@@ -65,14 +65,30 @@ ring_play:
 @ringing:
     inc rg_gap
     lda rg_gap
-    cmp #GAP_DONE
-    beq @done
     lda pressed
-    and #BTN_B
+    and #BTN_B|BTN_START
     bne @done
     lda rg_gap
     cmp #GAP_GROUP
+    bcc @l
+    beq @apart
+    ; A light goes out. With the last one the peal is over.
+    dec rg_tick
     bne @l
+    lda #TICK
+    sta rg_tick
+    dec rg_left
+    php
+    jsr draw_ticks
+    plp
+    bne @l
+    beq @done
+@apart:
+    lda #TICK
+    sta rg_tick
+    lda #TICKS
+    sta rg_left
+    jsr draw_ticks
     ; The next mark steps away, so the pause can be seen as well as heard.
     lda #1
     sta rg_split
@@ -101,6 +117,12 @@ ring_play:
     rts
 
 pull:
+    lda rg_left             ; still time: put the lights away
+    beq @in_time
+    lda #0
+    sta rg_left
+    jsr draw_ticks
+@in_time:
     lda rg_n
     beq @new
     lda rg_split
@@ -113,6 +135,10 @@ pull:
     lda #1
     sta rg_groups,x
     inc rg_n
+    lda rg_total
+    bne @mark
+    ptr16 p0, str_help_done
+    jsr help_line
 @mark:
     inc rg_total
     lda #0
@@ -194,66 +220,76 @@ swing:
     cmp #22
     bne @still
 @middle:
-    lda #0
-    beq @frame
-@left:
     lda #1
     bne @frame
-@right:
+@left:
     lda #2
+    bne @frame
+@right:
+    lda #3
 @frame:
-    sta rg_frame
-    lda #0
-    sta rg_row
-    beq @still
+    sta bell_now
+    bne @still
 @strike:
     jsr sfx_ring
 @still:
-    jsr hands
-    lda rg_row
-    cmp #8
-    bcs @r
-    ; Half the bell in each of two frames: the queue cannot carry it all.
-    ldx rg_frame
-    lda bell_base,x
-    ldy rg_row
-    beq @half
-    clc
-    adc #48
-@half:
-    sta k0
-    lda #4
-    sta k1
+    jmp hands
+
+; In the NMI: all 96 tiles of pose bell_now, so no frame shows half a swing.
+bell_pose:
+    ldx bell_now
+    lda bell_set_lo-1,x
+    sta n1
+    lda bell_set_hi-1,x
+    sta n2
+    ldx #0
+    stx bell_now
+    ldy #0
 @row:
-    lda rg_row
-    clc
-    adc #BELL_ROW
-    sta cur_row
-    lda #BELL_COL
-    sta cur_col
-    lda #12
-    jsr q_open
-    lda #12
-    sta k2
-@t:
-    ldy k0
-    ldx rg_frame
-    lda bell_tiles,y
-    cpx #2
-    bcc @got
-    lda bell_tiles+192,y
-@got:
-    jsr q_put
-    inc k0
-    dec k2
-    bne @t
-    inc rg_row
-    dec k1
+    lda bell_at_hi,x
+    sta ADDR
+    lda bell_at_lo,x
+    sta ADDR
+    .repeat 12
+    lda (n1),y
+    sta DATA
+    iny
+    .endrepeat
+    inx
+    cpx #8
     bne @row
-    jmp q_send
-@r:
     rts
-bell_base: .byte 0, 96, 0
+bell_set_lo: .byte <bell_tiles, <(bell_tiles+96), <(bell_tiles+192)
+bell_set_hi: .byte >bell_tiles, >(bell_tiles+96), >(bell_tiles+192)
+bell_at_lo:
+    .repeat 8, I
+    .byte <($2000+(BELL_ROW+I)*32+BELL_COL)
+    .endrepeat
+bell_at_hi:
+    .repeat 8, I
+    .byte >($2000+(BELL_ROW+I)*32+BELL_COL)
+    .endrepeat
+
+; The lights of the wait, one for each tick left, in place of the rings left.
+draw_ticks:
+    lda rg_left
+    beq @none
+    jsr clear_line
+    ptr16 p0, str_time
+    ldx #3
+    jsr line_str
+    ldx rg_left
+@c:
+    lda #11
+    sta linebuf+14,x
+    dex
+    bne @c
+    beq @send
+@none:
+    jsr rope_left
+@send:
+    lda #22
+    jmp send_line
 
 ; Two hands on the rope, down with the pull and up after it.
 hands:
@@ -634,6 +670,8 @@ comers:
     rts
 
 str_help_rope:  .byte "A pull the ROPE   B let go", 0
+str_time:       .byte "Still time", 0
+str_help_done:  .byte "A pull again   B that is all", 0
 str_left:       .byte "Left for tonight", 0
 str_shore:      .byte "AS THE SHORE RINGS", 0
 str_no_rules:   .byte "You know no rules for it yet.", 0

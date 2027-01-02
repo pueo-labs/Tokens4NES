@@ -165,6 +165,13 @@ nmi:
     sta pal_dirty
     beq @sent
 @queue:
+    ; A new pose of the bell goes up in one frame. Only rope.inc asks for one,
+    ; and its bank is mapped while it waits for this.
+    lda bell_now
+    beq @text
+    jsr bell_pose
+    jmp @sent
+@text:
     lda q_ready
     beq @sent
     ldx #0

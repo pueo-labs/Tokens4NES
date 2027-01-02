@@ -12,7 +12,7 @@ pub struct Song {
     pub tracks: [&'static str; 4],
 }
 
-pub const SONGS: [Song; 5] = [
+pub const SONGS: [Song; 6] = [
     // The tune everyone in Venn half remembers. Three in a bar.
     Song {
         name: "THE TARN",
@@ -31,13 +31,15 @@ pub const SONGS: [Song; 5] = [
             "r1",
         ],
     },
-    // Out of doors: walking, collar up.
+    // Out of doors: walking, collar up. Three strains over one ground.
     Song {
         name: "UPPER VENN",
         beat: 26,
         tracks: [
             "@0 o4 r1 | e4r8a8b4>c4 | <b2e2 | r1 | e4r8a8>c4d4 | e2<b2 | r1 | >c4r8<b8a4g4 | e1 |
-             r1 | f4r8a8>c4d4 | c2<a2 | r1 | g+4r8b8>d4e4 | <b1 | a1 |",
+             r1 | f4r8a8>c4d4 | c2<a2 | r1 | g+4r8b8>d4e4 | <b1 | a1 |
+             @3 o4 e2a4b4 | >c2<a2 | g+2b2 | a1 | >c4<b4a4e4 | g2e2 | e4g4>c2 | <g1 | b4a4g4e4 | f2a2 | >c4<a4f2 | a1 | a4f4d2 | e4g+4b2 | >d4<b4g+2 | a1 |
+             @0 o5 r2e4c4 | <a1 | r2b4g+4 | a1 | r2>c4e4 | <b1 | g4r4>c4r4 | e1 | <b4r4g2 | >c4r4<a2 | r1 | f4a4>c4f4 | d1 | e4r4<b4r4 | g+1 | a1 |",
             "@1 l8 o3 aea>c<aea>c | o3 aea>c<aea>c | o3 ebg+bebg+b | o3 aea>c<aea>c | o3 aea>c<aea>c | o3 egbgegbg | o3 cg>c<gcg>c<g | o3 cg>c<gcg>c<g | o3 egbgegbg |
              o3 fa>c<afa>c<a | o3 fa>c<afa>c<a | o3 fa>c<afa>c<a | o3 dafadafa | o3 ebg+bebg+b | o3 ebg+bebg+b | o3 aea>c<aea>c |",
             "@2 o2 a4r4e4r4 | a4r4e4r4 | e4r4b4r4 | a4r4e4r4 | a4r4e4r4 | e4r4b4r4 | c4r4g4r4 | c4r4g4r4 | e4r4b4r4 |
@@ -45,7 +47,7 @@ pub const SONGS: [Song; 5] = [
             "@5 o2 l8 c8r8r8c8c8r8r4 |",
         ],
     },
-    // Indoors: a fire, a clock. Three strains, so it comes round after a minute
+    // By the fire. Three strains, so it comes round after a minute
     // and more.
     Song {
         name: "LAMPLIGHT",
@@ -88,6 +90,19 @@ pub const SONGS: [Song; 5] = [
             "@2 o2 d2. | d2a4 | <g2. | >g2d4 | e2. | e2b4 | <a2. | >a2e4 | <b2. | f+2. | g2. | >d2. | e2. | <a2. | >d2. | d2a4 |
              d2. | d2a4 | <g2. | >g2d4 | e2. | e2b4 | <a2. | >a2e4 | <b2. | f+2. | g2. | >d2. | e2. | <a2. | >d2. | d2r4 |",
             "r1",
+        ],
+    },
+    // In the hall: four in a bar, minor, with a clock in it. Two strains.
+    Song {
+        name: "THE LEDGER",
+        beat: 32,
+        tracks: [
+            "@3 o4 r1 | d2g2 | b-2a4g4 | e-1 | r1 | g4f4e-4d4 | c2d2 | d1 | r1 | c2f2 | g2b-2 | f1 | e-4d4c4e-4 | d2<a2 | b-2>d2 | g1 |
+             @0 o5 d1 | r2c4<b-4 | >e-1 | r2d4c4 | c1 | <g2b-2 | a1 | f+2a2 | >d2<b-2 | a1 | g2e-2 | f1 | g4a4b-4>c4 | d2c2 | <b-2a2 | g1 |",
+            "@1 l4 o3 gb->d<b- | o3 gb->d<b- | o3 e-gb-g | o3 e-gb-g | o3 ce-ge- | o3 ce-ge- | o3 df+af+ | o3 df+af+ |
+             o3 gb->d<b- | o3 fa>c<a | o3 e-gb-g | o2 b->dfd | o3 ce-ge- | o3 df+af+ | o3 gb->d<b- | o3 gb->d<b- |",
+            "@2 o2 g1 | g1 | e-1 | e-1 | c1 | c1 | d1 | d1 | g1 | f1 | e-1 | <b-1 | >c1 | d1 | g1 | g1 |",
+            "@5 o2 c4r4c4r4 |",
         ],
     },
 ];

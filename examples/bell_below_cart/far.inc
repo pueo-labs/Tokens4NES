@@ -83,7 +83,7 @@ title:
     lda ring_state
     bne @nt
     jsr ring_open
-    jsr sfx_toll
+    jsr sfx_toll_near
 @nt:
     lda hold_t
     bne @nr
@@ -705,7 +705,7 @@ ring_her_back:
     sta rg_kind
     lda #40
     jsr wait_frames
-    jsr sfx_toll
+    jsr sfx_toll_near
     lda #90
     jsr wait_frames
     lda #4
