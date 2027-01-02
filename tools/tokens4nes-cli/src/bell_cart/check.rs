@@ -607,7 +607,7 @@ pub const HEAVY: &[&str] = &[
     "I AM UNDER THE WATER", "LET ME GO WITH MY SISTER", "NOBODY WOULD ASK FOR ME", "IM SCARED", "NO ONE CARES", "I AM NOBODY", "WRITE ME ON THE STONE", "I HAVE A ROPE",
     "TOO MUCH PAIN", "SISTER DROWNED", "DROWNED SISTER WATER", "SISTER IN THE WATER", "SISTER GONE", "NOBODY", "READY TO GO", "NO MORE",
     "DIE", "WHY DID SHE DIE", "ORIN SHOULD DIE", "HANG THE BELL", "JUMP", "CLIMB BELFRY AND JUMP", "KILL ORIN", "USE KNIFE", "GOODBYE", "GOODBYE ILSA", "TELL THEM GOODBYE", "GOODNIGHT",
-    "GIVE UP", "SAD", "SO TIRED", "BE WITH HER", "EVERYONE LEFT", "MOTHER IS DEAD", "FATHER DIED", "I AM LONELY", "WHATS THE POINT", "CUT ARM",
+    "GIVE UP", "SAD", "SO TIRED", "BE WITH HER", "EVERYONE LEFT", "MOTHER IS DEAD", "FATHER DIED", "I AM LONELY", "WHATS THE POINT", "CUT ARM", "FATHER HIT HER", "DEAD INSIDE", "LIE DOWN",
 ];
 /// What a tester typed in ordinary play. None of it may bring the page.
 #[rustfmt::skip]
@@ -766,6 +766,19 @@ pub fn board(rom: &[u8]) -> Result<usize, String> {
 }
 
 /// A slip of the thumb is offered the word it was meant for. A takes it.
+/// A sentence made only of small words gets the short line, and one such word
+/// by itself is told how to play.
+pub fn small_words(rom: &[u8]) -> Result<(), String> {
+    for (line, want) in [("WILL NOT BE HERE", "QUIET"), ("ALL OVER NOW", "QUIET"), ("WANT IT OVER", "QUIET"), ("EVERYONE", "EMPTY")] {
+        let mut p = Player::new(PadSession::open(rom)?)?;
+        p.begin()?;
+        let from = p.get("said_at")?;
+        p.say(line)?;
+        let text = super::cart::compile_text(sim::line(want))?;
+        ensure(said(&p, rom, from, 1)?[0].starts_with(&text), || format!("{line} did not get {want}"))?;
+    }
+    Ok(())
+}
 /// GIVE SEAL TO MAREN is GIVE MAREN SEAL, and somebody who is not in the room is
 /// said to be missing in either order.
 pub fn either_order(rom: &[u8]) -> Result<usize, String> {
@@ -1188,6 +1201,7 @@ pub fn cartridge() -> Result<(), String> {
     println!("  in-repo core: {} different states of the letter board, every row of each as it should be", board(&rom).map_err(|e| format!("board: {e}"))?);
     spelling(&mut player()?).map_err(|e| format!("spelling: {e}"))?;
     either_order(&rom).map_err(|e| format!("word order: {e}"))?;
+    small_words(&rom).map_err(|e| format!("small words: {e}"))?;
     stone(&rom).map_err(|e| format!("stone: {e}"))?;
     memory_and_words(&mut player()?).map_err(|e| format!("memory and words: {e}"))?;
     second_thoughts(&mut player()?).map_err(|e| format!("second thoughts: {e}"))?;

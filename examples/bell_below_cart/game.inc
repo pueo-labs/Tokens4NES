@@ -531,7 +531,16 @@ parse:
     bne @guess
     lda saw_ask
     bne @guess
+    ; A sentence of nothing but small words is about nobody here.
     ldx #LN_EMPTY
+    ldy #0
+@small:
+    lda line,y
+    beq @fail
+    iny
+    cmp #' '
+    bne @small
+    ldx #LN_QUIET
     bne @fail
 @guess:
     ; A bare question or a bare noun: ask if someone is here, else look.
