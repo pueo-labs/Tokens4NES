@@ -1,0 +1,17 @@
+t4 route 1
+# The power comes on with noise in memory, as in a real console.
+boot memory random 7
+wait 30
+shot start
+
+# The kite answers at once.
+first-change after right within 3
+
+# The first star is up and to the right.
+hold right+up 20
+hold right 20
+hold up 10
+until score = 1 within 60
+shot caught
+expect won = 0
+expect late = 0

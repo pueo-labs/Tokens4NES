@@ -2,6 +2,7 @@
 //! out here byte by byte. Each fault a game can have is put in on purpose.
 
 use super::super::shelf::paths::{Project, Scratch};
+use super::super::shelf::png;
 use super::super::shelf::report::{Exit, Level, Report};
 use super::{installed, run};
 
@@ -362,4 +363,63 @@ fn another_emulator_sees_the_same() {
         report.to_text()
     );
     passed(&super::super::test::VERB.run.unwrap()(&words));
+}
+
+/// The project of the guide page, from its pictures to its last route.
+#[test]
+fn the_example_of_the_guide_works() {
+    use std::process::Command;
+    let kit =
+        Project::open(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
+    let desk = Desk::new(GOOD);
+    std::fs::remove_file(desk.project.path("tests/first.route").unwrap()).unwrap();
+    for name in [
+        "game.t4",
+        "game.cfg",
+        "main.s",
+        "art/hill.png",
+        "art/kite.png",
+        "art/star.png",
+        "tests/first-star.route",
+        "tests/evening.route",
+        "tests/pictures/evening.png",
+    ] {
+        let bytes = kit.read(&format!("examples/kite_hill/{name}")).unwrap();
+        desk.project.write(name, &bytes).unwrap();
+    }
+    let report = super::super::art::VERB.run.unwrap()(&desk.words(&[]));
+    passed(&report);
+    // Exact, so the console shows what was drawn.
+    let colors = |name: &str| {
+        png::read(&desk.project.read(name).unwrap())
+            .unwrap()
+            .colors()
+    };
+    assert_eq!(colors("art/hill.png"), colors("build/art/hill/rebuilt.png"));
+    let tool = |name: &str, words: &[&str]| {
+        Command::new(name)
+            .args(words)
+            .current_dir(desk.home.path())
+            .status()
+    };
+    match tool("ca65", &["-g", "main.s", "-o", "build/main.o"]) {
+        Ok(status) => assert!(status.success()),
+        Err(_) => {
+            eprintln!("not checked: ca65 is not installed, so the example was not built");
+            return;
+        }
+    }
+    let words = "-C game.cfg build/main.o -o build/game.nes -Ln build/game.labels";
+    let words: Vec<&str> = words.split(' ').collect();
+    assert!(tool("ld65", &words).unwrap().success());
+    let report = desk.test();
+    passed(&report);
+    assert!(report.to_text().contains("2 of 2 routes passed"));
+    // Below the sky there are no sprites, so the console shows the drawing.
+    passed(&desk.run(&["tests/first-star.route"]));
+    let rows = 150 * 256..;
+    let console = &colors("build/run/first-star/start.png")[rows.clone()];
+    assert_eq!(console, &colors("art/hill.png")[rows]);
+    // Nothing is late, crowded or drawn at the wrong moment.
+    assert!(report.findings.is_empty(), "{}", report.to_text());
 }

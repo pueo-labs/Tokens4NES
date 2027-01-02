@@ -1,0 +1,17 @@
+t4 route 1
+wait 30
+expect score = 0
+hold right+up 30
+hold right 12
+until score = 1 within 10
+
+hold left+up 10
+hold left 80
+until score = 2 within 10
+
+hold right+down 25
+hold right 20
+until won = 1 within 30
+wait 10
+expect score = 3
+expect picture evening

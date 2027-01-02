@@ -1,0 +1,17 @@
+t4 game 1
+name "Kite Hill"
+machine nes
+image build/game.nes
+
+art hill art/hill.png as background
+  backdrop $21
+art kite art/kite.png as sprite 16x16
+  frame 0 ticks 16
+  frame 1 ticks 16
+  hit 2 2 12 12
+art star art/star.png as sprite 8x8
+  palette 1 $28 $38 $30
+  reserve 16
+
+route tests/first-star.route
+route tests/evening.route

@@ -5,6 +5,7 @@ Every page in this folder, grouped by what you want to do. The [project README](
 ## Getting started
 
 - [Platform overview](overview.md): what the platform provides, every cartridge build and what it is for, and how model output varies during play.
+- [Your first NES picture](make-pictures.md): draw, convert, play and test with `cargo t4 art`, `run` and `test`, in ten minutes.
 - [Hardware playtest guide](playtest-guide.md): build every cartridge with one command, what to try on each and a notes template.
 - [Capture gallery](captures.md): native screenshots, MesenCE controller replays, uncut playthroughs and level-matched audio comparisons, with ROM hashes.
 - [Homebrew and release policy](homebrew-release-policy.md): what may be shared, how to describe compatibility, and why no ROMs are distributed.
