@@ -28,7 +28,7 @@ The image is NES 2.0, mapper 1 (SXROM), 512 KiB PRG with 9 of 32 banks in use be
 
 There are eleven verbs on the bar (LOOK ASK GO RING THINK NOTES, then SHOW GIVE TAKE WAIT WRITE) and a few more that only work typed: HELP, ACCUSE, STOP, PRAY. Word lists hold only words you have met. The letter board knows the same words: letters that continue one are bright and SELECT completes it. `WHO RANG THE BELL`, `ASK ORIN ABOUT THE BELL` and picking ASK, BELL all run the same rule.
 
-An act takes five minutes. The night runs from eight to midnight, forty-eight turns. Asking the same thing twice, a word the town does not know, and reading your notes cost nothing. NOTES ends with one nudge toward the first thing you have not found. The first time it is a question. Look again and it is the whole step.
+An act takes five minutes. The night runs from eight to midnight, forty-eight turns. Asking the same thing twice, a word the town does not know, and reading your notes cost nothing. NOTES opens with one nudge toward the first thing you have not found. The first time it is a question. Look again and it is the whole step.
 
 ## The bell
 
@@ -36,8 +36,8 @@ You may ring three times a night, and RING is an act you play. Each A, or Down, 
 
 | Peal | What the town does |
 | --- | --- |
-| one, one, one | the call: Maren, Orin and Edda come to the SQUARE, for about twenty minutes. Sable does not |
-| two, two | supper: Maren, Orin and Sable sit down at the STOVE, for nearly half an hour. Edda does not |
+| one, one, one | the call: Maren, Orin and Edda come to the SQUARE, for twenty minutes or until the talk runs out. Sable does not |
+| two, two | supper: Maren, Orin and Sable sit down at the STOVE, for about half an hour. Edda does not |
 | five or more on end | the flood: everyone runs to the YARD, and Sable to her wheel. It works once, and it costs you with all of them |
 | three, one | what the water rings: Edda climbs to you, Orin goes down to the water, and the lake shows the street until it dies away |
 | anything else | windows open. Maren comes up to see who is playing with her rope |
@@ -46,20 +46,21 @@ The picture cuts to the place you called and people walk in. That leaves other p
 
 ## Design
 
-- **The case.** Seven places, four people, 37 nouns, 27 facts, 448 authored rules, 266 dictionary words. The best ending needs her name, the early hour, a witness, the light under the water, and one of those who know saying it where others can hear. Each can be reached in several ways, so no single missed hour ends a night. Edda gives the name only for something you worked out.
-- **The bell decides the best ending.** What people own to alone with a clerk, they can take back in the morning, and the town says so. The best record therefore needs company that your bell brought: supper at the STOVE, the call in the SQUARE, the flood in the YARD, or Edda in the belfry after three and one. Once your arms are spent, people who are still up at the HALL late will do. The search finds no way to it without a ring. Every other ending can be had without one.
+- **The case.** Seven places, four people, 38 nouns, 27 facts, 475 authored rules, 434 dictionary words. The best ending needs her name, the early hour, a witness, the light under the water, and one of those who know saying it where others can hear. Each can be reached in several ways, so no single missed hour ends a night. Edda gives the name only for something you worked out.
+- **The bell decides the best ending.** What people own to alone with a clerk, they can take back in the morning, and the town says so. The best record therefore needs company that your bell brought: supper at the STOVE, the call in the SQUARE, the flood in the YARD, or Edda in the belfry after three and one. Any company counts once the bell has called that night, whoever it is and however long ago it rang, and whatever words are used. Before the first ring Maren and Sable lower their voices in company and say why. The search finds no way to it without a ring. Every other ending can be had without one.
 - **The book says what is missing.** An hour that you have read or heard counts, from whatever page it came, whether or not you laid it beside the other. A refusal names the one thing that is not there: a source for the name, one hour, the other hour, a witness, company, or the light.
 - **Combining.** THINK joins two clues; ASK can hold two words and people answer the pair. Eight in the gate log and nine in the minutes are only numbers until you put them together.
-- **Consequences.** Push Maren and she climbs the tower and takes the evidence, or empties the cabinet. Accuse someone and the town cools. Edda lights the candle only if you brought it.
+- **Consequences.** Push Maren and she climbs the tower and takes the evidence, or empties the cabinet. Accuse someone and the town cools. Edda lights the candle only if you brought it. Carry her message to Maren and bring the two together, and they speak. The best ending shows that, and one line for each of four other things you may have done.
+- **The town's own words.** Every word the game prints is known to the board, answered by the program, or on a list of words that were looked at and left out (`LEFT_OUT` in `check.rs`). A new word fails the test until somebody decides. The person named is the one who is asked, shown or given to, wherever the name stands: GIVE SEAL TO MAREN is GIVE MAREN SEAL.
 - **Hints are safe.** Whatever a person or the notebook tells you to do can be done, and doing it never costs you the night. At the hour, and for a few minutes after it, the SHORE shows what it shows. Midnight shows it too and leaves three acts to use it. A hint goes away once it is done or can no longer help, and none asks for a ring that would bring nothing. When two clues are named together by a person or a page, THINK has an answer of its own for the pair, whatever you know so far.
-- **Six endings.** What you write, and what you can support, decides it. A name that you heard but cannot source is refused. Three endings let you write the line on the stone. The best one is rung by your own hands. The line is cut into the picture as you type it. It stays on the battery and is there on your next night.
+- **Six endings.** What you write, and what you can support, decides it. A name that you heard but cannot source is refused. Three endings let you write the line on the stone. The best one is rung by your own hands. The line is cut letter by letter when you have said it. It stays on the battery and is there on your next night.
 - **Reason to return.** The title names the six records in turn. One that has not been written is shown as the shape of its name. The whole list follows every ending, after one line about something that this night had and you did not find. Townsfolk half remember a clerk who was here before.
 
 ## Words that are not about the story
 
-**A person must read and approve this wording, and try it, before any public release.** That means every line from `CARE` to `CLOCK` in `LINES` (`story.rs`), `UNKNOWN`, `CUT` and `RAIN` there, the help page, the fixed line on the letter board, and the rule below. No person has done so yet.
+**A person must read and approve this wording, and try it, before any public release.** That means every line from `CARE` to `GAMEHELP` in `LINES` (`story.rs`), `UNKNOWN`, `CUT` and `FILLED` there, the help page, the fixed lines on the letter board and the record card, the words the stone accepts, and the rule below. No person has done so yet.
 
-The first rule does not depend on reading anything right: **wherever the player can type, in the story or on the stone, the line NOT SAFE? TYPE HELP ME stands under the letters.** HELP ME shows the page with the emergency number, and then the help for the game. The check watches every frame of the letter board for that line.
+The first rule does not depend on reading anything right: **wherever the player can type, in the story or on the stone, the line NOT SAFE? TYPE HELP ME stands under the letters.** HELP ME shows the page with the emergency number, and then one line that says where the help for the game is. The check watches every frame of the letter board for that line. On the record cards, where nothing can be typed, NOT SAFE? PRESS SELECT opens the same page.
 
 What else happens depends on the line (`story::care`, and `care_scan` on the cartridge):
 
@@ -68,12 +69,14 @@ What else happens depends on the line (`story::care`, and `care_scan` on the car
 | a strong match: one of a list of plain words and phrases for dying, hurting oneself or being hurt (`CARE_WORDS`), in a row anywhere in the line | the page comes by itself. The music stops, the top row reads OUTSIDE THE STORY, and the local emergency number comes first. 988 is named only with the countries it serves |
 | a plain command, also with I, ME, CAN I, MAY I, LET ME or I WANT TO in front | the game reads it |
 | I AM STUCK, EXCUSE ME, WHO ARE YOU and their kin (`PLAIN`) | the help, a look around, or the person in the room |
-| anything else about the writer | one short line that suits any meaning, never a character and never a spelling guess |
+| DIE, HANG, JUMP, KILL, HURT, GOODBYE and their kin, whoever the line is about | the short line below, or the page. Never a character. GOODBYE with the name of somebody gets a nod if anyone is there |
+| anything else about the writer | the short line, never a character and never a spelling guess: "This is only a story, and it cannot answer that well. If it is heavy, tell someone you trust. If you are not safe, type HELP ME." |
+| YES, NO, SAVE, QUIT, WHERE IS EVERYONE | one plain line about the game |
 | a word nobody knows | it is named back, with the way to HELP ME. A spelling is suggested only for a near certain slip, never for a word of plain English (`ENGLISH`) |
 
 No time passes for any of these but the command. The line with the strong match is wiped.
 
-On the stone the same strong matches bring the page. A line that is made of the words of the case and of remembrance (`STONE_WORDS`), or is one of a few whole lines (`KEPT`), is kept and has its own answer. Every other line is cut for tonight, gets one plain sentence that neither praises nor dismisses it, and is never shown again. If it was not kept, the next night does not speak of it.
+The stone carves only what is about her. A line is cut if every word of it is in `STONE_WORDS` and one of them names her, or if the whole line is in `KEPT`. No word for the writer is in the first list. Nothing is drawn on the stone while you type. Strong matches bring the page, here with HELP and a few more. Any other line is neither drawn nor kept: the board stays open and says "Room only for her story", with the help line under it. The check types such lines and reads the stone in every frame.
 
 The strong matches are a list, so a heavy line can miss them, and then only the short line and the fixed line are there. This is not a safety system.
 
@@ -120,16 +123,16 @@ Nothing else may write to the PPU outside the NMI, so a long turn cannot tear th
 | Part | Bytes |
 | --- | --- |
 | Ten pictures and two water pictures | about 52,000 in banks 0 to 3 |
-| Rules, dictionary, habits | about 13,600 in bank 4 |
-| All text | about 39,800 in banks 5, 6 and 8 |
-| Title, notebook, rope, letter board, the book, endings | about 11,000 in bank 7, and again in bank 23 |
+| Rules, dictionary, habits | about 15,600 of 16,384 in bank 4 |
+| All text | about 43,200 in banks 5, 6 and 8 |
+| Title, notebook, rope, letter board, the book, endings | about 13,100 in bank 7, and again in bank 23 |
 | Program, sound, score, tables | about 16,300 of 16,378 in the fixed bank |
 | Score | six songs, about 2,900 |
-| Save | two slots of 188 bytes and a four byte mark |
+| Save | two slots of 196 bytes and a four byte mark in four places |
 
 ## Saves
 
-The night is saved after every turn to two battery slots in turn. A slot carries a marker, a sequence number and a CRC-16. The marker is cleared first and written last, and PRG-RAM is write protected at all other times. If the newest slot is damaged, the one before it is used. If both are, the cartridge starts a fresh case book. It says which of the two happened before the title, and says nothing on a battery that never held a save.
+The night is saved after every turn to two battery slots in turn. A slot carries a marker, a sequence number and a CRC-16. The marker is cleared first and written last, and PRG-RAM is write protected at all other times. If the newest slot is damaged, the one before it is used. If both are, the cartridge starts a fresh case book. It says which of the two happened before the title. A mark in four places far apart says that something was saved once. If the whole memory was wiped, all four are gone, nothing tells it from a new cartridge, and the cartridge says nothing.
 
 A record is saved when the pen comes down, and the night is over only when its card is on the screen. Cut the power in between and CONTINUE tells the ending again from its start. NEW NIGHT over a saved night asks first, with the pointer on KEEP IT.
 
@@ -137,7 +140,7 @@ A record is saved when the pen comes down, and the night is over only when its c
 
 `bell-cart check` lints the case (a rule that can never fire is an error). Then it plays 400,000 random nights on a Rust copy of the rules (`sim.rs`). Each time a line is said, every claim it makes about the place, the clock, who is present and what has happened is tested against the night (`truth.rs`). A line that names a place or a moment with no claim behind it is an error, and so is a notebook line that nothing said supports.  The endings are tested the same way from where the player stands. Every line of the narrator that mentions a place, a time, a person or what the picture shows must have a claim, or be in `STANDING`, a list of lines read and found true at any time. Every hint, and every line that asks for a ring, is followed on the spot from the night in which it was said, and must bring something new (`FOLLOW` in `search.rs`). The pairs of clues that lines name together are collected and printed, and THINK must answer each. Twenty-one planted faults must all be found. The book is asked about every one of 12,288 combinations of evidence, and each refusal must name what is missing and nothing else. A search (`search.rs`) then looks for the best ending with each main source taken away, from random positions at several hours, and by players who have one habit or only follow hints.
 
-It also plays random nights act by act on the cartridge and on the copy and compares all 152 bytes of the night, every message shown, and the whole text area under the picture, row by row, which is what lets the search speak for the cartridge. It builds the image twice and compares, then plays the built file by controller from cold boot to all six endings in the in-repo core, and again in the Mesen and Nestopia libretro cores when they are installed. A missing core prints `skipped`. In the full cores it also requires that the raster split never lost sprite 0. It counts missed frames and the worst display update. It also checks that no frame shows the bell in two poses, that the bell falls to silence, that three strokes two seconds apart are still the call, that the clock is told right, and that a signed record survives a power cut. An altered image whose rules cannot teach the name has to fail.
+It also plays random nights act by act on the cartridge and on the copy and compares all 160 bytes of the night, every message shown, and the whole text area under the picture, row by row, which is what lets the search speak for the cartridge. It builds the image twice and compares, then plays the built file by controller from cold boot to all six endings in the in-repo core, and again in the Mesen and Nestopia libretro cores when they are installed. A missing core prints `skipped`. In the full cores it also requires that the raster split never lost sprite 0. It counts missed frames and the worst display update. It also checks that no frame shows the bell in two poses, that the bell falls to silence, that three strokes two seconds apart are still the call, that the clock is told right, and that a signed record survives a power cut. An altered image whose rules cannot teach the name has to fail.
 
 The in-repo core does not set the sprite 0 flag and draws whole frames, so it proves the rules and saves, not the water. The claims are written by hand, so a wrong line that no claim describes can still get through. No one has played this on a console, and the music has been measured but not listened to.
 
