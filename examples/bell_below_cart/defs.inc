@@ -176,6 +176,7 @@ mean_at    = $C9
 mean_n     = $CA
 
 cut_n      = $CD    ; letters of the line that are on the stone so far
+overheard  = $CE    ; 1 when an answer was said in company and does not say so itself
 rg_edda    = $CB    ; where Edda was when the rope was pulled
 rg_tick    = $CC    ; frames until the next light goes out
 

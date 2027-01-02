@@ -365,11 +365,11 @@ impl Night {
             self.put(f, self.where_is(who) != place(home));
         }
         self.put("PAIR", self.where_is(0) == self.where_is(3));
-        // The bell brought these people here, or the town has been up all night
-        // for it, and one of those who knows is among them.
-        let rung = self.is("SPENT") || PEALS[..3].iter().any(|p| self.is(p.live));
+        // Others are here, and one of those who knows is among them. What is
+        // said before the bell has called is only talk.
         let crowd = (0..4).filter(|w| self.here(*w)).count() > 1 && (self.here(0) || self.here(2));
-        self.put("CROWD", rung && crowd);
+        self.put("CROWD", crowd && self.rings() > 0);
+        self.put("HUSH", crowd && self.rings() == 0);
     }
     fn minds(&mut self, c: &Case, events: &mut Vec<&'static str>) {
         if self.turn() >= self.st[RUNG] {
@@ -550,7 +550,7 @@ impl Night {
                     return out;
                 }
                 let mut fit = self.find(c, v, who, a, b);
-                if fit.is_none() && person_verb(v) && b != 0 {
+                if fit.is_none() && b != 0 {
                     // Nothing for the pair: try each word alone. Both words
                     // were still asked about, and both are remembered.
                     fit = self.find(c, v, who, a, 0);
@@ -640,8 +640,14 @@ impl Night {
                 prefix = 2;
             }
         }
-        for f in r.set.into_iter().filter(|f| *f != 0) {
+        let mut overheard = false;
+        for f in r.set.into_iter().rev().filter(|f| *f != 0) {
             self.set(f);
+            // Owned to in company, in words that do not say so themselves.
+            if self.is("CROWD") && !self.is("ALOUD") && ["CONFESS", "ORDERED", "NOTSTOP"].iter().any(|w| flag(w) == f) {
+                self.set(flag("ALOUD"));
+                overheard = true;
+            }
         }
         if person {
             self.hear(who, a, b);
@@ -666,6 +672,9 @@ impl Night {
         }
         // A page is written from the night as the rule found it and left it.
         self.tell(c, &mut out, i, prefix);
+        if overheard {
+            self.show(c, &mut out, "OVERHEARD");
+        }
         let mut events = Vec::new();
         let struck = self.pass(c, cost, &mut events);
         self.settle(c, &mut out, &events, struck);
@@ -682,18 +691,27 @@ impl Night {
     /// The pages of the ending this night has come to.
     pub fn close(&self, c: &Case) -> Vec<Shown> {
         let mut out = Vec::new();
-        let names: &[&str] = match self.ending {
-            1 => &["END1"],
-            2 => &["END2"],
-            3 => &["END3"],
-            4 => &["END4"],
-            5 => &["END5"],
-            _ => &["END6", "END6B", "END6C", "END6R", "END6D", "END6E"],
+        let names: Vec<&str> = match self.ending {
+            1 => vec!["END1"],
+            2 => vec!["END2"],
+            3 => vec!["END3"],
+            4 => vec!["END4"],
+            5 => vec!["END5"],
+            _ => {
+                let street = if self.is("MENDED") { "END6M" } else { "END6B" };
+                let did = story::DID.iter().filter(|d| self.found(c, d.1)).map(|d| d.0);
+                ["END6", "END6A", street].into_iter().chain(did).chain(["END6N", "END6C", "END6R", "END6D", "END6E"]).collect()
+            }
         };
         for name in names {
             self.clone().show(c, &mut out, name);
         }
         out
+    }
+    /// A sign of something done: a flag, or else the start of a page that was
+    /// read.
+    pub fn found(&self, c: &Case, sign: &str) -> bool {
+        c.rules.iter().position(|r| r.text.starts_with(sign)).map_or_else(|| self.is(sign), |r| self.told(r))
     }
     fn chill(&mut self) {
         for w in 0..4 {

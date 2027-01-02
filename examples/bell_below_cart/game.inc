@@ -172,23 +172,28 @@ bar:
 cmd_notes:
     lda #0
     sta prefix
-    far notes
-    bcs @r
-    ; The last page is the first thing not done yet.
+    ; The first page is the first thing not done yet.
     lda #V_NUDGE
     sta cmd_verb
     lda #0
     sta cmd_a
     sta cmd_b
     jsr find_rule
-    bcs @r
+    bcs @facts
     jsr told_at
     lda st_told,x
     ora bit_mask,y
     sta st_told,x
     jsr rule_text
     jsr say
-    jmp save_game           ; what was asked once is remembered
+    lda pressed
+    pha
+    jsr save_game           ; what was asked once is remembered
+    pla
+    and #BTN_B
+    bne @r
+@facts:
+    far notes
 @r:
     rts
 
@@ -339,13 +344,9 @@ choose:
     sec
     rts
 @any:
-    ptr16 p0, str_help_one
-    lda cmd_verb
-    cmp #V_ASK
-    bne @help
-    ptr16 p0, str_help_two
-@help:
-    jsr help_line
+    lda #0
+    sta pick_cur
+    jsr pick_help
     jsr picker
     bcs @out
     sta cmd_a
@@ -381,6 +382,22 @@ choose:
     jmp @words
 @out:
     rts
+
+; The buttons under a list of words. A topic can take a second one. HELLO, or
+; anything else that is picked, cannot.
+pick_help:
+    ptr16 p0, str_help_one
+    lda cmd_verb
+    cmp #V_ASK
+    bne @help
+    lda cmd_a
+    bne @help
+    ldx pick_cur
+    lda picks,x
+    beq @help
+    ptr16 p0, str_help_two
+@help:
+    jmp help_line
 
 ; picks = the people here, as noun ids 1-4.
 list_people:
@@ -533,6 +550,7 @@ parse:
     jsr wants_person
     bcc @plain
     ; First noun names the listener if it is a person who is here.
+    jsr person_first
     lda noun_n
     beq @done
     lda nouns_in
@@ -576,6 +594,36 @@ parse:
 @done:
     clc
     rts
+
+; GIVE SEAL TO MAREN is GIVE MAREN SEAL. To ask, they have to be here: ASK BELL
+; MAREN may be two topics.
+person_first:
+    ldx #0
+@n:
+    cpx noun_n
+    bcs @r
+    ldy nouns_in,x
+    cpy #5
+    bcs @next
+    txa
+    beq @r                  ; in front already
+    lda cmd_verb
+    cmp #V_ASK
+    bne @front
+    lda np_place-1,y
+    cmp st_place
+    bne @r
+@front:
+    lda nouns_in-1,x
+    sta nouns_in,x
+    dex
+    bne @front
+    sty nouns_in
+@r:
+    rts
+@next:
+    inx
+    bne @n
 
 ; Carry set if the line is two words or more, nothing before the unknown word at
 ; k3 was a command, a question or a noun, and nothing after it is a noun or one
@@ -1023,9 +1071,6 @@ run_cmd:
     jsr find_rule
     bcc @found
     ; Two topics with no answer together: try each alone.
-    lda cmd_verb
-    jsr wants_person
-    bcc @none
     lda cmd_b
     beq @none
     pha
@@ -1387,14 +1432,37 @@ do_rule:
     lda #2
     sta prefix
 @flags:
-    lda r_set
+    lda #0
+    sta overheard
+    ldx #1
+@set:
+    lda r_set,x
     beq @f1
+    stx k0
     jsr gain_flag
+    ldx k0
+    lda r_set,x             ; owned to in company, in whatever words
+    cmp #FL_CONFESS
+    beq @owned
+    cmp #FL_ORDERED
+    beq @owned
+    cmp #FL_NOTSTOP
+    bne @f1
+@owned:
+    lda #FL_CROWD
+    jsr has_flag
+    beq @kept
+    lda #FL_ALOUD
+    jsr has_flag
+    bne @kept
+    lda #FL_ALOUD
+    jsr gain_flag
+    inc overheard
+@kept:
+    ldx k0
 @f1:
-    lda r_set+1
-    beq @f2
-    jsr gain_flag
-@f2:
+    dex
+    bpl @set
     lda cmd_verb
     jsr wants_person
     bcc @act
@@ -1431,6 +1499,10 @@ do_rule:
     jmp after_talk
 @talk:
     jsr say
+    lda overheard
+    beq after_talk
+    ldx #LN_OVERHEARD
+    jsr say_line
 after_talk:
     jsr turns_pass
     jmp settle

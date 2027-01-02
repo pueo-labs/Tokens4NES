@@ -49,7 +49,11 @@ fn can_ring(n: &Night) -> bool {
 fn knows_nine(n: &Night) -> bool {
     n.is("NINE") || n.is("LASTCART") || n.is("TOLDNINE")
 }
-/// Somebody else is in the room, and the bell is why.
+/// Somebody else is in the room, and the bell has not called tonight.
+fn hush(_: &Case, n: &Night) -> bool {
+    n.people_here().len() > 1 && n.rings() == 0
+}
+/// Somebody else is in the room, and the bell has called.
 fn company(_: &Case, n: &Night) -> bool {
     n.people_here().len() > 1 && n.rings() > 0
 }
@@ -79,6 +83,14 @@ const CLAIMS: &[(&str, Test)] = &[
     ("MAREN is out, and her KEY", |_, n| {
         !home(n, M) && at(n, "HALL") && !n.is("HAVEKEY") && !n.is("NOMINUTES")
     }),
+    ("It fits the cabinet and nothing else", |_, n| {
+        n.is("HAVEKEY") || home(n, M) && at(n, "HALL")
+    }),
+    ("the KEY has gone out with MAREN", |_, n| {
+        !home(n, M) && at(n, "HALL") && n.is("NOMINUTES") && !n.is("HAVEKEY")
+    }),
+    ("It opens the cabinet in the HALL", |_, n| n.is("HAVEKEY")),
+    ("ORIN said it is for EDDA", |_, n| n.is("HAVECANDLE")),
     ("The KEY is on MAREN's belt", |_, n| {
         home(n, M) && !n.is("HAVEKEY") && at(n, "HALL")
     }),
@@ -86,13 +98,13 @@ const CLAIMS: &[(&str, Test)] = &[
         !home(n, M) && works(c, n, Act::Say(verb("LOOK"), 0, noun("MINUTES"), 0), "NINE")
     }),
     ("The KEY turns", |_, n| n.is("HAVEKEY") && at(n, "HALL")),
-    ("Nobody to mind, so you turn it round", |_, n| {
+    ("ORIN is not here to mind, so", |_, n| {
         !home(n, O) && at(n, "STOVE")
     }),
     ("ORIN is watching you look", |_, n| {
         with(n, O) && at(n, "STOVE")
     }),
-    ("Nobody is here to mind", |_, n| {
+    ("EDDA is not here to mind", |_, n| {
         !with(n, E) && at(n, "SHORE")
     }),
     ("EDDA is sitting on it", |_, n| with(n, E) && at(n, "SHORE")),
@@ -246,7 +258,8 @@ const CLAIMS: &[(&str, Test)] = &[
         !n.is("GAVECANDLE") && !n.is("HAVECANDLE")
     }),
     ("You have it. Mind who", |_, n| n.is("HAVECANDLE")),
-    ("You have it. I did not see", |_, n| n.is("HAVEKEY")),
+    ("You have it, and I gave it", |_, n| n.is("HAVEKEY")),
+    ("and I gave it to you", |_, n| n.is("HAVEKEY")),
     ("You have the KEY", |_, n| n.is("HAVEKEY")),
     ("Here is the KEY", |_, n| {
         n.is("HAVEKEY") && !n.is("NOMINUTES")
@@ -303,6 +316,7 @@ const CLAIMS: &[(&str, Test)] = &[
         n.is("EIGHT") && knows_nine(n)
     }),
     // What was said in company, and who was there to hear it.
+    ("They have all heard it", company),
     ("and not only to you", company),
     ("with other people listening", company),
     ("in front of people", company),
@@ -312,7 +326,7 @@ const CLAIMS: &[(&str, Test)] = &[
     ("So it has been said out loud", |_, n| n.is("ALOUD")),
     ("It wants saying with others by", |_, n| !n.is("ALOUD")),
     ("Only you know that", |_, n| {
-        !n.is("ALOUD") && !n.is("CROWD")
+        !n.is("ALOUD") && n.people_here().len() == 1
     }),
     ("They are all in one room", company),
     ("while there are others here to listen", company),
@@ -320,7 +334,28 @@ const CLAIMS: &[(&str, Test)] = &[
         can_ring(n) && !n.is("ALOUD")
     }),
     ("It says eight, then", |_, n| n.is("EIGHT")),
-    ("They told you, and only you", |_, n| {
+    ("they would call it talk", hush),
+    ("That is table talk", hush),
+    ("have crossed to each other", |_, n| {
+        with(n, M) && with(n, E) && n.is("CARRIED")
+    }),
+    ("I would not know how to walk up", |_, n| {
+        n.is("CARRIED") && can_ring(n) && !with(n, E)
+    }),
+    ("You told her, then", |_, n| n.is("CARRIED")),
+    ("a reason to stand by her", |_, n| {
+        n.is("CARRIED") && can_ring(n) && !with(n, M)
+    }),
+    ("but she kept the stones", |_, n| n.is("MENDED")),
+    ("She says I ate them like", |_, n| n.is("MENDED")),
+    ("She eats them skins and all", |_, n| n.is("MENDED")),
+    ("No NAME, but two accounts", |_, n| {
+        !n.is("TRUENAME") && n.has(noun("BOTH"))
+    }),
+    ("Two accounts are a record too", |_, n| {
+        !n.is("TRUENAME") && n.has(noun("BOTH"))
+    }),
+    ("So far it is only talk", |_, n| {
         n.is("WITNESS") && !n.is("ALOUD")
     }),
     ("There is no time to bring them", |_, n| {
@@ -571,6 +606,22 @@ const CLAIMS: &[(&str, Test)] = &[
         at(n, "HALL") && super::search::NEEDS.iter().all(|f| n.is(f)) && n.is("WITNESS")
     }),
     ("By noon there is a STREET", |_, n| n.ending == 6),
+    ("At dawn SABLE puts", |_, n| n.ending == 6),
+    ("and nobody follows her", |_, n| n.ending == 6 && !n.is("MENDED")),
+    ("and then beside her", |_, n| n.ending == 6 && n.is("MENDED")),
+    ("ORIN stands on the baker", |_, n| {
+        n.ending == 6 && n.is("GIRL") && n.is("TRUENAME")
+    }),
+    ("hangs with its back to the room", |_, n| {
+        n.ending == 6 && n.is("LASTCART") && n.is("RINGER")
+    }),
+    ("SABLE has carried her LOG", |_, n| {
+        n.ending == 6 && n.is("ORDERED")
+    }),
+    ("is still burning at the pale STONE", |_, n| {
+        n.ending == 6 && n.is("LITSTONE")
+    }),
+    ("the first BELL is still hung", |_, n| n.ending == 6),
     ("EDDA holds out the ROPE", |_, n| n.ending == 6),
     ("She tells her yes", |_, n| n.ending == 6),
     ("EDDA tells her yes", |_, n| n.ending == 6),
@@ -699,7 +750,7 @@ const TIED: &[&str] = &[
 /// can be shown: painted words, buildings, and what happened thirty years ago.
 #[rustfmt::skip]
 const STANDING: &[&str] = &[
-    "LAST NIGHT THE BELL RANG FOR, and", "The BELL hangs in the BELFRY", "The STOVE, inn and kitchen", "HALL on the left, STOVE on the right", "In MAREN's drawer",
+    "one yellow dot, far behind the CART", "It holds EDDA's BOAT", "LAST NIGHT THE BELL RANG FOR, and", "The BELL hangs in the BELFRY", "The STOVE, inn and kitchen", "HALL on the left, STOVE on the right", "In MAREN's drawer",
     "One good lamp, trimmed", "THREE SLOW, THE CALL", "GIVEN BY THE COUNCIL", "the kind that holds a BOAT", "The BELFRY. One BELL, one ROPE", "THE LAST CART, NINE O'CLOCK",
     "The clock runs five minutes fast", "The STOVE. A fire, a bench", "The road walks down into the TARN", "Thirty stubs of CANDLE", "Nine tons of oak", "A mooring hitch, high in the tower",
     "You look for her where people look", "They look at the paper round it", "They know whose KEY it is", "MAREN's wax over EDDA's KNOT", "Somebody's wax over somebody's KNOT",
@@ -723,6 +774,9 @@ const BY_HAND: &[&str] = &[
     "JOKE",
     "CUT",
     "QUIET",
+    "YES",
+    "SAVED",
+    "BYE",
     "RING_NONE",
 ];
 
@@ -737,6 +791,9 @@ const BY_PROGRAM: &[&str] = &[
     "ACCUSE_WHO",
     "GO_WHERE",
     "WRITE_WHO",
+    "WRITE_ONE",
+    "WHERE",
+    "GAMEHELP",
     "EMPTY",
     "UNKNOWN",
     "MEAN",
@@ -807,6 +864,7 @@ const PROOF: &[(&str, &[&[&str]])] = &[
             &["other people listening"],
             &["in front of people"],
             &["it is said"],
+            &["they have all heard it"],
         ],
     ),
     ("HAVEKEY", &[&["here is the key"], &["take the key"]]),
@@ -1301,7 +1359,7 @@ fn walk(c: &Case, routes: &[Vec<Act>], seed: u64, tally: &mut Tally) -> Result<(
                 if s.text.contains(phrase) && n.ending == 0 && !want.is_empty() {
                     tally.followed += 1;
                     let mut m = n.clone();
-                    let did = super::search::follow(c, &mut m, steps);
+                    let did = super::search::follow(c, &mut m, steps).into_iter().map(name).collect::<Vec<_>>();
                     let done = match *want {
                         "=" => m.ending > 1,
                         want => m.is(want) && !n.is(want),
@@ -1515,7 +1573,7 @@ pub fn plants() -> Result<usize, String> {
             },
         ),
         ("the picture is watched by nobody", |r, _, _| {
-            row(r, "Nobody to mind, so you turn").need = [flag("LASTCART"), 0, 0]
+            row(r, "ORIN is not here to mind, so you turn").need = [flag("LASTCART"), 0, 0]
         }),
         (
             "the notebook sends you to ring with no arms left",

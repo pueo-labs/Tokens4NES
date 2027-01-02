@@ -669,9 +669,41 @@ finish:
     lda ending
     cmp #6
     bne @stone
+    ldx #SC_DAWN
+    jsr end_cut
+    ldx #LN_END6A
+    jsr f_say_line
     ldx #SC_STREET
     jsr end_cut
-    ldx #LN_END6B
+    lda #FL_MENDED
+    jsr has_flag
+    beq @walks
+    lda #LN_END6M-LN_END6B
+@walks:
+    clc
+    adc #LN_END6B
+    tax
+    jsr f_say_line
+    lda #0                  ; what else came of tonight
+    sta ending
+@did:
+    ldx ending
+    lda did_lo,x
+    ldy did_hi,x
+    jsr found
+    beq @not
+    ldx ending
+    lda did_line,x
+    tax
+    jsr f_say_line
+@not:
+    inc ending
+    lda ending
+    cmp #DID
+    bne @did
+    lda #6
+    sta ending
+    ldx #LN_END6N
     jsr f_say_line
     ldx #LN_END6C
     jsr f_say_line
@@ -829,26 +861,9 @@ passed_by:
     sta ext
 @row:
     ldx note_i
-    lda missed_hi,x
-    cmp #$FF
-    beq @flag
-    ; A page: has it been read?
-    lsr a
     lda missed_lo,x
-    ror a
-    lsr a
-    lsr a
-    tay
-    lda missed_lo,x
-    and #7
-    tax
-    lda st_told,y
-    and bit_mask,x
-    jmp @is
-@flag:
-    lda missed_lo,x
-    jsr has_flag
-@is:
+    ldy missed_hi,x
+    jsr found
     beq @say
     inc note_i
     lda note_i
@@ -865,6 +880,28 @@ passed_by:
     lda missed_line,x
     tax
     jmp f_say_line
+
+; A sign that something was done, A low and Y high: a flag if Y is $FF, else the
+; row of a page that was read. Z clear if it was.
+found:
+    cpy #$FF
+    bne @page
+    jmp has_flag
+@page:
+    sta k0
+    tya
+    lsr a
+    lda k0
+    ror a
+    lsr a
+    lsr a
+    tay
+    lda k0
+    and #7
+    tax
+    lda st_told,y
+    and bit_mask,x
+    rts
 
 ; Record note_i, 0 to 5, into linebuf: its number, and its name if it has been
 ; written. If not, the shape of the name, one dot for each letter.
@@ -964,7 +1001,7 @@ str_one:        .byte "RECORD", 0
 str_six:        .byte "THE SIX RECORDS", 0
 str_byline:     .byte "   TOKENS4     RECORDS ", 0
 str_of6:        .byte " OF 6", 0
-end_scene:      .byte SC_HALL, SC_SHORE, SC_SQUARE, SC_SQUARE, SC_SQUARE, SC_SLUICE
+end_scene:      .byte SC_HALL, SC_SHORE, SC_SQUARE, SC_DAY, SC_SQUARE, SC_HALL
 end_song:       .byte 3, 3, 3, 1, 4, 4
 end_bit:        .byte 1, 2, 4, 8, 16, 32
 ; WRITE, in the HALL. Night::write in sim.rs is the same code.
@@ -975,6 +1012,16 @@ write_cmd:
     ldx #LN_WRITE_WHERE
     jmp f_say_line
 @here:
+    lda cmd_b               ; ILSA HOLT is two people
+    beq @one
+    cmp #6
+    bcs @one
+    lda cmd_a
+    cmp #6
+    bcs @one
+    ldx #LN_WRITE_ONE
+    jmp f_say_line
+@one:
     lda cmd_a
     beq @who
     cmp #5

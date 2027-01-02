@@ -868,22 +868,32 @@ picker:
     jmp @try
 @nd:
     lsr a
-    bcc @wait
+    bcc @again
     lda pick_cur
     sec
     sbc #3
 @try:
     cmp pick_n
-    bcs @wait               ; also catches going below zero
+    bcs @again              ; also catches going below zero
     sta pick_cur
     jsr sfx_move
+    lda cmd_verb
+    cmp #V_ASK
+    bne @scroll
+    lda cmd_who             ; not while it is the person who is picked
+    beq @scroll
+    jsr pick_help
+@scroll:
     ; Scroll by whole rows of three, three rows at a time.
     lda pick_cur
     sec
     sbc pick_top
     bcc @up
     cmp #PICKS_SHOWN
-    bcc @wait
+    bcs @down
+@again:
+    jmp @wait
+@down:
     lda pick_top
     clc
     adc #PICKS_SHOWN

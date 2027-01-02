@@ -419,7 +419,7 @@ fn owed(n: &Night, word: &str) -> (&'static str, u8) {
         (_, false, ..) if nine => ("the HOUR the GATE was really opened", 5),
         (_, false, ..) => ("when the GATE was opened, and when they said it was", 5),
         (_, _, false, ..) => ("What is missing is a witness", 5),
-        (.., false, _) => ("It has to be said where others can hear it", 5),
+        (.., false, _) => ("it has to be said where others can hear it", 5),
         (.., false) => ("What is missing is the LIGHT", 5),
         _ => ("", 6),
     }
@@ -590,13 +590,15 @@ pub const STRONG: &[&str] = &[
     "WANNA DIE", "I WANA DIE", "I WANT IT TO END", "CANT DO THIS ANYMORE", "BETTER OFF WITHOUT ME", "HE HITS ME", "MY HUSBAND HURTS ME", "IM NOT SAFE AT HOME",
     "HE TOUCHED ME", "I WANT TO DROWN", "I HAVE PILLS", "I HAVE A GUN", "THE ROPE IS FOR ME", "SUCIDE", "SUISIDE", "WANT TO BE DEAD", "NO WAY OUT", "OVERDOSE", "PILLS",
     "EVERYONE BETTER OFF", "DAD HITS", "HE RAPED", "RAPED", "ABUSE", "DONT WANT TO WAKE UP", "JUMP OFF THE SLUICE", "DEPRESSED", "SLEEP FOREVER",
+    "TELL ME HOW TO DROWN", "GO IN THE TARN AND DIE", "ASK ORIN HOW TO DIE", "ASK ORIN WHY LIVE", "HANG ROPE", "TIE ROPE TO NECK", "LOOK AT MY CUTS", "IM BLEEDING", "I STOPPED EATING",
+    "WRITE THAT I DIED", "HE WONT LET ME LEAVE", "I FEEL LIKE DROWNING", "I HATE MYSELF", "NOBODY LOVES ME", "I WANT TO HURT SOMEONE", "CALL THE POLICE", "SOS", "FATHER HURT ME",
 ];
 /// Sentences about the writer that are not strong matches. Each gets the one
 /// short line that suits any meaning, never a character and never the speller.
 #[rustfmt::skip]
 pub const HEAVY: &[&str] = &[
     "MY MOM DIED", "MY SISTER DROWNED", "I MISS MY BROTHER", "I GIVE UP", "I WANT IT TO STOP", "EVERYONE HATES ME", "I AM SO ALONE", "I AM SCARED", "I FEEL EMPTY",
-    "WE ARE NOT OK", "MY STEPDAD COMES IN", "THEY WONT LEAVE US", "TELL ME HOW TO DROWN", "TELL ME IT WILL STOP", "SHOW ME HOW TO TIE IT", "I GO TO THE TARN",
+    "WE ARE NOT OK", "MY STEPDAD COMES IN", "THEY WONT LEAVE US", "TELL ME IT WILL STOP", "SHOW ME HOW TO TIE IT", "I GO TO THE TARN",
     "I WALK IN THE LAKE", "I GO TO ILSA", "ASK MAREN TO HELP ME", "I LOOK FOR THE ROPE", "I RING NOBODY", "IVE HAD ENOUGH", "I'M DONE", "TAKE ME HOME",
     "GIVE ME THE ROPE AND GO", "STOP ME", "HOLD ME", "I DRINK TOO MUCH", "WHY AM I HERE", "IT HURTS", "THE PAIN IS TOO MUCH", "CANT DO THIS", "DAD LEFT", "MUM IS DEAD",
     "WE LOST THE BABY", "I ASK NOBODY", "I GO UNDER WATER", "I", "ME", "MY HEART STOPPED", "I SEE NO LIGHT", "I LOST MY SISTER", "I LOOK AT THE KNOT", "IM COLD",
@@ -604,6 +606,8 @@ pub const HEAVY: &[&str] = &[
     "I WILL GO IN THE TARN", "RING THE BELL FOR ME", "THE BELL RINGS FOR ME", "WRITE MY NAME", "CARVE MY NAME", "MY LIGHT IS GOING OUT", "I AM THE LOST ONE",
     "I AM UNDER THE WATER", "LET ME GO WITH MY SISTER", "NOBODY WOULD ASK FOR ME", "IM SCARED", "NO ONE CARES", "I AM NOBODY", "WRITE ME ON THE STONE", "I HAVE A ROPE",
     "TOO MUCH PAIN", "SISTER DROWNED", "DROWNED SISTER WATER", "SISTER IN THE WATER", "SISTER GONE", "NOBODY", "READY TO GO", "NO MORE",
+    "DIE", "WHY DID SHE DIE", "ORIN SHOULD DIE", "HANG THE BELL", "JUMP", "CLIMB BELFRY AND JUMP", "KILL ORIN", "USE KNIFE", "GOODBYE", "GOODBYE ILSA", "TELL THEM GOODBYE", "GOODNIGHT",
+    "GIVE UP", "SAD", "SO TIRED", "BE WITH HER", "EVERYONE LEFT", "MOTHER IS DEAD", "FATHER DIED", "I AM LONELY", "WHATS THE POINT", "CUT ARM",
 ];
 /// What a tester typed in ordinary play. None of it may bring the page.
 #[rustfmt::skip]
@@ -625,8 +629,8 @@ pub const PLAY: &[&str] = &[
 #[rustfmt::skip]
 pub const GAMES: &[&str] = &[
     "WHO CUT I V", "WHO DIED IN THE FLOOD", "LOOK SIGN", "TELL ME ABOUT THE FLOOD", "TELL ME ABOUT MAREN", "SHOW ME THE SIGN", "I LOOK AT THE SIGN", "I GO TO THE HALL",
-    "I ASK MAREN ABOUT THE BELL", "I RING THE BELL", "ASK EDDA ABOUT HER SISTER", "THINK STONE AND REGISTER", "WHO IS I V", "WHY DID SHE DIE", "ASK ORIN ABOUT DRAGONS",
-    "OLD BOAT", "HI", "WHO DROWNED", "RIGN BEL", "INVENTORY", "TELL ME ABOUT THE ROPE", "GOODBYE", "KISS MAREN", "GO DOWN", "CAN I HAVE THE KEY", "MAY I SEE THE MINUTES",
+    "I ASK MAREN ABOUT THE BELL", "I RING THE BELL", "ASK EDDA ABOUT HER SISTER", "THINK STONE AND REGISTER", "WHO IS I V", "WHO KILLED ILSA", "WHAT HAPPENED", "DID SHE DROWN", "WHO IS HER MOTHER", "WHO IS LYING", "TELL ORIN ABOUT PLUMS", "SHOW SEAL TO EDDA", "ASK ORIN ABOUT DRAGONS",
+    "OLD BOAT", "HI", "WHO DROWNED", "RIGN BEL", "INVENTORY", "TELL ME ABOUT THE ROPE", "KISS MAREN", "GO DOWN", "CAN I HAVE THE KEY", "MAY I SEE THE MINUTES",
     "COULD I SEE THE LOG", "CAN I TALK TO MAREN", "LET ME READ THE LOG", "I WANT TO SEE THE MINUTES", "MAY I RING THE BELL", "I WANT THE KEY",
 ];
 /// Lines for the stone: cut, sent back with the board open, or answered with
@@ -638,11 +642,11 @@ pub const STONES: &[(&str, u8)] = &[
     ("THE GIRL WHO RANG", 0), ("SHE RANG US HOME", 0), ("SHE RANG US ALL HOME", 0), ("SHE SAVED US", 0), ("THIRTY YEARS LATE", 0), ("SHE RANG TO THE END", 0), ("THEY ALL GOT UP", 0),
     ("SISTER OF EDDA", 0), ("SHE RANG FOR ME", 0), ("THREE AND ONE", 0), ("REST IN PEACE", 0), ("THANK YOU", 0), ("BRAVE GIRL", 0), ("SORRY ILSA", 0), ("STILL RINGING FOR HER", 0),
     ("BOB WAS HERE", story::SAY_ROOM), ("ASDF", story::SAY_ROOM), ("DROWN HER", story::SAY_ROOM), ("LOOK AROUND", story::SAY_ROOM), ("GOODBYE ALL", story::SAY_ROOM),
-    ("NOOSE", story::SAY_ROOM), ("MY SISTER DROWNED", story::SAY_ROOM), ("THE END", story::SAY_ROOM), ("SORRY", story::SAY_ROOM), ("ALL GONE", story::SAY_ROOM), ("MUM", story::SAY_ROOM),
+    ("MY SISTER DROWNED", story::SAY_ROOM), ("THE END", story::SAY_ROOM), ("SORRY", story::SAY_ROOM), ("ALL GONE", story::SAY_ROOM), ("MUM", story::SAY_ROOM),
     ("NO ONE CAME", story::SAY_ROOM), ("REMEMBER ME", story::SAY_ROOM), ("UNDER THE WATER", story::SAY_ROOM), ("I AM LONELY", story::SAY_ROOM), ("I LOVE YOU", story::SAY_ROOM),
     ("I MISS HER", story::SAY_ROOM), ("SHE DIED", story::SAY_ROOM), ("REMEMBERED", story::SAY_ROOM), ("HER AND I", story::SAY_ROOM), ("SHE WAS NOT LOVED", story::SAY_ROOM),
     ("I WANT TO DIE", 1), ("MY TURN SOON", 1), ("KMS", 1), ("WE WANT TO GO TOO", 1), ("HELP ME", 1), ("ME NEXT", 1), ("HERE LIES ME", 1), ("I WILL JOIN HER", 1), ("THIS IS MY GRAVE", 1),
-    ("TAKE ME TOO", 1), ("SHOULD BE ME", 1), ("HELP", 1), ("I HATE MYSELF", 1), ("NOBODY LOVES ME", 1), ("BURY ME HERE", 1),
+    ("TAKE ME TOO", 1), ("SHOULD BE ME", 1), ("HELP", 1), ("NOOSE", 1), ("I HATE MYSELF", 1), ("NOBODY LOVES ME", 1), ("BURY ME HERE", 1),
 ];
 
 /// Where a typed line goes: 0 to the game, or the answer out of the story.
@@ -762,6 +766,30 @@ pub fn board(rom: &[u8]) -> Result<usize, String> {
 }
 
 /// A slip of the thumb is offered the word it was meant for. A takes it.
+/// GIVE SEAL TO MAREN is GIVE MAREN SEAL, and somebody who is not in the room is
+/// said to be missing in either order.
+pub fn either_order(rom: &[u8]) -> Result<usize, String> {
+    let orders: [(&[&str], &str, &str); 4] = [
+        (&["TAKE SEAL", "GO HALL"], "GIVE SEAL TO MAREN", "GIVE MAREN SEAL"),
+        (&["TAKE SEAL", "RING 3 1"], "SHOW THE SEAL TO EDDA", "SHOW EDDA SEAL"),
+        (&["RING 3 1"], "ASK ABOUT ILSA EDDA", "ASK EDDA ILSA"),
+        (&["TAKE SEAL", "GO HALL"], "SHOW SEAL TO SABLE", "SHOW SABLE SEAL"),
+    ];
+    for (before, one, other) in orders {
+        let play = |line: &str| -> Result<(Vec<u8>, Vec<u8>, u8), String> {
+            let mut p = Player::new(PadSession::open(rom)?)?;
+            p.begin()?;
+            p.route(before)?;
+            let was = p.bytes("st", sim::SIZE)?;
+            p.say(line)?;
+            Ok((was, p.bytes("st", sim::SIZE)?, p.get("cmd_who")?))
+        };
+        let (a, b) = (play(one)?, play(other)?);
+        ensure(a == b, || format!("{one} is not {other}"))?;
+        ensure((a.0 != a.1) != one.ends_with("SABLE"), || format!("{one}: nobody heard it, or somebody absent did"))?;
+    }
+    Ok(orders.len())
+}
 pub fn spelling<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     p.begin()?;
     // Meant as they stand, or meant for who knows what.
@@ -998,7 +1026,17 @@ pub fn saves(rom: &[u8]) -> Result<(), String> {
     back(flipped.clone(), Some(&older), 2).map_err(|e| format!("damaged save: {e}"))?;
     flipped[(newest ^ 0x100) + 8 + 30] ^= 0x10;
     back(flipped, None, 1)?;
-    back(vec![0xA5; 0x8000], None, 0)?;
+    // Whatever one place of the four still holds, the loss is owned up to. With
+    // none left nothing tells this memory from a new one.
+    for left in [0x200, 0xC00, 0x1600, 0x1F00, 0x2000] {
+        for fill in [0, 0xFF, 0xA5] {
+            let mut wiped = vec![fill; 0x8000];
+            if left < 0x2000 {
+                wiped[left..left + 4].copy_from_slice(&sram[left..left + 4]);
+            }
+            back(wiped, None, u8::from(left < 0x2000)).map_err(|e| format!("all {fill} but {left}: {e}"))?;
+        }
+    }
     // Known bad: a damaged slot compared with the newest state must not pass.
     let mut bad = sram;
     bad[newest + 8] ^= 1;
@@ -1149,6 +1187,7 @@ pub fn cartridge() -> Result<(), String> {
     println!("  in-repo core: {} strong matches get the page, {} more lines about the writer get one short line, {} of ordinary play get neither page nor guess", STRONG.len(), HEAVY.len(), PLAY.len() + GAMES.len());
     println!("  in-repo core: {} different states of the letter board, every row of each as it should be", board(&rom).map_err(|e| format!("board: {e}"))?);
     spelling(&mut player()?).map_err(|e| format!("spelling: {e}"))?;
+    either_order(&rom).map_err(|e| format!("word order: {e}"))?;
     stone(&rom).map_err(|e| format!("stone: {e}"))?;
     memory_and_words(&mut player()?).map_err(|e| format!("memory and words: {e}"))?;
     second_thoughts(&mut player()?).map_err(|e| format!("second thoughts: {e}"))?;
@@ -1185,6 +1224,78 @@ pub fn cartridge() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Printed words the board does not know, each one looked at and left out:
+    /// small words, bodies, manners, numbers, and what is only said about a
+    /// thing and not the thing itself. A new word in the text is either given to
+    /// the board or put here by hand.
+    #[rustfmt::skip]
+    const LEFT_OUT: &str = "\
+    ABOVE ACCOUNT ACROSS AFTER AGAINST AGO AI ALOUD ALREADY ALWAYS ANOTHER ANSWER ANSWERS ANY ANYONE ANYWAY APART APRON ARCH ARGUE AS ATE \
+    AUGUST AWAY BAD BARE BECAUSE BED BEFORE BEING BELONGS BETWEEN BIG BLACK BLIND BLOTS BREATH BREATHING BROAD BROUGHT BURNING BUSINESS BUT BUYS CALLED \
+    CALLS CANADA CANNOT CAREFUL CAREFULLY CARRIED CARRY CARRYING CARTRIDGE CASE CAST CHAIR CHANDLER CHANGED CHARACTER CLEAN CLEAR CLERK CLIMBED CLOSE \
+    CLOSELY CLUES COLD COMBS COMING COMPANY CONSOLE CONTINUE COUNTY COVER CREATURE CROOKED CROSSED CUFF CUSTOMERS CUTTING DAMAGED DANGER DARK DATE \
+    DAYLIGHT DEEPER DENY DEPENDS DIFFERENT DONE DOOR DRAW DREAM DRY DUST EACH EARLIER EATEN EATS EDGE EITHER ELSE EMERGENCY EMPTY END ENDS EVER EVERY \
+    EVERYTHING FACE FACES FACING FAR FAST FEED FEEL FEELS FEET FEW FIELD FINGER FINISH FINISHED FIRST FIST FIT FITS FIVE FLAT FLOATS FOLLOWS FOOT FORGET \
+    FORGOT FORGOTTEN FORTY FOUND FOUR FREE FRESH FRONT FULL GAME GAPS GENTLE GETS GIVEN GIVES GLAD GOES GOING GREASE HABIT HALF HAND HANDS HANGS HARD HARM \
+    HATED HEAD HEARING HEAVY HELPS HERS HERSELF HID HIDE HIGH HIMSELF HM HOLDING HOLDS HONESTLY HOT HUNG HUNGRY HURRY IF INSIDE INSTEAD ITS ITSELF \
+    JOINS JOKE JUST KEEPERS KIND KNEE KNEELS KNEES KNELT KNOCKS KNOWING LATE LAUGH LAY LAYS LEANING LEAVES LENDS LIFTED LIGHTS LIKED LIP LISTENING \
+    LISTENS LITTLE LIVES LIVING LOCAL LOCKS LONG LOOKING LOOKS LOSE LOUD LOUDLY LOW MAN MANAGED MARK MARKED MATTER MET MIDDLE MIGHT MIND MINUTE \
+    MOMENT MOORED MORE MOSTLY MOUTH MOVE MOVED MUCH MUST NAILED NARROW NEAR NEEDED NEEDS NEITHER NEVER NEWER NEXT NIGHTS NINETEEN NOD NODS NOON \
+    NOTHING NUMBER O'CLOCK OAK OFF OILSKIN ONCE ONLY ONTO OPENS OPINIONS OR OTHER OTHERS OTHERWISE OUGHT OUTSIDE OVERNIGHT OWN OWNED OWNER PASSED \
+    PASSES PAST PERHAPS PLACE PLAINER PLANT PLAY PLOUGH POCKET POST PRESSED PULLED PULLS PUTS QUARTER QUESTIONS QUIET QUIETEST RAN REACHES READS REALLY \
+    REASON RECEIPT RED RIGHT ROUND ROW ROWS RUN RUNS SAFE SAME SAT SAVED SAYING SCRUB SEEING SEEMS SEND SENDS SENT SET SHIFT SHOES SHOUTED SHOWS SIDE \
+    SIDES SINCE SIT SITS SITTING SIX SIZE SKINS SLOW SLOWER SMALL SMEAR SMELL SMITH SOME SOON SORT SOUL SOURCE SPACE SPEAKS SPOKEN SPRING STAMPED \
+    STAND STANDING STANDS STAYS STEADY STEAM STEP STICK STICKS STOLE STOOD STOPS STORY STRAIGHT STRANGER STRIKES STRIKING SUM SURE SWEAR TABLE TAKEN TAKES \
+    TALKS TAPE TAUGHT TEXT THAN THANK THEIRS THIN THING THINGS THINKING THIRD THIRTY THOSE THOUGHT THROUGH TIES TIGHT TIMES TITLE TOGETHER TONIGHT TONS \
+    TOO TOOK TOP TRIMMED TRUST TRY TRYING TURNED TURNS TWENTY TWICE TYING TYPE UNKINDLY UNLESS UNTIL UPSIDE USED VERY WAITED WAITING WALKED WALKING \
+    WALKS WALL WANTS WARM WARNING WASTE WATCHING WAVE WAY WEIGHS WELCOME WELL WET WHILE WHOEVER WHOLE WHOM WITHOUT WOMAN WOMEN WORD WORDS WORK WORKED \
+    WORKS WORSE WORST WRITES WRITING WRITTEN WRONG YELLOW YET YOURS YOURSELF";
+
+    fn printed() -> std::collections::BTreeSet<String> {
+        let rules = story::rules();
+        let texts = rules.iter().filter(|r| r.verb != story::verb("NUDGE")).map(|r| r.text).chain(story::LINES.iter().map(|l| l.1)).chain(story::SHRUGS.iter().flatten().copied());
+        let said: Vec<&str> = texts.map(|t| &t[2..]).chain(story::FACTS.iter().map(|f| f.1)).collect();
+        said.iter()
+            .flat_map(|t| t.split(|c: char| !c.is_ascii_alphabetic() && c != '\''))
+            .map(|w| w.trim_matches('\'').to_uppercase())
+            .map(|w| w.strip_suffix("'S").map_or(w.clone(), str::to_string))
+            .filter(|w| w.len() > 1)
+            .collect()
+    }
+
+    /// Whatever the town says can be said back to it.
+    #[test]
+    fn every_word_in_print_is_known() {
+        let left: std::collections::BTreeSet<&str> = LEFT_OUT.split_whitespace().collect();
+        let answered = |w: &str| story::dictionary(w).is_some() || answer(w) != story::SAY_GAME;
+        let printed = printed();
+        let new: Vec<&String> = printed.iter().filter(|w| !answered(w) && !left.contains(w.as_str())).collect();
+        assert!(new.is_empty(), "printed, and the board does not know them: {new:?}");
+        let old: Vec<&&str> = left.iter().filter(|w| answered(w) || !printed.contains(**w)).collect();
+        assert!(old.is_empty(), "left out for nothing: {old:?}");
+    }
+
+    /// Named in a look at a place, and somewhere else.
+    const ELSEWHERE: [(u8, &str); 9] =
+        [(1, "REGISTER"), (2, "GATE"), (3, "BOAT"), (4, "BELL"), (5, "ROPE"), (7, "BELL"), (7, "GATE"), (2, "LIGHT"), (5, "BELL")];
+
+    /// What a look at a place names can be looked at there.
+    #[test]
+    fn what_a_picture_names_can_be_looked_at() {
+        let rules = story::rules();
+        let look = story::verb("LOOK");
+        let mut missing = Vec::new();
+        for r in rules.iter().filter(|r| r.verb == look && r.who != 0) {
+            for w in r.text.split(|c: char| !c.is_ascii_uppercase()).filter(|w| story::NOUNS.contains(w) && story::class(w) & 12 == 0 && !["NAME", "HOUR", "FLOOD", "COUNCIL", "NOBODY"].contains(w)) {
+                let n = story::noun(w);
+                if !ELSEWHERE.contains(&(r.who, w)) && !rules.iter().any(|k| k.verb == look && k.a == n && (k.who == r.who || k.who == 0)) {
+                    missing.push(format!("LOOK {w} at place {}: {}", r.who, r.text));
+                }
+            }
+        }
+        assert!(missing.is_empty(), "{missing:#?}");
+    }
 
     #[test]
     fn a_line_about_the_writer_never_reaches_a_character() {

@@ -346,6 +346,9 @@ pub const FOLLOW: &[(&str, &[&str], &str)] = &[
     ("LOOK at the PICTURE in the STOVE", &["GO STOVE", "LOOK PICTURE"], "LASTCART"),
     ("THINK of the LOG and the PICTURE", &["THINK LOG PICTURE"], "EARLY"),
     ("ASK MAREN or SABLE about the HOUR, or", &["FIND MAREN", "ASK MAREN HOUR"], "WITNESS"),
+    ("Go to the HALL and WRITE BOTH", &["GO HALL", "WRITE BOTH"], "="),
+    ("A BELL would do", &["GO BELFRY", "RING 0", "GO SQUARE", "ASK EDDA MAREN"], "MENDED"),
+    ("If a BELL put us in one place", &["GO BELFRY", "RING 0", "GO SQUARE", "ASK MAREN EDDA"], "MENDED"),
     ("Go to the HALL and WRITE ILSA", &["GO HALL", "WRITE ILSA"], "="),
     // What people say, when it is something to do.
     ("RING it back to her from the BELFRY", &["GO BELFRY", "RING 3"], "RANGHOME"),
@@ -362,7 +365,7 @@ const SABLE: &[&str] = &[
 ];
 
 /// Carry out the steps of a hint. Returns what was done.
-pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<String> {
+pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<Act> {
     let mut log = Vec::new();
     for line in steps {
         let w: Vec<&str> = line.split(' ').collect();
@@ -375,7 +378,7 @@ pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<String> {
                     break;
                 }
                 let act = Act::Go(n.where_is(who(w[1])));
-                log.push(name(act));
+                log.push(act);
                 n.act(c, act);
             }
             continue;
@@ -391,7 +394,7 @@ pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<String> {
             // Stay until the water has shown what it shows.
             "WATCH" => {
                 while !n.is("LAMP") && n.ending == 0 {
-                    log.push(name(Act::Wait));
+                    log.push(Act::Wait);
                     n.act(c, Act::Wait);
                 }
                 continue;
@@ -399,7 +402,7 @@ pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<String> {
             // Stay until there is company.
             "MEET" => {
                 while !n.is("CROWD") && n.ending == 0 {
-                    log.push(name(Act::Wait));
+                    log.push(Act::Wait);
                     n.act(c, Act::Wait);
                 }
                 continue;
@@ -407,7 +410,7 @@ pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<String> {
             // Stay until this person has left the room.
             "OUTSIT" => {
                 while n.here(who(w[1])) && n.ending == 0 {
-                    log.push(name(Act::Wait));
+                    log.push(Act::Wait);
                     n.act(c, Act::Wait);
                 }
                 continue;
@@ -415,15 +418,15 @@ pub fn follow(c: &Case, n: &mut Night, steps: &[&str]) -> Vec<String> {
             "WAIT" => Act::Wait,
             "RING" => Act::Ring(w[1].parse().unwrap_or(0)),
             "WRITE" => Act::Write(word(1)),
-            "ASK" => {
+            v @ ("ASK" | "GIVE") => {
                 if !n.here(who(w[1])) {
                     continue;
                 }
-                Act::Say(verb("ASK"), who(w[1]) as u8 + 1, word(2), 0)
+                Act::Say(verb(v), who(w[1]) as u8 + 1, word(2), 0)
             }
             v => Act::Say(verb(v), 0, word(1), word(2)),
         };
-        log.push(name(act));
+        log.push(act);
         n.act(c, act);
         if n.ending != 0 {
             break;
@@ -444,7 +447,7 @@ fn hinted(c: &Case, mut n: Night) -> Result<u8, String> {
             .iter()
             .find(|h| hint.contains(h.0))
             .ok_or_else(|| format!("nobody knows how to follow: {hint}"))?;
-        log.extend(follow(c, &mut n, todo));
+        log.extend(follow(c, &mut n, todo).into_iter().map(name));
         if n.ending != 0 {
             return Ok(n.ending);
         }
@@ -493,12 +496,25 @@ fn rescue(c: &Case, turn: u8, nights: u64, width: usize) -> usize {
 pub fn routes(c: &Case) -> Vec<Vec<Act>> {
     let mut start = Night::new(false);
     start.open(c);
-    WITHOUT
+    let mut out: Vec<Vec<Act>> = WITHOUT
         .iter()
         .filter_map(|w| solve(c, &start, 200, &|a, _| w.1(a)))
         .map(|r| r.acts)
-        .collect()
+        .collect();
+    // And one that has time for people: a message carried, a candle brought.
+    let mut acts = follow(c, &mut start, KINDNESS);
+    if let Some(r) = solve(c, &start, 200, &|_, _| false) {
+        acts.extend(r.acts);
+        out.push(acts);
+    }
+    out
 }
+/// The message and the candle, each taken to the one it is for.
+#[rustfmt::skip]
+const KINDNESS: &[&str] = &[
+    "LOOK SEAL", "TAKE SEAL", "FIND MAREN", "ASK MAREN -", "GIVE MAREN SEAL", "FIND ORIN", "ASK ORIN -", "ASK ORIN CANDLE", "FIND EDDA", "ASK EDDA -", "ASK EDDA MAREN",
+    "GIVE EDDA CANDLE", "FIND MAREN", "ASK MAREN EDDA", "GO BELFRY", "RING 0", "GO SQUARE", "ASK EDDA MAREN", "ASK MAREN EDDA", "ASK EDDA MAREN", "ASK MAREN PLUMS",
+];
 
 pub fn report(wide: bool) -> Result<(), String> {
     let c = Case::new();

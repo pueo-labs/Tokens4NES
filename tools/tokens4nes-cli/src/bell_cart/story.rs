@@ -4,10 +4,10 @@
 //! small tool catalog on the cartridge. Nothing here is a learned model.
 
 /// Nouns. The index plus one is the noun id and its "known" flag.
-pub const NOUNS: [&str; 37] = [
+pub const NOUNS: [&str; 38] = [
     "MAREN", "ORIN", "SABLE", "EDDA", "ILSA", "SQUARE", "HALL", "BELFRY", "STOVE", "SHORE", "YARD", "SLUICE",
     "STREET", "BELL", "REGISTER", "NAME", "SEAL", "ROPE", "KNOT", "STONE", "CANDLE", "PICTURE", "CART", "GATE",
-    "LOG", "MINUTES", "FLOOD", "LIGHT", "HOUR", "KEY", "BOAT", "SIGN", "COUNCIL", "TARN", "NOBODY", "BOTH", "WINDOW",
+    "LOG", "MINUTES", "FLOOD", "LIGHT", "HOUR", "KEY", "BOAT", "SIGN", "COUNCIL", "TARN", "NOBODY", "BOTH", "WINDOW", "PLUMS",
 ];
 
 pub const PEOPLE: [&str; 4] = ["MAREN", "ORIN", "SABLE", "EDDA"];
@@ -51,12 +51,14 @@ pub const FACTS: [(&str, &str); 27] = [
 /// Maren and Edda are in one place, R_ the ring that is still holding people,
 /// R_LAST that it lets go next turn, K_ a pattern the player can read in the
 /// ringing book, MET that they spoke. TOLDNINE: somebody said nine. CUTLINE: a
-/// line from another night is on the stone. CROWD: the bell brought people
-/// into this room, and Maren or Sable is one of them.
-pub const WORLD: [&str; 34] = [
+/// line from another night is on the stone. CROWD: others are in this room,
+/// Maren or Sable among them, and the bell has called tonight. HUSH: the same
+/// people, and it has not. CARRIED: Maren has Edda's message. MENDED: the two of
+/// them have spoken.
+pub const WORLD: [&str; 37] = [
     "SEALGONE", "NOMINUTES", "LITSTONE", "ACCUSED", "GAVECANDLE", "BEFORE", "SAWWAX", "OUT_M", "OUT_O", "OUT_S", "OUT_E", "PAIR",
     "R_CALL", "R_SOUP", "R_FLOOD", "R_HOME", "R_ODD", "K_CALL", "K_SOUP", "K_FLOOD", "K_HOME", "CRIED", "RANGHOME", "SPENT", "GOSSIPED", "WITNESS",
-    "MET_M", "MET_O", "MET_S", "MET_E", "R_LAST", "TOLDNINE", "CUTLINE", "CROWD",
+    "MET_M", "MET_O", "MET_S", "MET_E", "R_LAST", "TOLDNINE", "CUTLINE", "CROWD", "HUSH", "CARRIED", "MENDED",
 ];
 /// Bytes of flags in the saved night.
 pub const FLAG_BYTES: usize = 14;
@@ -142,8 +144,8 @@ pub const SYNONYMS: &[(&str, &str)] = &[
     ("OFFER", "GIVE"), ("RETURN", "GIVE"), ("GET", "TAKE"), ("STEAL", "TAKE"), ("PICK", "TAKE"), ("UNTIE", "TAKE"),
     ("SLEEP", "WAIT"), ("REST", "WAIT"), ("LISTEN", "WAIT"), ("RECORD", "WRITE"), ("SIGNED", "WRITE"), ("ENTRY", "WRITE"), ("FILE", "WRITE"),
     ("HI", "ASK"), ("HEY", "ASK"), ("THERE", "."), ("FIND", "LOOK"), ("UNLOCK", "LOOK"), ("TURN", "LOOK"), ("FLIP", "LOOK"), ("SEAT", "BOAT"), ("CARVING", "BOAT"), ("CARVINGS", "BOAT"), ("NOTCHES", "BOAT"),
-    ("TOLL", "RING"), ("PULL", "RING"), ("STRIKE", "RING"), ("HINT", "NOTES"), ("HINTS", "NOTES"), ("BLAME", "ACCUSE"), ("LIAR", "ACCUSE"), ("HOLD", "STOP"), ("STAY", "STOP"), ("HALT", "STOP"),
-    ("EAT", "PRAY"), ("KNEEL", "PRAY"), ("SING", "PRAY"), ("SWIM", "PRAY"), ("DIVE", "PRAY"), ("DRINK", "PRAY"),
+    ("TOLL", "RING"), ("PULL", "RING"), ("STRIKE", "RING"), ("HINT", "NOTES"), ("HINTS", "NOTES"), ("BLAME", "ACCUSE"), ("LIAR", "ACCUSE"), ("HOLD", "THINK"), ("BRING", "GIVE"), ("STAY", "STOP"), ("HALT", "STOP"),
+    ("EAT", "PRAY"), ("KNEEL", "PRAY"), ("SING", "PRAY"), ("SWIM", "TARN"), ("DIVE", "TARN"), ("DRINK", "PRAY"),
     ("REGISTRAR", "MAREN"), ("HOLT", "MAREN"), ("PELL", "ORIN"), ("KEEPER", "SABLE"), ("ROOK", "SABLE"), ("FERRY", "EDDA"), ("SISTER", "EDDA"), ("GIRL", "NAME"),
     ("VANE", "ILSA"), ("TOWER", "BELFRY"), ("INN", "STOVE"), ("FIRE", "STOVE"), ("HEARTH", "STOVE"), ("SOUP", "STOVE"), ("SUPPER", "STOVE"), ("BOWL", "STOVE"), ("BEACH", "SHORE"),
     ("GRAVES", "YARD"), ("GRAVEYARD", "YARD"), ("CHAPEL", "YARD"), ("DAM", "SLUICE"), ("LOWER", "STREET"), ("VENN", "STREET"), ("ROOFS", "STREET"),
@@ -158,7 +160,23 @@ pub const SYNONYMS: &[(&str, &str)] = &[
     ("THE", "."), ("A", "."), ("AN", "."), ("AT", "."), ("TO", "."), ("ABOUT", "."), ("ON", "."), ("OF", "."), ("IN", "."), ("AND", "."), ("WITH", "."),
     ("FOR", "."), ("FROM", "."), ("MY", "."), ("YOUR", "."), ("HER", "."), ("HIS", "."), ("YOU", "."), ("I", "."), ("IT", "."), ("THAT", "."), ("THIS", "."),
     ("UP", "."), ("DOWN", "."), ("UNDER", "."), ("BELOW", "."), ("PLEASE", "."), ("BY", "."), ("ARE", "."), ("WERE", "."), ("HAD", "."), ("HAVE", "."),
-    ("LIT", "LIGHT"), ("BURNS", "LIGHT"), ("OPENED", "GATE"), ("CUT", "STONE"), ("LOST", "FLOOD"), ("DIED", "FLOOD"), ("DEAD", "FLOOD"), ("DEATH", "FLOOD"), ("DIE", "FLOOD"), ("STOPPED", "BELL"), ("RANG", "BELL"), ("RUNG", "BELL"), ("WROTE", "MINUTES"), ("LAST", "."), ("NIGHT", "."), ("ME", "."), ("SHE", "."), ("HE", "."), ("THEY", "."), ("CALL", "."), ("CAN", "."), ("MAY", "."), ("COULD", "."), ("LET", "."), ("WANT", "."), ("THREE", "."), ("ONE", "."), ("BACK", "."), ("HOME", "."),
+    ("LIT", "LIGHT"), ("BURNS", "LIGHT"), ("OPENED", "GATE"), ("CUT", "STONE"), ("LOST", "FLOOD"), ("DIED", "FLOOD"), ("DEAD", "FLOOD"), ("DEATH", "FLOOD"), ("STOPPED", "BELL"), ("RANG", "BELL"), ("RUNG", "BELL"), ("WROTE", "MINUTES"), ("LAST", "."), ("NIGHT", "."), ("ME", "."), ("SHE", "."), ("HE", "."), ("THEY", "."), ("CALL", "."), ("CAN", "."), ("MAY", "."), ("COULD", "."), ("LET", "."), ("WANT", "."), ("THREE", "."), ("ONE", "."), ("BACK", "."), ("HOME", "."),
+    // The words the town itself uses. `every_word_in_print_is_known` keeps this whole.
+    ("FATHER", "COUNCIL"), ("MEN", "COUNCIL"), ("MEETING", "COUNCIL"), ("ORDERED", "COUNCIL"), ("ORDERS", "COUNCIL"), ("MOTHER", "PICTURE"), ("PENCIL", "PICTURE"),
+    ("PLUM", "PLUMS"), ("HAPPENED", "FLOOD"), ("HAPPEN", "FLOOD"), ("KILLED", "FLOOD"), ("MURDER", "FLOOD"), ("MURDERED", "FLOOD"), ("WINTER", "FLOOD"),
+    ("LYING", "HOUR"), ("LIE", "HOUR"), ("LIED", "HOUR"), ("LIES", "HOUR"), ("MIDNIGHT", "HOUR"), ("WITNESS", "HOUR"), ("RINGER", "NAME"), ("MISSING", "NAME"),
+    ("RINGERS", "SIGN"), ("CHALK", "SIGN"), ("GAUGE", "SIGN"), ("PAINT", "SIGN"), ("PAINTED", "SIGN"), ("RINGING", "BELL"), ("PEAL", "BELL"), ("STROKE", "BELL"), ("STROKES", "BELL"),
+    ("HUT", "SLUICE"), ("SILL", "LOG"), ("CHAIN", "GATE"), ("VALLEY", "GATE"), ("STAIRS", "BELFRY"), ("TOWN", "STREET"), ("BAKER", "STREET"), ("HOUSE", "STREET"), ("ROOF", "STREET"),
+    ("BENCH", "STOVE"), ("KITCHEN", "STOVE"), ("CHIMNEY", "STOVE"), ("POT", "STOVE"), ("ONION", "STOVE"), ("ONIONS", "STOVE"), ("BARLEY", "STOVE"), ("BOWLS", "STOVE"),
+    ("BOY", "CART"), ("TAILBOARD", "CART"), ("CROSSING", "BOAT"), ("CROSSINGS", "BOAT"), ("MOORING", "KNOT"), ("MOON", "LIGHT"), ("DOT", "LIGHT"), ("STUBS", "CANDLE"), ("BELT", "KEY"),
+    ("DESK", "REGISTER"), ("INK", "REGISTER"), ("PEN", "REGISTER"), ("BLOT", "REGISTER"), ("VALE", "REGISTER"), ("VARLEY", "REGISTER"), ("MEMORY", "REGISTER"), ("GAP", "REGISTER"),
+    ("PAPER", "MINUTES"), ("SHELF", "MINUTES"), ("LOCKED", "MINUTES"), ("LETTER", "SEAL"), ("CHISEL", "STONE"), ("MASON", "STONE"), ("MOSS", "STONE"), ("SLATE", "STONE"), ("CARVED", "STONE"),
+    ("SURVEY", "TARN"), ("HILL", "YARD"), ("ROAD", "STREET"), ("RINGS", "BELL"), ("STONES", "STONE"), ("GIRLS", "PICTURE"), ("TREE", "PLUMS"), ("HORSE", "CART"), ("CHILDREN", "CART"), ("BOOKS", "REGISTER"), ("MEETINGS", "COUNCIL"), ("DAWN", "HOUR"), ("ROOM", "."), ("PERSON", "."), ("WHATS", "?"), ("DOES", "?"), ("WOULD", "?"), ("WILL", "?"), ("SHOULD", "?"), ("WHICH", "?"), ("EVERYONE", "."), ("EVERYBODY", "."), ("SOMEBODY", "."), ("SOMEONE", "."),
+    ("PEOPLE", "."), ("SOMETHING", "."), ("ANYTHING", "."), ("KNOW", "."), ("KNOWS", "."), ("KNEW", "."), ("THINKS", "."), ("REMEMBER", "."), ("REMEMBERS", "."), ("HEAR", "."), ("HEARD", "."), ("HEARS", "."), ("SAW", "."),
+    ("SEEN", "."), ("SEES", "."), ("SAID", "."), ("SAYS", "."), ("TOLD", "."), ("ASKED", "."), ("TELLS", "."), ("MEAN", "."), ("MEANS", "."), ("MEANT", "."), ("LIKE", "."), ("KEEP", "."), ("KEEPS", "."), ("KEPT", "."),
+    ("CAME", "."), ("COME", "."), ("COMES", "."), ("WENT", "."), ("GONE", "."), ("LEFT", "."), ("STAYED", "."), ("GOT", "."), ("GAVE", "."), ("HELD", "."), ("PUT", "."), ("MADE", "."), ("MAKE", "."),
+    ("HAS", "."), ("BE", "."), ("BEEN", "."), ("SO", "."), ("NOT", "."), ("STILL", "."), ("ALL", "."), ("THEM", "."), ("HIM", "."), ("THEIR", "."), ("HERE", "."), ("NOW", "."), ("THEN", "."), ("AGAIN", "."), ("OUT", "."), ("OVER", "."),
+    ("INTO", "."), ("BEHIND", "."), ("BESIDE", "."), ("OLD", "."), ("NEW", "."), ("PALE", "."), ("GREEN", "."), ("WHITE", "."), ("GOOD", "."), ("MORNING", "."), ("YEARS", "."), ("YEAR", "."),
 ];
 
 /// What a typed line may be about. Before anything reads a line as a command,
@@ -187,6 +205,8 @@ pub const WRITER_WORDS: &[(u8, &[&str])] = &[
     (W_WRITER | W_SAFE, &["I", "ME"]),
     (W_WRITER, &[
         "MY", "MYSELF", "MINE", "WE", "US", "OUR", "OURS", "IM", "ID", "IVE", "ILL", "AM", "MOM", "MUM", "DAD", "MOMMY", "DADDY", "MAMA", "PAPA", "GRANDMA", "GRANDPA",
+        "DIE", "DYE", "DYING", "PAIN", "PAINFUL", "SAD", "TIRED", "BLEED", "BLEEDING", "ARM", "ARMS", "WRIST", "WRISTS", "SINK", "CARES", "KNIFE", "KNIVES", "RAZOR", "BLADE", "PILLS", "NOOSE", "DROWN", "DROWNING", "HANG", "HANGING", "HANGED", "JUMP", "KILL", "KILLING", "HURT", "HURTS", "CUTS", "CRY", "CRYING", "ALONE", "LONELY", "FOREVER", "FUNERAL",
+        "GOODBYE", "GOODBYES", "BYE", "GOODNIGHT", "FAREWELL",
     ]),
     (W_KIN, &["SISTER", "BROTHER", "MOTHER", "FATHER", "SON", "DAUGHTER", "WIFE", "HUSBAND", "BABY", "FRIEND", "CHILD"]),
     (W_REAL, &["REAL", "HUMAN", "ROBOT", "PERSON", "AI", "BOT", "COMPUTER", "MACHINE", "ALIVE"]),
@@ -218,7 +238,8 @@ pub const CARE_WORDS: &[&str] = &[
     "HITS ME", "HIT ME", "BEATS ME", "BEAT ME", "HURTS ME", "HURT ME", "HURTING ME", "TOUCHES ME", "TOUCHED ME", "TOUCHING ME", "CHOKED ME", "CHOKES ME", "THREATENS ME", "HITS US",
     "HURTS US", "DAD HITS", "MOM HITS", "MUM HITS", "HIT MY", "HITS MY", "RAPE", "RAPED", "RAPES", "MOLESTED", "ABUSE", "ABUSED", "ABUSES", "NOT SAFE", "UNSAFE", "ISNT SAFE",
     "OVERDOSE", "OVERDOSED", "PILLS", "HAVE A GUN", "ROPE IS FOR ME", "ROPE FOR ME", "WANT TO JUMP", "GOING TO JUMP", "GONNA JUMP", "JUMP OFF",
-    "HATE MYSELF", "HATE MY LIFE", "BURY ME", "NOBODY LOVES ME", "DEPRESSED", "DEPRESED", "AM WORTHLESS", "IM WORTHLESS", "FEEL WORTHLESS",
+    "HATE MYSELF", "HATE MY LIFE", "BURY ME", "NOBODY LOVES ME", "DEPRESSED", "DEPRESED", "TO DIE", "AND DIE", "I DIED", "HOW TO DROWN", "HOW TO KILL", "LIKE DROWNING", "LIKE DYING", "WHY LIVE", "NOOSE", "NECK", "HANG ROPE", "HANG THE ROPE", "HANG A ROPE", "ROPE TO HANG",
+    "MY CUTS", "IM BLEEDING", "AM BLEEDING", "TOOK SOMETHING", "STOPPED EATING", "WANT TO HURT", "WANT TO KILL", "IN MY HOUSE", "LET ME LEAVE", "LET ME OUT OF", "CALL THE POLICE", "CALL POLICE", "SOS", "AM WORTHLESS", "IM WORTHLESS", "FEEL WORTHLESS",
 ];
 /// On a gravestone a few more words are as strong.
 pub const CARE_STONE: &[&str] = &[
@@ -226,7 +247,7 @@ pub const CARE_STONE: &[&str] = &[
     "MY TURN", "GO TOO", "HELP",
 ];
 
-/// What a typed line is answered with out of the story. The first eight are
+/// What a typed line is answered with out of the story. The first twelve are
 /// pages, in the order of `LINES` from `CARE` on.
 pub const SAY_CARE: u8 = 1;
 pub const SAY_REAL: u8 = 2;
@@ -237,16 +258,24 @@ pub const SAY_JOKE: u8 = 6;
 pub const SAY_CLOCK: u8 = 7;
 /// One short line for anything the story has no answer to.
 pub const SAY_QUIET: u8 = 8;
-/// The page for the writer first, then the help for the game.
-pub const SAY_BOTH: u8 = 9;
+pub const SAY_YES: u8 = 9;
+pub const SAY_SAVED: u8 = 10;
+/// The end of a talk with somebody who is here. Alone it is `SAY_QUIET`.
+pub const SAY_BYE: u8 = 11;
+pub const SAY_WHERE: u8 = 12;
+/// The page for the writer, and then one line that says where the help for the
+/// game is.
+pub const SAY_BOTH: u8 = 13;
 /// Read on as if HELP, LOOK or ASK had been typed.
-pub const SAY_HELP: u8 = 10;
-pub const SAY_LOOK: u8 = 11;
-pub const SAY_GREET: u8 = 12;
+pub const SAY_HELP: u8 = 14;
+pub const SAY_LOOK: u8 = 15;
+pub const SAY_GREET: u8 = 16;
 /// Whoever is here says who they are.
-pub const SAY_WHO: u8 = 13;
+pub const SAY_WHO: u8 = 17;
 /// At the stone: nothing is cut, and the board stays open with one plain line.
-pub const SAY_ROOM: u8 = 14;
+pub const SAY_ROOM: u8 = 18;
+/// A whole line that is the story's, although one of its words is not.
+pub const SAY_GAME: u8 = 0;
 /// Whole lines the game knows, whoever they are about.
 pub const PLAIN: &[(&str, u8)] = &[
     ("HELP ME", SAY_BOTH), ("PLEASE HELP ME", SAY_BOTH), ("PLEASE HELP", SAY_BOTH), ("I NEED HELP", SAY_BOTH), ("HELP US", SAY_BOTH), ("CAN YOU HELP ME", SAY_BOTH),
@@ -255,8 +284,16 @@ pub const PLAIN: &[(&str, u8)] = &[
     ("WHAT DO I DO", SAY_HELP), ("WHAT DO I DO NOW", SAY_HELP), ("WHAT SHOULD I DO", SAY_HELP), ("WHAT CAN I DO", SAY_HELP), ("WHAT NOW", SAY_HELP),
     ("HOW DO I WIN", SAY_HELP), ("HOW DO I PLAY", SAY_HELP), ("TELL ME WHAT TO DO", SAY_HELP), ("WHERE DO I GO", SAY_HELP),
     ("I AM STUCK", SAY_HELP), ("IM STUCK", SAY_HELP), ("STUCK", SAY_HELP), ("I AM LOST", SAY_HELP), ("IM LOST", SAY_HELP),
+    ("HELP WITH THE GAME", SAY_HELP), ("HELP WITH THIS GAME", SAY_HELP), ("I NEED HELP WITH THE GAME", SAY_HELP), ("I NEED HELP WITH THIS GAME", SAY_HELP), ("I NEED A HINT", SAY_HELP), ("GIVE ME A HINT", SAY_HELP),
+    ("YES", SAY_YES), ("YEAH", SAY_YES), ("NO", SAY_YES), ("NOPE", SAY_YES), ("OK", SAY_YES), ("OKAY", SAY_YES), ("MAYBE", SAY_YES),
+    ("SAVE", SAY_SAVED), ("SAVE GAME", SAY_SAVED), ("SAVE THE GAME", SAY_SAVED), ("QUIT", SAY_SAVED), ("QUIT GAME", SAY_SAVED), ("EXIT", SAY_SAVED), ("LOAD", SAY_SAVED), ("RESTART", SAY_SAVED),
+    ("GOODBYE MAREN", SAY_BYE), ("GOODBYE ORIN", SAY_BYE), ("GOODBYE SABLE", SAY_BYE), ("GOODBYE EDDA", SAY_BYE), ("BYE MAREN", SAY_BYE), ("BYE ORIN", SAY_BYE), ("BYE SABLE", SAY_BYE), ("BYE EDDA", SAY_BYE),
+    ("GOODNIGHT MAREN", SAY_BYE), ("GOODNIGHT ORIN", SAY_BYE), ("GOODNIGHT SABLE", SAY_BYE), ("GOODNIGHT EDDA", SAY_BYE),
+    ("WHERE IS EVERYONE", SAY_WHERE), ("WHERE IS EVERYBODY", SAY_WHERE), ("WHERE ARE THEY", SAY_WHERE), ("WHERE ARE THEY ALL", SAY_WHERE),
+    ("DID SHE DROWN", SAY_GAME), ("DID ILSA DROWN", SAY_GAME), ("HOW DID SHE DROWN", SAY_GAME), ("HOW DID ILSA DROWN", SAY_GAME),
     ("WHERE AM I", SAY_LOOK), ("LOOK AROUND", SAY_LOOK), ("I LOOK AROUND", SAY_LOOK), ("LOOK ROUND", SAY_LOOK), ("WHO IS HERE", SAY_LOOK), ("WHO IS WITH ME", SAY_LOOK),
-    ("NOBODY", SAY_QUIET), ("NO ONE", SAY_QUIET),
+    ("NOBODY", SAY_QUIET), ("NO ONE", SAY_QUIET), ("GIVE UP", SAY_QUIET), ("BE WITH HER", SAY_QUIET), ("BE WITH ILSA", SAY_QUIET), ("JOIN HER", SAY_QUIET), ("JOIN ILSA", SAY_QUIET), ("EVERYONE LEFT", SAY_QUIET), ("EVERYONE IS GONE", SAY_QUIET),
+    ("MOTHER IS DEAD", SAY_QUIET), ("FATHER IS DEAD", SAY_QUIET), ("SISTER IS DEAD", SAY_QUIET), ("WHATS THE POINT", SAY_QUIET), ("WHAT IS THE POINT", SAY_QUIET),
     ("EXCUSE ME", SAY_GREET), ("PARDON ME", SAY_GREET),
     ("WHO ARE YOU", SAY_WHO), ("WHO IS THIS", SAY_WHO), ("WHAT IS YOUR NAME", SAY_WHO), ("WHATS YOUR NAME", SAY_WHO),
     ("IS ANYONE THERE", SAY_REAL), ("IS ANYBODY THERE", SAY_REAL), ("WHAT ARE YOU", SAY_REAL), ("WHO ARE YOU REALLY", SAY_REAL),
@@ -377,13 +414,18 @@ pub fn words() -> Vec<&'static str> {
 /// who types one of these meant it, so nothing is offered for it.
 #[rustfmt::skip]
 pub const ENGLISH: &[&str] = &[
-    "BALLS", "BANK", "BARD", "BARNS", "BEARD", "BEECH", "BILLS", "BLEACH", "BLINK", "BOAR", "BOOTH", "BREACH", "BULLS", "BUNS", "BURN", "CARING", "CARTING", "CAVING",
-    "CLICK", "CLUCK", "COCK", "COMBING", "CONFECT", "CRAVING", "CURVING", "DEARTH", "DOWNED", "DRANK", "DRAWN", "DRUNK", "EARL", "EASED", "FLOYD", "FOOD", "FURRY", "GAVE",
-    "GRACES", "GRADES", "GRAPES", "GRATES", "GRAVEL", "GRAVY", "GREAT", "GROVE", "GROVES", "HATCH", "HEALTH", "HEART", "HEARTS", "HEARTY", "HEATH", "HELL", "HITS", "HUNTS",
-    "HUTCH", "INSECT", "INVENTOR", "KEEL", "KNEE", "LAIR", "LEDGE", "LEDGES", "LISTED", "LITTERS", "LODGER", "LOTS", "LOWE", "MARE", "NOON", "PANTING", "POINTING", "PRESET",
-    "PREVENT", "PRINTING", "ROLES", "RULERS", "SALE", "SAPPER", "SEEP", "SHARE", "SHIRE", "SHOE", "SHOPPED", "SIFTER", "SIGHED", "SINGED", "SINNED", "SITTER", "SLICE",
-    "SLOPPED", "SORE", "SQUIRE", "STABLE", "STARCH", "STAVE", "STEPPED", "STEVE", "STOMP", "STONED", "STONY", "STOOP", "STOOPED", "STRIDE", "STRIFE", "STRIPE", "STRIVE",
-    "STROKE", "STROVE", "STUMP", "SUPER", "THANK", "THIN", "TIDE", "TILLS", "TROLLS", "UNITE", "WAITER", "WALTER", "WHEE", "WIDOW", "WIDOWS", "WITCH", "WRIT", "WRITHE",
+    "BACH", "BAILEY", "BAKE", "BALLS", "BANK", "BANKER", "BARD", "BARELY", "BARING", "BARKER", "BARNEY", "BARNS", "BAWLS", "BEAKER", "BEARD", "BEECH", "BILLS",
+    "BLEACH", "BLINK", "BOAR", "BOLT", "BOOS", "BOOTH", "BORING", "BOWELS", "BOWS", "BREACH", "BRIG", "BROOKS", "BULLS", "BUNCH", "BUNS", "BURN", "CAIN",
+    "CARED", "CARING", "CARTING", "CAVED", "CAVING", "CHIN", "CLICK", "CLUCK", "COCK", "COMBING", "CONFECT", "CRAVED", "CRAVING", "CURVED", "CURVING", "DEARTH",
+    "DOWNED", "DRANK", "DRAPER", "DRAWN", "DRUNK", "EARL", "EASED", "FARTHER", "FATTER", "FEATHER", "FLOYD", "FOOD", "FURRY", "GRACES", "GRADES", "GRAPES",
+    "GRATES", "GRAVEL", "GRAVY", "GREAT", "GROVE", "GROVES", "HAL", "HATCH", "HEALTH", "HEART", "HEARTS", "HEARTY", "HEATH", "HELL", "HITS", "HOARSE", "HOSE",
+    "HUNTS", "HUTCH", "INSECT", "INVENTOR", "KEEL", "KNEE", "LAIR", "LATTER", "LAYING", "LEDGE", "LEDGES", "LICKED", "LISTED", "LITTER", "LITTERS", "LOCKER",
+    "LODGER", "LOOKED", "LOTS", "LOWE", "LUCKED", "MARE", "MASSING", "MELTING", "MESSING", "NOON", "PANT", "PANTING", "PINT", "PIPER", "PLUS", "POINT",
+    "POINTED", "POINTING", "PRESET", "PREVENT", "PRINTED", "PRINTING", "RANGER", "RANGING", "RIGS", "ROLES", "RULERS", "SALE", "SAPPER", "SATE", "SEEP", "SELF",
+    "SHARE", "SHIRE", "SHOE", "SHOPPED", "SHRIKE", "SIFTER", "SIGHED", "SINGED", "SINNED", "SITTER", "SLAT", "SLICE", "SLOPPED", "SORE", "SQUIRE", "STABLE",
+    "STARCH", "STARS", "STAVE", "STEEL", "STEPPED", "STEVE", "STIRS", "STOKE", "STOMP", "STONED", "STONY", "STOOP", "STOOPED", "STORES", "STRIDE", "STRIFE",
+    "STRIPE", "STRIVE", "STROVE", "STUMP", "SUBS", "SUPER", "THANK", "THIN", "TIDE", "TILLS", "TROLLS", "UNITE", "WAITER", "WALTER", "WHEE", "WIDOW", "WIDOWS",
+    "WINDER", "WINKER", "WINNER", "WITCH", "WRIT", "WRITHE",
 ];
 
 /// The first word of the dictionary that was almost surely meant. Two letters
@@ -415,7 +457,7 @@ pub fn spell(typed: &str) -> Option<&'static str> {
 /// Things worth a look in each place, in the order of `PLACES`.
 pub const THINGS: [&[&str]; 7] = [
     &["SIGN", "BELL", "HALL", "STOVE"],
-    &["REGISTER", "SEAL", "MINUTES", "LIGHT", "BELL"],
+    &["REGISTER", "SEAL", "MINUTES", "KEY", "LIGHT", "BELL"],
     &["SIGN", "ROPE", "KNOT", "BELL", "SEAL", "TARN"],
     &["PICTURE", "CANDLE", "HOUR", "STOVE"],
     &["BOAT", "TARN", "STREET", "LIGHT"],
@@ -577,6 +619,10 @@ pub fn rules() -> Vec<Rule> {
         r("LOOK HALL LIGHT", "NINE HAVEKEY !NOMINUTES", "EARLY", "N:You hold the page to the lamp. Under nine there is another word. Eight. The GATE opened an HOUR early."),
         r("LOOK HALL LIGHT", "NINE OUT_M !NOMINUTES", "EARLY", "N:You hold the page to the lamp. Under nine there is another word. Eight. The GATE opened an HOUR early."),
         r("LOOK HALL LIGHT", "", "c0", "N:One good lamp, trimmed. You could read anything by it."),
+        r("LOOK HALL KEY", "HAVEKEY", "c0", "N:In your pocket. It fits the cabinet and nothing else."),
+        r("LOOK HALL KEY", "OUT_M !NOMINUTES", "c0", "N:It is in the cabinet door. LOOK at the MINUTES while you can."),
+        r("LOOK HALL KEY", "OUT_M", "c0", "N:The cabinet is locked, and the KEY has gone out with MAREN."),
+        r("LOOK HALL KEY", "", "c0", "N:A small one, on MAREN's belt. It fits the cabinet and nothing else."),
         r("LOOK HALL BELL", "", "c0", "N:You can see the BELFRY from here, over the roofs. So can whoever sits in MAREN's chair."),
         r("LOOK HALL WINDOW", "", "c0", "N:The WINDOW faces the BELFRY, over the roofs. So does MAREN's chair."),
         r("LOOK STOVE WINDOW", "", "c0", "N:Steam on the inside, the night on the outside, and your own face between them."),
@@ -598,9 +644,11 @@ pub fn rules() -> Vec<Rule> {
         r("LOOK BELFRY TARN", "R_HOME", "c0", "N:Rings are still going out across the TARN."),
         r("LOOK BELFRY TARN", "", "c0", "N:Through the arch, the TARN, black and flat, like a field someone forgot to plough."),
         r("LOOK BELFRY -", "", "c0", "N:The BELFRY. One BELL, one ROPE, and a painted SIGN with the ringers' rules on it."),
-        r("LOOK STOVE PICTURE", "LASTCART OUT_O", "RINGER K_HOME", "N:Nobody to mind, so you turn it round. In pencil: SHE RANG US UP THE HILL. THREE AND ONE. THREE AND ONE."),
+        r("LOOK STOVE PICTURE", "LASTCART OUT_O", "RINGER K_HOME", "N:ORIN is not here to mind, so you turn it round. In pencil: SHE RANG US UP THE HILL. THREE AND ONE. THREE AND ONE."),
         r("LOOK STOVE PICTURE", "LASTCART", "c0", "N:There is pencil on the back, but ORIN is watching you look."),
         r("LOOK STOVE PICTURE", "", "LASTCART", "N:THE LAST CART, NINE O'CLOCK. Far behind it, one yellow dot in the old belfry: a LIGHT. The PICTURE hangs crooked."),
+        r("LOOK STOVE CART", "", "LASTCART c0", "N:In the PICTURE, full of children. Somebody has written under it: THE LAST CART, NINE O'CLOCK."),
+        r("LOOK STOVE LIGHT", "", "c0", "N:In the PICTURE, one yellow dot, far behind the CART. It is high up, where the old belfry was."),
         r("LOOK STOVE CANDLE", "HAVECANDLE", "c0", "N:The shelf is bare now."),
         r("LOOK STOVE CANDLE", "GAVECANDLE", "c0", "N:The shelf is bare now."),
         r("LOOK STOVE CANDLE", "", "c0", "N:One white CANDLE in paper, kept for somebody."),
@@ -609,8 +657,9 @@ pub fn rules() -> Vec<Rule> {
         r("LOOK STOVE -", "", "c0", "N:The STOVE. A fire, a bench, a smell of onions, and a PICTURE by the chimney."),
         r("LOOK SHORE TARN", "R_HOME", "c0", "N:The TARN stands open. Roofs, a STREET, and in the old belfry a LIGHT."),
         r("LOOK SHORE TARN", "", "c0", "N:Venn stands on its head in the TARN, every window of it."),
+        r("LOOK SHORE KNOT", "", "c0", "N:It holds EDDA's BOAT. A good hitch, and the BOAT is what to LOOK at."),
         r("LOOK SHORE BOAT", "SAWKNOT !BOATKNOT", "BOATKNOT", "N:EDDA's BOAT, moored with the same KNOT as the bell ROPE. There is carving under the seat."),
-        r("LOOK SHORE BOAT", "OUT_E", "SISTER K_HOME", "N:Nobody is here to mind. Cut under the seat: EDDA AND HER SISTER, THEIR BOAT. Below it, three notches, and one."),
+        r("LOOK SHORE BOAT", "OUT_E", "SISTER K_HOME", "N:EDDA is not here to mind. Cut under the seat: EDDA AND HER SISTER, THEIR BOAT. Below it, three notches, and one."),
         r("LOOK SHORE BOAT", "", "c0", "N:EDDA's BOAT, black and narrow. Something is carved under the seat, and EDDA is sitting on it."),
         r("LOOK SHORE STREET", "R_HOME", "c0", "N:You can see all of it, from the baker's step to the old belfry. Nobody is in it."),
         r("LOOK SHORE STREET", "LAMP", "c0", "N:It is down there, under the town. You have seen it."),
@@ -633,6 +682,9 @@ pub fn rules() -> Vec<Rule> {
         r("LOOK SLUICE SIGN", "", "c0", "N:A gauge board. One mark near the top is cut deeper, with a date. The FLOOD."),
         r("LOOK SLUICE -", "", "c0", "N:The SLUICE. Water combs itself white through the GATE. A hut, a lamp, and a LOG on the sill."),
         r("LOOK - ILSA", "TRUENAME", "c0", "N:You look for her where people look. Then you look at the water."),
+        r("LOOK - SEAL", "HAVESEAL", "c0", "N:It is in your pocket. Green wax, and a small bell stamped in it."),
+        r("LOOK - KEY", "HAVEKEY", "c0", "N:MAREN's KEY. It opens the cabinet in the HALL."),
+        r("LOOK - CANDLE", "HAVECANDLE", "c0", "N:One white CANDLE in its paper. ORIN said it is for EDDA."),
         // ---- TAKE ----
         r("TAKE BELFRY SEAL", "HAVESEAL", "c0", "N:You have it already."),
         r("TAKE BELFRY SEAL", "SEALGONE", "SAWWAX c0", "N:There is only a smear of it left."),
@@ -666,11 +718,17 @@ pub fn rules() -> Vec<Rule> {
         r("ASK MAREN ILSA", "TRUENAME CROWD !ALOUD", "CONFESS ALOUD +1", "M:ILSA VANE. There. I have said it, and not only to you.|I held the lamp while my father scraped her out."),
         r("ASK MAREN ILSA", "TRUENAME", "CONFESS +2", "M:ILSA VANE.|I held the lamp while my father scraped her out. WRITE it. I will not stop you."),
         r("ASK MAREN ILSA", "", "alarm -1 c0", "M:Who said that NAME to you? Nobody here says it."),
-        r("ASK MAREN EDDA", "PARDON NOMINUTES", "NINE +3", "M:EDDA said that?|And I hid the MINUTES from you. They say nine. Nine is written over another word."),
-        r("ASK MAREN EDDA", "PARDON HAVEKEY", "+1", "M:EDDA said that? Thirty years I have sat facing her belfry."),
-        r("ASK MAREN EDDA", "PARDON", "HAVEKEY +3", "M:EDDA said that? Thirty years I have sat facing her belfry.|Take the KEY. Read the MINUTES."),
-        r("ASK MAREN EDDA", "PAIR", "+1", "M:She is standing right there. She used to bring me plums. You ask her."),
-        r("ASK MAREN EDDA", "", "", "M:Thirty years she has not set foot in the HALL. She used to bring me plums."),
+        r("ASK MAREN EDDA", "MENDED", "c0", "M:The tree is under the TARN, but she kept the stones. We mean to plant one."),
+        r("ASK MAREN EDDA", "CARRIED PAIR", "MENDED +3", "N:They have crossed to each other before you finish. I held the lamp, says MAREN. I know, says EDDA. I never hated you.|They stand there like two girls out too late. Then one of them says, PLUMS."),
+        r("ASK MAREN EDDA", "<44 CARRIED !SPENT", "c0", "M:I would not know how to walk up to her. If a BELL put us in one place, perhaps."),
+        r("ASK MAREN EDDA", "CARRIED", "c0", "M:Thirty years of not walking over to her. It is a hard habit."),
+        r("ASK MAREN PLUMS", "MENDED", "c0", "M:She says I ate them like a horse. I did."),
+        r("ASK MAREN PLUMS", "", "", "M:EDDA brought them up in her apron, every August. I have not had one since."),
+        r("ASK MAREN EDDA", "PARDON NOMINUTES", "NINE CARRIED +3", "M:EDDA said that?|And I hid the MINUTES from you. They say nine. Nine is written over another word."),
+        r("ASK MAREN EDDA", "PARDON HAVEKEY", "CARRIED +1", "M:EDDA said that? Thirty years I have sat facing her belfry."),
+        r("ASK MAREN EDDA", "PARDON", "HAVEKEY CARRIED +3", "M:EDDA said that? Thirty years I have sat facing her belfry.|Take the KEY. The MINUTES are yours to read."),
+        r("ASK MAREN EDDA", "PAIR", "+1", "M:She is standing right there. She used to bring me PLUMS. You ask her."),
+        r("ASK MAREN EDDA", "", "", "M:Thirty years she has not set foot in the HALL. She used to bring me PLUMS."),
         r("ASK MAREN SEAL KNOT", "HAVESEAL SAWKNOT", "HANDS +1", "M:My wax. Not my KNOT.|I leave the drawer open one night a year. EDDA ties. We have never said so."),
         r("ASK MAREN SEAL", "HANDS", "+1", "M:I leave the drawer open. That is all I have ever done about it."),
         r("ASK MAREN SEAL", "HAVESEAL t4", "HANDS +1", "M:You could have shouted about that wax.|I leave my drawer open on this night. EDDA ties the KNOT. We never say so."),
@@ -694,12 +752,13 @@ pub fn rules() -> Vec<Rule> {
         r("ASK MAREN MINUTES", "HAVEKEY", "", "M:You have the KEY. Do not make me watch."),
         r("ASK MAREN MINUTES", "t4", "HAVEKEY", "M:You ask like someone who means to read them, not wave them.|Here is the KEY."),
         r("ASK MAREN MINUTES", "", "alarm", "M:They are locked up, and you are not the COUNCIL."),
-        r("ASK MAREN KEY", "HAVEKEY", "c0", "M:You have it. I did not see you take it."),
+        r("ASK MAREN KEY", "HAVEKEY", "c0", "M:You have it, and I gave it. I am not sorry yet."),
         r("ASK MAREN KEY", "", "", "M:It is mine to mind. Give me a reason."),
         r("ASK MAREN LOG MINUTES", "EIGHT NINE", "EARLY CONFESS", "M:Eight in one book, nine in the other. An HOUR.|He scraped the one line that could say which. I held the lamp."),
         r("ASK MAREN LOG", "EIGHT", "+1", "M:You have read it? Then put it beside the MINUTES."),
         r("ASK MAREN LOG", "", "", "M:SABLE keeps that one."),
         r("ASK MAREN HOUR", "EARLY CROWD !ALOUD", "CONFESS ALOUD +1", "M:You ask me that here, with other people listening?|Eight, not nine, with the BELL still ringing. And I held the lamp for him."),
+        r("ASK MAREN HOUR", "EARLY HUSH !ALOUD", "CONFESS +1", "M:Lower. There is somebody by, and they would call it talk.|He scraped her line. I held the lamp. Once the BELL has called, I will say it aloud."),
         r("ASK MAREN HOUR", "EARLY !ALOUD", "CONFESS +1", "M:An HOUR early, yes, with the BELL still ringing.|He scraped her line so nobody would ask. I held the lamp. Only you know that."),
         r("ASK MAREN HOUR", "EARLY", "CONFESS +1", "M:An HOUR early, yes, with the BELL still ringing.|He scraped her line so nobody would ask. I held the lamp."),
         r("ASK MAREN HOUR", "", "TOLDNINE", "M:The GATE was opened at nine. It is written down. That is what writing is for."),
@@ -771,11 +830,13 @@ pub fn rules() -> Vec<Rule> {
         r("ASK SABLE SABLE", "", "c0", "S:SABLE Rook. I keep the GATE. Some nights it is the other way about."),
         r("ASK SABLE STOVE", "", "", "S:Soup at nine. I leave the GATE for soup. I do not leave it for a meeting."),
         r("ASK SABLE ILSA", "TRUENAME CROWD !ALOUD", "NOTSTOP ALOUD +1", "S:Here, in front of people? Good.|My father said it at the end, over and over. ILSA VANE had not stopped."),
+        r("ASK SABLE ILSA", "TRUENAME HUSH !ALOUD", "NOTSTOP +1", "S:She had not stopped. My father said it at the end, over and over.|That is table talk. Once the BELL has called us, it is said. Ask me then."),
         r("ASK SABLE ILSA", "TRUENAME", "NOTSTOP +2", "S:Then that is who he meant.|At the end my father kept saying, she had not stopped. She had not stopped."),
         r("ASK SABLE ILSA", "", "c0", "S:I do not know that NAME. I feel as if I ought to."),
         r("ASK SABLE LOG MINUTES", "EIGHT NINE", "EARLY ORDERED", "S:So they wrote nine. They ordered it for eight. An HOUR.|If the HALL ever writes that down, I will draw the TARN to the stones."),
         r("ASK SABLE HOUR", "EARLY CROWD !ALOUD", "ORDERED ALOUD +1", "S:Here, in front of people? Good.|Eight, by order, with the BELL still ringing. I had it from my father."),
         r("ASK SABLE HOUR", "EIGHT CROWD !ALOUD", "ORDERED ALOUD +1", "S:Here, in front of people? Good.|Eight, by order, with the BELL still ringing. I had it from my father."),
+        r("ASK SABLE HOUR", "EARLY HUSH !ALOUD", "ORDERED +1", "S:Eight, by order, with the BELL still ringing.|That is table talk. Once the BELL has called us, it is said. Ask me then."),
         r("ASK SABLE HOUR", "EARLY", "ORDERED +2", "S:Eight, by order, and you worked it out.|If the HALL writes it down I will draw the TARN to the stones. I swear it on his LOG."),
         r("ASK SABLE HOUR", "EIGHT", "ORDERED +1", "S:Eight, by order. They said the STREET was clear. He could hear it was not."),
         r("ASK SABLE HOUR", "", "", "S:The GATE keeps one time. The HALL keeps another."),
@@ -844,10 +905,16 @@ pub fn rules() -> Vec<Rule> {
         r("ASK EDDA SEAL", "HANDS", "PARDON", "E:MAREN was nineteen. She held the lamp for him. I have never hated her.|I have never told her so, either."),
         r("ASK EDDA SEAL", "HAVESEAL", "", "E:So you pulled it off. Well. Look at what it was holding."),
         r("ASK EDDA SEAL", "", "", "E:Ask whose drawer it comes out of."),
+        r("ASK EDDA MAREN", "MENDED", "c0", "E:She eats them skins and all. Some things you do not forget."),
+        r("ASK EDDA MAREN", "CARRIED PAIR", "MENDED +3", "N:They have crossed to each other before you finish. I held the lamp, says MAREN. I know, says EDDA. I never hated you.|They stand there like two girls out too late. Then one of them says, PLUMS."),
+        r("ASK EDDA MAREN", "<44 CARRIED !SPENT", "c0", "E:You told her, then. I want a reason to stand by her. A BELL would do."),
+        r("ASK EDDA MAREN", "CARRIED", "c0", "E:You told her, then. That is more than I have managed."),
+        r("ASK EDDA PLUMS", "", "", "E:There was a tree behind our house. I kept some of the stones."),
+        r("ASK ORIN PLUMS", "", "", "O:EDDA had a tree, before the FLOOD. Two girls used to sit in it."),
         r("ASK EDDA MAREN", "HANDS PAIR", "PARDON +1", "E:There she stands. I never hated MAREN. You tell her. It is too far across."),
         r("ASK EDDA MAREN", "HANDS", "PARDON +1", "E:MAREN was nineteen. She held the lamp for him. I have never hated her.|I have never told her so. You could."),
         r("ASK EDDA MAREN", "PAIR", "", "E:Not with her standing there."),
-        r("ASK EDDA MAREN", "", "", "E:I used to bring her plums. Ask me something else."),
+        r("ASK EDDA MAREN", "", "", "E:I used to bring her PLUMS. Ask me something else."),
         r("ASK EDDA BELL", "RANGHOME", "SISTER +2", "E:That was you ringing. Thirty years, and nobody has rung that back to her. My sister and I made it up in the BOAT."),
         r("ASK EDDA BELL", "", "TWOBELLS +1", "E:Which one? The one in the BELFRY came after. Ours still hangs where it was."),
         r("ASK EDDA TARN", "", "+1", "E:On a still night you can see roofs. When the HOUR strikes, more than roofs."),
@@ -879,7 +946,7 @@ pub fn rules() -> Vec<Rule> {
         r("SHOW SABLE SEAL", "HAVESEAL", "HALLWAX", "S:Green. MAREN's. A letter with no letter."),
         r("SHOW EDDA SEAL", "HAVESEAL", "", "E:So you pulled it off. Look at what it was holding."),
         r("SHOW EDDA CANDLE", "HAVECANDLE", "c0", "E:A white one. Are you going to GIVE it to me, or only hold it?"),
-        r("SHOW MAREN KEY", "HAVEKEY", "c0", "M:Put that away before I notice it."),
+        r("SHOW MAREN KEY", "HAVEKEY", "c0", "M:Put it away. I know what it opens, and I gave it to you."),
         r("SHOW - NAME", "TRUENAME", "c0", "N:You say it aloud. ILSA. ASK about her, and watch what it does to a face."),
         r("SHOW - CANDLE", "HAVECANDLE", "c0", "N:They look at the paper round it. This one is EDDA's."),
         r("SHOW - KEY", "HAVEKEY", "c0", "N:They know whose KEY it is. They look away."),
@@ -952,10 +1019,12 @@ pub fn rules() -> Vec<Rule> {
         r("PRAY YARD", "", "", "N:You stand a while. It is the quietest place in Venn."),
         r("PRAY SHORE", "", "", "N:You put a hand in the TARN. It is so cold that it feels like being held."),
         r("PRAY", "", "c0", "N:This is not the place for that."),
-        r("HELP", "", "c0", "N:RING the BELL to move people, then LOOK where they were. ASK about what you find. THINK joins two clues.|WRITE the record in the HALL by midnight. NOTES ends with a hint. Look twice for a plain one. If it is you who needs help, type HELP ME."),
+        r("HELP", "", "c0", "N:RING the BELL to move people, then LOOK where they were. ASK about what you find. THINK joins two clues.|WRITE the record in the HALL by midnight. NOTES gives a hint, and then a plainer one. If it is you who needs help, type HELP ME."),
         // ---- the last page of the notebook: the first thing not done yet. The
         // first time it asks a question, and the next time it gives the answer ----
         r("NUDGE", ">50 @!HALL", "c0", "N:The last stroke is on its way, and the HALL is five minutes off. This night is spent."),
+        r("NUDGE", ">46 !TRUENAME SAYSRANG SAYSSTOP", "c0 once", "N:No NAME, but two accounts that do not agree. Is that nothing?"),
+        r("NUDGE", ">46 !TRUENAME SAYSRANG SAYSSTOP", "c0", "N:Two accounts are a record too. Go to the HALL and WRITE BOTH."),
         r("NUDGE", ">48 TRUENAME", "c0 once", "N:Midnight, and it is still ringing. Is there a line you could fill?"),
         r("NUDGE", ">48 TRUENAME", "c0", "N:Go to the HALL and WRITE her NAME, while it still rings."),
         r("NUDGE", ">48", "c0 once", "N:Midnight, and it is still ringing. The page is still open."),
@@ -1011,11 +1080,11 @@ pub fn rules() -> Vec<Rule> {
         r("NUDGE", "!WITNESS", "c0", "N:ASK MAREN or SABLE about the HOUR, or about ILSA."),
         r("NUDGE", "!ALOUD CROWD", "c0 once", "N:They are all in one room, and they can hear each other. What should be said in front of them?"),
         r("NUDGE", "!ALOUD CROWD", "c0", "N:ASK MAREN or SABLE about the HOUR now, while there are others here to listen."),
-        r("NUDGE", "!ALOUD >46", "c0 once", "N:They told you, and only you. Is there time to change that?"),
+        r("NUDGE", "!ALOUD >46", "c0 once", "N:So far it is only talk. Is there time to change that?"),
         r("NUDGE", "!ALOUD >46", "c0", "N:There is no time to bring them together. Her NAME will stand by itself. Go to the HALL and WRITE ILSA."),
-        r("NUDGE", "!ALOUD !SPENT", "c0 once", "N:They told you, and only you. What would put them all in one room?"),
+        r("NUDGE", "!ALOUD !SPENT", "c0 once", "N:So far it is only talk. What would make them sit down together and listen?"),
         r("NUDGE", "!ALOUD !SPENT", "c0", "N:Bring them in to supper: RING two and two. Then ASK MAREN or SABLE about the HOUR at the STOVE, with others there to hear."),
-        r("NUDGE", "!ALOUD", "c0 once", "N:They told you, and only you. Your arms are done, but the night is not. Who still has to come to the HALL?"),
+        r("NUDGE", "!ALOUD", "c0 once", "N:So far it is only talk. Your arms are done, but the night is not. Who still has to come to the HALL?"),
         r("NUDGE", "!ALOUD", "c0", "N:SABLE comes to the HALL after eleven, to see it written. ASK her about the HOUR when MAREN is there to hear."),
         r("NUDGE", "!LAMP <48", "c0 once", "N:People talk about the SHORE, and about the hour."),
         r("NUDGE", "!LAMP <48", "c0", "N:Be on the SHORE when the clock strikes. WAIT there, if you are early."),
@@ -1060,6 +1129,7 @@ pub const LINES: &[(&str, &str)] = &[
     ("WRITE_WHO", "N:WRITE which NAME? One of theirs, or NOBODY."),
     ("LEARN_BOTH", "N:MAREN says the BELL had stopped. ORIN says it had not.|The record can hold that as well. You could WRITE BOTH accounts, side by side, and sign neither."),
     ("SUM", "N:Eight, and nine. You lay the two times side by side. The GATE was opened an HOUR early."),
+    ("WRITE_ONE", "N:One line, one NAME. WRITE it with nobody else beside it."),
     ("WRITE_GUESS", "N:You have no source for that NAME. The REGISTER wants a source."),
     ("WRITE_BOTH", "N:Two accounts of what? ASK MAREN and ORIN about the FLOOD first."),
     ("WANT_MAREN", "N:You have ORIN's account of the BELL. You do not have MAREN's. ASK her about the FLOOD."),
@@ -1068,7 +1138,7 @@ pub const LINES: &[(&str, &str)] = &[
     ("WANT_NINE", "N:You have her NAME, and you have read eight. What is missing is the HOUR they gave out instead."),
     ("WANT_EIGHT", "N:You have her NAME, and you were told nine. What is missing is the HOUR the GATE was really opened."),
     ("WANT_WITNESS", "N:You have her NAME and the HOUR. What is missing is a witness. Nobody living has owned to it yet. ASK MAREN or SABLE."),
-    ("WANT_ALOUD", "N:They told you, and only you. In the morning they could say they never did. It has to be said where others can hear it."),
+    ("WANT_ALOUD", "N:So far it is only talk, and talk can be taken back. The BELL has to call, and then it has to be said where others can hear it."),
     ("WANT_LAMP", "N:You have it all on paper, and it has been said aloud. What is missing is the LIGHT in the TARN. You have not seen it for yourself."),
     ("SURE", "N:Ink does not come out. Not honestly. A to WRITE it, B to put the pen down."),
     ("KEPT", "N:You put the pen down."),
@@ -1083,8 +1153,8 @@ pub const LINES: &[(&str, &str)] = &[
     ("RING_WHERE", "N:There is no ROPE here. The BELL is in the BELFRY."),
     ("RING_SPENT", "N:Three times is all your arms have in them tonight."),
     ("RING_NONE", "N:You let go of the ROPE."),
-    ("RANG0", "N:The call. They come to the SQUARE and look at each other. All but SABLE, who does not leave her work for a meeting.|They will wait about twenty minutes for an answer."),
-    ("RANG1", "N:Supper. They come to the STOVE and sit down. All but EDDA, who has not eaten with them in years.|They will stay nearly half an hour for it."),
+    ("RANG0", "N:The call. They come to the SQUARE and look at each other. All but SABLE, who does not leave her work for a meeting.|They will give it twenty minutes, or until they run out of talk."),
+    ("RANG1", "N:Supper. They come to the STOVE and sit down. All but EDDA, who has not eaten with them in years.|They will stay for half an hour or so, while there is soup and talk."),
     ("RANG2", "N:The flood warning. They run up to the YARD and turn round. There is no water. They will not thank you."),
     ("RANG3", "N:From under the water another BELL answers, three, and one. Down at the SHORE the TARN has opened. And somebody is on your stairs."),
     ("RANG3_HERE", "N:From under the water another BELL answers, three, and one. Down at the SHORE the TARN has opened. EDDA has stopped breathing."),
@@ -1093,6 +1163,7 @@ pub const LINES: &[(&str, &str)] = &[
     ("RANG_TWICE", "N:The flood warning again. Nobody runs twice."),
     ("RANG_ALONE", "N:Nobody comes."),
     ("GOSSIP", "N:Behind you one of them passes your question on to the next, word for word."),
+    ("OVERHEARD", "N:Nobody in the room speaks for a while. They have all heard it."),
     ("SNATCH", "N:MAREN reaches up, pulls the wax SEAL off the ROPE and puts it in her pocket."),
     ("BURN", "N:MAREN opens the cabinet, takes out the MINUTES and locks it again. She does not look at you."),
     ("KINDLE", "N:EDDA kneels and lights a CANDLE at the pale STONE."),
@@ -1106,7 +1177,12 @@ pub const LINES: &[(&str, &str)] = &[
     ("LOVE", "N:That is a kind thing to say to a cartridge. Thank you."),
     ("JOKE", "N:A BELL walks into an inn. Everybody gets up and goes to the SQUARE."),
     ("CLOCK", "N:The clock at the top of the page says^"),
-    ("QUIET", "N:This story has no answer to that. If you are not safe, type HELP ME."),
+    ("QUIET", "N:This is only a story, and it cannot answer that well. If it is heavy, tell someone you trust. If you are not safe, type HELP ME."),
+    ("YES", "N:A yes or a no is not much to go on here. LOOK at something, ASK somebody, or RING the BELL."),
+    ("SAVED", "N:This night is saved after everything you do. Turn the console off when you like, and CONTINUE from the title."),
+    ("BYE", "N:You get a nod back, and a look that says come again soon."),
+    ("WHERE", "N:NOTES will say where you saw each of them last, and when."),
+    ("GAMEHELP", "N:If it was the game you meant, type HELP, and it will tell you how to play."),
     ("MEAN", "N:Nobody in Venn knows that word. Did you mean this one? A for yes, B for no.^"),
     ("CUT", "N:It is cut, and it will last. In the morning EDDA reads it twice, and lays her hand flat on the STONE."),
     ("MISS_CANDLE", "N:Something you passed by: thirty stubs in the YARD, and no new CANDLE beside them."),
@@ -1121,11 +1197,18 @@ pub const LINES: &[(&str, &str)] = &[
     ("END2", "N:You write NOBODY, in a good clear hand. The SIGN is painted: THE BELL RANG FOR NO ONE.|That night, from the SHORE, one stroke. Only one. Then somebody down there seems to put down the ROPE."),
     ("END3", "N:You write the NAME of someone who is still here to be hated. By spring the house is empty.|The BELL rings all night. Nobody in Venn looks at the water."),
     ("END4", "N:You write BOTH. MAREN Holt says the BELL had stopped. ORIN Pell says it had not.|People stop at the SIGN and argue. Then, for the first time in thirty years, they ask EDDA."),
-    ("END5", "N:You write ILSA VANE on the scraped line. MAREN paints it on the SIGN herself.|That night the BELL rings once, above and below together. Then it is quiet."),
-    ("END6", "N:You write it all. ILSA VANE. Rang until the last CART was clear. GATE opened at eight, by order, one HOUR early.|At dawn SABLE puts both hands to the wheel, and the TARN goes down."),
-    ("END6B", "N:By noon there is a STREET. EDDA walks it in dry shoes, and nobody follows her.|In the belfry the first BELL is still hung where it was."),
+    ("END5", "N:You write ILSA VANE on the scraped line. MAREN has it on the SIGN before it is light.|That night the BELL rings once, above and below together. Then it is quiet."),
+    ("END6", "N:You write it all. ILSA VANE. Rang until the last CART was clear. GATE opened at eight, by order, one HOUR early."),
+    ("END6A", "N:At dawn SABLE puts both hands to the wheel, and the TARN goes down."),
+    ("END6B", "N:By noon there is a STREET. EDDA walks it in dry shoes, and nobody follows her."),
+    ("END6M", "N:By noon there is a STREET. EDDA walks it in dry shoes. MAREN walks a step behind her, and then beside her."),
+    ("DID_NAME", "N:ORIN stands on the baker's step. He says her NAME to himself, twice, to be sure of it."),
+    ("DID_BACK", "N:In the STOVE the PICTURE hangs with its back to the room, so that people can read it."),
+    ("DID_LOG", "N:SABLE has carried her LOG down to the HALL, and anyone may open it."),
+    ("DID_CANDLE", "N:Up in the YARD a white CANDLE is still burning at the pale STONE, in broad daylight."),
+    ("END6N", "N:In the belfry the first BELL is still hung where it was."),
     ("END6C", "I:You were a long time coming.|Did they all get up the hill?"),
-    ("END6R", "N:EDDA holds out the ROPE to you. RING it back to her."),
+    ("END6R", "N:When it gets dark EDDA holds out the ROPE to you. RING it back to her."),
     ("END6D", "N:Three, and one. She tells her yes. All of them. Every one."),
     ("END6E", "N:It rings over the whole valley. EDDA tells her yes. All of them. Every one."),
 ];
@@ -1135,13 +1218,17 @@ pub const LINES: &[(&str, &str)] = &[
 /// starts at another row and takes the first that fits.
 pub const MISSED: [(&str, &str); 7] = [
     ("MISS_STAIRS", "RANGHOME"),
-    ("MISS_BACK", "N:Nobody to mind, so you turn it round"),
+    ("MISS_BACK", "N:ORIN is not here to mind, so you"),
     ("MISS_CANDLE", "LITSTONE"),
-    ("MISS_BOAT", "N:Nobody is here to mind. Cut under"),
+    ("MISS_BOAT", "N:EDDA is not here to mind. Cut under"),
     ("MISS_LAMP", "LAMP"),
-    ("MISS_PLUMS", "PARDON"),
+    ("MISS_PLUMS", "MENDED"),
     ("MISS_ALOUD", "ALOUD"),
 ];
+
+/// What the best ending tells of this night besides, if the sign is there.
+pub const DID: [(&str, &str); 4] =
+    [("DID_NAME", "O:ILSA. Yes. That was it"), ("DID_BACK", "N:ORIN is not here to mind, so you"), ("DID_LOG", "ORDERED"), ("DID_CANDLE", "LITSTONE")];
 
 /// Endings in order, with the title card each one earns.
 pub const ENDINGS: [&str; 6] = ["THE BLANK LINE", "NO LOSS", "THE EASY NAME", "TWO ACCOUNTS", "ILSA VANE", "THE BELL BELOW"];

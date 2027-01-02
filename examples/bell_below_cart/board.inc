@@ -992,13 +992,24 @@ word_class:
 care_check:
     jsr care_scan
     beq @read
+    cmp #SAY_BYE
+    bne @not_bye
+    jsr default_person      ; a goodbye to nobody is not the end of a talk
+    lda #SAY_BYE
+    bcc care_answered
+    lda #SAY_QUIET
+    sta care_ans
+@not_bye:
     cmp #SAY_BOTH
     bcc care_answered
     bne @as_if
-    lda #SAY_CARE           ; the writer first, then the game
+    lda #SAY_CARE           ; the writer first, and no advice about the game
     jsr care_answered
-    jsr draw_status         ; and now it is the story again
-    lda #SAY_HELP
+    jsr draw_status
+    ldx #LN_GAMEHELP        ; only where it can be had
+    jsr f_say_line
+    sec
+    rts
 @as_if:
     sta k2
     jsr clear_line

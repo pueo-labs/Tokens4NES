@@ -100,24 +100,22 @@ minds_turn:
     cmp np_place+2
     bne @nobody
 @rung:
-    lda #FL_SPENT
-    jsr has_flag
-    bne @yes
-    ldx #2                  ; the call, supper, the flood
-@live:
-    stx k0
-    lda peal_live,x
-    jsr has_flag
-    bne @yes
-    ldx k0
-    dex
-    bpl @live
-@nobody:
-    lda #FL_CROWD
-    jmp clear_flag
-@yes:
+    lda st_rings            ; talk, until the bell has called
+    beq @hush
+    lda #FL_HUSH
+    jsr clear_flag
     lda #FL_CROWD
     jmp set_flag
+@hush:
+    lda #FL_CROWD
+    jsr clear_flag
+    lda #FL_HUSH
+    jmp set_flag
+@nobody:
+    lda #FL_HUSH
+    jsr clear_flag
+    lda #FL_CROWD
+    jmp clear_flag
 
 mind_step:
     ldx mind

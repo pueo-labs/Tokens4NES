@@ -146,6 +146,15 @@ pub fn build(out: &Path) -> Result<PathBuf, String> {
         pal.extend(s.pal.as_flattened());
         let _ = writeln!(inc, "SC_{} = {i}", s.name);
     }
+    // The same pictures in another light.
+    for (name, of, colors) in scenes::by_day() {
+        let i = scenes::all().iter().position(|s| s.name == of).ok_or_else(|| format!("no picture {of}"))?;
+        let _ = writeln!(inc, "SC_{name} = {}", bank.len());
+        for list in [&mut bank, &mut lo, &mut hi, &mut water, &mut lines] {
+            list.push(list[i]);
+        }
+        pal.extend(colors.as_flattened());
+    }
     for (label, data) in [("scene_bank", &bank), ("scene_lo", &lo), ("scene_hi", &hi), ("scene_water", &water), ("scene_lines", &lines), ("scene_pal", &pal)] {
         bytes(&mut inc, label, data);
     }
@@ -346,7 +355,7 @@ fn tables_for_story(banks: &mut Banks) -> Result<String, String> {
         def(format!("T_{t}"), i);
     }
     for (k, v) in [
-        ("NOUNS", NOUNS.len()), ("FACTS", FACTS.len()), ("TOOLS", TOOLS.len()), ("MISSED", story::MISSED.len()), ("VERBS_SHOWN", 11), ("ITEMS", story::ITEMS.len()),
+        ("NOUNS", NOUNS.len()), ("FACTS", FACTS.len()), ("TOOLS", TOOLS.len()), ("MISSED", story::MISSED.len()), ("DID", story::DID.len()), ("VERBS_SHOWN", 11), ("ITEMS", story::ITEMS.len()),
         ("FIRST_FACT", FIRST_FACT), ("FIRST_WORLD", FIRST_WORLD), ("PLACE_NOUN", usize::from(noun("SQUARE"))),
         ("ACT_ALARM", story::ACT_ALARM.into()), ("ACT_SCORN", story::ACT_SCORN.into()), ("ACT_STONE", story::ACT_STONE.into()),
         ("ACT_HOLD", story::ACT_HOLD.into()), ("ACT_GIVEN", story::ACT_GIVEN.into()), ("ACT_ONCE", story::ACT_ONCE.into()), ("W_SKIP", 254), ("W_QUERY", 255), ("ROW", story::ROW),
@@ -357,7 +366,7 @@ fn tables_for_story(banks: &mut Banks) -> Result<String, String> {
 
     for (k, v) in [
         ("SAY_CARE", story::SAY_CARE), ("SAY_REAL", story::SAY_REAL), ("SAY_SORRY", story::SAY_SORRY), ("SAY_LOVE", story::SAY_LOVE), ("SAY_CLOCK", story::SAY_CLOCK),
-        ("SAY_BOTH", story::SAY_BOTH), ("SAY_HELP", story::SAY_HELP), ("SAY_LOOK", story::SAY_LOOK), ("SAY_ROOM", story::SAY_ROOM), ("SAY_QUIET", story::SAY_QUIET), ("SAY_GREET", story::SAY_GREET), ("SAY_WHO", story::SAY_WHO),
+        ("SAY_BOTH", story::SAY_BOTH), ("SAY_HELP", story::SAY_HELP), ("SAY_LOOK", story::SAY_LOOK), ("SAY_ROOM", story::SAY_ROOM), ("SAY_QUIET", story::SAY_QUIET), ("SAY_GREET", story::SAY_GREET), ("SAY_WHO", story::SAY_WHO), ("SAY_BYE", story::SAY_BYE),
         ("W_WRITER", story::W_WRITER), ("W_REAL", story::W_REAL), ("W_VERB", story::W_VERB), ("W_SAFE", story::W_SAFE), ("W_NOUN", story::W_NOUN),
         ("W_TALK", story::W_TALK), ("W_DARK", story::W_DARK), ("W_KIN", story::W_KIN), ("S_FIT", story::S_FIT), ("S_HER", story::S_HER),
     ] {
@@ -538,19 +547,22 @@ fn far_tables(bell: &[u8]) -> Result<String, String> {
     strings(&mut inc, "fact", &story::FACTS.map(|f| f.1));
     // What the ended night can name as passed by. A page is its told bit.
     let rules = &case.rules;
-    let mut missed = [Vec::new(), Vec::new(), Vec::new()];
-    for (name, sign) in story::MISSED {
-        let at = story::LINES.iter().position(|l| l.0 == name).ok_or_else(|| format!("no message {name}"))?;
-        let what = match rules.iter().position(|r| r.text.starts_with(sign)) {
-            Some(i) => i as u16,
-            None => 0xFF00 | u16::from(story::flag(sign)),
-        };
-        missed[0].push(at as u8);
-        missed[1].push(what as u8);
-        missed[2].push((what >> 8) as u8);
-    }
-    for (part, row) in ["line", "lo", "hi"].iter().zip(&missed) {
-        bytes(&mut inc, &format!("missed_{part}"), row);
+    // The same for what the best ending tells besides.
+    for (table, list) in [("missed", &story::MISSED[..]), ("did", &story::DID[..])] {
+        let mut out = [Vec::new(), Vec::new(), Vec::new()];
+        for (name, sign) in list {
+            let at = story::LINES.iter().position(|l| l.0 == *name).ok_or_else(|| format!("no message {name}"))?;
+            let what = match rules.iter().position(|r| r.text.starts_with(sign)) {
+                Some(i) => i as u16,
+                None => 0xFF00 | u16::from(story::flag(sign)),
+            };
+            out[0].push(at as u8);
+            out[1].push(what as u8);
+            out[2].push((what >> 8) as u8);
+        }
+        for (part, row) in ["line", "lo", "hi"].iter().zip(&out) {
+            bytes(&mut inc, &format!("{table}_{part}"), row);
+        }
     }
     strings(&mut inc, "trust", &["COLD", "WARY", "OPEN", "WARM"]);
     strings(&mut inc, "end", &story::ENDINGS);
