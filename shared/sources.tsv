@@ -7,7 +7,7 @@ tools/tokens4nes-cli/src/t4/shelf/host.rs	pueo-labs/Tokens4NES	here	tools/tokens
 tools/tokens4nes-cli/src/t4/shelf/json.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/json.rs	017a08a7970b96f0e53fd95450529cfe921650b2	same
 tools/tokens4nes-cli/src/t4/shelf/lines.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/lines.rs	add9113fa736cceae59242f127369ef02ad91858	same
 tools/tokens4nes-cli/src/t4/shelf/mod.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/mod.rs	9b32008a6360bbeb992806ff692d3a9d21f75641	same
-tools/tokens4nes-cli/src/t4/shelf/paths.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/paths.rs	77df6b092141362a268325ad7f4a0c2a5acc7795	same
+tools/tokens4nes-cli/src/t4/shelf/paths.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/paths.rs	4b52fb819ca499a74e1946456b252b7602cb7ee1	same
 tools/tokens4nes-cli/src/t4/shelf/png.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/png.rs	6000a6b0d351c7106d91f0bbb14b7ad7e6c63745	same
 tools/tokens4nes-cli/src/t4/shelf/report.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/report.rs	cd3a1f31f1dd71eee0055087d551307a2a8c1588	same
 tools/tokens4nes-cli/src/t4/shelf/route.rs	pueo-labs/Tokens4NES	here	tools/tokens4nes-cli/src/t4/shelf/route.rs	9b3b36b7b2ea426df5b466999151880ba5c3759f	same

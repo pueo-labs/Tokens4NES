@@ -162,7 +162,7 @@ fn encode_2bpp(tile: &TilePlacement) -> Result<[u8; 16], String> {
             tile.pixels.len()
         ));
     }
-    let mut out = [0u8; 16];
+    let mut pixels = [0u8; 64];
     for (row_idx, row) in tile.pixels.iter().enumerate() {
         let bytes = row.as_bytes();
         if bytes.len() != 8 {
@@ -174,10 +174,8 @@ fn encode_2bpp(tile: &TilePlacement) -> Result<[u8; 16], String> {
                 bytes.len()
             ));
         }
-        let mut lo = 0u8;
-        let mut hi = 0u8;
         for (col_idx, &ch) in bytes.iter().enumerate() {
-            let v = match ch {
+            pixels[row_idx * 8 + col_idx] = match ch {
                 b'0' => 0u8,
                 b'1' => 1u8,
                 b'2' => 2u8,
@@ -189,14 +187,21 @@ fn encode_2bpp(tile: &TilePlacement) -> Result<[u8; 16], String> {
                     ));
                 }
             };
-            let bit = 7 - col_idx;
-            lo |= (v & 1) << bit;
-            hi |= ((v >> 1) & 1) << bit;
         }
-        out[row_idx] = lo;
-        out[row_idx + 8] = hi;
     }
-    Ok(out)
+    Ok(encode_pixels(&pixels))
+}
+
+/// The one encoder: 64 colour numbers from 0 to 3, row by row, to the 16
+/// bytes the picture chip reads.
+pub(crate) fn encode_pixels(pixels: &[u8; 64]) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    for (at, &v) in pixels.iter().enumerate() {
+        let (row, bit) = (at / 8, 7 - at % 8);
+        out[row] |= (v & 1) << bit;
+        out[row + 8] |= ((v >> 1) & 1) << bit;
+    }
+    out
 }
 
 fn count_opaque_pixels(pat: &[u8; 16]) -> usize {
@@ -343,7 +348,7 @@ pub fn quantize_spec_to_16x16(spec: &SceneSpec) -> Result<(SceneSpec, ConflictAn
     Ok((out, analysis))
 }
 
-fn pack_attributes_from_grid(grid: &[[u8; 16]; 15]) -> [u8; 64] {
+pub(crate) fn pack_attributes_from_grid(grid: &[[u8; 16]; 15]) -> [u8; 64] {
     let mut attributes = [0u8; 64];
     for by in 0..8usize {
         for bx in 0..8usize {
@@ -700,7 +705,7 @@ pub fn reconstruct_rgb24_exram(
     Ok(rgb)
 }
 
-fn format_ca65_bytes(label: &str, bytes: &[u8]) -> String {
+pub(crate) fn format_ca65_bytes(label: &str, bytes: &[u8]) -> String {
     let mut s = format!("{label}:\n");
     for chunk in bytes.chunks(16) {
         s.push_str("    .byte ");

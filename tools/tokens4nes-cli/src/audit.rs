@@ -29,6 +29,14 @@ fn walk_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), Stri
     Ok(())
 }
 
+/// A starter is a whole project to copy, so it also holds pictures, routes and
+/// settings. Everything else in it is judged like `src/`, which lets in
+/// assembly and nothing more. What a maker built there is not ours to judge.
+fn is_starter_source(file: &str) -> bool {
+    const DATA: [&str; 6] = [".png", ".px", ".t4", ".route", ".cfg", "/.gitignore"];
+    !file.contains("/build/") && !DATA.iter().any(|end| file.ends_with(end))
+}
+
 fn git_ls_files(repo_root: &Path) -> Result<Vec<String>, String> {
     let out = Command::new("git")
         .current_dir(repo_root)
@@ -80,6 +88,9 @@ pub fn run_6502_audit(repo_root: &Path) -> Result<(), String> {
     let mut src_files = Vec::new();
     walk_files(repo_root, &repo_root.join("src"), &mut src_files)?;
     walk_files(repo_root, &repo_root.join("examples"), &mut src_files)?;
+    let mut starters = Vec::new();
+    walk_files(repo_root, &repo_root.join("starters"), &mut starters)?;
+    src_files.extend(starters.into_iter().filter(|file| is_starter_source(file)));
     let git_files = git_ls_files(repo_root)?;
 
     let mut manifest = String::new();
@@ -106,7 +117,7 @@ pub fn run_6502_audit(repo_root: &Path) -> Result<(), String> {
         return Err(format!("6502 auditor FAILED:\n{}{}", stdout, stderr));
     }
     println!(
-        "Repository audit PASSED (scanned {} src/examples files, {} git files).",
+        "Repository audit PASSED (scanned {} src/examples/starters files, {} git files).",
         src_files.len(),
         git_files.len()
     );
@@ -363,6 +374,16 @@ fn workflow_policy_errors(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_in_a_starter_is_audited_and_its_art_is_not() {
+        for file in ["main.s", "art/evil.c", "lib/fast.o", "font.inc", "run.sh", "data.bin"] {
+            assert!(super::is_starter_source(&format!("starters/kite_hill/{file}")), "{file}");
+        }
+        for file in ["art/hill.png", "game.t4", "tests/a.route", "game.cfg", ".gitignore", "build/main.o"] {
+            assert!(!super::is_starter_source(&format!("starters/kite_hill/{file}")), "{file}");
+        }
+    }
 
     #[test]
     fn workflow_actions_need_sha_pins_and_jobs_need_timeouts() {
