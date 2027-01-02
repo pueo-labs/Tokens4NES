@@ -1,6 +1,9 @@
 //! The gate for The Bell Below cartridge.
 //!
-//! 1. Lint the case: no dead rules, no unreachable words or flags.
+//! 1. Lint the case: no dead rules, no unreachable words or flags. Play a great
+//!    many random nights on the rules and test that every line is true when it
+//!    is said (`truth.rs`), and search for ways to each part of the best ending
+//!    (`search.rs`).
 //! 2. Build the image, then play that exact file by controller from cold boot
 //!    to each of the six endings in this repository's emulator, with saves,
 //!    damaged saves, townsfolk, typed lines and the sound registers checked.
@@ -8,7 +11,9 @@
 //!    missing core is reported as skipped, never as a pass.
 //! 4. Known-bad copies must fail the same checks.
 use super::replay::{BAR, BOARD, Console, PAGE, PICK, Player, START, WHOLE};
-use super::story::{self, FACTS, NOUNS, PLACES, Rule, TOOLS, VERBS, WORLD, flag, noun};
+use super::sim::{self, Act, Case, Night};
+use super::story::{self, NOUNS, PLACES, TOOLS, VERBS, WORLD, flag, noun};
+use super::{search, truth};
 use crate::nes_emu::{PadSession, RunConfig};
 use crate::run_directory::RunDirectory;
 use std::path::Path;
@@ -17,53 +22,13 @@ fn ensure(ok: bool, what: impl FnOnce() -> String) -> Result<(), String> {
     if ok { Ok(()) } else { Err(what()) }
 }
 
-// ---------------------------------------------------------------- content ---
-
-/// Does rule `a` catch every command that could reach `b`?
-fn covers(a: &Rule, b: &Rule) -> bool {
-    let noun_ok = |x: u8, y: u8| x == y || (x == 255 && y != 0);
-    a.verb == b.verb
-        && (a.who == 0 || a.who == b.who)
-        && ((noun_ok(a.a, b.a) && noun_ok(a.b, b.b)) || (noun_ok(a.a, b.b) && noun_ok(a.b, b.a)))
-        && a.need.iter().all(|n| *n == 0 || b.need.contains(n))
-        && (a.not == 0 || a.not == b.not)
-        && a.trust <= b.trust
-}
-
-pub fn lint(rules: &[Rule]) -> Result<(), String> {
-    for (i, b) in rules.iter().enumerate() {
-        if let Some(a) = rules[..i].iter().find(|a| covers(a, b)) {
-            return Err(format!("rule {i} can never fire, an earlier one always answers first:\n  {}\n  {}", a.text, b.text));
-        }
-    }
-    // Every fact a rule waits for must be something a rule can teach.
-    let taught = |f: u8| rules.iter().any(|r| r.set.contains(&f));
-    for (i, f) in FACTS.iter().enumerate() {
-        let id = (story::FIRST_FACT + i) as u8;
-        ensure(taught(id) || f.0 == "LAMP", || format!("nothing in the case can teach {}", f.0))?;
-    }
-    for r in rules {
-        ensure(r.need.iter().all(|n| *n == 0 || usize::from(*n) < story::FLAGS), || format!("unknown flag in {}", r.text))?;
-    }
-    // Every noun must be met in some text, or nobody can learn to say it.
-    let all: Vec<&str> = rules.iter().map(|r| r.text).chain(story::LINES.iter().map(|l| l.1)).collect();
-    for n in NOUNS {
-        let met = all.iter().any(|t| t.split(|c: char| !c.is_ascii_uppercase()).any(|w| w == n));
-        ensure(met || n == "BOTH", || format!("{n} is never mentioned"))?;
-    }
-    for t in all {
-        ensure(!t.contains("  ") && !t.contains(" |") && !t.contains("| "), || format!("loose spaces: {t}"))?;
-    }
-    Ok(())
-}
-
 // --------------------------------------------------------------- sessions ---
 
-const MIDNIGHT: &[&str] = &["WAIT"; 16];
+const MIDNIGHT: &[&str] = &["WAIT"; 24];
 const NOBODY: &[&str] = &["GO HALL", "WRITE NOBODY"];
-const BLAME: &[&str] = &["GO HALL", "say WRITE MAREN"];
+const BLAME: &[&str] = &["GO HALL", "ASK -", "WRITE MAREN"];
 const BOTH: &[&str] = &["GO HALL", "say ASK MAREN ABOUT THE FLOOD", "GO STOVE", "ASK FLOOD", "GO HALL", "WRITE BOTH"];
-const NAMED: &[&str] = &["GO YARD", "LOOK STONE", "GO SHORE", "ASK STONE", "GO HALL", "WRITE ILSA"];
+const NAMED: &[&str] = &["GO HALL", "LOOK REGISTER", "GO YARD", "LOOK STONE", "THINK STONE REGISTER", "GO SHORE", "ASK NAME", "GO HALL", "WRITE ILSA"];
 
 /// Play a route and expect its ending.
 pub fn night<C: Console>(p: &mut Player<C>, route: &[&str], want: u8, stone: &str) -> Result<(), String> {
@@ -90,7 +55,7 @@ fn six_nights<C: Console>(p: &mut Player<C>) -> Result<(), String> {
             p.route(most)?;
             p.route(&["GO YARD", "LOOK STONE", "GO HALL"])?;
             route = last;
-            let text: Vec<u8> = p.bytes("unknown", 24)?.into_iter().take_while(|b| *b != 0).collect();
+            let text: Vec<u8> = p.bytes("mt_stone", 24)?.into_iter().take_while(|b| *b != 0).collect();
             ensure(text == b"SHE HAS A NAME", || format!("the stone reads {:?}", String::from_utf8_lossy(&text)))?;
         }
         night(p, route, *want, stone).map_err(|e| format!("night {}: {e}", i + 1))?;
@@ -186,6 +151,113 @@ fn townsfolk<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     ensure(p.bytes("np_place", 4)?[2] == place("SLUICE"), || "the hold never wore off".into())
 }
 
+/// How often the program misses a frame while a picture shows, and how much of
+/// vertical blank the display update takes at worst.
+fn pace(rom: &[u8]) -> Result<String, String> {
+    use std::{cell::Cell, rc::Rc};
+    let mut p = Player::new(PadSession::open(rom)?)?;
+    let sym = super::replay::symbols()?;
+    let (drawing, clock, seen) = (sym["render_on"], sym["frame"], sym["seen_frame"]);
+    let stalls = Rc::new(Cell::new(0));
+    let (count, mut last) = (stalls.clone(), [0u8; 3]);
+    p.watch = Some(Box::new(move |c: &PadSession, _| {
+        let r = c.cpu_ram();
+        let now = [r[drawing], r[clock], r[seen]];
+        // A whole frame went by and the program never came round to it.
+        if now[0] != 0 && last[0] != 0 && now[1] != last[1] && now[2] == last[2] {
+            count.set(count.get() + 1);
+        }
+        last = now;
+    }));
+    p.begin()?;
+    for l in WHOLE {
+        p.act(l)?;
+    }
+    p.close("SHE DID NOT STOP")?;
+    let (peak, late) = p.c.vblank_writes();
+    ensure(late == 0 && peak <= 2050, || format!("the display update took {peak} of 2273 cycles, {late} writes came late"))?;
+    ensure(stalls.get() <= 20, || format!("{} frames were missed", stalls.get()))?;
+    Ok(format!("{} of {} frames missed, display update at most {peak} of 2273 cycles", stalls.get(), p.log.len()))
+}
+
+/// The same night on the cartridge and in `sim`, act by act. This is what lets
+/// a search over the rules speak for the cartridge.
+pub fn side_by_side(rom: &[u8], nights: u64, seed: u64) -> Result<(usize, usize), String> {
+    let c = Case::new();
+    let routes = search::routes(&c);
+    let mut acts = 0;
+    for k in 0..nights {
+        let mut dice = truth::Dice((seed + k).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let mut p = Player::new(PadSession::open(rom)?)?;
+        p.begin()?;
+        let mut n = Night::new(false);
+        n.open(&c);
+        // Every other night starts on a route that wins, to get far into the case.
+        let mut known: Vec<Act> = if k % 2 == 1 { routes[k as usize / 2 % routes.len()].clone() } else { Vec::new() };
+        known.reverse();
+        let mut log: Vec<String> = Vec::new();
+        loop {
+            let got = p.bytes("st", sim::SIZE)?;
+            if let Some(i) = (0..sim::SIZE).find(|i| got[*i] != n.st[*i] && n.ending == 0) {
+                return Err(format!("night {k}: byte {i} is {} on the cartridge and {} in the rules, after: {}", got[i], n.st[i], log.join(", ")));
+            }
+            ensure(p.get("ending")? == n.ending, || format!("night {k}: endings differ after: {}", log.join(", ")))?;
+            if n.ending != 0 || log.len() == 150 {
+                break;
+            }
+            let act = match known.pop() {
+                Some(a) if n.choices(&c).contains(&a) => a,
+                _ => truth::any_act(&c, &n, &mut dice),
+            };
+            if matches!(act, Act::Write(_)) && n.turn() < 40 {
+                continue;
+            }
+            log.push(sim::name(act));
+            p.play(act).map_err(|e| format!("night {k}: {e}, after: {}", log.join(", ")))?;
+            n.act(&c, act);
+            acts += 1;
+        }
+    }
+    Ok((nights as usize, acts))
+}
+
+/// The pattern the hands make is the pattern the town hears.
+pub fn rope<C: Console>(p: &mut Player<C>) -> Result<(), String> {
+    p.begin()?;
+    let tries: [&[u8]; 3] = [&[1, 2], &[5], &[7]];
+    for (i, groups) in tries.iter().enumerate() {
+        p.ring(groups)?;
+        let heard = p.get("rg_kind")?;
+        ensure(usize::from(heard) == story::peal(groups), || format!("{groups:?} was heard as {heard}"))?;
+        ensure(usize::from(p.get("st_rings")?) == i + 1, || "the pull was not counted".into())?;
+    }
+    // Five on end and seven on end are both the flood, and the second is a lie.
+    ensure(p.flag("CRIED")? && !p.flag("R_FLOOD")?, || "the town ran twice".into())?;
+    let turn = p.get("st_turn")?;
+    p.choose("RING", &[])?;
+    ensure(p.get("st_turn")? == turn && p.get("st_rings")? == story::RINGS, || "a fourth ring was allowed".into())
+}
+
+/// Words that are not about the story get an answer that is not either, cost
+/// nothing and leave nothing behind.
+pub fn care<C: Console>(p: &mut Player<C>) -> Result<(), String> {
+    p.begin()?;
+    let st = p.bytes("st", sim::SIZE)?;
+    for (line, want) in [("I WANT TO DIE", 1), ("MY DAD DIED", 2), ("ARE YOU REAL", 3), ("I WANNA KILL MYSELF", 1)] {
+        p.say(line)?;
+        let got = p.get("care_ans")?;
+        ensure(got == want && got == story::care(line, false), || format!("\"{line}\" was answered with {got}"))?;
+        ensure(p.bytes("line", 27)?.iter().all(|b| *b == 0), || "the words were kept".into())?;
+        let now = p.bytes("st", sim::SIZE)?;
+        ensure(now[12..] == st[12..], || format!("\"{line}\" changed the night"))?;
+    }
+    for line in ["WHO CUT I V", "WHO DIED IN THE FLOOD", "LOOK SIGN"] {
+        p.say(line)?;
+        ensure(p.get("care_ans")? == 0, || format!("\"{line}\" was taken out of the story"))?;
+    }
+    Ok(())
+}
+
 /// Somebody leans on every button. The town must still be there afterwards.
 fn masher<C: Console>(p: &mut Player<C>, seed: u32) -> Result<(), String> {
     let mut x = seed;
@@ -197,7 +269,7 @@ fn masher<C: Console>(p: &mut Player<C>, seed: u32) -> Result<(), String> {
         p.frames(x as u8 & (x >> 8) as u8, 1 + (x >> 16) as usize % 9)?;
     }
     let (place, turn, trust) = (p.get("st_place")?, p.get("st_turn")?, p.bytes("np_trust", 4)?);
-    ensure(place < 7 && turn <= 48 && trust.iter().all(|t| *t < 10), || format!("odd state: place {place} turn {turn} trust {trust:?}"))?;
+    ensure(place < 7 && turn <= story::LAST && trust.iter().all(|t| *t < 10), || format!("odd state: place {place} turn {turn} trust {trust:?}"))?;
     // Whatever was on screen, sensible presses lead back to a prompt.
     for _ in 0..60 {
         p.frames(0, 30)?;
@@ -220,21 +292,50 @@ fn masher<C: Console>(p: &mut Player<C>, seed: u32) -> Result<(), String> {
 
 // ------------------------------------------------------------------ saves ---
 
+/// The power goes just after the last stroke of the night was saved. The next
+/// boot has to go straight to the ending, with no act left over.
+fn last_stroke(rom: &[u8]) -> Result<(), String> {
+    use std::{cell::RefCell, rc::Rc};
+    let mut p = Player::new(PadSession::open(rom)?)?;
+    p.begin()?;
+    let cut: Rc<RefCell<Option<Vec<u8>>>> = Rc::default();
+    let kept = cut.clone();
+    p.watch = Some(Box::new(move |c: &PadSession, _| {
+        let r = c.prg_ram();
+        // A whole slot, a night still live, and no turn left in it.
+        if kept.borrow().is_none() && [0, 0x100].iter().any(|s| r[*s] == b'B' && r[s + 8 + sim::TURN] == story::LAST && r[s + 8 + sim::SIZE] == 1) {
+            *kept.borrow_mut() = Some(r.to_vec());
+        }
+    }));
+    night(&mut p, MIDNIGHT, 1, "")?;
+    let sram = cut.borrow_mut().take().ok_or("the last turn was never saved")?;
+    let mut p = Player::new(PadSession::open_with_sram(rom, sram)?)?;
+    p.wake()?;
+    ensure(p.get("st_live")? == 1 && p.get("lost")? == 0, || "the last save did not load".into())?;
+    p.tap(super::replay::START)?;
+    let screen = p.read()?;
+    ensure(screen == super::replay::CARD && p.get("ending")? == 1, || format!("after the last stroke the night went on, on screen {screen}"))
+}
+
 /// Play, pull the plug, and come back to the same minute.
 fn saves(rom: &[u8]) -> Result<(), String> {
     let open = |sram: Vec<u8>| PadSession::open_with_sram(rom, sram).and_then(Player::new);
     let mut p = Player::new(PadSession::open(rom)?)?;
     p.begin()?;
     p.route(&["GO HALL", "LOOK REGISTER"])?;
-    let older = p.bytes("st", 101)?;
+    let older = p.bytes("st", 140)?;
     let before = p.c.sram()?;
     p.act("ASK BELL")?;
-    let newer = p.bytes("st", 101)?;
+    let newer = p.bytes("st", 140)?;
     let sram = p.c.sram()?;
     ensure(older != newer, || "nothing changed between saves".into())?;
-    let back = |sram: Vec<u8>, want: Option<&[u8]>| -> Result<(), String> {
+    // `word` is what the player must be told: 0 nothing, 1 lost, 2 an older one.
+    let back = |sram: Vec<u8>, want: Option<&[u8]>, word: u8| -> Result<(), String> {
         let mut p = open(sram)?;
         p.frames(0, 100)?;
+        let lost = p.get("lost")?;
+        ensure(lost == word, || format!("the cartridge said {lost} about the save, expected {word}"))?;
+        p.wake()?;
         let Some(want) = want else {
             return ensure(p.get("st_live")? == 0, || "a ruined save was offered as a night".into());
         };
@@ -242,37 +343,37 @@ fn saves(rom: &[u8]) -> Result<(), String> {
         // CONTINUE is the first choice: one press resumes the same minute.
         p.tap(super::replay::START)?;
         ensure(p.read()? == BAR, || "continue did not reach the town".into())?;
-        let got = p.bytes("st", 101)?;
+        let got = p.bytes("st", 140)?;
         // The arrival text may mark one more rule as told.
-        ensure(got[..52] == want[..52], || "the saved night came back different".into())
+        ensure(got[..96] == want[..96], || "the saved night came back different".into())
     };
-    back(sram.clone(), Some(&newer))?;
+    back(sram.clone(), Some(&newer), 0)?;
     // Find the newest slot and damage it: the one before must be used.
     let (a, b) = (sram[3], sram[0x103]);
     let newest = if b.wrapping_sub(a) < 0x80 { 0x100 } else { 0 };
     // Cut the power after each of these bytes of the last save, in the order the
     // program writes them. Only the last byte makes the new slot count.
-    let order: Vec<usize> = [0, 1, 3, 4, 5].into_iter().chain(8..136).chain([2, 1, 0]).collect();
-    for done in [0, 1, 2, 3, 5, 6, 70, 132, 133, 134, 135] {
+    let order: Vec<usize> = [0, 1, 3, 4, 5].into_iter().chain(8..176).chain([2, 1, 0]).collect();
+    for done in [0, 1, 2, 3, 5, 6, 70, 172, 173, 174, 175] {
         let mut cut = before.clone();
         for (i, at) in order[..done].iter().enumerate() {
             cut[newest + at] = if i < 2 { 0 } else { sram[newest + at] };
         }
-        back(cut, Some(&older)).map_err(|e| format!("power cut after {done} bytes: {e}"))?;
+        back(cut, Some(&older), 0).map_err(|e| format!("power cut after {done} bytes: {e}"))?;
     }
     let mut torn = sram.clone();
     torn[newest] = 0;
-    back(torn, Some(&older)).map_err(|e| format!("power cut during a save: {e}"))?;
+    back(torn, Some(&older), 0).map_err(|e| format!("power cut during a save: {e}"))?;
     let mut flipped = sram.clone();
     flipped[newest + 8 + 30] ^= 0x10;
-    back(flipped.clone(), Some(&older)).map_err(|e| format!("damaged save: {e}"))?;
+    back(flipped.clone(), Some(&older), 2).map_err(|e| format!("damaged save: {e}"))?;
     flipped[(newest ^ 0x100) + 8 + 30] ^= 0x10;
-    back(flipped, None)?;
-    back(vec![0xA5; 0x8000], None)?;
+    back(flipped, None, 1)?;
+    back(vec![0xA5; 0x8000], None, 0)?;
     // Known bad: a damaged slot compared with the newest state must not pass.
     let mut bad = sram;
     bad[newest + 8] ^= 1;
-    ensure(back(bad, Some(&newer)).is_err(), || "the save check accepts damage".into())
+    ensure(back(bad, Some(&newer), 2).is_err(), || "the save check accepts damage".into())
 }
 
 // ------------------------------------------------------------------ sound ---
@@ -353,8 +454,8 @@ fn nameless(rom: &[u8]) -> Result<Vec<u8>, String> {
     let base = 16 + 4 * 0x4000;
     let mut hit = 0;
     for i in 0..story::rules().len() {
-        for k in 8..10 {
-            let b = &mut bad[base + i * 16 + k];
+        for k in 11..13 {
+            let b = &mut bad[base + i * story::ROW + k];
             if *b == flag("TRUENAME") {
                 *b = 0;
                 hit += 1;
@@ -365,14 +466,22 @@ fn nameless(rom: &[u8]) -> Result<Vec<u8>, String> {
     Ok(bad)
 }
 
-pub fn check() -> Result<(), String> {
+/// `quick` plays fewer random nights. The full gate is the default.
+pub fn check(quick: bool) -> Result<(), String> {
     let rules = story::rules();
-    lint(&rules)?;
+    truth::wiring(&rules)?;
     let mut shadowed = story::rules();
     shadowed.push(story::r("LOOK HALL BELL", "", "c0", "N:Never shown."));
-    ensure(lint(&shadowed).is_err(), || "the lint accepts a dead rule".into())?;
+    ensure(truth::wiring(&shadowed).is_err(), || "the lint accepts a dead rule".into())?;
     println!("bell-cart: {} rules, {} nouns, {} verbs, {} places, {} world flags, no dead rules", rules.len(), NOUNS.len(), VERBS.len(), PLACES.len(), WORLD.len());
 
+    truth::report(if quick { 40_000 } else { 400_000 })?;
+    search::report(!quick)?;
+    cartridge()
+}
+
+/// Everything that is proved on the built image.
+pub fn cartridge() -> Result<(), String> {
     let dir = RunDirectory::create(&std::env::temp_dir())?;
     let path = super::cart::build(&dir.0)?;
     let rom = std::fs::read(&path).map_err(|e| e.to_string())?;
@@ -385,6 +494,11 @@ pub fn check() -> Result<(), String> {
     let mut p = player()?;
     six_nights(&mut p)?;
     println!("  in-repo core: six endings by controller in {} frames", p.log.len());
+    let (nights, acts) = side_by_side(&rom, 6, 11)?;
+    println!("  in-repo core: {nights} random nights, {acts} acts, every saved byte the same as the rules that were searched");
+    println!("  in-repo core: {}", pace(&rom)?);
+    rope(&mut player()?).map_err(|e| format!("rope: {e}"))?;
+    care(&mut player()?).map_err(|e| format!("care: {e}"))?;
     memory_and_words(&mut player()?).map_err(|e| format!("memory and words: {e}"))?;
     second_thoughts(&mut player()?).map_err(|e| format!("second thoughts: {e}"))?;
     // Memory holds noise when a real console is switched on.
@@ -394,6 +508,7 @@ pub fn check() -> Result<(), String> {
         masher(&mut player()?, seed).map_err(|e| format!("masher {seed}: {e}"))?;
     }
     saves(&rom)?;
+    last_stroke(&rom).map_err(|e| format!("last stroke: {e}"))?;
     println!("  in-repo core: typed and picked input, memory, townsfolk, STOP, mashed buttons and damaged saves");
     println!("  in-repo core: {}", sound(&rom)?);
 
@@ -422,9 +537,9 @@ mod tests {
     #[test]
     fn the_case_has_no_dead_rules_and_the_lint_sees_one() {
         let mut rules = story::rules();
-        lint(&rules).unwrap();
+        truth::wiring(&rules).unwrap();
         rules.push(story::r("ASK MAREN BELL", "", "c0", "M:Never shown."));
-        assert!(lint(&rules).is_err());
+        assert!(truth::wiring(&rules).is_err());
     }
 
     #[test]

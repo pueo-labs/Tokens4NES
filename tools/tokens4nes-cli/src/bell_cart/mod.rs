@@ -8,7 +8,10 @@ pub mod music;
 pub mod paint;
 pub mod replay;
 pub mod scenes;
+pub mod search;
+pub mod sim;
 pub mod story;
+pub mod truth;
 
 use paint::{cut, reduce};
 
@@ -55,7 +58,9 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
             println!("{}", rom.display());
             Ok(())
         }
-        Some("check") => check::check(),
+        Some("check") => check::check(args.get(1).is_some_and(|a| a == "quick")),
+        Some("truth") => truth::report(args.get(1).and_then(|n| n.parse().ok()).unwrap_or(400_000)),
+        Some("search") => search::report(args.get(1).is_some_and(|a| a == "wide")),
         #[cfg(target_os = "linux")]
         Some("play") => check::play_core(std::path::Path::new(args.get(1).ok_or("play CORE ROM")?), std::path::Path::new(args.get(2).ok_or("play CORE ROM")?)),
         #[cfg(target_os = "linux")]

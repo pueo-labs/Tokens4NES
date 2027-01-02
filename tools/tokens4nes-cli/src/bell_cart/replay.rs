@@ -2,6 +2,8 @@
 //! presses only buttons. It reads work RAM the way a person reads the screen:
 //! to see whether the cartridge is waiting, where the pointer is, and what the
 //! town remembers. It never writes memory.
+use super::sim::{Act, name};
+use super::story::{self, verb};
 use crate::nes_emu::PadSession;
 use std::collections::HashMap;
 
@@ -84,6 +86,7 @@ pub const PICK: u8 = 2;
 pub const BOARD: u8 = 3;
 pub const PAGE: u8 = 4;
 pub const CARD: u8 = 6;
+pub const ROPE: u8 = 7;
 
 impl<C: Console> Player<C> {
     pub fn new(c: C) -> Result<Self, String> {
@@ -142,7 +145,7 @@ impl<C: Console> Player<C> {
         for _ in 0..60 {
             // Hold A through the typing, then a fresh press turns the page.
             let mut n = 0;
-            while ![BAR, PAGE, CARD, PICK, BOARD].contains(&self.screen()?) {
+            while ![BAR, PAGE, CARD, PICK, BOARD, ROPE].contains(&self.screen()?) {
                 self.frames(if n % 40 < 34 { A } else { 0 }, 1)?;
                 n += 1;
                 if n > 2400 {
@@ -152,16 +155,29 @@ impl<C: Console> Player<C> {
             self.frames(0, 3)?;
             match self.screen()? {
                 PAGE => self.tap(A)?,
+                // Only the best ending asks for a peal by itself.
+                ROPE if self.get("ending")? != 0 => self.pull(story::PEALS[3].groups)?,
                 m if m == TITLE => {}
                 m => return Ok(m),
             }
         }
         Err("sixty pages without a prompt".into())
     }
-    pub fn begin(&mut self) -> Result<(), String> {
+    /// To the title, past any word about a damaged save.
+    pub fn wake(&mut self) -> Result<(), String> {
         self.frames(0, 60)?;
-        self.until(&[TITLE], 200)?;
-        self.frames(0, 20)?;
+        for _ in 0..8 {
+            if self.until(&[TITLE, PAGE], 900)? == PAGE {
+                self.tap(A)?;
+            } else if self.get("raster")? == 2 && self.get("busy")? == 0 {
+                break;
+            }
+            self.frames(0, 10)?;
+        }
+        self.frames(0, 20)
+    }
+    pub fn begin(&mut self) -> Result<(), String> {
+        self.wake()?;
         self.tap(START)?;
         let m = self.read()?;
         if m == BAR { Ok(()) } else { Err(format!("a new night opened on screen {m}")) }
@@ -240,8 +256,7 @@ impl<C: Console> Player<C> {
     /// "-" for the plain choice. Two words use SELECT on the first.
     pub fn choose(&mut self, verb: &str, words: &[&str]) -> Result<u8, String> {
         self.until(&[BAR], 400)?;
-        let v = super::story::verb(verb) - 1;
-        self.point("bar_cur", v, 6)?;
+        self.on_bar(verb)?;
         self.tap(A)?;
         for (i, w) in words.iter().enumerate() {
             self.until(&[PICK], 300)?;
@@ -263,24 +278,92 @@ impl<C: Console> Player<C> {
     /// Choose WRITE and a word, read the warning, then answer it with `pad`.
     pub fn write_and_answer(&mut self, word: &str, pad: u8) -> Result<u8, String> {
         self.until(&[BAR], 400)?;
-        self.point("bar_cur", super::story::verb("WRITE") - 1, 6)?;
+        self.on_bar("WRITE")?;
         self.tap(A)?;
         self.until(&[PICK], 300)?;
         self.frames(0, 6)?;
         let n = usize::from(self.get("pick_n")?);
-        let k = self.bytes("picks", n)?.iter().position(|&x| x == super::story::noun(word)).ok_or("the word is not offered")?;
+        let offered = self.bytes("picks", n)?;
+        let k = offered.iter().position(|&x| x == super::story::noun(word)).ok_or_else(|| format!("not offered among {offered:?}"))?;
         self.point("pick_cur", k as u8, 3)?;
         self.tap(A)?;
-        self.until(&[PAGE], 600)?;
-        self.tap(A)?;
-        self.until(&[PAGE], 600)?;
-        self.tap(pad)?;
+        self.warned(word, pad)
+    }
+    /// Read what the record still lacks, then answer the last warning.
+    fn warned(&mut self, word: &str, pad: u8) -> Result<u8, String> {
+        let mut pages = vec!["SURE"];
+        if word == "ILSA" {
+            for (flag, line) in [("LAMP", "WANT_LAMP"), ("WITNESS", "WANT_WITNESS"), ("EARLY", "WANT_EARLY")] {
+                if !self.flag(flag)? {
+                    pages.truncate(1);
+                    pages.push(line);
+                }
+            }
+        }
+        let turns: usize = pages.iter().map(|l| super::cart::pages(super::sim::line(l))).sum();
+        for left in (0..turns).rev() {
+            self.until(&[PAGE], 900)?;
+            self.tap(if left == 0 { pad } else { A })?;
+        }
         self.read()
     }
-    /// One line of a route: "say ..." types it, anything else picks it.
+    fn on_bar(&mut self, verb: &str) -> Result<(), String> {
+        let v = story::BAR.iter().position(|v| *v == verb).ok_or_else(|| format!("{verb} is not on the bar"))?;
+        self.point("bar_cur", v as u8, 6)
+    }
+    /// Pull the rope: quick inside a group, slow between groups, then listen.
+    pub fn pull(&mut self, groups: &[u8]) -> Result<(), String> {
+        self.until(&[ROPE], 400)?;
+        self.frames(0, 4)?;
+        for (i, n) in groups.iter().enumerate() {
+            self.frames(0, if i > 0 { 30 } else { 0 })?;
+            for _ in 0..*n {
+                self.frames(A, 4)?;
+                self.frames(0, 12)?;
+            }
+        }
+        for _ in 0..200 {
+            if self.screen()? != ROPE {
+                return Ok(());
+            }
+            self.frames(0, 1)?;
+        }
+        Err("the rope never let go".into())
+    }
+    /// RING from the bar, with one of the peals or any other pattern.
+    pub fn ring(&mut self, groups: &[u8]) -> Result<u8, String> {
+        self.until(&[BAR], 400)?;
+        self.on_bar("RING")?;
+        self.tap(A)?;
+        self.pull(groups)?;
+        self.read()
+    }
+    /// Do one act of the rules by pad: lists for what they offer.
+    pub fn play(&mut self, act: Act) -> Result<u8, String> {
+        let words = name(act);
+        let w: Vec<&str> = words.split(' ').collect();
+        match act {
+            Act::Ring(k) => self.ring(if usize::from(k) == story::ODD { &[2, 1] } else { story::PEALS[usize::from(k)].groups }),
+            Act::Say(v, who, ..) if who != 0 && ["ACCUSE", "STOP"].iter().any(|x| verb(x) == v) => self.say(&format!("{} {}", w[0], w[1])),
+            Act::Say(_, who, ..) if who != 0 => {
+                let crowd = self.bytes("np_place", 4)?.iter().filter(|p| Ok(**p) == self.get("st_place")).count() > 1;
+                self.choose(w[0], &w[if crowd { 1 } else { 2 }..])
+            }
+            Act::Write(_) => self.write_and_answer(w[1], A),
+            _ => self.choose(w[0], &w[1..]),
+        }
+        .map_err(|e| format!("{words}: {e}"))
+    }
+    /// One line of a route: "say ..." types it, RING and a peal pulls the rope,
+    /// and anything else picks it.
     pub fn act(&mut self, line: &str) -> Result<u8, String> {
         let r = if let Some(text) = line.strip_prefix("say ") {
             self.say(text)
+        } else if let Some(p) = line.strip_prefix("RING ") {
+            let groups: Vec<u8> = p.bytes().filter(u8::is_ascii_digit).map(|d| d - b'0').collect();
+            self.ring(&groups)
+        } else if let Some(w) = line.strip_prefix("WRITE ") {
+            self.write_and_answer(w, A)
         } else {
             let w: Vec<&str> = line.split(' ').collect();
             self.choose(w[0], &w[1..])
@@ -309,9 +392,8 @@ impl<C: Console> Player<C> {
     }
 }
 
-/// The whole truth, by word lists and typing. About thirty turns.
+/// The whole truth, by word lists, typing and one peal, in about fifteen turns.
 pub const WHOLE: &[&str] = &[
-    "GO HALL", "LOOK REGISTER", "GO BELFRY", "LOOK KNOT", "TAKE SEAL", "GO STOVE", "LOOK PICTURE", "say ASK ORIN ABOUT THE CANDLE",
-    "GO SHORE", "GIVE CANDLE", "ASK SEAL KNOT", "WAIT", "say WHO LIT THE LAMP", "ASK MAREN", "GO SLUICE", "say READ THE LOG",
-    "THINK LOG PICTURE", "GO HALL", "ASK EDDA", "LOOK MINUTES", "ASK HOUR", "say WRITE ILSA VANE",
+    "LOOK SIGN", "GO HALL", "LOOK REGISTER", "GO YARD", "LOOK STONE", "say THINK STONE AND REGISTER", "GO BELFRY", "RING 2 2", "GO SLUICE", "say READ THE LOG",
+    "GO HALL", "LOOK MINUTES", "LOOK LIGHT", "GO SHORE", "say WHO LIT THE LAMP", "ASK NAME", "GO HALL", "ASK ILSA", "WRITE ILSA",
 ];
