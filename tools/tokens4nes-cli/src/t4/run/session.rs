@@ -6,7 +6,7 @@ use super::super::shelf::json::{Value, object};
 use super::super::shelf::lines::quoted;
 use super::super::shelf::paths::Scratch;
 use super::super::shelf::png::{self, Image};
-use super::super::shelf::report::{Exit, Finding};
+use super::super::shelf::report::{Exit, Finding, Level};
 use super::super::shelf::route::{self, Action, Fill, Route, Step};
 use super::super::shelf::wav::Sound;
 use super::core::Core;
@@ -14,6 +14,7 @@ use super::game::{self, Game, Place as Home, Stop, advice, broken_line};
 use super::names::{Names, Place};
 use super::nes::{self, Ours};
 use super::play::{self, Machine, Played, Script, seconds};
+use super::stale;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -30,6 +31,7 @@ pub struct Session {
     pub game: Game,
     /// ` --image FILE` when it is not the one the project names.
     image_words: String,
+    image: String,
     path: PathBuf,
     bytes: Vec<u8>,
     names: Names,
@@ -44,9 +46,11 @@ pub struct RouteFile {
     pub name: String,
     pub route: Route,
     places: BTreeMap<String, Place>,
-    pictures: BTreeMap<String, Image>,
+    pub pictures: BTreeMap<String, Image>,
     /// Pictures the route expects that nobody has stored.
     pub missing: Vec<(usize, String)>,
+    /// What is odd about the file, though it can be played.
+    pub remarks: Vec<Finding>,
 }
 
 /// Who plays.
@@ -123,10 +127,23 @@ impl Session {
             home,
             game,
             image_words,
+            image,
             path,
             bytes,
             names,
         })
+    }
+
+    /// Say when the game is older than the files it is made from. An image
+    /// that was asked for by name may be an old one on purpose.
+    pub fn old_build(&self, level: Level) -> Vec<Finding> {
+        let level = if self.image_words.is_empty() {
+            level
+        } else {
+            Level::Warning
+        };
+        let suffix = &self.home.suffix;
+        stale::look(&self.home.project, &self.game, &self.image, suffix, level)
     }
 
     /// Every route of the project: those in `game.t4`, then the rest in `tests/`.
@@ -172,6 +189,7 @@ impl Session {
         let mut places = BTreeMap::new();
         let mut pictures = BTreeMap::new();
         let mut missing = Vec::new();
+        let mut remarks: Vec<Finding> = Vec::new();
         let mut frames = 0u64;
         for Step { line, action } in &route.steps {
             let broken = |text| broken(Some(*line), text);
@@ -192,6 +210,11 @@ impl Session {
                 }
                 Action::Until { check, .. } | Action::Expect(check) => {
                     let place = self.names.find(&check.name).map_err(broken)?;
+                    if let Some(address) = self.names.hidden(&check.name)
+                        && !places.contains_key(&check.name)
+                    {
+                        remarks.push(two_meanings(file, *line, &check.name, address));
+                    }
                     places.insert(check.name.clone(), place);
                 }
                 Action::ExpectPicture(name) => match self.stored(name).map_err(broken)? {
@@ -225,6 +248,7 @@ impl Session {
             places,
             pictures,
             missing,
+            remarks,
         })
     }
 
@@ -242,6 +266,7 @@ impl Session {
             places: BTreeMap::new(),
             pictures: BTreeMap::new(),
             missing: Vec::new(),
+            remarks: Vec::new(),
         }
     }
 
@@ -364,6 +389,27 @@ impl Session {
             ))],
             ..Finding::default()
         }
+    }
+}
+
+/// A name that means one thing in a route and another in the game.
+fn two_meanings(file: &str, line: usize, name: &str, address: u16) -> Finding {
+    let means = match name {
+        "frame" => "the number of pictures since power on",
+        "late" => "the number of pictures the game was late for",
+        _ => "the number of pictures it drew too late in",
+    };
+    Finding {
+        rule: "route.two-meanings".into(),
+        level: Level::Warning,
+        title: format!("{name} in a route is {means}, not the {name} of your game"),
+        file: Some(file.into()),
+        line: Some(line),
+        fixes: vec![advice(format!(
+            "To look at your own, give it another name in {}, such as: value my-{name} ${address:04X}",
+            game::FILE
+        ))],
+        ..Finding::default()
     }
 }
 

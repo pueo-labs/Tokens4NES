@@ -10,7 +10,7 @@ use super::{installed, run};
 /// missed. Select runs into a byte that is no instruction. `$13` comes from
 /// memory that the program never set.
 #[rustfmt::skip]
-const PROGRAM: [u8; 144] = [
+const PROGRAM: [u8; 152] = [
     0x78, 0xD8, 0xA2, 0xFF, 0x9A, // C000: no interrupts, stack at the top
     0x2C, 0x02, 0x20, 0x10, 0xFB, // C005: wait for the picture chip, twice
     0x2C, 0x02, 0x20, 0x10, 0xFB,
@@ -18,26 +18,32 @@ const PROGRAM: [u8; 144] = [
     0xAD, 0x00, 0x03, 0x29, 0x01, 0x85, 0x13, // C015: $13 from unset memory
     0xA9, 0x3F, 0x8D, 0x06, 0x20, 0xA9, 0x00, 0x8D, 0x06, 0x20,
     0xA9, 0x0F, 0x8D, 0x07, 0x20, // C026: a black screen
-    0xA9, 0x0A, 0x8D, 0x01, 0x20, // C02B: picture on
-    0xA9, 0x80, 0x8D, 0x00, 0x20, // C030: call C038 after every picture
-    0x4C, 0x35, 0xC0,
-    0xE6, 0x10, 0xA9, 0x01, 0x8D, 0x16, 0x40, 0x85, 0x12, // C038
+    0xA9, 0x00, 0x8D, 0x06, 0x20, 0x8D, 0x06, 0x20, // C02B: start at the top left
+    0xA9, 0x0A, 0x8D, 0x01, 0x20, // C033: picture on
+    0xA9, 0x80, 0x8D, 0x00, 0x20, // C038: call C040 after every picture
+    0x4C, 0x3D, 0xC0,
+    0xE6, 0x10, 0xA9, 0x01, 0x8D, 0x16, 0x40, 0x85, 0x12, // C040
     0x4A, 0x8D, 0x16, 0x40,
-    0xAD, 0x16, 0x40, 0x4A, 0x26, 0x12, 0x90, 0xF8, // C045: the pad to $12
-    0xA5, 0x12, 0x29, 0x10, 0xF0, 0x13, // C04D: Start?
+    0xAD, 0x16, 0x40, 0x4A, 0x26, 0x12, 0x90, 0xF8, // C04D: the pad to $12
+    0xA5, 0x12, 0x29, 0x10, 0xF0, 0x13, // C055: Start?
     0xA9, 0x01, 0x85, 0x11,
     0xA9, 0x3F, 0x8D, 0x06, 0x20, 0xA9, 0x00, 0x8D, 0x06, 0x20,
-    0xA9, 0x16, 0x8D, 0x07, 0x20, // C061: a red screen
+    0xA9, 0x16, 0x8D, 0x07, 0x20, // C069: a red screen
     0xA9, 0x00, 0x8D, 0x06, 0x20, 0x8D, 0x06, 0x20,
-    0xA5, 0x12, 0x29, 0x80, 0xF0, 0x14, // C06E: A?
-    0xA9, 0x00, 0x8D, 0x00, 0x20, // C074: no calls during this
+    0xA5, 0x12, 0x29, 0x80, 0xF0, 0x14, // C076: A?
+    0xA9, 0x00, 0x8D, 0x00, 0x20, // C07C: no calls during this
     0xA2, 0x3C, 0xA0, 0x00, 0x88, 0xD0, 0xFD, 0xCA, 0xD0, 0xF8, // about 3 frames
     0xA9, 0x80, 0x8D, 0x00, 0x20,
-    0xA5, 0x12, 0x29, 0x20, 0xF0, 0x01, // C088: Select?
+    0xA5, 0x12, 0x29, 0x20, 0xF0, 0x01, // C090: Select?
     0x02, 0x40,
 ];
+/// Where the picture starts, as the program tells $2006 at power on.
+const START: usize = 0x2C;
 /// Where the program chooses what the picture chip shows.
-const PICTURE_ON: usize = 0x2C;
+const PICTURE_ON: usize = 0x34;
+/// The red of the second scene, and the register it is written to.
+const RED: usize = 0x6A;
+const RED_TO: usize = 0x6C;
 
 fn image(change: impl Fn(&mut [u8])) -> Vec<u8> {
     let mut program = PROGRAM;
@@ -46,7 +52,7 @@ fn image(change: impl Fn(&mut [u8])) -> Vec<u8> {
     let mut image = vec![0u8; 16 + 0x4000 + 0x2000];
     image[..8].copy_from_slice(b"NES\x1a\x01\x01\x00\x08");
     image[16..16 + program.len()].copy_from_slice(&program);
-    image[16 + 0x3ffa..16 + 0x4000].copy_from_slice(&[0x38, 0xc0, 0x00, 0xc0, 0x8f, 0xc0]);
+    image[16 + 0x3ffa..16 + 0x4000].copy_from_slice(&[0x40, 0xc0, 0x00, 0xc0, 0x97, 0xc0]);
     image
 }
 
@@ -183,7 +189,7 @@ fn a_crash_says_where() {
     let report = desk.run(&[]);
     broke(&report, "run.stopped");
     assert!(
-        report.to_text().contains("$02 at $C08E"),
+        report.to_text().contains("$02 at $C096"),
         "{}",
         report.to_text()
     );
@@ -212,7 +218,7 @@ fn pictures_are_stored_when_asked_and_compared_after() {
     assert!(desk.exists("tests/pictures/red.png"));
     passed(&desk.test());
     // Another colour in the game, and the stored picture no longer fits.
-    let blue = image(|program| program[0x62] = 0x12);
+    let blue = image(|program| program[RED] = 0x12);
     desk.project.write("build/game.nes", &blue).unwrap();
     broke(&desk.test(), "route.picture");
     broke(&desk.run(&[]), "route.picture");
@@ -224,7 +230,7 @@ fn pictures_are_stored_when_asked_and_compared_after() {
 fn a_picture_that_scrolls_is_left_to_the_other_emulator() {
     let route = "expect picture moved\n";
     // Write the color to the scroll register instead of the palette.
-    let scrolls = image(|program| program[0x64] = 0x05);
+    let scrolls = image(|program| program[RED_TO] = 0x05);
     let desk = Desk::with(&scrolls, &format!("wait 30\ntap start\n{route}"));
     for report in [desk.run(&[]), desk.run(&["--accept"]), desk.test()] {
         assert_eq!(report.exit(), Exit::Missing, "{}", report.to_text());
@@ -249,7 +255,7 @@ fn a_picture_that_changes_half_way_is_noticed() {
     let route = "wait 30\nhold a 8\nexpect picture half\n";
     // While A is held, the slow part ends somewhere inside the next picture.
     // Switch the display off and on there.
-    let splits = image(|program| program[0x86] = 0x01);
+    let splits = image(|program| program[0x8E] = 0x01);
     let report = Desk::with(&splits, route).run(&[]);
     assert_eq!(report.exit(), Exit::Missing, "{}", report.to_text());
     assert!(
@@ -396,37 +402,182 @@ fn the_example_of_the_guide_works() {
             .colors()
     };
     assert_eq!(colors("art/hill.png"), colors("build/art/hill/rebuilt.png"));
-    let tool = |name: &str, words: &[&str]| {
-        Command::new(name)
+    let tool = |name: &str, words: &str| {
+        let words = words.split(' ');
+        match Command::new(name)
             .args(words)
             .current_dir(desk.home.path())
             .status()
+        {
+            Ok(status) => assert!(status.success(), "{name}"),
+            Err(problem) => {
+                panic!("this test builds the example, and {name} does not start: {problem}")
+            }
+        }
     };
-    match tool("ca65", &["-g", "main.s", "-o", "build/main.o"]) {
-        Ok(status) => assert!(status.success()),
-        Err(_) => {
-            eprintln!("not checked: ca65 is not installed, so the example was not built");
-            return;
+    let build = || {
+        tool("ca65", "-g main.s -o build/main.o");
+        tool(
+            "ld65",
+            "-C game.cfg build/main.o -o build/game.nes -Ln build/game.labels",
+        );
+    };
+    build();
+    passed(&desk.test());
+}
+
+/// $2006 moves the picture as much as $2005 does. The screen is one colour, so
+/// nothing but the start of the picture can tell.
+#[test]
+fn a_picture_moved_by_the_address_register_is_noticed() {
+    let moved = image(|program| program[START] = 0x05);
+    let desk = Desk::with(&moved, "wait 30\nexpect picture moved\n");
+    for report in [desk.run(&[]), desk.run(&["--accept"]), desk.test()] {
+        assert_eq!(report.exit(), Exit::Missing, "{}", report.to_text());
+    }
+    assert!(!desk.exists("tests/pictures/moved.png"));
+}
+
+/// Bit 0 of $2001 leaves only greys, and bits 5 to 7 tint the picture.
+#[test]
+fn grey_and_tinted_pictures_are_drawn_and_stored_as_shown() {
+    let red = [0x98, 0x22, 0x20];
+    for (bits, wanted) in [
+        (0x0A, red),
+        (0x0B, [0x98, 0x96, 0x98]),
+        (0x2A, [red[0], 0x1C, 0x1B]),
+        (0x4A, [0x80, red[1], 0x1B]),
+        (0x8A, [0x80, 0x1C, red[2]]),
+    ] {
+        let desk = Desk::with(
+            &image(|program| program[PICTURE_ON] = bits),
+            "wait 30\ntap start\nwait 5\nexpect picture red\n",
+        );
+        passed(&desk.run(&["--accept"]));
+        let stored = png::read(&desk.project.read("tests/pictures/red.png").unwrap()).unwrap();
+        let [r, g, b, _] = stored.colors()[0];
+        let near = [r, g, b].iter().zip(wanted).all(|(a, b)| a.abs_diff(b) < 4);
+        assert!(
+            near,
+            "${bits:02X}: {r:02x} {g:02x} {b:02x}, not {wanted:02x?}"
+        );
+        if let Some(name) = installed() {
+            passed(&run(&desk.words(&["--core", name])));
         }
     }
-    let words = "-C game.cfg build/main.o -o build/game.nes -Ln build/game.labels";
-    let words: Vec<&str> = words.split(' ').collect();
-    assert!(tool("ld65", &words).unwrap().success());
-    let report = desk.test();
-    passed(&report);
-    assert!(report.to_text().contains("2 of 2 routes passed"));
-    // Below the sky there are no sprites, so the console shows the drawing.
-    let report = desk.run(&["tests/first-star.route"]);
-    passed(&report);
-    // The bell of the first star, and nothing before it.
+}
+
+#[test]
+fn nothing_is_stored_while_something_else_is_wrong() {
+    let desk = Desk::new("wait 30\nexpect scene = 1\nexpect picture dark\n");
+    let report = desk.run(&["--accept"]);
+    broke(&report, "route.expect");
     assert!(
-        report.to_text().contains("Sound from 1."),
+        report.to_text().contains("Nothing was stored"),
         "{}",
         report.to_text()
     );
-    let rows = 150 * 256..;
-    let console = &colors("build/run/first-star/start.png")[rows.clone()];
-    assert_eq!(console, &colors("art/hill.png")[rows]);
-    // Nothing is late, crowded or drawn at the wrong moment.
-    assert!(report.findings.is_empty(), "{}", report.to_text());
+    assert!(!desk.exists("tests/pictures/dark.png"));
+    // Stored means passed, even where an older picture was wrong.
+    desk.route("first", "wait 30\nexpect scene = 0\nexpect picture dark\n");
+    passed(&desk.run(&["--accept"]));
+    let red = image(|program| program[RED - 0x43] = 0x16);
+    desk.project.write("build/game.nes", &red).unwrap();
+    broke(&desk.run(&[]), "route.picture");
+    let report = desk.run(&["--accept"]);
+    passed(&report);
+    assert!(
+        report.to_text().contains("passes now"),
+        "{}",
+        report.to_text()
+    );
+    passed(&desk.test());
+    assert_eq!(desk.run(&["--accept", "--until", "40"]).exit(), Exit::Usage);
+}
+
+#[test]
+fn an_old_build_does_not_pass() {
+    let desk = Desk::new(GOOD);
+    let age = |name: &str, seconds: u64| {
+        let path = desk.project.path(name).unwrap();
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        let then = std::time::SystemTime::now() - std::time::Duration::from_secs(seconds);
+        file.set_modified(then).unwrap();
+    };
+    desk.project.write("main.s", b"; the game\n").unwrap();
+    desk.project
+        .write("src/more.inc", b"; more of it\n")
+        .unwrap();
+    age("build/game.nes", 50);
+    for late in ["main.s", "src/more.inc"] {
+        age("main.s", 100);
+        age("src/more.inc", 100);
+        passed(&desk.test());
+        age(late, 20);
+        let report = desk.test();
+        broke(&report, "t4.old-build");
+        assert!(report.to_text().contains(late), "{}", report.to_text());
+        // Playing it is fine, but not without a word, and nothing is stored.
+        let report = desk.run(&[]);
+        passed(&report);
+        assert!(report.findings.iter().any(|f| f.rule == "t4.old-build"));
+        broke(&desk.run(&["--accept"]), "t4.old-build");
+    }
+    // Notes, routes and what tools made are not part of the game.
+    age("main.s", 100);
+    age("src/more.inc", 100);
+    desk.project.write("notes.txt", b"later\n").unwrap();
+    desk.project.write("build/other.s", b"later\n").unwrap();
+    passed(&desk.test());
+}
+
+#[test]
+fn the_ninth_sprite_on_a_line_is_reported() {
+    #[rustfmt::skip]
+    let place = |count: u8| [
+        0xA2, 0x00, 0xA9, 0xFF, 0x9D, 0x00, 0x02, 0xE8, 0xD0, 0xFA, // all below the screen
+        0xA9, 0x32, 0xA2, (count - 1) * 4, // the first ones at line 50
+        0x9D, 0x00, 0x02, 0xCA, 0xCA, 0xCA, 0xCA, 0x10, 0xF7,
+        0xA9, 0x02, 0x8D, 0x14, 0x40, 0xAD, 0x00, 0x03, 0x60,
+    ];
+    for (count, crowded) in [(8, false), (9, true)] {
+        let mut image = image(|program| {
+            program[0x15..0x18].copy_from_slice(&[0x20, 0x00, 0xC1]);
+            program[PICTURE_ON] = 0x1A;
+        });
+        let code = place(count);
+        image[16 + 0x100..][..code.len()].copy_from_slice(&code);
+        let report = Desk::with(&image, "wait 30\nexpect scene = 0\n").run(&[]);
+        passed(&report);
+        let found = report.findings.iter().find(|f| f.rule == "nes.sprite-line");
+        assert_eq!(found.is_some(), crowded, "{}", report.to_text());
+        if let Some(finding) = found {
+            assert!(finding.found.as_deref().unwrap().starts_with("9 sprites"));
+            assert!(
+                finding.area.as_deref().unwrap().starts_with("line 51,"),
+                "{finding:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_name_with_two_meanings_gets_a_remark() {
+    let desk = Desk::new("wait 30\nexpect frame = 30\n");
+    let remarks = |report: &Report| {
+        let found = report
+            .findings
+            .iter()
+            .filter(|f| f.rule == "route.two-meanings");
+        found.count()
+    };
+    assert_eq!(remarks(&desk.run(&[])), 0);
+    let game = "t4 game 1\nvalue scene $0011\nvalue frame $0010\n";
+    desk.project.write("game.t4", game.as_bytes()).unwrap();
+    desk.project
+        .write("build/game.nes", &image(|_| ()))
+        .unwrap();
+    let report = desk.run(&[]);
+    passed(&report);
+    assert_eq!(remarks(&report), 1, "{}", report.to_text());
 }

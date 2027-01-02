@@ -39,6 +39,8 @@ fn try_run(args: &mut Vec<String>) -> Result<Report, Stop> {
         .routes()
         .map_err(|problem| game::stopped("test", Exit::Broke, problem))?;
     let mut report = Report::new("test");
+    report.findings.extend(session.old_build(Level::Error));
+    let old = !report.findings.is_empty();
     if routes.is_empty() {
         report.findings.push(Finding {
             rule: "test.no-routes".into(),
@@ -85,9 +87,14 @@ fn try_run(args: &mut Vec<String>) -> Result<Report, Stop> {
     report.facts.push(("routes".into(), Value::List(rows)));
     let count = routes.len();
     let word = if count == 1 { "route" } else { "routes" };
-    report
-        .text
-        .push(format!("\n{passed} of {count} {word} passed"));
+    report.text.push(format!(
+        "\n{passed} of {count} {word} passed{}",
+        if old {
+            ", but this is an old build, see below"
+        } else {
+            ""
+        }
+    ));
     Ok(report)
 }
 
@@ -106,7 +113,10 @@ struct All<'a> {
 impl All<'_> {
     fn route(&mut self, file: &str) {
         let route = match self.session.read_route(file) {
-            Ok(route) => route,
+            Ok(mut route) => {
+                self.report.findings.append(&mut route.remarks);
+                route
+            }
             Err(finding) => {
                 self.row(file, "broken", "the file cannot be read as a route".into());
                 self.report.findings.push(*finding);

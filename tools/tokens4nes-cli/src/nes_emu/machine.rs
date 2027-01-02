@@ -75,7 +75,7 @@ impl Machine {
         self.s.ppumask & 0x18 != 0
     }
 
-    /// Whether the game ever asked for a scrolled picture, which
+    /// Whether a picture ever started anywhere but in a corner, which
     /// [`Machine::pixels`] does not draw.
     pub fn scrolled(&self) -> bool {
         self.s.scrolled

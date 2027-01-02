@@ -461,7 +461,12 @@ struct NesState {
     pal: bool,
     pal_dot_rem: u8,
     max_oam_dma_vblank_cyc: u64,
-    /// The game wrote a scroll position other than 0, which `render_rgb24` does not draw.
+    /// Where the next picture starts, as $2000, $2005 and $2006 leave it: the
+    /// PPU's own `t` and `x`.
+    ppu_start: u16,
+    ppu_fine_x: u8,
+    /// A picture was shown that did not start in the corner of the screen that
+    /// $2000 names, which `render_rgb24` does not draw.
     scrolled: bool,
     /// The game changed the picture part of the way down, which `render_rgb24` does not draw.
     split: bool,
@@ -632,6 +637,8 @@ impl NesState {
             pal,
             pal_dot_rem: 0,
             max_oam_dma_vblank_cyc: 0,
+            ppu_start: 0,
+            ppu_fine_x: 0,
             scrolled: false,
             split: false,
         };
@@ -717,6 +724,33 @@ impl NesState {
         self.split |= self.ppumask & 0x18 != 0 && self.frame_dot >= vbl_clear + 340;
     }
 
+    /// Look at where the picture that was just shown started. $2006 moves it
+    /// as well as $2005 does, and the last one to write wins.
+    fn note_start(&mut self) {
+        let plain = u16::from(self.ppuctrl & 3) << 10;
+        let shown = self.ppumask & 0x18 != 0;
+        self.scrolled |= shown && (self.ppu_start != plain || self.ppu_fine_x != 0);
+    }
+
+    /// The 64 colours as $2001 lets them through: bit 0 leaves only greys, and
+    /// bits 5 to 7 darken all but red, green or blue. PAL swaps the first two.
+    fn colors_shown(&self) -> [[u8; 3]; 64] {
+        let tint = self.ppumask >> 5;
+        let tint = if self.pal { tint & 4 | (tint & 1) << 1 | tint >> 1 & 1 } else { tint };
+        std::array::from_fn(|code| {
+            let code = if self.ppumask & 1 != 0 { code & 0x30 } else { code };
+            let mut color = NES_PAL_RGB[code];
+            for strong in (0..3).filter(|i| tint >> i & 1 == 1) {
+                for (i, part) in color.iter_mut().enumerate() {
+                    if i != strong {
+                        *part = (u16::from(*part) * 27 / 32) as u8;
+                    }
+                }
+            }
+            color
+        })
+    }
+
     fn sprite_peak(&self) -> u8 {
         if self.ppumask & 0x10 == 0 {
             return 0;
@@ -749,7 +783,8 @@ impl NesState {
         } else {
             0x0000
         };
-        let bg_col = NES_PAL_RGB[(self.palette[0] & 0x3F) as usize];
+        let shown = self.colors_shown();
+        let bg_col = shown[(self.palette[0] & 0x3F) as usize];
         for px in fb.as_chunks_mut::<3>().0 {
             px.copy_from_slice(&bg_col);
         }
@@ -790,7 +825,7 @@ impl NesState {
                             let c = (self.palette[pal * 4 + ci] & 0x3F) as usize;
                             let off = ((ty * 8 + py) * 256 + (tx * 8 + px)) * 3;
                             opaque[off / 3] = true;
-                            fb[off..off + 3].copy_from_slice(&NES_PAL_RGB[c]);
+                            fb[off..off + 3].copy_from_slice(&shown[c]);
                         }
                     }
                 }
@@ -838,7 +873,7 @@ impl NesState {
                         let entry = usize::from(16 + (attr & 3) * 4 + ci);
                         let color = self.palette[entry] & 0x3f;
                         fb[index * 3..index * 3 + 3]
-                            .copy_from_slice(&NES_PAL_RGB[usize::from(color)]);
+                            .copy_from_slice(&shown[usize::from(color)]);
                     }
                 }
             }
@@ -1140,6 +1175,7 @@ impl NesState {
                     }
                     if (self.ppuctrl ^ val) & 0x3b != 0 { self.note_split(); }
                     self.ppuctrl = val;
+                    self.ppu_start = self.ppu_start & !0x0c00 | u16::from(val & 3) << 10;
                 }
                 1 => {
                     if self.ppumask != val { self.note_split(); }
@@ -1151,18 +1187,26 @@ impl NesState {
                     self.oamaddr = self.oamaddr.wrapping_add(1);
                 }
                 5 => {
-                    self.ppu_latch ^= 1;
-                    self.scrolled |= val != 0;
                     self.note_split();
+                    let val = u16::from(val);
+                    if self.ppu_latch == 0 {
+                        self.ppu_start = self.ppu_start & !0x001f | val >> 3;
+                        self.ppu_fine_x = (val & 7) as u8;
+                    } else {
+                        self.ppu_start = self.ppu_start & 0x0c1f | (val & 7) << 12 | (val & 0xf8) << 2;
+                    }
+                    self.ppu_latch ^= 1;
                 }
                 6 => {
                     self.note_split();
                     if self.ppu_latch == 0 {
                         self.ppu_addr = (self.ppu_addr & 0x00FF) | (((val & 0x3F) as u16) << 8);
+                        self.ppu_start = self.ppu_start & 0x00ff | u16::from(val & 0x3f) << 8;
                         self.ppu_latch = 1;
                     } else {
                         if self.cfg.profile_render && self.in_nmi { self.current_render.address_pairs += 1; }
                         self.ppu_addr = (self.ppu_addr & 0xFF00) | (val as u16);
+                        self.ppu_start = self.ppu_start & 0xff00 | u16::from(val);
                         self.ppu_latch = 0;
                     }
                 }
@@ -1838,6 +1882,7 @@ impl NesState {
                     };
                     self.frame_starts.push(cyc_at);
                 }
+                self.note_start();
                 self.on_frame_boundary();
             }
         }
@@ -2145,6 +2190,24 @@ mod sprite_tests {
         assert_eq!(pixel(&s, 20, 11), NES_PAL_RGB[0x2a]);
         s.oam[2] = 0;
         assert_eq!(pixel(&s, 20, 11), NES_PAL_RGB[0x28]);
+    }
+    #[test]
+    fn grey_and_tint_change_what_is_shown() {
+        let mut s = state();
+        assert_eq!(pixel(&s, 0, 0), NES_PAL_RGB[0x0f]);
+        s.palette[0] = 0x16;
+        let [r, g, b] = NES_PAL_RGB[0x16];
+        let dim = |part: u8| (u16::from(part) * 27 / 32) as u8;
+        let wanted = [[r, dim(g), dim(b)], [dim(r), g, dim(b)], [dim(r), dim(g), b]];
+        for (pal, order) in [(false, [0, 1, 2]), (true, [1, 0, 2])] {
+            s.pal = pal;
+            for (bit, strong) in order.into_iter().enumerate() {
+                s.ppumask = 0x1e | 0x20 << bit;
+                assert_eq!(pixel(&s, 0, 0), wanted[strong]);
+            }
+        }
+        s.ppumask = 0x1f;
+        assert_eq!(pixel(&s, 0, 0), NES_PAL_RGB[0x10]);
     }
     #[test]
     fn tall_sprite_uses_selected_bank_both_flips_and_left_clip() {

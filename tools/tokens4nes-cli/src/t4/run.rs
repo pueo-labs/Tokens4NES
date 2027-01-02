@@ -7,6 +7,7 @@ mod names;
 mod nes;
 pub mod play;
 pub mod session;
+pub mod stale;
 #[cfg(test)]
 mod tests;
 
@@ -14,7 +15,7 @@ use super::Verb;
 use super::shelf::host::Error;
 use super::shelf::json::Value;
 use super::shelf::png;
-use super::shelf::report::{Exit, Finding, Report};
+use super::shelf::report::{Exit, Finding, Level, Report};
 use super::shelf::route::Fill;
 use super::shelf::wav;
 use game::Stop;
@@ -24,11 +25,11 @@ pub use self::core::installed;
 
 pub const VERB: Verb = Verb {
     name: "run",
-    about: "Play a route and keep its pictures, sound and state",
+    about: "Play one route and keep its pictures, sound and state",
     run: Some(run),
 };
 
-const USE: &str = "write: cargo t4 run [ROUTE] [--until FRAME] [--accept] [--image FILE] [--core NAME] [--project FOLDER]";
+const USE: &str = "write: cargo t4 run [ROUTE] [--until FRAME] [--accept] [--image FILE] [--core NAME] [--project FOLDER]. It plays one route, the first of the project if you name none. cargo t4 test plays them all";
 /// Lines of the story on the screen. The rest is in the JSON answer.
 const STORY: usize = 60;
 
@@ -49,6 +50,12 @@ fn try_run(args: &mut Vec<String>) -> Result<Report, Stop> {
             return Err(usage(format!("--until needs a frame number, not {text:?}")));
         }
     };
+    if accept && until.is_some() {
+        return Err(usage(
+            "--accept stores pictures of a route that is right to its end, so leave out --until"
+                .into(),
+        ));
+    }
     // Whatever looks like a word of ours and is not one is a mistake, before
     // any file is looked at.
     let mut rest = args.clone();
@@ -73,7 +80,7 @@ fn try_run(args: &mut Vec<String>) -> Result<Report, Stop> {
             routes.first().cloned()
         }
     };
-    let route = match &file {
+    let mut route = match &file {
         None => Session::no_route(until),
         Some(file) => session
             .read_route(file)
@@ -90,6 +97,13 @@ fn try_run(args: &mut Vec<String>) -> Result<Report, Stop> {
         ),
     }
 
+    let level = if accept { Level::Error } else { Level::Warning };
+    report.findings.extend(session.old_build(level));
+    report.findings.append(&mut route.remarks);
+    if accept {
+        // The stored ones are about to be replaced, so nothing is held to them.
+        route.pictures.clear();
+    }
     let keep = Keep {
         session: &session,
         route: &route,
@@ -155,14 +169,22 @@ impl Keep<'_> {
             report.stop(Exit::Missing, problem);
         }
         // Pictures come from whoever can draw them.
+        let whole = all.iter().all(|one| one.played.finished);
         let ours = ours.filter(|ours| ours.shows_all);
         let below = if ours.is_some() {
             String::new()
         } else {
             format!("/{}", core.or(installed()).unwrap_or_default())
         };
-        if let Some(first) = ours.or(second) {
-            self.pictures(report, &first, &below);
+        let (first, other) = match ours {
+            Some(ours) => (Some(ours), second),
+            None => (second, None),
+        };
+        let Some(first) = first else { return };
+        if self.accept {
+            self.store(report, &first, other.as_ref(), whole);
+        } else {
+            self.not_stored(report, &first, &below);
         }
     }
 
@@ -385,32 +407,73 @@ impl Keep<'_> {
         }
     }
 
-    /// Store the pictures the route expects, or say that they are not stored.
-    fn pictures(&self, report: &mut Report, outcome: &Outcome, below: &str) {
+    /// Say which pictures the route expects and nobody stored.
+    fn not_stored(&self, report: &mut Report, outcome: &Outcome, below: &str) {
         let folder = format!("build/run/{}{below}", self.route.name);
-        if !self.accept {
-            for (line, name) in &self.route.missing {
-                if outcome.played.seen.iter().any(|(seen, _)| seen == name) {
-                    let seen = format!("{folder}/{name}.png");
-                    let finding = self.session.missing_picture(self.route, *line, name, &seen);
-                    report.findings.push(finding);
-                }
-            }
-            return;
-        }
-        let project = &self.session.home.project;
-        for (name, image) in &outcome.played.seen {
-            let file = Session::stored_name(name);
-            let stored = png::write(image).and_then(|bytes| project.write(&file, &bytes));
-            match stored {
-                Ok(()) => report.text.push(format!("Stored {file}")),
-                Err(problem) => report.stop(Exit::Broke, problem),
+        for (line, name) in &self.route.missing {
+            if outcome.played.seen.iter().any(|(seen, _)| seen == name) {
+                let seen = format!("{folder}/{name}.png");
+                let finding = self.session.missing_picture(self.route, *line, name, &seen);
+                report.findings.push(finding);
             }
         }
-        if outcome.played.seen.is_empty() {
+    }
+
+    /// Store the pictures the route expects. They become what is right from now
+    /// on, so first everything else has to be.
+    fn store(&self, report: &mut Report, outcome: &Outcome, other: Option<&Outcome>, whole: bool) {
+        let seen = &outcome.played.seen;
+        if seen.is_empty() {
             report.text.push(
                 "Nothing to store. Write this in the route first: expect picture NAME".into(),
             );
+            return;
+        }
+        for (name, image) in seen {
+            let theirs = other.into_iter().flat_map(|other| &other.played.seen);
+            let Some((_, theirs)) = theirs.into_iter().find(|(own, _)| own == name) else {
+                continue;
+            };
+            let difference = play::difference(image, theirs, false);
+            if difference.pixels > 0 {
+                report.findings.push(Finding {
+                    rule: "route.picture".into(),
+                    title: format!("The two emulators show different pictures for {name}"),
+                    file: self.route.file.clone(),
+                    found: Some(difference.words),
+                    area: difference.area,
+                    fixes: vec![game::advice(
+                        "Look at both. If only something that moves is one frame apart, take the picture where nothing moves.",
+                    )],
+                    ..Finding::default()
+                });
+            }
+        }
+        if report.exit() != Exit::Passed || !whole {
+            report.text.push(
+                "\nNothing was stored, because something else is wrong. Mend that first, then use --accept again."
+                    .into(),
+            );
+            return;
+        }
+        let pictures: Result<Vec<(String, Vec<u8>)>, String> = seen
+            .iter()
+            .map(|(name, image)| Ok((Session::stored_name(name), png::write(image)?)))
+            .collect();
+        let stored = pictures.and_then(|files| {
+            let whole: Vec<(&str, &[u8])> = files
+                .iter()
+                .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+                .collect();
+            self.session.home.project.write_all(&whole)?;
+            Ok(files.into_iter().map(|(name, _)| name).collect::<Vec<_>>())
+        });
+        match stored {
+            Ok(names) => report.text.push(format!(
+                "\nStored {}. Everything else in this route is right, so it passes now.",
+                names.join(", ")
+            )),
+            Err(problem) => report.stop(Exit::Broke, problem),
         }
     }
 }

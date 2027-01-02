@@ -27,6 +27,8 @@ const ALWAYS: [(&str, Place); 3] = [
 #[derive(Debug, Default)]
 pub struct Names {
     known: BTreeMap<String, Place>,
+    /// Places of the game whose names mean something else in a route.
+    hidden: BTreeMap<String, u16>,
     /// The label file, when one was read.
     pub file: Option<String>,
 }
@@ -55,13 +57,22 @@ impl Names {
             names.add(value.name.clone(), value.address, value.bytes);
         }
         for (name, place) in ALWAYS {
-            names.known.insert(name.into(), place);
+            let own = names.known.insert(name.into(), place);
+            if let Some(Place::Memory { address, .. }) = own {
+                names.hidden.insert(name.into(), address);
+            }
         }
         Ok(names)
     }
 
     fn add(&mut self, name: String, address: u16, bytes: u8) {
         self.known.insert(name, Place::Memory { address, bytes });
+    }
+
+    /// The place in the game that is also called `name`, when a route that says
+    /// `name` means something else.
+    pub fn hidden(&self, name: &str) -> Option<u16> {
+        self.hidden.get(name).copied()
     }
 
     /// What `name` means, or how to give it a meaning.

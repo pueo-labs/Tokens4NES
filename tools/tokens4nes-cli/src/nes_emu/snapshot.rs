@@ -121,6 +121,8 @@ impl NesState {
             // Diagnostic only: the RAM bytes of the instruction in flight at the last frame end.
             instr_writes: _,
             // A remark about the whole run, never read by the machine.
+            ppu_start: _,
+            ppu_fine_x: _,
             scrolled: _,
             split: _,
             pad_state, pad_shift, pad_strobe, pad_polls,
