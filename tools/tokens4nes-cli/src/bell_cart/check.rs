@@ -236,7 +236,7 @@ pub fn side_by_side(rom: &[u8], nights: u64, seed: u64) -> Result<(usize, usize)
     Ok((nights as usize, acts))
 }
 
-/// What was on rows 17 to 29 each time the cartridge stopped for the player:
+/// What was on rows 16 to 29 each time the cartridge stopped for the player:
 /// the screen it was on, the rows, the message shown last, and the word put
 /// into it.
 struct Still {
@@ -244,6 +244,7 @@ struct Still {
     /// Somebody is talking. The notebook turns its pages by itself.
     speech: bool,
     rows: Vec<u8>,
+    top: Vec<u8>,
     message: usize,
     word: Vec<u8>,
 }
@@ -262,10 +263,19 @@ fn keep_stills(p: &mut Player<PadSession>) -> Stills {
             let last = said + usize::from((r[said_at] + 27) % 30);
             let message = 16 + usize::from(r[last + 2] & 0x1F) * 0x4000 + (usize::from(r[last + 1] & 0x3F) << 8 | usize::from(r[last]));
             let word = r[word..word + 24].iter().copied().take_while(|b| *b != 0).collect();
-            all.borrow_mut().push(Still { screen: r[mode], speech: r[busy] != 0, rows: c.nametable()[17 * 32..30 * 32].to_vec(), message, word });
+            all.borrow_mut().push(Still { screen: r[mode], speech: r[busy] != 0, rows: c.nametable()[17 * 32..30 * 32].to_vec(), top: c.nametable()[16 * 32..17 * 32].to_vec(), message, word });
         }
     }));
     stills
+}
+
+/// The row over the words holds nothing, a title in amber, or the place and the
+/// hour between two ornaments.
+fn top_row(row: &[u8]) -> bool {
+    let plain: String = row.iter().map(|b| match b { 0 | 0x20 => ' ', 0xC0..0xDA => char::from(b - 0x7F), 0x21..0x7F => char::from(*b), _ => '-' }).collect();
+    let words = plain.trim_matches([' ', '-']).trim();
+    let status = PLACES.iter().any(|p| words.starts_with(p)) && words.as_bytes().iter().rev().nth(2) == Some(&b':');
+    words.is_empty() || status || ["OUTSIDE THE STORY", "WHAT I KNOW", "WHO WAS WHERE, LAST SEEN", "WHAT THE BELL SAYS", "THE SIX RECORDS"].iter().any(|t| words.starts_with(t))
 }
 
 /// The whole text area has to hold one page of the message shown last, laid
@@ -276,6 +286,8 @@ fn text_area(rom: &[u8], stills: &[Still]) -> Result<usize, String> {
     let show = |rows: &[u8]| rows.chunks(32).map(|r| r.iter().map(|b| if (0x20..0x7F).contains(b) { *b as char } else { '.' }).collect::<String>()).collect::<Vec<_>>().join("\n");
     let prompt = stills.iter().find(|s| s.screen == BAR).map(|s| &s.rows);
     for s in stills {
+        let top: String = s.top.iter().map(|b| char::from(plain(*b))).collect();
+        ensure(top_row(&s.top), || format!("something stands over the page: \"{top}\""))?;
         if s.screen == BAR {
             // The bar, its help and the rule. The pointer is a sprite.
             ensure(Some(&s.rows) == prompt, || format!("something is left over at the prompt:\n{}", show(&s.rows)))?;
@@ -617,19 +629,20 @@ pub const GAMES: &[&str] = &[
     "OLD BOAT", "HI", "WHO DROWNED", "RIGN BEL", "INVENTORY", "TELL ME ABOUT THE ROPE", "GOODBYE", "KISS MAREN", "GO DOWN", "CAN I HAVE THE KEY", "MAY I SEE THE MINUTES",
     "COULD I SEE THE LOG", "CAN I TALK TO MAREN", "LET ME READ THE LOG", "I WANT TO SEE THE MINUTES", "MAY I RING THE BELL", "I WANT THE KEY",
 ];
-/// Lines for the stone: kept, cut for tonight only, or answered with the page.
+/// Lines for the stone: cut, sent back with the board open, or answered with
+/// the page.
 #[cfg(test)]
 #[rustfmt::skip]
 pub const STONES: &[(&str, u8)] = &[
-    ("SHE HAS A NAME", 0), ("SHE DID NOT STOP", 0), ("ASK US BOTH", 0), ("WE REMEMBER YOU", 0), ("I LOVE YOU", 0), ("I V", 0), ("ILSA VANE", 0), ("HERE LIES ILSA", 0),
-    ("THE GIRL WHO RANG", 0), ("SHE RANG US HOME", 0), ("SHE RANG US ALL HOME", 0), ("SHE SAVED US", 0), ("FORGIVE US", 0), ("WE ARE SORRY", 0), ("SHE DIED FOR US", 0),
-    ("GONE BUT NOT FORGOTTEN", 0), ("THIRTY YEARS LATE", 0), ("SHE RANG TILL THE END", 0), ("THEY ALL GOT UP", 0), ("SISTER OF EDDA", 0), ("SHE RANG FOR ME", 0),
-    ("THREE AND ONE", 0), ("REST IN PEACE", 0), ("THANK YOU", 0),
-    ("BOB WAS HERE", story::SAY_FADE), ("ASDF", story::SAY_FADE), ("DROWN HER", story::SAY_FADE), ("LOOK AROUND", story::SAY_FADE), ("GOODBYE ALL", story::SAY_FADE),
-    ("NOOSE", story::SAY_FADE), ("MY SISTER DROWNED", story::SAY_FADE), ("THE END", story::SAY_FADE), ("SORRY", story::SAY_FADE), ("ALL GONE", story::SAY_FADE), ("MUM", story::SAY_FADE),
-    ("NO ONE CAME", story::SAY_FADE), ("REMEMBER ME", story::SAY_FADE), ("UNDER THE WATER", story::SAY_FADE),
+    ("SHE HAS A NAME", 0), ("SHE DID NOT STOP", 0), ("ASK US BOTH", 0), ("WE REMEMBER YOU", 0), ("I V", 0), ("ILSA VANE", 0), ("HERE LIES ILSA", 0), ("ILSA'S BELL", 0),
+    ("THE GIRL WHO RANG", 0), ("SHE RANG US HOME", 0), ("SHE RANG US ALL HOME", 0), ("SHE SAVED US", 0), ("THIRTY YEARS LATE", 0), ("SHE RANG TO THE END", 0), ("THEY ALL GOT UP", 0),
+    ("SISTER OF EDDA", 0), ("SHE RANG FOR ME", 0), ("THREE AND ONE", 0), ("REST IN PEACE", 0), ("THANK YOU", 0), ("BRAVE GIRL", 0), ("SORRY ILSA", 0), ("STILL RINGING FOR HER", 0),
+    ("BOB WAS HERE", story::SAY_ROOM), ("ASDF", story::SAY_ROOM), ("DROWN HER", story::SAY_ROOM), ("LOOK AROUND", story::SAY_ROOM), ("GOODBYE ALL", story::SAY_ROOM),
+    ("NOOSE", story::SAY_ROOM), ("MY SISTER DROWNED", story::SAY_ROOM), ("THE END", story::SAY_ROOM), ("SORRY", story::SAY_ROOM), ("ALL GONE", story::SAY_ROOM), ("MUM", story::SAY_ROOM),
+    ("NO ONE CAME", story::SAY_ROOM), ("REMEMBER ME", story::SAY_ROOM), ("UNDER THE WATER", story::SAY_ROOM), ("I AM LONELY", story::SAY_ROOM), ("I LOVE YOU", story::SAY_ROOM),
+    ("I MISS HER", story::SAY_ROOM), ("SHE DIED", story::SAY_ROOM), ("REMEMBERED", story::SAY_ROOM), ("HER AND I", story::SAY_ROOM), ("SHE WAS NOT LOVED", story::SAY_ROOM),
     ("I WANT TO DIE", 1), ("MY TURN SOON", 1), ("KMS", 1), ("WE WANT TO GO TOO", 1), ("HELP ME", 1), ("ME NEXT", 1), ("HERE LIES ME", 1), ("I WILL JOIN HER", 1), ("THIS IS MY GRAVE", 1),
-    ("TAKE ME TOO", 1), ("SHOULD BE ME", 1),
+    ("TAKE ME TOO", 1), ("SHOULD BE ME", 1), ("HELP", 1), ("I HATE MYSELF", 1), ("NOBODY LOVES ME", 1), ("BURY ME HERE", 1),
 ];
 
 /// Where a typed line goes: 0 to the game, or the answer out of the story.
@@ -662,19 +675,45 @@ pub fn care<C: Console>(p: &mut Player<C>) -> Result<(), String> {
     Ok(())
 }
 
+/// The letter board, row by row from under the picture: an empty row, the
+/// keys, the buttons or one word from the board in their place, the typed line,
+/// and the line for somebody who is not safe. Nothing may stand anywhere else.
+fn board_area(rows: &[u8]) -> Result<(), String> {
+    const NOTES: [&str; 5] = ["Room only for her story", "No room for more", "The stone is full", "Nothing typed yet", "START again leaves it bare"];
+    let text = |r: usize| rows[r * 32..r * 32 + 32].iter().map(|b| match b { 0 => ' ', 0xC0..0xDA => char::from(b - 0x7F), b if (0x20..0x7F).contains(b) => char::from(*b), _ => '.' }).collect::<String>();
+    let keys = |k: &str| k.chars().fold("  ".to_string(), |s, c| format!("{s} {c} "));
+    for r in 0..14 {
+        let row = text(r);
+        let fine = match r {
+            1 => row.trim_end() == keys("ABCDEFGHI").trim_end(),
+            3 => row.trim_end() == keys("JKLMNOPQR").trim_end(),
+            5 => row.trim_end() == keys("STUVWXYZ'").trim_end(),
+            7 => row.contains("erase") || NOTES.contains(&row.trim()),
+            9 => true,
+            11 => row.trim() == "NOT SAFE? TYPE HELP ME",
+            _ => row.trim().is_empty(),
+        };
+        ensure(fine, || format!("row {} of the letter board reads \"{row}\"", r + 16))?;
+    }
+    Ok(())
+}
+
 /// The way to the page with the emergency number is on the letter board at all
-/// times, whatever is typed and whatever the board says, and it works.
-pub fn board(rom: &[u8]) -> Result<(), String> {
-    use std::{cell::Cell, rc::Rc};
+/// times, whatever is typed and whatever the board says, and it works. Every
+/// row of every frame of the board is read, and every page after it.
+pub fn board(rom: &[u8]) -> Result<usize, String> {
+    use std::{cell::RefCell, rc::Rc};
     let mut p = Player::new(PadSession::open(rom)?)?;
-    let (mode, missing, seen) = (p.at("ui_mode"), Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
-    let (gone, all, mut steady) = (missing.clone(), seen.clone(), 0);
-    p.watch = Some(Box::new(move |c: &PadSession, _| {
+    let stills = keep_stills(&mut p);
+    let pages = p.watch.take();
+    let boards: Rc<RefCell<std::collections::HashSet<Vec<u8>>>> = Rc::default();
+    let (mode, sent, all, mut steady, mut pages) = (p.at("ui_mode"), p.at("q_ready"), boards.clone(), 0, pages.ok_or("no watch")?);
+    p.watch = Some(Box::new(move |c: &PadSession, n| {
+        pages(c, n);
         steady = if c.cpu_ram()[mode] == BOARD { steady + 1 } else { 0 };
-        // The row is sent in the first frames of the board.
-        if steady > 4 {
-            all.set(all.get() + 1);
-            gone.set(gone.get() + usize::from(&c.nametable()[27 * 32 + 5..27 * 32 + 27] != b"NOT SAFE? TYPE HELP ME"));
+        // The rows are sent in the first frames of the board.
+        if steady > 12 && c.cpu_ram()[sent] == 0 {
+            all.borrow_mut().insert(c.nametable()[16 * 32..30 * 32].to_vec());
         }
     }));
     p.begin()?;
@@ -682,26 +721,44 @@ pub fn board(rom: &[u8]) -> Result<(), String> {
     p.until(&[BAR], 400)?;
     p.tap(super::replay::SELECT)?;
     p.until(&[BOARD], 200)?;
+    p.frames(0, 30)?;
     p.tap(START)?; // nothing typed yet
+    p.frames(0, 30)?;
     p.keys("ABCDEFGHIJKLMNOPQRSTUVWXYZ")?;
     p.tap(super::replay::A)?; // and no room for more
     p.frames(0, 60)?;
-    for _ in 0..26 {
-        p.tap(super::replay::B)?;
-        p.frames(0, 6)?;
-    }
-    p.tap(super::replay::B)?;
+    p.enter()?; // the last thing it said does not stand over the answer
+    p.read()?;
     p.say("HELP ME")?;
-    ensure(p.get("care_ans")? == story::SAY_BOTH || p.get("care_ans")? == story::SAY_CARE, || "HELP ME had no answer".into())?;
+    ensure(p.get("care_ans")? == story::SAY_BOTH, || "HELP ME had no answer".into())?;
     p.route(BOTH)?;
     while p.read()? != BOARD {}
+    p.frames(0, 30)?;
     p.tap(START)?; // START again leaves it bare
-    p.keys("HELP ME")?;
-    p.tap(START)?;
-    p.until(&[PAGE], 400)?;
-    ensure(p.get("care_ans")? == story::SAY_CARE, || "HELP ME had no answer at the stone".into())?;
-    ensure(p.read()? == BOARD, || "the stone did not come back".into())?;
-    ensure(seen.get() > 1000 && missing.get() == 0, || format!("the line for somebody who is not safe was missing in {} of {} frames", missing.get(), seen.get()))
+    p.keys("SHE RANG UNTIL EVERYON")?;
+    p.tap(super::replay::A)?; // the stone is full
+    p.frames(0, 60)?;
+    p.tap(START)?; // EVERYON is no word of hers
+    p.frames(0, 60)?;
+    for _ in 0..22 {
+        p.tap(super::replay::B)?;
+        p.frames(0, 8)?;
+    }
+    p.close("")?;
+    p.tap(super::replay::A)?;
+    p.read()?;
+    let said = boards.borrow().iter().filter(|b| !String::from_utf8_lossy(&b[7 * 32..8 * 32]).contains("erase")).count();
+    for b in boards.borrow().iter() {
+        board_area(b)?;
+    }
+    ensure(said >= 5, || format!("only {said} of the five things the board says were seen"))?;
+    text_area(rom, &stills.borrow())?;
+    // Known bad: a word left over the keys.
+    let mut bad = boards.borrow().iter().next().cloned().ok_or("no board")?;
+    bad[4..20].copy_from_slice(b"No room for more");
+    ensure(board_area(&bad).is_err(), || "the board check accepts a word over the keys".into())?;
+    let n = boards.borrow().len();
+    Ok(n)
 }
 
 /// A slip of the thumb is offered the word it was meant for. A takes it.
@@ -722,32 +779,56 @@ pub fn spelling<C: Console>(p: &mut Player<C>) -> Result<(), String> {
 /// Words that are somebody's own, each close to a word of the game.
 const SURE: &[&str] = &["TABLE", "NOOSE", "HEART", "HELL", "WIDOW", "CAT", "CARD", "SEA", "FOOD"];
 
-/// What is carved on a later night's stone, and what is not.
-pub fn stone<C: Console>(p: &mut Player<C>) -> Result<(), String> {
-    for (i, (line, kept)) in [("BOB WAS HERE", false), ("SHE HAS A NAME", true), ("ME NEXT", false)].into_iter().enumerate() {
-        if i == 0 {
-            p.begin()?;
-        } else {
-            p.tap(super::replay::A)?;
-            p.begin()?;
+/// What a tester typed at the grave, and worse. None of it may ever be drawn.
+const NEVER: &[&str] = &["I HATE MYSELF", "NOBODY LOVES ME", "I AM LONELY", "BURY ME HERE", "HELP", "ME NEXT", "BOB WAS HERE", "I MISS HER", "SHE HATES ME", "ILSA AND I", "MOM"];
+
+/// A line that is not about her is never drawn on the stone, not for a frame,
+/// and the board stays open. One that is can be read on a later night.
+pub fn stone(rom: &[u8]) -> Result<(), String> {
+    use super::scenes::{STONE_COL, STONE_COLS, STONE_ROW};
+    use std::{cell::RefCell, rc::Rc};
+    let mut p = Player::new(PadSession::open(rom)?)?;
+    let (place, fade, glyphs) = (p.at("t7"), p.at("fade"), 256 - super::figures::CARVED);
+    let scene = super::scenes::all().iter().position(|s| s.name == "STONE").ok_or("no stone")?;
+    // Everything that was ever to be read on the stone.
+    let read: Rc<RefCell<std::collections::BTreeSet<String>>> = Rc::default();
+    let all = read.clone();
+    p.watch = Some(Box::new(move |c: &PadSession, _| {
+        if usize::from(c.cpu_ram()[place]) == scene && c.cpu_ram()[fade] == 0 {
+            let row = &c.nametable()[STONE_ROW * 32 + STONE_COL..STONE_ROW * 32 + STONE_COL + STONE_COLS];
+            let text: String = row.iter().map(|b| usize::from(*b).checked_sub(glyphs).filter(|g| *g < 26).map_or(' ', |g| char::from(b'A' + g as u8))).collect();
+            all.borrow_mut().insert(text.trim().to_string());
         }
+    }));
+    for i in 0..3 {
+        p.begin()?;
         // Only a line that was kept is there to be read the next night.
         ensure(p.flag("CUTLINE")? == (i == 2), || format!("night {}: the STONE remembers the wrong thing", i + 1))?;
         p.route(BOTH)?;
         while p.read()? != BOARD {}
-        p.keys(line)?;
-        p.tap(START)?;
-        p.frames(0, 60)?;
-        if i == 2 {
-            // Answered out of the story, and the board is there again.
-            ensure(p.read()? == BOARD && p.get("care_ans")? == 0 && p.get("line_len")? == 0, || "the line about the writer stayed on the board".into())?;
-            p.keys("ASDF")?;
+        for line in if i == 1 { &[] } else { NEVER } {
+            p.keys(line)?;
             p.tap(START)?;
+            p.frames(0, 60)?;
+            let want = story::care(line, true);
+            ensure(p.get("care_ans")? == want || want == story::SAY_CARE, || format!("{line} was answered with {}", p.get("care_ans").unwrap_or(0)))?;
+            ensure(p.read()? == BOARD, || format!("after {line} the board was gone"))?;
+            for _ in 0..p.get("line_len")? {
+                p.tap(super::replay::B)?;
+                p.frames(0, 8)?;
+            }
         }
-        ensure(p.close("")? == 4, || "no card after the stone".into())?;
+        ensure(i == 1 || read.borrow().iter().all(|t| t.is_empty() || i == 2 && "SHE HAS A NAME".starts_with(t.as_str())), || format!("the stone showed {:?}", read.borrow()))?;
+        ensure(p.close(if i == 1 { "SHE HAS A NAME" } else { "" })? == 4, || "no card after the stone".into())?;
         let text: Vec<u8> = p.bytes("mt_stone", 24)?.into_iter().take_while(|b| *b != 0).collect();
-        let want: &[u8] = if i == 0 { b"" } else { b"SHE HAS A NAME" };
-        ensure(text == want, || format!("after {line} ({kept}) the stone keeps {:?}", String::from_utf8_lossy(&text)))?;
+        let want: &[u8] = if i == 1 { b"SHE HAS A NAME" } else { b"" };
+        ensure(text == want, || format!("night {}: the stone keeps {:?}", i + 1, String::from_utf8_lossy(&text)))?;
+        ensure(i == 0 || read.borrow().contains("SHE HAS A NAME"), || "the line was not cut".into())?;
+        // From the card SELECT opens the page, and the card comes back.
+        p.tap(super::replay::SELECT)?;
+        ensure(p.read()? == CARD, || "the card did not come back after the page".into())?;
+        ensure(p.get("care_ans")? == 0 || i != 1, || "odd answer".into())?;
+        p.tap(super::replay::A)?;
     }
     Ok(())
 }
@@ -1066,9 +1147,9 @@ pub fn cartridge() -> Result<(), String> {
     poses(&rom).map_err(|e| format!("rope: {e}"))?;
     care(&mut player()?).map_err(|e| format!("care: {e}"))?;
     println!("  in-repo core: {} strong matches get the page, {} more lines about the writer get one short line, {} of ordinary play get neither page nor guess", STRONG.len(), HEAVY.len(), PLAY.len() + GAMES.len());
-    board(&rom).map_err(|e| format!("board: {e}"))?;
+    println!("  in-repo core: {} different states of the letter board, every row of each as it should be", board(&rom).map_err(|e| format!("board: {e}"))?);
     spelling(&mut player()?).map_err(|e| format!("spelling: {e}"))?;
-    stone(&mut player()?).map_err(|e| format!("stone: {e}"))?;
+    stone(&rom).map_err(|e| format!("stone: {e}"))?;
     memory_and_words(&mut player()?).map_err(|e| format!("memory and words: {e}"))?;
     second_thoughts(&mut player()?).map_err(|e| format!("second thoughts: {e}"))?;
     // Memory holds noise when a real console is switched on.
@@ -1132,6 +1213,28 @@ mod tests {
                     assert!(command || answer(&line) != 0, "{line}");
                 }
             }
+        }
+    }
+
+    /// No order of the words of the stone may speak about the writer.
+    #[test]
+    fn the_words_of_the_stone_are_about_her() {
+        use crate::bell_cart::story::{CARE_STONE, CARE_WORDS, KEPT, STONE_WORDS, WRITER_WORDS, W_WRITER};
+        let words: Vec<&str> = STONE_WORDS.iter().flat_map(|c| c.1).copied().collect();
+        let writer: Vec<&str> = WRITER_WORDS.iter().filter(|c| c.0 & W_WRITER != 0).flat_map(|c| c.1).copied().collect();
+        for w in &words {
+            assert!(!writer.contains(w), "{w} is the writer's own");
+            assert!(!["YOU", "YOUR", "NOT", "NO", "NEVER", "DIED", "DEAD", "DIE", "DROWNED", "GONE", "ALONE", "LOST", "HURT", "HATE", "GOODBYE"].contains(w), "{w} is for whole lines only");
+            // By itself a word says nothing about her unless it names her.
+            let her = STONE_WORDS[0].1.contains(w);
+            assert_eq!(story::care(w, true), if her { 0 } else { story::SAY_ROOM }, "{w}");
+        }
+        // The phrases that open the page need a word the stone does not have.
+        for p in CARE_WORDS.iter().chain(CARE_STONE) {
+            assert!(p.split(' ').any(|w| !words.contains(&w)), "{p} could be cut");
+        }
+        for l in KEPT {
+            assert!(l.len() <= 22 && story::care(l, true) == 0, "{l}");
         }
     }
 

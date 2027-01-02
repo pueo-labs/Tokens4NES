@@ -161,7 +161,7 @@ rg_left    = $B9    ; ticks left before the town takes the peal as rung
 bell_now   = $BA    ; pose the next NMI draws whole: 1 upright, 2 away, 3 back
 rg_twice   = $BB    ; 1 when the flood was cried before
 care_ans   = $BC    ; what the last typed line was answered with, 0 for nothing
-kb_said    = $BD    ; redraws until the help line is put back over a message
+kb_said    = $BD    ; 1 when the board has just said something where its buttons are
 
 kb_warn    = $B8    ; 1 after START on an empty stone
 
@@ -175,6 +175,7 @@ mean_id    = $C8    ; the word that may have been meant, 0 for none
 mean_at    = $C9
 mean_n     = $CA
 
+cut_n      = $CD    ; letters of the line that are on the stone so far
 rg_edda    = $CB    ; where Edda was when the rope was pulled
 rg_tick    = $CC    ; frames until the next light goes out
 

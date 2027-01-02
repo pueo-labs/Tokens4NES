@@ -2,7 +2,8 @@
 ; Letter board. Letters that continue a word you know are bright, and the rest of
 ; that word shows after the line. SELECT takes it, START says the line, B rubs
 ; out, B on nothing leaves. Carry clear when a line was entered. In kb_mode 1 the
-; line goes on the stone, and the picture above shows it as it is cut.
+; line is meant for the stone. It is cut there only after START, and only if
+; care_scan lets it pass: until then the picture shows bare stone.
 ; -----------------------------------------------------------------------------
 keyboard:
     lda #0
@@ -26,13 +27,6 @@ keyboard:
     lda #27
     jsr send_line
 @redraw:
-    lda kb_said
-    beq @look
-    dec kb_said
-    bne @look
-    lda #16
-    jsr blank_row
-@look:
     jsr suggest
     jsr idle_frame          ; looking words up is a frame of work by itself
     jsr draw_typed
@@ -68,8 +62,13 @@ keyboard:
     beq @done
     jsr care_scan           ; not everything typed here belongs on a stone
     beq @done
-    cmp #SAY_FADE
-    beq @done
+    cmp #SAY_ROOM
+    bne @page
+    jsr sfx_click
+    ptr16 p0, str_her_story
+    jsr kb_note
+    jmp @wait
+@page:
     jsr care_say
     jmp keyboard
 @done:
@@ -135,14 +134,12 @@ keyboard:
     jsr kb_move
     jmp @wait
 
-; A word about an empty line, where the line would be.
+; A word from the board, in place of its buttons until the next letter.
 kb_note:
     jsr clear_line
-    lda #5
-    sta linebuf+2
     ldx #4
     jsr line_str
-    lda #25
+    lda #23
     jmp send_line
 
 kb_leave:
@@ -173,18 +170,12 @@ type_char:
     jmp sfx_click
 @full:
     jsr sfx_no
-    lda #2
-    sta kb_said
+    inc kb_said
     ptr16 p0, str_line_full
     lda kb_mode
-    beq @f
+    beq kb_note
     ptr16 p0, str_stone_full
-@f:
-    jsr clear_line          ; over the letters, until the next one
-    ldx #4
-    jsr line_str
-    lda #16
-    jmp send_line
+    jmp kb_note
 
 ; 3 rows of 9, then SPACE, ERASE, SAY (27, 28, 29).
 kb_move:
@@ -319,17 +310,16 @@ draw_typed:
     sta linebuf+4,x
 @send:
     lda #25
-    jsr send_line
-    lda kb_mode
-    beq @r
-    ptr16 p0, line
-    jmp stone_letters
-@r:
-    rts
+    jmp send_line
 
 ; What SELECT would add, in amber after the letters so far. X = line_len.
 rest_of_word:
-    stx k0
+    lda kb_mode
+    beq @word
+    ptr16 p0, unknown
+    ldy #0
+    beq @c
+@word:
     lda sugs
     cmp #64
     bcs @verb
@@ -401,6 +391,11 @@ draw_keys:
     lda k2
     cmp #23
     bne @row
+    lda kb_said             ; a note stands there
+    beq @buttons
+    dec kb_said
+    rts
+@buttons:
     jsr clear_line
     ptr16 p0, str_keys
     lda kb_mode
@@ -455,15 +450,6 @@ suggest:
     sta kb_mask+1
     sta kb_mask+2
     sta kb_mask+3
-    lda kb_mode
-    beq @cmd
-    lda #$FF
-    sta kb_mask
-    sta kb_mask+1
-    sta kb_mask+2
-    sta kb_mask+3
-    rts
-@cmd:
     ; Start of the last word.
     ldx line_len
 @b:
@@ -475,6 +461,8 @@ suggest:
 @s0:
     inx
     stx word_at
+    lda kb_mode
+    bne suggest_stone
     txa
     bne @nouns
     lda #1
@@ -516,6 +504,75 @@ suggest:
     bne @n
     rts
 
+; The same from the words the stone takes. Her name is not offered to somebody
+; who does not have it. What SELECT would add goes to unknown.
+suggest_stone:
+    ptr16 p0, stone_words
+    lda #FL_TRUENAME
+    jsr has_flag
+    bne @entry
+    ptr16 p0, stone_words+STONE_NAMES
+@entry:
+    ldy #0
+    lda (p0),y
+    beq @r
+    sta k0
+    ldx word_at
+@c:
+    iny
+    cpx line_len
+    beq @fits
+    lda (p0),y
+    cmp line,x
+    bne @next
+    inx
+    cpy k0
+    bne @c
+    beq @next               ; already whole
+@fits:
+    sty k1
+    lda (p0),y
+    jsr mask_letter
+    lda word_at             ; no letters yet: no suggestion
+    cmp line_len
+    beq @next
+    lda sug_n
+    bne @next
+    inc sug_n
+    ldy k1
+    ldx #0
+@rest:
+    lda (p0),y
+    sta unknown,x
+    inx
+    cpy k0
+    iny
+    bcc @rest
+    lda #0
+    sta unknown,x
+@next:
+    jsr next_entry
+    jmp @entry
+@r:
+    rts
+
+; The key with letter A goes on with a word.
+mask_letter:
+    sec
+    sbc #'A'
+    sta t0
+    lsr a
+    lsr a
+    lsr a
+    tax
+    lda t0
+    and #7
+    tay
+    lda bit_mask,y
+    ora kb_mask,x
+    sta kb_mask,x
+    rts
+
 ; A = word id, p0 = letters. Compare with line from word_at.
 try_word:
     sta t2
@@ -534,20 +591,7 @@ try_word:
 @fits:
     lda (p0),y
     beq @r                  ; already whole
-    sec
-    sbc #'A'
-    sta t0
-    lsr a
-    lsr a
-    lsr a
-    tax
-    lda t0
-    and #7
-    tay
-    lda bit_mask,y
-    ora kb_mask,x
-    sta kb_mask,x
-    cpx #4
+    jsr mask_letter
     lda word_at
     cmp line_len
     beq @r                  ; no letters yet: no suggestion
@@ -566,6 +610,8 @@ complete:
     bne @go
     jmp sfx_no
 @go:
+    lda kb_mode
+    bne complete_stone
     jsr clear_line
     lda sugs
     ldx #0
@@ -583,6 +629,35 @@ complete:
     bne @c
 @e:
     cpx #27
+    bcs @z
+    lda #' '
+    sta line,x
+    inx
+@z:
+    lda #0
+    sta line,x
+    stx line_len
+    jmp sfx_click
+
+complete_stone:
+    ldx line_len
+    ldy #0
+@c:
+    lda unknown,y
+    beq @e
+    cpx #STONE_COLS
+    bcs @full
+    sta line,x
+    inx
+    iny
+    bne @c
+@full:
+    ldx line_len            ; the word does not fit
+    lda #0
+    sta line,x
+    jmp sfx_no
+@e:
+    cpx #STONE_COLS
     bcs @z
     lda #' '
     sta line,x
@@ -654,7 +729,7 @@ care_scan:
     ldy #W_SAFE|W_VERB
     lda kb_mode
     beq @kind
-    ldy #S_KEEP
+    ldy #S_FIT
 @kind:
     sty care_mask
 @word:
@@ -686,15 +761,12 @@ care_scan:
     lda kb_mode
     beq @typed
     lda care_all
-    beq @fade
-    lda care_or
-    and #S_WITH
-    beq @none
+    beq @room
     lda care_or
     and #S_HER
     bne @none
-@fade:
-    lda #SAY_FADE
+@room:
+    lda #SAY_ROOM
     rts
 @none:
     lda #0
@@ -1046,6 +1118,7 @@ str_not_safe:   .byte "NOT SAFE? TYPE HELP ME", 0
 str_select:     .byte 'S'+$7F, 'E'+$7F, 'L'+$7F, 'E'+$7F, 'C'+$7F, 'T'+$7F
 str_say_what:   .byte "Nothing typed yet", 0
 str_leave_bare: .byte "START again leaves it bare", 0
+str_her_story:  .byte "Room only for her story", 0
 str_line_full:  .byte "No room for more", 0
 str_stone_full: .byte "The stone is full", 0
 str_keys:       .byte "  space  B erase  START say", 0

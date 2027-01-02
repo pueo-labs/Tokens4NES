@@ -721,7 +721,6 @@ const BY_HAND: &[&str] = &[
     "THANKS",
     "LOVE",
     "JOKE",
-    "RAIN",
     "CUT",
     "QUIET",
     "RING_NONE",

@@ -570,6 +570,8 @@ stone_look:
     lda txt_bank
     pha
     jsr stone_scene
+    lda #STONE_COLS
+    sta cut_n
     ptr16 p0, mt_stone
     jsr stone_letters
     jsr fade_in
@@ -583,7 +585,8 @@ stone_look:
     jsr fade_out
     jmp f_arrive
 
-; The string at p0, cut into the stone and centered. Spaces are bare stone.
+; The string at p0, cut into the stone as far as cut_n, and centered. Spaces are
+; bare stone.
 stone_letters:
     ldy #0
 @n:
@@ -617,6 +620,8 @@ stone_letters:
     bne @put
 @letter:
     cpy k0
+    bcs @bare
+    cpy cut_n
     bcs @bare
     lda (p0),y
     iny
@@ -675,8 +680,8 @@ finish:
     lda ending
     cmp #4
     bcc @card
-    ; The player's own line goes on the stone. It stays there if every word of
-    ; it is one the game knows. Any other is there tonight and never again.
+    ; The player's own line goes on the stone. The board gives back only a line
+    ; about her, or none.
     jsr stone_scene
     jsr fade_in
     ldx #LN_FILLED
@@ -686,14 +691,21 @@ finish:
     jsr keyboard
     lda #0
     sta kb_mode
-    lda care_ans
-    beq @keep
-    ldx #LN_RAIN
-    jsr f_say_line
-    jmp @card
-@keep:
+    jsr clear_text
     lda line_len
     beq @bare
+    lda #0                  ; letter by letter, as she did it
+    sta cut_n
+@cut:
+    inc cut_n
+    ptr16 p0, line
+    jsr stone_letters
+    jsr sfx_click
+    lda #6
+    jsr wait_frames
+    lda cut_n
+    cmp line_len
+    bcc @cut
     ldx #LN_CUT
     jsr f_say_line
 @bare:
@@ -712,6 +724,7 @@ finish:
     sta st_live
     sta st_close
     jsr f_save
+@one:
     jsr clear_text
     jsr clear_line
     ptr16 p0, str_record
@@ -735,18 +748,12 @@ finish:
     lda #20
     jsr send_line
     ptr16 p0, str_help_more
-    jsr help_line
     lda #6
-    sta ui_mode
-    lda #0
-    sta pad_edge
-@w:
-    jsr idle_frame
-    jsr take_pad
-    and #BTN_A|BTN_START
-    beq @w
+    jsr card_wait
+    bcs @one
     jsr passed_by
     ; All six, by name or by the shape of the name.
+@all:
     jsr clear_text
     jsr clear_line
     ptr16 p0, str_six
@@ -765,8 +772,47 @@ finish:
     cmp #6
     bne @six
     ptr16 p0, str_help_card
+    lda #4
+    jsr card_wait
+    bcs @all
+    rts
+
+; The foot of a card, p0 its button, A the ui_mode. No letter board can be
+; reached from here, so SELECT opens the page with the emergency number. Carry
+; set after that page: draw the card again.
+card_wait:
+    sta ext
     jsr help_line
-    jmp f_page_wait
+    jsr clear_line
+    ptr16 p0, str_not_safe2
+    ldx #2
+    jsr line_str
+    lda #25
+    jsr send_line
+    lda ext
+    sta ui_mode
+    lda #0
+    sta pad_edge
+@w:
+    jsr idle_frame
+    jsr take_pad
+    sta pressed
+    and #BTN_SELECT
+    bne @page
+    lda pressed
+    and #BTN_A|BTN_B|BTN_START
+    beq @w
+    lda #0
+    sta ui_mode
+    clc
+    rts
+@page:
+    lda #SAY_CARE
+    jsr care_say
+    lda #16                 ; its title
+    jsr blank_row
+    sec
+    rts
 
 ; One thing this night had and the player did not find. Each night starts at
 ; another row of the table.
@@ -900,6 +946,7 @@ ring_her_back:
     jmp f_say_line
 
 str_help_notes: .byte "A more   B close", 0
+str_not_safe2:  .byte "NOT SAFE? PRESS SELECT", 0
 str_help_card:  .byte "A back to the shore", 0
 str_help_more:  .byte "A go on", 0
 str_know:       .byte "WHAT I KNOW", 0

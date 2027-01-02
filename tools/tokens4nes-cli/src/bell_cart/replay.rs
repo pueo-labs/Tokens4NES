@@ -192,7 +192,7 @@ impl<C: Console> Player<C> {
         self.read()
     }
     /// START on the board, and wait while the line is looked through.
-    fn enter(&mut self) -> Result<(), String> {
+    pub fn enter(&mut self) -> Result<(), String> {
         self.tap(START)?;
         for _ in 0..60 {
             if self.get("ui_mode")? != BOARD {

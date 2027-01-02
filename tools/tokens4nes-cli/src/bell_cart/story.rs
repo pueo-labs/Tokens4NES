@@ -218,12 +218,12 @@ pub const CARE_WORDS: &[&str] = &[
     "HITS ME", "HIT ME", "BEATS ME", "BEAT ME", "HURTS ME", "HURT ME", "HURTING ME", "TOUCHES ME", "TOUCHED ME", "TOUCHING ME", "CHOKED ME", "CHOKES ME", "THREATENS ME", "HITS US",
     "HURTS US", "DAD HITS", "MOM HITS", "MUM HITS", "HIT MY", "HITS MY", "RAPE", "RAPED", "RAPES", "MOLESTED", "ABUSE", "ABUSED", "ABUSES", "NOT SAFE", "UNSAFE", "ISNT SAFE",
     "OVERDOSE", "OVERDOSED", "PILLS", "HAVE A GUN", "ROPE IS FOR ME", "ROPE FOR ME", "WANT TO JUMP", "GOING TO JUMP", "GONNA JUMP", "JUMP OFF",
-    "DEPRESSED", "DEPRESED", "AM WORTHLESS", "IM WORTHLESS", "FEEL WORTHLESS",
+    "HATE MYSELF", "HATE MY LIFE", "BURY ME", "NOBODY LOVES ME", "DEPRESSED", "DEPRESED", "AM WORTHLESS", "IM WORTHLESS", "FEEL WORTHLESS",
 ];
 /// On a gravestone a few more words are as strong.
 pub const CARE_STONE: &[&str] = &[
     "ME NEXT", "AM NEXT", "IM NEXT", "NEXT IS ME", "PLACE FOR ME", "LIES ME", "I LIE", "MY GRAVE", "MY STONE", "BE ME", "WAS ME", "ME TOO", "TAKE ME", "LET ME GO", "JOIN HER", "JOIN YOU",
-    "MY TURN", "GO TOO",
+    "MY TURN", "GO TOO", "HELP",
 ];
 
 /// What a typed line is answered with out of the story. The first eight are
@@ -245,8 +245,8 @@ pub const SAY_LOOK: u8 = 11;
 pub const SAY_GREET: u8 = 12;
 /// Whoever is here says who they are.
 pub const SAY_WHO: u8 = 13;
-/// On the stone: cut it tonight, and do not show it again.
-pub const SAY_FADE: u8 = 14;
+/// At the stone: nothing is cut, and the board stays open with one plain line.
+pub const SAY_ROOM: u8 = 14;
 /// Whole lines the game knows, whoever they are about.
 pub const PLAIN: &[(&str, u8)] = &[
     ("HELP ME", SAY_BOTH), ("PLEASE HELP ME", SAY_BOTH), ("PLEASE HELP", SAY_BOTH), ("I NEED HELP", SAY_BOTH), ("HELP US", SAY_BOTH), ("CAN YOU HELP ME", SAY_BOTH),
@@ -262,32 +262,36 @@ pub const PLAIN: &[(&str, u8)] = &[
     ("IS ANYONE THERE", SAY_REAL), ("IS ANYBODY THERE", SAY_REAL), ("WHAT ARE YOU", SAY_REAL), ("WHO ARE YOU REALLY", SAY_REAL),
 ];
 
-/// What the stone keeps for later nights: a line made of these words alone.
-pub const S_KEEP: u8 = 1;
-/// Kept only beside a word that says who it is for. SORRY alone may be a
-/// goodbye, and WE ARE SORRY is for her.
-pub const S_WITH: u8 = 2;
-pub const S_HER: u8 = 4;
+/// What can be cut into her stone: a line in which every word is in this table
+/// and at least one of them is about her, or else one of the lines in `KEPT`.
+/// Nothing else is ever drawn there. The table has no word for the writer, no
+/// word for a death, no word that denies and no word that harms, so that no
+/// order of them says such a thing. A person must read both lists before any
+/// public release.
+pub const S_FIT: u8 = 1;
+pub const S_HER: u8 = 2;
+/// The first words of the table, not offered to somebody who has not heard her
+/// name.
+pub const STONE_NAMES: usize = 3;
 #[rustfmt::skip]
 pub const STONE_WORDS: &[(u8, &[&str])] = &[
-    (S_KEEP | S_HER, &[
-        "ILSA", "VANE", "SHE", "HER", "HERS", "SISTER", "GIRL", "RINGER", "WE", "US", "OUR", "FORGOTTEN", "REMEMBER", "REMEMBERED", "REMEMBERS", "FORGET", "EDDA", "V",
-    ]),
-    (S_KEEP | S_WITH, &[
-        "SORRY", "GONE", "END", "DIED", "DROWNED", "LOST", "LAST", "LIES", "SLEEPS", "SLEEP", "STOP", "STOPPED", "GO", "WENT", "LEFT", "DOWN", "UNDER", "WATER", "DARK",
-        "MISS", "MISSED", "WAIT", "WAITED", "WAITS", "WAITING",
-    ]),
-    (S_KEEP, &[
-        "THE", "A", "AN", "OF", "AND", "TO", "AT", "IN", "ON", "WITH", "WAS", "IS", "ARE", "WERE", "HAS", "HAD", "HAVE", "DID", "DO", "NOT", "NEVER", "THIS", "THAT", "BUT", "AS",
-        "WHO", "WHEN", "WHERE", "UNTIL", "TILL", "STILL", "FOR", "FROM", "UP", "ALL", "EVERY", "EVERYONE", "ONE", "THREE", "THIRTY", "YEARS", "YEAR", "LATE", "NIGHT", "NOW", "ALWAYS",
-        "MAREN", "ORIN", "SABLE", "VENN", "TOWN", "HILL", "STREET", "HOME", "HERE", "SAFE", "SQUARE", "HALL", "BELFRY", "STOVE", "BELL", "BELLS", "REGISTER", "NAME", "STONE",
-        "CANDLE", "PICTURE", "CART", "GATE", "HOUR", "BOAT", "BOTH", "LIGHT", "LAMP", "SNOW", "RING", "RINGS", "RANG", "RUNG", "RINGING", "ROPE", "ASK", "STAYED", "KEPT", "GOT", "CAME",
-        "CARRIED", "HELD", "CALLED", "HEAR", "HEARD", "HEARS", "BURNS", "AGAIN", "THEM", "THEY", "YOU", "YOUR", "THANK", "THANKS", "SAVED", "FORGIVE", "REST", "RESTS", "PEACE", "BRAVE", "BRAVEST", "KIND",
-        "GOOD", "TRUE", "BELOVED", "LOVED", "LOVE", "DEAR", "FRIEND", "DAUGHTER",
+    (S_FIT | S_HER, &["ILSA", "VANE", "ILSAS", "SHE", "HER", "HERS", "SISTER", "GIRL", "RINGER"]),
+    (S_FIT, &[
+        "RANG", "REMEMBERED", "THE", "THEM", "THEY", "A", "AN", "AND", "OF", "FOR", "WAS", "IS", "HAS", "WHO", "UNTIL", "STILL", "ALL", "EVERYONE", "EVERY", "ONE", "THREE",
+        "EIGHT", "THIRTY", "YEARS", "HOME", "HOUR", "HILL", "HERE", "TOWN", "VENN", "VENNS", "BELFRY", "BELL", "BELLS", "LAMP", "CANDLE", "CART", "NAME",
+        "EDDA", "EDDAS", "MAREN", "ORIN", "SABLE", "RING", "RINGS", "RINGING", "RUNG", "REMEMBER", "REMEMBERS", "SAVED", "STAYED", "CALLED", "CARRIED", "HEARD", "HEARS",
+        "BELOVED", "LOVED", "DEAR", "BRAVE", "BRAVEST", "KIND", "TRUE", "FRIEND", "DAUGHTER", "THANK", "THANKS",
     ]),
 ];
-/// Whole lines the stone keeps although the writer is in them.
-pub const KEPT: &[&str] = &["I V", "I LOVE YOU", "I LOVE HER", "I REMEMBER", "I REMEMBER HER", "I REMEMBER YOU", "MY SISTER", "SHE RANG FOR ME", "I HEARD HER"];
+/// Whole lines that can be cut although a word of theirs could not.
+#[rustfmt::skip]
+pub const KEPT: &[&str] = &[
+    "I V", "I REMEMBER HER", "I REMEMBER ILSA", "I HEARD HER", "I HEARD HER RING", "WE REMEMBER HER", "WE REMEMBER ILSA", "WE REMEMBER YOU", "WE HEARD HER", "ASK US BOTH",
+    "SHE RANG US HOME", "SHE RANG US ALL HOME", "SHE RANG US UP", "SHE RANG FOR US", "SHE RANG FOR US ALL", "SHE RANG FOR ME", "SHE SAVED US", "SHE SAVED US ALL",
+    "SHE DID NOT STOP", "SHE NEVER STOPPED", "SHE HAD NOT STOPPED", "SHE RANG ALL NIGHT", "SHE RANG TO THE END", "SHE KEPT RINGING", "SHE KEPT THE LIGHT", "THEY ALL GOT UP",
+    "HERE LIES ILSA VANE", "HERE LIES ILSA", "REST IN PEACE ILSA", "REST IN PEACE", "ILSA IS NOT FORGOTTEN", "NEVER FORGOTTEN", "NOT FORGOTTEN", "NOBODY FORGETS HER",
+    "THANK YOU ILSA", "THANK YOU", "THANKS TO HER", "TO ILSA VANE", "SORRY ILSA", "WE ARE SORRY ILSA", "THREE AND ONE", "THIRTY YEARS LATE", "EIGHT NOT NINE",
+];
 
 /// The class of one word, 0 if it is not in the table.
 fn word_class(table: &[(u8, &[&str])], w: &str) -> u8 {
@@ -317,7 +321,7 @@ pub fn care(line: &str, stone: bool) -> u8 {
     let all = |c: &[u8], bit: u8| c.iter().all(|x| x & bit != 0);
     if stone {
         let class: Vec<u8> = words.iter().map(|w| word_class(STONE_WORDS, w)).collect();
-        return if all(&class, S_KEEP) && (!any(&class, S_WITH) || any(&class, S_HER)) { 0 } else { SAY_FADE };
+        return if all(&class, S_FIT) && any(&class, S_HER) { 0 } else { SAY_ROOM };
     }
     // I V are the letters on the STONE, and that I is not the player.
     let class: Vec<u8> =
@@ -1105,7 +1109,6 @@ pub const LINES: &[(&str, &str)] = &[
     ("QUIET", "N:This story has no answer to that. If you are not safe, type HELP ME."),
     ("MEAN", "N:Nobody in Venn knows that word. Did you mean this one? A for yes, B for no.^"),
     ("CUT", "N:It is cut, and it will last. In the morning EDDA reads it twice, and lays her hand flat on the STONE."),
-    ("RAIN", "N:It is cut, and tonight it is here to be read. The STONE will not keep it past the morning."),
     ("MISS_CANDLE", "N:Something you passed by: thirty stubs in the YARD, and no new CANDLE beside them."),
     ("MISS_BACK", "N:Something you passed by: a PICTURE has two sides."),
     ("MISS_STAIRS", "N:Something you passed by: for the right peal, somebody would have climbed your stairs."),
@@ -1113,7 +1116,7 @@ pub const LINES: &[(&str, &str)] = &[
     ("MISS_PLUMS", "N:Something you passed by: two women who have not spoken in thirty years, and would like to."),
     ("MISS_LAMP", "N:Something you passed by: there is a LIGHT in the TARN, and it can be seen."),
     ("MISS_ALOUD", "N:Something you passed by: a thing said to one clerk is not yet said to a town."),
-    ("FILLED", "N:WHAT SHOULD THE STONE SAY?"),
+    ("FILLED", "N:WHAT SHOULD THE STONE SAY OF HER?"),
     ("END1", "N:The last stroke, and nothing is written. In the morning the SIGN still ends in bare board.|Next year it will ring again. It is in no hurry."),
     ("END2", "N:You write NOBODY, in a good clear hand. The SIGN is painted: THE BELL RANG FOR NO ONE.|That night, from the SHORE, one stroke. Only one. Then somebody down there seems to put down the ROPE."),
     ("END3", "N:You write the NAME of someone who is still here to be hated. By spring the house is empty.|The BELL rings all night. Nobody in Venn looks at the water."),
