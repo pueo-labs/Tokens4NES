@@ -8,14 +8,16 @@ hpke.rs 4d98
 keccak.rs 97b8
 known_bad.rs 005a
 letter.rs 61ce
+limits.rs 46c7
 meet.rs 0262
 mlkem.rs 1ce4
-mod.rs 0778
+mod.rs c0b2
 must_pass.rs 929e
 packet.rs b930
 random.rs 887f
 renew.rs 8e76
 runs.rs 52b2
+search.rs c074
 vectors.rs 38aa
 vectors/chacha.txt 286d
 vectors/drbg.txt 31d8

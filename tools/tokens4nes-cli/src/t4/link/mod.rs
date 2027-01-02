@@ -31,4 +31,8 @@ pub mod xwing;
 #[cfg(test)]
 mod known_bad;
 #[cfg(test)]
+mod limits;
+#[cfg(test)]
 mod must_pass;
+#[cfg(test)]
+mod search;
