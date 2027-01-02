@@ -26,14 +26,76 @@ pub fn color(code: u8) -> Color {
     [r, g, b, 255]
 }
 
-/// How different two colours look: 0 is the same. Green counts most, and red
-/// counts more in bright colours, as it does for the eye.
-pub fn distance(a: Rgb, b: Rgb) -> u32 {
-    let d = |i: usize| i32::from(a[i]) - i32::from(b[i]);
-    let red = (i32::from(a[0]) + i32::from(b[0])) / 2;
-    let (r, g, b) = (d(0), d(1), d(2));
-    ((((512 + red) * r * r) >> 8) + 4 * g * g + (((767 - red) * b * b) >> 8)) as u32
+/// Brightness, and the two ways a colour can differ from grey: towards blue
+/// and towards red. Each in sixteenths.
+pub type Parts = [i32; 3];
+
+pub fn parts([r, g, b]: Rgb) -> Parts {
+    let [r, g, b] = [r, g, b].map(i32::from);
+    let light = (77 * r + 150 * g + 29 * b) / 16;
+    [
+        light,
+        (b * 16 - light) * 126 / 256,
+        (r * 16 - light) * 225 / 256,
+    ]
 }
+
+/// A colour that something has to come close to.
+#[derive(Clone, Copy, Debug)]
+pub struct Target {
+    parts: Parts,
+    strength: i32,
+    gain: i32,
+}
+
+impl Target {
+    pub fn new(wanted: Rgb) -> Self {
+        let parts = parts(wanted);
+        let strength = (parts[1] * parts[1] + parts[2] * parts[2]).isqrt();
+        Self {
+            parts,
+            strength,
+            // Any tint shows on a grey. On a colour, more of the same hardly does.
+            gain: 10 - 9 * strength.min(MUCH) / MUCH,
+        }
+    }
+
+    pub fn parts(&self) -> Parts {
+        self.parts
+    }
+
+    /// How wrong something looks here. The eye forgives a green that is too
+    /// strong, and not one that is grey or blue.
+    pub fn off(&self, [light2, blue2, red2]: Parts) -> u32 {
+        let [light, blue, red] = self.parts;
+        // Split the other colour into how strong it is in the wanted hue, and
+        // how far it is beside it.
+        let (more, beside) = match self.strength {
+            0 => ((blue2 * blue2 + red2 * red2).isqrt(), 0),
+            strength => (
+                (blue2 * blue + red2 * red) / strength - strength,
+                (blue2 * red - red2 * blue) / strength,
+            ),
+        };
+        let along = if more > 0 { self.gain } else { 10 };
+        let light = light2 - light;
+        let sum = 6 * i64::from(light * light)
+            + i64::from(along) * i64::from(more * more)
+            + 20 * i64::from(beside * beside);
+        (sum / 256) as u32
+    }
+}
+
+/// How wrong `shown` looks where `wanted` should be: 0 is the same.
+pub fn distance(wanted: Rgb, shown: Rgb) -> u32 {
+    if wanted == shown {
+        return 0;
+    }
+    Target::new(wanted).off(parts(shown))
+}
+
+/// From this strength on, a colour is a colour and not a tinted grey.
+const MUCH: i32 = 20 * 16;
 
 /// Brightness, to put a palette in order from dark to light.
 pub fn light(code: u8) -> u32 {
@@ -44,16 +106,10 @@ pub fn light(code: u8) -> u32 {
 /// Below this, two colours are the same one, written by another program.
 pub const SAME: u32 = 300;
 
-/// The nearest code, and how far off it is.
+/// The nearest code among the [`choices`], and how far off it is.
 pub fn nearest(rgb_wanted: Rgb) -> (u8, u32) {
-    let exact = (0u8..0x3d).filter(|code| code & 0x0f <= 0x0d && *code != 0x0d && *code != 0x1d);
-    let all = exact
-        .chain([BLACK])
-        .map(|code| (distance(rgb(code), rgb_wanted), code));
-    // The greys come last among equals.
-    let (off, code) = all
-        .min_by_key(|&(off, code)| (off, code & 0x0f == 0x0d, code == 0x20, code))
-        .unwrap_or((0, BLACK));
+    let all = choices().map(|code| (distance(rgb_wanted, rgb(code)), code));
+    let (off, code) = all.min().unwrap_or((0, BLACK));
     (code, off)
 }
 
@@ -116,6 +172,11 @@ mod tests {
         assert_eq!(choices().count(), 52);
         assert_eq!(nearest([0, 0, 0]).0, BLACK);
         assert_eq!(nearest([1, 1, 1]).0, BLACK);
+        // $0D, and the two greys that some consoles show as black, are never
+        // chosen, however near they are.
+        for level in 0..=255 {
+            assert!(nearest([level; 3]).0 & 0x0f != 0x0d, "{level}");
+        }
     }
 
     #[test]

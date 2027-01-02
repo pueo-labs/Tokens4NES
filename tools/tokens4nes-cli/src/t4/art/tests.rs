@@ -114,11 +114,11 @@ fn a_fifth_colour_in_a_block_is_refused_and_four_are_not() {
     let finding = &report.findings[0];
     assert_eq!(finding.area.as_deref(), Some("block at 16,0"));
     assert!(finding.found.as_deref().unwrap().starts_with("5 colours"));
-    // The rarest colour goes to the one that looks most like it.
+    // Two browns are easier to confuse than red and orange.
     assert!(
         finding.fixes[0]
             .text
-            .starts_with("Change 8 pixels of $26 #ec6a64, the first at 16,4, to $27 #d48820."),
+            .starts_with("Change 16 pixels of $07 #3c1800, the first at 16,0, to $17 #783c00."),
         "{finding:?}"
     );
     assert_eq!(finding.fixes.len(), 2);
@@ -130,7 +130,7 @@ fn a_fifth_colour_in_a_block_is_refused_and_four_are_not() {
     // What fix 1 promises is what happens, and the old picture is kept.
     let report = studio.art(&["scene", "--apply", "16,0"]);
     passes(&report);
-    assert!(report.to_text().contains("Changed 8 pixels"));
+    assert!(report.to_text().contains("Changed 16 pixels"));
     assert_ne!(before, studio.read("scene.png"));
     let folder = studio.project.path("build/art/scene").unwrap();
     let names = std::fs::read_dir(folder)
@@ -606,6 +606,17 @@ fn a_grid_of_digits_is_a_picture_too() {
     );
 }
 
+/// The bytes below a label of an include file.
+fn bytes_of(text: &str, label: &str) -> Vec<u8> {
+    let rest = text.split(&format!("{label}:\n")).nth(1).unwrap();
+    let rows = rest
+        .lines()
+        .take_while(|row| row.trim_start().starts_with(".byte"));
+    rows.flat_map(|row| row.trim_start()[5..].split(','))
+        .map(|byte| u8::from_str_radix(byte.trim().trim_start_matches('$'), 16).unwrap())
+        .collect()
+}
+
 /// Decode what the game includes, by hand, and compare it with the picture.
 #[test]
 fn the_include_file_holds_the_same_bytes() {
@@ -613,15 +624,7 @@ fn the_include_file_holds_the_same_bytes() {
     studio.draw("scene.png", 32, 32, spotted(&[0x07, 0x17, 0x27]));
     passes(&studio.art(&[]));
     let text = String::from_utf8(studio.read("build/art/scene/scene.inc")).unwrap();
-    let bytes_of = |label: &str| -> Vec<u8> {
-        let rest = text.split(&format!("{label}:\n")).nth(1).unwrap();
-        let rows = rest
-            .lines()
-            .take_while(|row| row.trim_start().starts_with(".byte"));
-        rows.flat_map(|row| row.trim_start()[5..].split(','))
-            .map(|byte| u8::from_str_radix(byte.trim().trim_start_matches('$'), 16).unwrap())
-            .collect()
-    };
+    let bytes_of = |label: &str| bytes_of(&text, label);
     assert_eq!(
         bytes_of("scene_palette"),
         studio.read("build/art/scene/palette.pal")
@@ -632,4 +635,471 @@ fn the_include_file_holds_the_same_bytes() {
     );
     assert_eq!(bytes_of("scene_map").len(), 16);
     assert_eq!(bytes_of("scene_colors").len(), 64);
+}
+
+/// Draw frame 0 as the console does, from the include file and nothing else.
+/// Small sprites come from $1000, as in most games.
+fn on_the_console(studio: &Studio, name: &str, size: (usize, usize)) -> Vec<Color> {
+    let text = String::from_utf8(studio.read(&format!("build/art/{name}/{name}.inc"))).unwrap();
+    let upper = name.to_uppercase();
+    let constant = |what: &str| {
+        let line = text
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{upper}_{what} = ")));
+        line.map(|value| match value.strip_prefix('$') {
+            Some(hex) => usize::from_str_radix(hex, 16).unwrap(),
+            None => value.parse().unwrap(),
+        })
+    };
+    let tall = constant("SPRITE_HEIGHT") == Some(16);
+    let table = constant("TABLE").unwrap_or(0x1000);
+    let mut memory = vec![0xff; 0x2000];
+    let tiles = bytes_of(&text, &format!("{name}_tiles"));
+    let start = table + constant("TILE_BASE").unwrap() * 16;
+    memory[start..start + tiles.len()].copy_from_slice(&tiles);
+    let palette = bytes_of(&text, &format!("{name}_palette"));
+    let frame = bytes_of(&text, &format!("{name}_frame0"));
+    let mut screen = vec![[0; 4]; size.0 * size.1];
+    for sprite in frame[1..].chunks(4) {
+        let &[top, tile, attributes, left] = sprite else {
+            panic!()
+        };
+        let rows = if tall { 16 } else { 8 };
+        for (row, column) in (0..rows).flat_map(|row| (0..8).map(move |column| (row, column))) {
+            let y = if attributes & 0x80 != 0 {
+                rows - 1 - row
+            } else {
+                row
+            };
+            let x = if attributes & 0x40 != 0 {
+                7 - column
+            } else {
+                column
+            };
+            let from = match tall {
+                true => usize::from(tile & 1) * 0x1000 + usize::from(tile & 0xfe) * 16 + y / 8 * 16,
+                false => 0x1000 + usize::from(tile) * 16,
+            };
+            let plane = |at: usize| usize::from(memory[at + y % 8] >> (7 - x) & 1);
+            let index = plane(from) + 2 * plane(from + 8);
+            if index > 0 {
+                let code = palette[usize::from(attributes & 3) * 4 + index];
+                let at = (usize::from(top) + row) * size.0 + usize::from(left) + column;
+                screen[at] = color::color(code);
+            }
+        }
+    }
+    screen
+}
+
+/// A shape without any symmetry.
+fn flag(x: usize, y: usize) -> bool {
+    x == 0 || (y < 3 && x < 6 - y)
+}
+
+/// Bit 6 mirrors left and right, bit 7 top and bottom. Our own preview could
+/// make the same mistake twice, so look at the bytes.
+#[test]
+fn flips_use_the_bits_the_console_reads() {
+    let studio = Studio::new(&format!("{KITE} 32x8\n"));
+    studio.draw("kite.png", 32, 8, |x, y| {
+        let (x, y) = match x / 8 {
+            0 => (x, y),
+            1 => (15 - x, y),
+            2 => (x - 16, 7 - y),
+            _ => (31 - x, 7 - y),
+        };
+        if flag(x, y) { 0x16 } else { 0xff }
+    });
+    passes(&studio.art(&[]));
+    assert_eq!(studio.read("build/art/kite/tiles.chr").len(), 16);
+    let text = String::from_utf8(studio.read("build/art/kite/kite.inc")).unwrap();
+    let frame = bytes_of(&text, "kite_frame0");
+    let mut flips: Vec<(u8, u8)> = frame[1..].chunks(4).map(|s| (s[3], s[2] & 0xc0)).collect();
+    flips.sort_unstable();
+    let first = flips[0].1;
+    let wanted = [(0, 0), (8, 0x40), (16, 0x80), (24, 0xc0)];
+    assert_eq!(flips, wanted.map(|(x, bits)| (x, bits ^ first)));
+    assert_eq!(
+        on_the_console(&studio, "kite", (32, 8)),
+        studio.picture("kite.png")
+    );
+}
+
+#[test]
+fn tall_sprites_name_the_table_they_are_in() {
+    for (lines, table) in [
+        ("", "$1000"),
+        ("  reserve 3\n", "$1000"),
+        ("  reserve 4\n  table $0000\n", "$0000"),
+        ("  reserve 7\n  table $0000\n", "$0000"),
+    ] {
+        let studio = Studio::new(&format!("{KITE} 16x16 tall\n{lines}"));
+        studio.draw("kite.png", 16, 16, |x, y| match x {
+            0..8 if flag(x, y / 2) => 0x16,
+            8.. if flag(x - 8, 7 - y / 2) => 0x16,
+            8.. if y == 9 => 0x27,
+            _ => 0xff,
+        });
+        passes(&studio.art(&[]));
+        let text = String::from_utf8(studio.read("build/art/kite/kite.inc")).unwrap();
+        assert!(text.contains(&format!("KITE_TABLE = {table}\n")), "{text}");
+        assert_eq!(
+            on_the_console(&studio, "kite", (16, 16)),
+            studio.picture("kite.png"),
+            "{lines:?}"
+        );
+    }
+    // Small sprites have no such choice.
+    let studio = Studio::new(&format!("{KITE} 8x8\n  table $1000\n"));
+    studio.draw(
+        "kite.png",
+        8,
+        8,
+        |x, y| if flag(x, y) { 0x16 } else { 0xff },
+    );
+    breaks(&studio.art(&[]), "t4.line");
+}
+
+/// 69 sets of three colours on a whole screen: more than can be tried out.
+#[test]
+fn any_number_of_palettes_gets_an_answer() {
+    let studio = Studio::new(SCENE);
+    let colors: Vec<u8> = (1..=0x0c).chain(0x11..=0x1c).collect();
+    let sets: Vec<[u8; 3]> = (0..200)
+        .map(|i| [colors[i % 24], colors[(i % 24 + 1 + i / 24) % 24], 0x30])
+        .collect();
+    for count in [63, 64, 65, 69, 120, 200] {
+        let sets = sets.clone();
+        studio.draw("scene.png", 256, 240, move |x, y| {
+            let set = sets[(y / 16 * 16 + x / 16) % count];
+            if y % 16 < 12 { set[y % 16 / 4] } else { SKY }
+        });
+        let report = studio.art(&[]);
+        breaks(&report, "nes.palettes");
+        let found = report.findings[0].found.as_deref();
+        assert_eq!(found, Some(format!("{count} palettes").as_str()));
+    }
+}
+
+#[test]
+fn the_black_that_harms_a_television_is_refused() {
+    for lines in [
+        "  backdrop $0d\n",
+        "  backdrop $21\n  palette 1 $0D $38 $30\n",
+    ] {
+        let studio = Studio::new(&format!("art scene scene.png as background\n{lines}"));
+        studio.draw("scene.png", 32, 32, |_, _| SKY);
+        let report = studio.art(&[]);
+        breaks(&report, "t4.line");
+        assert!(report.to_text().contains("$0F"), "{}", report.to_text());
+        assert!(!studio.exists("build/art/scene/scene.inc"));
+    }
+    // Dark greys become a colour that every television shows alike.
+    let studio = Studio::new("art scene scene.png as background\n");
+    let dark = (0..32 * 32).map(|i| {
+        [
+            (i / 32 * 2) as u8,
+            (i / 32 * 2) as u8,
+            (i / 32 * 2) as u8,
+            255,
+        ]
+    });
+    studio.paint("scene.png", 32, 32, dark.collect());
+    studio.art(&["scene", "--reduce"]);
+    let palette = studio.read("build/art/scene/palette.pal");
+    assert!(
+        palette
+            .iter()
+            .all(|code| ![0x0d, 0x1d, 0x2d, 0x3d].contains(code)),
+        "{palette:02x?}"
+    );
+}
+
+#[test]
+fn apply_takes_only_words_it_knows_and_checks_them_first() {
+    let studio = Studio::new(&format!("{SCENE}  reduce\n"));
+    painting(&studio);
+    let before = studio.read("scene.png");
+    for words in [
+        &["scene", "--apply", "banana"][..],
+        &["scene", "--apply", "16"],
+        &["scene", "--apply", "16,x"],
+        &["scene", "--apply", "tiles"],
+        &["scene", "--apply", "16,0"],
+        &["scene", "--reduce", "--apply", "banana"],
+        &["scene", "--apply"],
+    ] {
+        let report = studio.art(words);
+        assert_eq!(
+            report.exit(),
+            Exit::Usage,
+            "{words:?}: {}",
+            report.to_text()
+        );
+        assert!(!studio.exists("build"), "{words:?}");
+    }
+    // Without reduce in the project file a strange word is no better.
+    let plain = Studio::new(SCENE);
+    plain.draw("scene.png", 32, 32, |_, _| SKY);
+    let report = plain.art(&["scene", "--apply", "banana"]);
+    assert_eq!(report.exit(), Exit::Usage, "{}", report.to_text());
+    // The word in the project file changes what is built, never the source.
+    passes(&studio.art(&[]));
+    assert_eq!(studio.read("scene.png"), before);
+    passes(&studio.art(&["scene", "--apply", "all"]));
+    assert_ne!(studio.read("scene.png"), before);
+}
+
+const TWO: &str = "art kite kite.png as sprite 8x8\n";
+
+fn two_sprites(bird: &str) -> Studio {
+    let studio = Studio::new(&format!("{TWO}art bird bird.png as sprite 8x8{bird}"));
+    studio.draw("kite.png", 16, 8, |x, y| {
+        if flag(x % 8, y + x / 8) { 0x16 } else { 0xff }
+    });
+    studio.draw(
+        "bird.png",
+        8,
+        8,
+        |x, y| if flag(y, x) { 0x2a } else { 0xff },
+    );
+    studio
+}
+
+#[test]
+fn a_second_sprite_gets_a_place_of_its_own() {
+    let studio = two_sprites("\n");
+    let report = studio.art(&[]);
+    breaks(&report, "nes.sprites-together");
+    let finding = &report.findings[0];
+    assert_eq!(
+        finding.found.as_deref(),
+        Some("both use tile 0 and palette 0")
+    );
+    assert_eq!(finding.line, Some(3));
+    assert!(!studio.exists("build/art/bird/bird.inc"));
+    assert!(studio.exists("build/art/kite/kite.inc"));
+    // Alone it is told the same, whatever is named first.
+    breaks(&studio.art(&["bird"]), "nes.sprites-together");
+    passes(&studio.art(&["kite"]));
+
+    // The lines it prints, put where it says, are all that is needed.
+    let text = &finding.fixes[0].text;
+    let lines: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("          "))
+        .collect();
+    let lines: Vec<&str> = lines.into_iter().filter(|l| l.starts_with("  ")).collect();
+    assert_eq!(lines[0], "  reserve 2");
+    assert!(lines[1].starts_with("  palette 1 $"), "{text}");
+    let studio = two_sprites(&format!("\n{}\n", lines.join("\n")));
+    let report = studio.art(&[]);
+    passes(&report);
+    let text = String::from_utf8(studio.read("build/art/bird/bird.inc")).unwrap();
+    let frame = bytes_of(&text, "bird_frame0");
+    assert_eq!((frame[2], frame[3] & 3), (2, 1));
+    for name in ["kite", "bird"] {
+        assert_eq!(
+            studio.picture(&format!("{name}.png")),
+            studio.picture(&format!("build/art/{name}/rebuilt.png"))
+        );
+    }
+}
+
+#[test]
+fn sprites_share_a_palette_but_never_a_tile_or_a_height() {
+    let same = |lines: &str| {
+        let studio = two_sprites(lines);
+        studio.draw(
+            "bird.png",
+            8,
+            16,
+            |x, y| if flag(y, x) { 0x16 } else { 0xff },
+        );
+        studio
+    };
+    // The same colours in the same palette are no clash.
+    passes(&same("\n  reserve 2\n").art(&[]));
+    breaks(&same("\n  reserve 1\n").art(&[]), "nes.sprites-together");
+    // Never on the screen together, so they may use the same place.
+    passes(&same("\n  apart kite\n").art(&[]));
+    breaks(&same("\n  apart kit\n").art(&[]), "t4.line");
+    let tall = Studio::new(&format!(
+        "{TWO}art bird bird.png as sprite 8x16 tall\n  reserve 2\n"
+    ));
+    tall.draw(
+        "kite.png",
+        8,
+        8,
+        |x, y| if flag(x, y) { 0x16 } else { 0xff },
+    );
+    tall.draw(
+        "bird.png",
+        8,
+        16,
+        |x, y| if flag(x, y) { 0x16 } else { 0xff },
+    );
+    let report = tall.art(&[]);
+    breaks(&report, "nes.sprites-together");
+    assert!(report.findings[0].title.contains("8 by 16"));
+}
+
+#[test]
+fn the_lines_for_the_program_are_printed_until_it_has_them() {
+    let studio = two_sprites("\n  reserve 2\n  palette 1 $2a $0f $0f\n");
+    let program = ".segment \"CODE\"\n.include \"build/art/kite/kite.inc\"\n";
+    studio.project.write("main.s", program.as_bytes()).unwrap();
+    let text = studio.art(&[]).to_text();
+    for line in [
+        "main.s does not use it yet. Add these lines.",
+        ".include \"build/art/bird/bird.inc\"",
+        "from bird_tiles to $1000 + BIRD_TILE_BASE * 16",
+        "4 bytes from bird_palette + 4 to $3F14",
+    ] {
+        assert_eq!(text.matches(line).count(), 1, "{line}\n{text}");
+    }
+    let program = format!("{program}.include \"build/art/bird/bird.inc\"\n");
+    studio.project.write("main.s", program.as_bytes()).unwrap();
+    assert!(!studio.art(&[]).to_text().contains("does not use it yet"));
+}
+
+#[test]
+fn another_picture_of_the_same_name_keeps_its_hands_off() {
+    let studio = Studio::new("art hill art/hill.png as background\n");
+    studio.draw("art/hill.png", 32, 32, |_, _| SKY);
+    studio.draw("art/old/hill.png", 32, 32, |_, _| 0x16);
+    passes(&studio.art(&[]));
+    let before = studio.read("build/art/hill/hill.inc");
+    let report = studio.art(&["art/old/hill.png"]);
+    assert_eq!(report.exit(), Exit::Usage, "{}", report.to_text());
+    let text = report.to_json().to_string();
+    assert!(
+        text.contains("art hill-2 art/old/hill.png as background"),
+        "{text}"
+    );
+    assert_eq!(studio.read("build/art/hill/hill.inc"), before);
+    // By its own file name it is still the picture of the project.
+    passes(&studio.art(&["art/hill.png"]));
+}
+
+#[test]
+fn large_sheets_work_and_huge_pictures_are_refused_by_their_size() {
+    let studio = Studio::new(&format!("{KITE} 48x48\n"));
+    let sheet = |x: usize, y: usize| match (x % 48 / 8, y % 48 / 8) {
+        (1..5, 1..5) if (x + y).is_multiple_of(3) => 0x16,
+        _ => 0xff,
+    };
+    studio.draw("kite.png", 768, 768, sheet);
+    passes(&studio.art(&[]));
+    // Only the start of the file is there, so nothing was unpacked.
+    let mut header = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    header.extend([0, 0, 0x40, 0, 0, 0, 0x40, 0, 8, 6, 0, 0, 0]);
+    studio.project.write("kite.png", &header).unwrap();
+    let report = studio.art(&[]);
+    assert_eq!(report.exit(), Exit::Broke);
+    assert!(
+        report.to_text().contains("16384 by 16384"),
+        "{}",
+        report.to_text()
+    );
+}
+
+/// Every tile differs, which once took more than a minute.
+#[test]
+fn a_sheet_with_far_too_many_tiles_is_answered_soon() {
+    let studio = Studio::new(&format!("{KITE} 64x64\n"));
+    let noise = |x: usize, y: usize| {
+        let cell = (y / 8 * 128 + x / 8 + 1) as u64;
+        let bits = cell.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        if bits >> (y % 8 * 8 + x % 8) & 1 == 1 {
+            0x16
+        } else {
+            0xff
+        }
+    };
+    studio.draw("kite.png", 1024, 1024, noise);
+    let start = std::time::Instant::now();
+    let report = studio.art(&[]);
+    assert_eq!(report.exit(), Exit::Broke);
+    assert!(
+        errors(&report).contains(&"nes.tiles"),
+        "{}",
+        report.to_text()
+    );
+    assert!(start.elapsed().as_secs() < 30, "{:?}", start.elapsed());
+}
+
+#[test]
+fn blocks_and_palettes_are_reported_together() {
+    let studio = Studio::new(SCENE);
+    studio.draw("scene.png", 112, 16, |x, y| match (x / 16, y) {
+        (6, 0..5) => 0x12 + y as u8,
+        _ => palettes_wanted(&FIVE)(x, y),
+    });
+    let report = studio.art(&[]);
+    assert_eq!(report.exit(), Exit::Broke);
+    let all = errors(&report);
+    assert!(
+        all.contains(&"nes.block-colors") && all.contains(&"nes.palettes"),
+        "{}",
+        report.to_text()
+    );
+}
+
+/// A fifth palette is the fault of what was painted last.
+#[test]
+fn new_art_is_blamed_and_old_art_is_not() {
+    let studio = Studio::new(SCENE);
+    // The newcomer stands at the left, before all the others.
+    let moved = |with: bool| {
+        move |x: usize, y: usize| match x / 16 {
+            0 if with => palettes_wanted(&FIVE[4..])(x, y),
+            0 => SKY,
+            _ => palettes_wanted(&FIVE[..4])(x - 16, y),
+        }
+    };
+    studio.draw("scene.png", 96, 16, moved(false));
+    passes(&studio.art(&[]));
+    studio.draw("scene.png", 96, 16, moved(true));
+    let report = studio.art(&[]);
+    breaks(&report, "nes.palettes");
+    let area = report.findings[0].area.as_deref().unwrap();
+    assert!(area.contains("0,0"), "{}", report.to_text());
+}
+
+/// Green walls once became grey, and a violet evening too.
+#[test]
+fn reduce_keeps_green_green_and_red_red() {
+    let studio = Studio::new("art scene scene.png as background\n");
+    let wall = |x: usize, y: usize| (80..176).contains(&x) && (120..200).contains(&y);
+    let roof = |x: usize, y: usize| (80..176).contains(&x) && (80..120).contains(&y);
+    let colors = (0..256 * 240).map(|i| {
+        let (x, y) = (i % 256, i / 256);
+        let [r, g, b] = match () {
+            () if wall(x, y) && y % 8 == 0 => [0x3c, 0x78, 0x3c],
+            () if wall(x, y) => [0x46, 0x8c, 0x46],
+            () if roof(x, y) => [0x96, 0x3c, 0x32],
+            () => [(40 + y / 4) as u8, (16 + y / 16) as u8, (64 + y / 4) as u8],
+        };
+        [r, g, b, 255]
+    });
+    studio.paint("scene.png", 256, 240, colors.collect());
+    passes(&studio.art(&["scene", "--reduce"]));
+    let shown = studio.picture("build/art/scene/rebuilt.png");
+    let mean = |place: &dyn Fn(usize, usize) -> bool| -> [usize; 3] {
+        let inside: Vec<&Color> = (0..256 * 240)
+            .filter(|i| place(i % 256, i / 256))
+            .map(|i| &shown[i])
+            .collect();
+        std::array::from_fn(|c| {
+            inside.iter().map(|p| usize::from(p[c])).sum::<usize>() / inside.len()
+        })
+    };
+    let [r, g, b] = mean(&wall);
+    assert!(g > r + 40 && g > b + 40, "the wall is {r} {g} {b}");
+    let [r, g, b] = mean(&roof);
+    assert!(r > g + 40 && r > b + 40, "the roof is {r} {g} {b}");
+    let [r, g, b] = mean(&|x, y| !wall(x, y) && !roof(x, y));
+    assert!(r > g + 20 && b > g + 20, "the sky is {r} {g} {b}");
 }

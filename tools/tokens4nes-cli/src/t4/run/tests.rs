@@ -423,7 +423,75 @@ fn the_example_of_the_guide_works() {
         );
     };
     build();
-    passed(&desk.test());
+    let report = desk.test();
+    passed(&report);
+    assert!(report.to_text().contains("2 of 2 routes passed"));
+    // Below the sky there are no sprites, so the console shows the drawing.
+    let report = desk.run(&["tests/first-star.route"]);
+    passed(&report);
+    // The bell of the first star, and nothing before it.
+    assert!(
+        report.to_text().contains("Sound from 1."),
+        "{}",
+        report.to_text()
+    );
+    let rows = 150 * 256..;
+    let console = &colors("build/run/first-star/start.png")[rows.clone()];
+    assert_eq!(console, &colors("art/hill.png")[rows]);
+    // Nothing is late, crowded or drawn at the wrong moment.
+    assert!(report.findings.is_empty(), "{}", report.to_text());
+
+    // A second sprite, with the lines the tool prints and nothing else.
+    let bird = (0..256).map(|i| match (i % 16_usize, i / 16_usize) {
+        (x, y) if x.abs_diff(8) + y.abs_diff(8) > 6 => [0; 4],
+        (x, _) if x < 8 => [0x98, 0x96, 0x98, 255],
+        _ => [0x08, 0x10, 0x90, 255],
+    });
+    let bird = png::Pixels::Direct(bird.collect());
+    let image = png::Image {
+        width: 16,
+        height: 16,
+        pixels: bird,
+    };
+    desk.project
+        .write("art/bird.png", &png::write(&image).unwrap())
+        .unwrap();
+    let game = desk.project.read_text("game.t4").unwrap();
+    let line = "art bird art/bird.png as sprite 16x16";
+    let add = |more: &str| {
+        let game = game.replace(
+            "\nroute tests/first",
+            &format!("{line}\n{more}\nroute tests/first"),
+        );
+        desk.project.write("game.t4", game.as_bytes()).unwrap();
+        super::super::art::VERB.run.unwrap()(&desk.words(&["bird"]))
+    };
+    let report = add("");
+    broke(&report, "nes.sprites-together");
+    let lines: Vec<&str> = report.findings[0].fixes[0].text.lines().collect();
+    let lines = &lines[1..lines.len() - 1];
+    let report = add(&format!("{}\n", lines.join("\n").replace("          ", "")));
+    passed(&report);
+    let text = report.to_text();
+    let (_, next) = text.split_once("Add these lines.\n").unwrap();
+    let mut program = desk.project.read_text("main.s").unwrap();
+    let mut blocks = next.split("            Below ").skip(1).peekable();
+    assert!(blocks.peek().is_some());
+    for block in blocks {
+        let (place, lines) = block.split_once('\n').unwrap();
+        let (lines, _) = lines.split_once("\n\n").unwrap_or((lines, ""));
+        assert_eq!(program.matches(place).count(), 1, "{place}");
+        program = program.replace(place, &format!("{place}\n{lines}\n"));
+    }
+    desk.project.write("main.s", program.as_bytes()).unwrap();
+    broke(&desk.test(), "t4.old-build");
+    build();
+    passed(&desk.run(&["tests/first-star.route"]));
+    let shown = colors("build/run/first-star/caught.png");
+    let drawn = colors("art/bird.png");
+    for (i, color) in drawn.iter().enumerate().filter(|(_, color)| color[3] > 0) {
+        assert_eq!(shown[(80 + i / 16) * 256 + 100 + i % 16], *color, "{i}");
+    }
 }
 
 /// $2006 moves the picture as much as $2005 does. The screen is one colour, so
@@ -529,6 +597,47 @@ fn an_old_build_does_not_pass() {
     desk.project.write("notes.txt", b"later\n").unwrap();
     desk.project.write("build/other.s", b"later\n").unwrap();
     passed(&desk.test());
+}
+
+#[test]
+fn a_picture_changed_after_it_was_converted_is_noticed() {
+    let desk = Desk::new(GOOD);
+    let art = |color: u8| {
+        let pixels = png::Pixels::Direct(vec![[color, 0, 0, 255]; 64]);
+        let image = png::Image {
+            width: 8,
+            height: 8,
+            pixels,
+        };
+        desk.project
+            .write("dot.png", &png::write(&image).unwrap())
+            .unwrap();
+    };
+    let game = "t4 game 1\nvalue scene $0011\nart dot dot.png as background\n";
+    desk.project.write("game.t4", game.as_bytes()).unwrap();
+    let convert = || super::super::art::VERB.run.unwrap()(&desk.words(&["--reduce"]));
+    let build = || {
+        desk.project
+            .write("build/game.nes", &image(|_| ()))
+            .unwrap()
+    };
+    art(0);
+    // Never converted, so the game cannot know it.
+    passed(&desk.test());
+    passed(&convert());
+    build();
+    passed(&desk.test());
+    art(152);
+    broke(&desk.test(), "t4.old-build");
+    passed(&convert());
+    broke(&desk.test(), "t4.old-build");
+    build();
+    passed(&desk.test());
+    // What the project file says about the picture counts too.
+    desk.project
+        .write("game.t4", format!("{game}  reserve 4\n").as_bytes())
+        .unwrap();
+    broke(&desk.test(), "t4.old-build");
 }
 
 #[test]

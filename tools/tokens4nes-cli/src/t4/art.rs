@@ -4,15 +4,18 @@
 mod color;
 mod emit;
 mod fit;
+mod howto;
 mod lessen;
 mod plan;
 mod reduce;
 mod sprite;
 #[cfg(test)]
 mod tests;
+mod together;
 
 use super::Verb;
 use super::run::game::{self, Game, Place, Stop, advice};
+use super::run::stale;
 use super::shelf::hash::sha256_hex;
 use super::shelf::json::{Value, object};
 use super::shelf::png::{self, Color, Image, Pixels};
@@ -20,9 +23,11 @@ use super::shelf::report::{Evidence, Exit, Finding, Level, Report};
 use color::{codes_text, distance, rgb_text};
 use emit::Written;
 use fit::{Background, CLEAR, Picture, Trouble};
+use howto::Program;
 use plan::{Change, Kind, Plan, SCREEN, Source};
 use sprite::{Sheet, Sprites};
 use std::collections::BTreeMap;
+use together::Share;
 
 pub const VERB: Verb = Verb {
     name: "art",
@@ -64,11 +69,22 @@ fn try_run(mut args: Vec<String>) -> Result<Report, Stop> {
         Some(_) => return Err(usage("--dither is on or off")),
     };
     // With --reduce there is only one thing to apply, so it needs no name.
-    let apply = if reduce && game::flag(&mut args, "--apply") {
+    let apply = if reduce && let Some(at) = args.iter().position(|word| word == "--apply") {
+        args.remove(at);
+        if args.get(at).is_some_and(|word| word == "all") {
+            args.remove(at);
+        }
         Some("all".to_string())
     } else {
-        game::option(&mut args, "--apply", "a place such as 48,32, or all").map_err(usage)?
+        game::option(&mut args, "--apply", APPLY).map_err(usage)?
     };
+    if let Some(which) = &apply
+        && !is_place(which)
+    {
+        return Err(usage(format!(
+            "--apply takes {APPLY}, not {which:?}. Nothing was changed"
+        )));
+    }
     let kind = kind_words(&mut args);
     if kind.as_ref().is_some_and(Vec::is_empty) {
         return Err(usage("--as needs background, or sprite 16x16, after it"));
@@ -84,27 +100,68 @@ fn try_run(mut args: Vec<String>) -> Result<Report, Stop> {
         dither,
         apply,
     };
-    let plans = plans(&place, args.pop(), kind)?;
+    let game = Game::open("art", &place.project)?;
+    let plans = plans(&game, args.pop(), kind)?;
     if wish.apply.is_some() && plans.len() != 1 {
         return Err(usage(
             "--apply changes a picture, so name one: cargo t4 art NAME --apply ...",
         ));
     }
+    if let (Some(which), [plan]) = (&wish.apply, &plans[..])
+        && plan.reduce
+        && which != "all"
+    {
+        return Err(usage(format!(
+            "{} has reduce in {}, which changes the whole picture, so there is no part {which}. To write that into {}: cargo t4 art {} --apply all",
+            plan.name,
+            game::FILE,
+            plan.file,
+            plan.call
+        )));
+    }
+    let mut neighbours = Neighbours::new(&game, &place)?;
+    let program = Program::read(&place.project);
     let mut report = Report::new("art");
     let mut facts = Vec::new();
     for plan in plans {
+        let (others, unknown) = neighbours.of(&plan);
+        for name in unknown {
+            report.not_checked.push(format!(
+                "whether {} and {name} can be loaded together, because {name} cannot be converted yet",
+                plan.name
+            ));
+        }
         let one = One {
             place: &place,
             wish: &wish,
             plan,
+            others,
+            program: &program,
+            changed: 0,
         };
         facts.push(one.convert(&mut report));
+    }
+    let screens: Vec<&str> = neighbours.backgrounds.iter().map(String::as_str).collect();
+    if screens.len() > 1 {
+        report.not_checked.push(format!(
+            "whether the backgrounds {} are ever loaded at the same time. Then they need tiles of their own, with reserve",
+            screens.join(", ")
+        ));
     }
     report.facts.push(("art".into(), Value::List(facts)));
     report.not_checked.push(
         "how the picture looks on a television, which shows these colours a little differently and may hide the outer 8 lines".into(),
     );
     Ok(report)
+}
+
+/// What `--apply` takes.
+const APPLY: &str = "a place such as 48,32, or tiles, or all";
+
+fn is_place(which: &str) -> bool {
+    let number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    let pair = which.split_once(',');
+    matches!(which, "all" | "tiles") || pair.is_some_and(|(x, y)| number(x) && number(y))
 }
 
 /// Take `--as background` or `--as sprite 16x16 tall` out of the words.
@@ -127,12 +184,7 @@ fn kind_words(args: &mut Vec<String>) -> Option<Vec<String>> {
     Some(out)
 }
 
-fn plans(
-    place: &Place,
-    name: Option<String>,
-    kind: Option<Vec<String>>,
-) -> Result<Vec<Plan>, Stop> {
-    let game = Game::open("art", &place.project)?;
+fn plans(game: &Game, name: Option<String>, kind: Option<Vec<String>>) -> Result<Vec<Plan>, Stop> {
     let lines = game.art.iter().filter(|art| match &name {
         Some(name) => *name == art.name || *name == art.file,
         None => true,
@@ -174,7 +226,100 @@ fn plans(
     }
     let words = kind.unwrap_or_else(|| vec!["background".into()]);
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    Ok(vec![Plan::bare(&name, &words).map_err(usage)?])
+    let plan = Plan::bare(&name, &words).map_err(usage)?;
+    if let Some(owner) = game.art.iter().find(|art| art.name == plan.name) {
+        return Err(usage(format!(
+            "{name} would be written to build/art/{0}, and that belongs to {1}. Give it a name of its own in {2}: art {0}-2 {3} as {4}",
+            plan.name,
+            owner.file,
+            game::FILE,
+            super::shelf::lines::quoted(&name),
+            words.join(" ")
+        )));
+    }
+    Ok(vec![plan])
+}
+
+/// The other sprites of the game, which share tiles and palettes with this one.
+struct Neighbours<'a> {
+    place: &'a Place,
+    plans: Vec<Plan>,
+    /// Where each of them is, as far as that is known by now.
+    placed: Vec<Option<Share>>,
+    backgrounds: Vec<String>,
+}
+
+const NO_WISH: Wish = Wish {
+    reduce: false,
+    dither: None,
+    apply: None,
+};
+
+impl<'a> Neighbours<'a> {
+    fn new(game: &Game, place: &'a Place) -> Result<Self, Stop> {
+        let (mut plans, mut backgrounds) = (Vec::new(), Vec::new());
+        // A line that cannot be read is reported where it is converted.
+        for art in &game.art {
+            let Ok(plan) = Plan::read(art) else { continue };
+            let strange = |name: &&String| !game.art.iter().any(|art| art.name == **name);
+            if let Some(name) = plan.apart.iter().find(strange) {
+                let text = format!("no art is called {name}, so nothing can be apart from it");
+                return Err(game::one_finding(
+                    "art",
+                    game::broken_line(art.line.error(text)),
+                ));
+            }
+            if plan.kind == Kind::Background {
+                backgrounds.push(plan.name);
+            } else {
+                plans.push(plan);
+            }
+        }
+        together::order(&mut plans);
+        Ok(Self {
+            place,
+            plans,
+            placed: Vec::new(),
+            backgrounds,
+        })
+    }
+
+    /// Everything placed before `plan`, and the names of what has no place yet.
+    fn of(&mut self, plan: &Plan) -> (Vec<Share>, Vec<String>) {
+        // Only what the project file names belongs to the game.
+        let here = |own: &Plan| plan.line.is_some() && own.name == plan.name;
+        let Some(at) = self.plans.iter().position(here) else {
+            return Default::default();
+        };
+        while self.placed.len() < at {
+            let plan = self.plans[self.placed.len()].clone();
+            let others: Vec<Share> = self.placed.iter().flatten().cloned().collect();
+            let mut one = One {
+                place: self.place,
+                wish: &NO_WISH,
+                plan,
+                others,
+                program: &Program::default(),
+                changed: 0,
+            };
+            self.placed.push(one.share());
+        }
+        let before = || self.plans[..at].iter().zip(&self.placed);
+        (
+            before().filter_map(|(_, share)| share.clone()).collect(),
+            before()
+                .filter(|(_, share)| share.is_none())
+                .map(|(plan, _)| plan.name.clone())
+                .collect(),
+        )
+    }
+}
+
+/// Width and height as a PNG says at its start, without unpacking it.
+fn size_in(bytes: &[u8]) -> Option<(usize, usize)> {
+    let header = bytes.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR")?;
+    let number = |at: usize| Some(u32::from_be_bytes(*header.get(at..)?.first_chunk()?) as usize);
+    Some((number(0)?, number(4)?)).filter(|&(width, height)| width > 0 && height > 0)
 }
 
 /// A picture that fits, of either kind.
@@ -190,6 +335,11 @@ struct One<'a> {
     place: &'a Place,
     wish: &'a Wish,
     plan: Plan,
+    /// Sprites that are in the picture table already.
+    others: Vec<Share>,
+    program: &'a Program,
+    /// Pixels of the source that `--apply` changed.
+    changed: usize,
 }
 
 impl One<'_> {
@@ -205,10 +355,21 @@ impl One<'_> {
     fn convert(mut self, report: &mut Report) -> Value {
         let (before, text) = (report.findings.len(), report.text.len());
         let fact = self.try_convert(report).unwrap_or_else(|troubles| {
+            let silent = troubles.iter().all(|f| f.level != Level::Error);
             report.findings.extend(troubles);
-            report
-                .text
-                .insert(text, format!("{}: not converted.", self.plan.name));
+            let name = &self.plan.name;
+            let (at, words) = match self.changed {
+                0 => (text, format!("{name}: not converted.")),
+                _ => (text + 1, format!("{name}: it needs more than that, see below.")),
+            };
+            report.text.insert(at.min(report.text.len()), words);
+            if silent {
+                // Whatever the reason, this must never look like a pass.
+                report.stop(
+                    Exit::Fault,
+                    format!("{name} was not converted, and this tool cannot say why. That is a fault in the tool, please report it with the picture"),
+                );
+            }
             if self.exists(&format!("{}.inc", self.plan.name)) {
                 report.text.push(format!(
                     "  Careful: {} still holds the files of an older picture.",
@@ -247,12 +408,17 @@ impl One<'_> {
         let bytes = project
             .read(&file)
             .map_err(|problem| vec![broken(problem, &file)])?;
+        if let Some(line) = self.plan.line.and(self.line()) {
+            self.plan.stamp = Some(stale::stamp(&bytes, &line));
+        }
+        // A picture of the wrong size is refused before it is unpacked.
+        if let Some(size) = size_in(&bytes) {
+            self.size(size)?;
+        }
         let mut source =
             Source::read(&mut self.plan, &bytes).map_err(|problem| vec![broken(problem, &file)])?;
-        let size = self.size(&source);
-        if !size.is_empty() {
-            return Err(size);
-        }
+        self.size((source.width, source.height))?;
+        self.plan.before = self.last_palettes();
         if self.plan.kind != Kind::Background && !source.has_clear() {
             // Most sheets without transparency are drawn on one colour.
             let corner = source.rgb[0];
@@ -301,6 +467,12 @@ impl One<'_> {
                 return Err(fit::shorten(&troubles));
             }
         };
+        if let Fitted::Sprites(sprites) = &fitted {
+            let share = Share::of(&self.plan, sprites);
+            if let Some((finding, _)) = together::check(&self.others, &self.plan, &share) {
+                return Err(vec![finding]);
+            }
+        }
         let written = self.emit(&source, &codes, &fitted);
         let written = match written {
             Ok(written) => written,
@@ -319,8 +491,62 @@ impl One<'_> {
             .map_err(|problem| vec![broken(problem, &file)])
     }
 
-    fn size(&self, source: &Source) -> Vec<Finding> {
-        let (width, height) = (source.width, source.height);
+    /// The line of this picture in the project file.
+    fn line(&self) -> Option<super::shelf::lines::Line> {
+        let game = Game::open("art", &self.place.project).ok()?;
+        let mine = game.art.into_iter().find(|art| art.name == self.plan.name);
+        mine.map(|art| art.line)
+    }
+
+    /// What this picture takes of the table and the palettes of all sprites, if
+    /// it can be converted.
+    fn share(&mut self) -> Option<Share> {
+        let bytes = self.place.project.read(&self.plan.file).ok()?;
+        if let Some(size) = size_in(&bytes) {
+            self.size(size).ok()?;
+        }
+        let mut source = Source::read(&mut self.plan, &bytes).ok()?;
+        self.size((source.width, source.height)).ok()?;
+        if !source.has_clear() {
+            self.plan.clear = Some(source.rgb[0]);
+            source = Source::of(&self.plan, source.image, source.grid);
+        }
+        let result = if self.plan.reduce {
+            self.reduce(&source)
+        } else if self.colors(&source).iter().any(|f| f.level == Level::Error) {
+            return None;
+        } else {
+            self.exact(&source)
+        };
+        let Ok((_, Fitted::Sprites(fitted))) = result else {
+            return None;
+        };
+        let share = Share::of(&self.plan, &fitted);
+        let moved = together::check(&self.others, &self.plan, &share);
+        Some(moved.map_or(share, |(_, moved)| moved))
+    }
+
+    /// The background's palettes as they were converted last, if they were.
+    fn last_palettes(&self) -> [Option<fit::Set>; 4] {
+        let file = format!("{}/palette.pal", self.folder());
+        let bytes = self.place.project.read(&file).unwrap_or_default();
+        let Some(bytes) = bytes
+            .as_array::<16>()
+            .filter(|_| self.plan.kind == Kind::Background)
+        else {
+            return [None; 4];
+        };
+        std::array::from_fn(|i| {
+            let codes: Vec<u8> = bytes[i * 4 + 1..][..3]
+                .iter()
+                .map(|&code| fit::plain(code & 0x3f))
+                .collect();
+            let empty = codes.iter().all(|&code| code == color::BLACK);
+            (!empty).then(|| fit::set_of(&codes))
+        })
+    }
+
+    fn size(&self, (width, height): (usize, usize)) -> Result<(), Vec<Finding>> {
         let found = Some(format!("{width} by {height} pixels"));
         let base = Finding {
             rule: "nes.size".into(),
@@ -388,7 +614,7 @@ impl One<'_> {
                 }
             }
         }
-        out
+        if out.is_empty() { Ok(()) } else { Err(out) }
     }
 
     /// Durations and hit boxes have to be about frames that are there.
@@ -463,7 +689,7 @@ impl One<'_> {
                 };
                 let other = color::choices()
                     .filter(|choice| !of_code.contains_key(choice))
-                    .min_by_key(|&choice| (distance(color::rgb(choice), loser), choice));
+                    .min_by_key(|&choice| (distance(loser, color::rgb(choice)), choice));
                 let other = other.unwrap_or(color::BLACK);
                 out.push(Finding {
                     title: format!(
@@ -501,6 +727,11 @@ impl One<'_> {
                     rgb_text(color::rgb(used.code))
                 )
             });
+            let (&first, used) = off[0];
+            let next = color::choices()
+                .filter(|&choice| choice != used.code)
+                .min_by_key(|&choice| (distance(first, color::rgb(choice)), choice))
+                .unwrap_or(color::BLACK);
             out.push(Finding {
                 level: Level::Warning,
                 title: "Some colours are not ones the NES has".into(),
@@ -510,9 +741,10 @@ impl One<'_> {
                         .into(),
                 ),
                 fixes: vec![advice(format!(
-                    "If you want another one, say so under the art line in {}: color {} $17",
+                    "If you want another one, say so under the art line in {}. The next nearest for the first is: color {} {}",
                     game::FILE,
-                    rgb_text(*off[0].0)
+                    rgb_text(first),
+                    color::code_text(next)
                 ))],
                 ..base
             });
@@ -560,7 +792,13 @@ impl One<'_> {
                 height,
                 tall,
             } => {
-                let (codes, fitted) = lessen::sprites(&self.plan, source, (width, height), tall)?;
+                // Palettes of other sprites are there anyway, and not ours to change.
+                let taken = together::taken(&self.others, &self.plan);
+                let mut plan = self.plan.clone();
+                for (own, taken) in plan.palettes.iter_mut().zip(taken) {
+                    *own = own.or(taken);
+                }
+                let (codes, fitted) = lessen::sprites(&plan, source, (width, height), tall)?;
                 Ok((codes, Fitted::Sprites(fitted)))
             }
         }
@@ -586,6 +824,7 @@ impl One<'_> {
         } else {
             8
         };
+        let pixels = source.width * source.height;
         let places: Vec<(usize, usize)> = troubles
             .iter()
             .filter_map(|trouble| {
@@ -594,6 +833,7 @@ impl One<'_> {
             })
             .collect();
         if !places.is_empty()
+            && pixels * 9 <= png::MAX_PIXELS
             && let Ok(bytes) = png::write(&marked(&source.image, &places, side))
         {
             files.push((format!("{folder}/problems.png"), bytes));
@@ -615,9 +855,15 @@ impl One<'_> {
         }
     }
 
+    /// Write what is new. A file that would stay the same keeps its time, so
+    /// that nothing looks newer than it is.
     fn write(&self, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+        let new = |(name, bytes): &&(String, Vec<u8>)| {
+            self.place.project.read(name).ok().as_ref() != Some(bytes)
+        };
         let files: Vec<(&str, &[u8])> = files
             .iter()
+            .filter(new)
             .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
             .collect();
         self.place.project.write_all(&files)
@@ -625,7 +871,7 @@ impl One<'_> {
 
     /// Change the person's own picture, as they asked with `--apply`.
     fn repair(
-        &self,
+        &mut self,
         report: &mut Report,
         mut source: Source,
         which: &str,
@@ -690,6 +936,7 @@ impl One<'_> {
         }
         let new = png::write(&source.image).map_err(wrong)?;
         self.replace(report, bytes, new, pixels).map_err(wrong)?;
+        self.changed = pixels;
         Ok(source)
     }
 
@@ -730,8 +977,15 @@ impl One<'_> {
         }
         let rebuilt = png::write(&written.rebuilt)?;
         files.push((format!("{folder}/rebuilt.png"), rebuilt.clone()));
-        let large = png::write(&emit::enlarge(&written.rebuilt, 4))?;
-        files.push((format!("{folder}/rebuilt-4x.png"), large));
+        // As large as a picture may be, for sheets that are large already.
+        let pixels = source.width * source.height;
+        let times = (2..=4)
+            .rev()
+            .find(|times| pixels * times * times <= png::MAX_PIXELS);
+        if let Some(times) = times {
+            let large = png::write(&emit::enlarge(&written.rebuilt, times))?;
+            files.push((format!("{folder}/rebuilt-{times}x.png"), large));
+        }
         let changed = changed(source, codes);
         if reduced {
             files.push((format!("{folder}/before.png"), png::write(&source.image)?));
@@ -746,6 +1000,9 @@ impl One<'_> {
             "reduced.png",
             "before.png",
             "difference.png",
+            "rebuilt-2x.png",
+            "rebuilt-3x.png",
+            "rebuilt-4x.png",
         ] {
             let name = format!("{folder}/{old}");
             if !files.iter().any(|(new, _)| *new == name)
@@ -783,12 +1040,23 @@ impl One<'_> {
             ));
         }
         report.text.push(format!(
-            "  {:<9} {folder}/rebuilt.png, and 4 times as large in rebuilt-4x.png",
-            "Look at"
+            "  {:<9} {folder}/rebuilt.png{}",
+            "Look at",
+            times.map_or(String::new(), |times| format!(
+                ", and {times} times as large in rebuilt-{times}x.png"
+            ))
         ));
         report
             .text
             .push(format!("  {:<9} {folder}/{name}.inc", "Include"));
+        if self.plan.line.is_some() {
+            let (sprites, whole) = match fitted {
+                Fitted::Sprites(fitted) => (Some(fitted), false),
+                Fitted::Background(fitted) => (None, fitted.size == (32, 30)),
+            };
+            let lines = self.program.lines_for(&self.plan, sprites, whole);
+            report.text.extend(lines);
+        }
         if reduced && self.wish.apply.is_some() {
             if source.grid {
                 return Err("a .px grid has to be changed by hand".into());

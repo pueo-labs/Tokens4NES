@@ -71,7 +71,13 @@ pub fn plain(code: u8) -> u8 {
     if code == CLEAR {
         return CLEAR;
     }
-    let table = TABLE.get_or_init(|| std::array::from_fn(|i| color::nearest(rgb(i as u8)).0));
+    let table = TABLE.get_or_init(|| {
+        std::array::from_fn(|i| match i as u8 {
+            // We never choose these greys, and a maker may.
+            grey @ (0x2d | 0x3d) => grey,
+            code => color::nearest(rgb(code)).0,
+        })
+    });
     table[usize::from(code & 0x3f)]
 }
 
@@ -135,6 +141,24 @@ fn place(sets: &[Set], fixed: &[Option<Set>], palettes: &mut [Set], patience: &m
         palettes[i] = before;
     }
     false
+}
+
+/// Put every set into a palette, with as many more palettes as that takes.
+pub fn spread(sets: &[Set], fixed: &mut Vec<Option<Set>>) -> Vec<Set> {
+    // A few more are worth a search for the best way.
+    for _ in 0..4 {
+        fixed.push(None);
+        if let Some(found) = pack(sets, fixed) {
+            return found;
+        }
+    }
+    // With an empty palette for every set, nothing can be in the way.
+    fixed.extend(sets.iter().map(|_| None));
+    pack(sets, fixed).unwrap_or_default()
+}
+
+fn count_blocks(count: usize) -> String {
+    format!("{count} block{}", if count == 1 { "" } else { "s" })
 }
 
 /// Three colours from dark to light, black for the empty places.
@@ -327,24 +351,32 @@ fn palettes(
     fixed: &[Option<Set>; 4],
 ) -> Result<[[u8; 3]; 4], Vec<Trouble>> {
     let sets: Vec<Set> = sets.iter().map(|set| set & !bit(backdrop)).collect();
-    let crowded: Vec<&Block> = blocks
+    type Sorted<'a> = Vec<(&'a Block, Set)>;
+    let (crowded, calm): (Sorted, Sorted) = blocks
         .iter()
-        .zip(&sets)
-        .filter(|(_, set)| set.count_ones() > 3)
-        .map(|(block, _)| block)
-        .collect();
+        .zip(sets)
+        .partition(|(_, set)| set.count_ones() > 3);
+    let (blocks, sets): (Vec<&Block>, Vec<Set>) = calm.into_iter().unzip();
+    let packed = pack(&sets, fixed);
     if !crowded.is_empty() {
-        let troubles = crowded
+        // Say all at once. Mending the blocks does not mend the palettes.
+        let mut troubles: Vec<Trouble> = crowded
             .iter()
-            .map(|block| crowded_block(plan, picture, block, backdrop));
-        return Err(troubles.collect());
+            .map(|(block, _)| crowded_block(plan, picture, block, backdrop))
+            .collect();
+        if packed.is_none() {
+            troubles.extend(too_many_palettes(
+                plan, picture, &blocks, &sets, backdrop, fixed,
+            ));
+        }
+        return Err(troubles);
     }
-    match pack(&sets, fixed) {
+    match packed {
         Some(found) => Ok(std::array::from_fn(|i| {
             plan.palettes[i].unwrap_or_else(|| palette_of(found[i]))
         })),
         None => Err(too_many_palettes(
-            plan, picture, blocks, &sets, backdrop, fixed,
+            plan, picture, &blocks, &sets, backdrop, fixed,
         )),
     }
 }
@@ -422,29 +454,24 @@ fn as_sprite(pixels: &[usize], width: usize) -> Fix {
 fn too_many_palettes(
     plan: &Plan,
     picture: &Picture,
-    blocks: &[Block],
+    blocks: &[&Block],
     sets: &[Set],
     backdrop: u8,
     fixed: &[Option<Set>; 4],
 ) -> Vec<Trouble> {
-    // Ask for more palettes than there are, and see which ones stand out.
-    let mut more: Vec<Option<Set>> = fixed.to_vec();
-    let found = loop {
-        more.push(None);
-        if let Some(found) = pack(sets, &more) {
-            break found;
-        }
-        if more.len() > 64 {
-            break Vec::new();
-        }
-    };
+    // Ask for more palettes than there are, and see which ones stand out. Those
+    // of the last conversion that fit are kept first, so that the blame falls
+    // on what was added since.
+    let old = |i: usize| fixed[i].is_none().then(|| plan.before[i]).flatten();
+    let mut more: Vec<Option<Set>> = (0..4).map(|i| fixed[i].or(old(i))).collect();
+    let found = spread(sets, &mut more);
     let holder = |set: Set| found.iter().position(|palette| palette & set == set);
     let mut groups: Vec<(usize, Set, Vec<&Block>)> = found
         .iter()
         .enumerate()
         .map(|(i, &set)| (i, set, Vec::new()))
         .collect();
-    for (block, set) in blocks.iter().zip(sets).filter(|(_, set)| **set != 0) {
+    for (&block, set) in blocks.iter().zip(sets).filter(|(_, set)| **set != 0) {
         if let Some(i) = holder(*set) {
             groups[i].2.push(block);
         }
@@ -452,9 +479,20 @@ fn too_many_palettes(
     groups
         .retain(|(i, _, blocks)| !blocks.is_empty() || fixed.get(*i).is_some_and(Option::is_some));
     let pinned = |i: usize| fixed.get(i).is_some_and(Option::is_some);
-    groups.sort_by_key(|(i, _, blocks)| (!pinned(*i), std::cmp::Reverse(blocks.len()), *i));
+    let kept = |i: usize| i < 4 && old(i).is_some();
+    groups.sort_by_key(|(i, _, blocks)| {
+        (!pinned(*i), !kept(*i), std::cmp::Reverse(blocks.len()), *i)
+    });
     let needed = groups.len();
     let extra = groups.split_off(groups.len().min(4));
+    let in_use: Vec<String> = groups
+        .iter()
+        .map(|(_, set, blocks)| {
+            let codes: Vec<u8> = members(*set).collect();
+            format!("{} in {}", codes_text(&codes), count_blocks(blocks.len()))
+        })
+        .collect();
+    let in_use = in_use.join(", ");
     extra
         .iter()
         .map(|(_, set, blocks)| {
@@ -497,7 +535,7 @@ fn too_many_palettes(
                 limit: Some("4".into()),
                 evidence: Some(Evidence::Calculated),
                 why: Some(format!(
-                    "A palette is the backdrop {} and 3 more colours, and the background has 4 of them.",
+                    "A palette is the backdrop {} and 3 more colours, and the background has 4 of them. In use are {in_use}.",
                     code_text(backdrop)
                 )),
                 fixes: vec![

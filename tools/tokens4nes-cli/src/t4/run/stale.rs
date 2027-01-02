@@ -80,6 +80,7 @@ pub fn look(
                 format!("{} has changed since it was converted", art.file),
                 &art.file,
             );
+            finding.found = Some(format!("{} is made from an older one", made(art)[0]));
             finding.fixes = vec![advice(format!(
                 "Convert it, then build the game again: cargo t4 art {}{suffix}. Its line in {FILE} counts as part of it.",
                 art.name

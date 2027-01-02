@@ -1,6 +1,7 @@
 //! Writing what the cartridge needs, and reading it back. The preview is made
 //! from the written bytes alone, so it shows what the console will show.
 
+use super::super::run::stale;
 use super::super::shelf::png::{Color, Image, Pixels};
 use super::color::{self, codes_text};
 use super::fit::{Background, CLEAR};
@@ -18,9 +19,12 @@ pub struct Written {
 }
 
 fn heading(plan: &Plan, what: &str) -> String {
+    let stamp = plan.stamp.as_deref().map(stale::stamp_line);
     format!(
-        "; {}: {what}\n; Made from {} by cargo t4 art. Change the picture, not this file.\n\n",
-        plan.name, plan.file
+        "; {}: {what}\n; Made from {} by cargo t4 art. Change the picture, not this file.\n{}\n",
+        plan.name,
+        plan.file,
+        stamp.unwrap_or_default()
     )
 }
 
@@ -143,16 +147,40 @@ pub fn sprites(
     ] {
         let _ = writeln!(text, "{upper}_{constant} = {value}");
     }
+    if fitted.tall {
+        let _ = writeln!(
+            text,
+            "{upper}_TABLE = ${0:04X}\n; A tall sprite names its table with the lowest bit of its tile number: even is\n; $0000 and odd is $1000. These say ${0:04X}, so copy the tiles there. For the\n; other table, write under the art line: table ${1:04X}",
+            plan.table * 0x1000,
+            (1 - plan.table) * 0x1000
+        );
+    }
+    let mine: Vec<String> = (0..4)
+        .filter(|&i| fitted.used[i])
+        .map(|i| {
+            format!(
+                "4 from {name}_palette + {} to $3F{:02X}",
+                i * 4,
+                0x10 + i * 4
+            )
+        })
+        .collect();
     let _ = writeln!(
         text,
-        "\n; 16 bytes for $3F10: {}\n; Write these before the background's palette. The first byte is the backdrop\n; of both, and the one written last counts.",
-        codes_text(&palette)
+        "\n; 16 bytes for $3F10: {}\n; This picture uses {}. Copy only\n; those if other sprites have palettes too. Write them before the background's\n; palette. The first byte is the backdrop of both, and the one written last counts.",
+        codes_text(&palette),
+        mine.join(" and ")
     );
     text += &format_ca65_bytes(&format!("{name}_palette"), &palette);
     let _ = writeln!(
         text,
-        "\n; 16 bytes a tile, for the sprites' table from tile {} on",
-        fitted.base
+        "\n; 16 bytes a tile, for the sprites' table from tile {} on{}",
+        fitted.base,
+        if fitted.tall {
+            format!(", which is {upper}_TABLE + {upper}_TILE_BASE * 16")
+        } else {
+            String::new()
+        }
     );
     text += &format_ca65_bytes(&format!("{name}_tiles"), &chr);
     let names: Vec<String> = (0..fitted.frames.len())

@@ -4,24 +4,35 @@
 //! Only whole numbers, and ties go to the lower number, so the same picture
 //! always gives the same answer.
 
-use super::color::{self, Rgb, choices, distance, rgb};
+use super::color::{self, Parts, Rgb, Target, choices, distance, parts, rgb};
 use super::fit::{Tile, plain};
 use std::collections::BTreeMap;
 
-/// Mixes of two colours, in quarters of the second one.
+/// Mixes of two colours, in quarters of the second one, to choose palettes by.
 const MIXES: [u32; 3] = [1, 2, 3];
-/// Where the second colour of a mix goes first, in a 2 by 2 square. Small
-/// squares keep the number of different tiles low.
-const ORDER: [[u32; 2]; 2] = [[0, 2], [3, 1]];
+/// Where the second colour of a mix goes first, in a 4 by 4 square. Tiles are
+/// a multiple of that, so the same mix is the same tile everywhere.
+const ORDER: [[u32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 /// How much a mix of two very different colours is held against it, because it
 /// looks like noise. Smaller means more.
-const CALM: u32 = 16;
-/// How much a visible border between two squares counts, in pixels.
-const SEAM: u64 = 100;
+const CALM: u32 = 20;
+/// Two colours that differ more in brightness than this are never mixed.
+const HARSH: i32 = 96 * 16;
 /// Rounds of choosing palettes. It settles long before this.
 const ROUNDS: usize = 12;
+/// Backdrops to try, and how many of them are worth a closer look.
+const BACKDROPS: usize = 6;
+const CLOSER: usize = 3;
+/// Which of the worst served squares may get a palette of its own in turn, and
+/// how often that is tried.
+const NEWCOMERS: [usize; 4] = [0, 3, 10, 30];
+const TRIES: usize = 40;
+/// The most squares that change their palette together.
+const PATCH: usize = 40;
+/// How many codes near each colour are considered for a palette.
+const NEAR: usize = 3;
 
-/// A square that gets one palette: how often each colour is in it.
+/// A square that gets one palette: how much each colour counts in it.
 pub type Counts = Vec<(usize, u32)>;
 
 pub struct Search<'a> {
@@ -32,6 +43,19 @@ pub struct Search<'a> {
     pub backdrop: Backdrop,
     pub fixed: [Option<[u8; 3]>; 4],
     pub mix: bool,
+    /// Where the squares are, when a border between two of them shows.
+    pub grid: Option<Grid<'a>>,
+}
+
+/// The colours along the left, right, top and bottom edge of each square.
+pub type Edges = [Counts; 4];
+
+pub struct Grid<'a> {
+    pub edges: &'a [Edges],
+    /// Squares in a row.
+    pub wide: usize,
+    /// How much a visible border between two squares counts, in pixels.
+    pub seam: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,45 +72,104 @@ pub struct Found {
     pub palettes: [[u8; 3]; 4],
     /// Palette of each square.
     pub squares: Vec<u8>,
-    cost: u64,
 }
 
-pub fn mixed(a: Rgb, b: Rgb, quarters: u32) -> Rgb {
+pub fn mixed(a: Rgb, b: Rgb, part: u32, of: u32) -> Rgb {
     std::array::from_fn(|i| {
-        ((u32::from(a[i]) * (4 - quarters) + u32::from(b[i]) * quarters + 2) / 4) as u8
+        ((u32::from(a[i]) * (of - part) + u32::from(b[i]) * part + of / 2) / of) as u8
     })
 }
 
-/// How far the best mix of two codes is from a colour, and which mix that is.
-fn best_mix(wanted: Rgb, a: u8, b: u8) -> (u32, u32) {
-    let (one, two) = (rgb(a), rgb(b));
-    let noise = distance(one, two) / CALM;
-    let tried = MIXES.map(|q| (distance(wanted, mixed(one, two, q)) + noise, q));
-    tried.into_iter().min().unwrap_or((u32::MAX, 0))
+/// What a mix of these two costs for being one, or `None` if it is too harsh.
+fn noise(one: Rgb, two: Rgb) -> Option<u32> {
+    let calm = (parts(one)[0] - parts(two)[0]).abs() <= HARSH;
+    calm.then(|| distance(one, two).max(distance(two, one)) / CALM)
 }
 
 /// Costs of every colour with every pair of codes.
 struct Table {
     codes: Vec<u8>,
     costs: Vec<u32>,
+    /// What each pair shows at its best: itself, or its three mixes.
+    shows: Vec<Vec<(Parts, u32)>>,
+    targets: Vec<Target>,
 }
 
 impl Table {
-    fn new(colors: &[Rgb], mix: bool) -> Self {
-        let codes: Vec<u8> = choices().collect();
+    fn new(search: &Search) -> Self {
+        let codes = Self::worth_trying(search);
         let n = codes.len();
-        let mut costs = vec![u32::MAX / 4; colors.len() * n * n];
-        for (wanted, costs) in colors.iter().zip(costs.chunks_exact_mut(n * n)) {
-            for a in 0..n {
-                costs[a * n + a] = distance(*wanted, rgb(codes[a]));
-                for b in (0..a).take_while(|_| mix) {
-                    let cost = best_mix(*wanted, codes[a], codes[b]).0;
-                    costs[a * n + b] = cost;
-                    costs[b * n + a] = cost;
+        let mut shows = vec![Vec::new(); n * n];
+        for a in 0..n {
+            shows[a * n + a] = vec![(parts(rgb(codes[a])), 0)];
+            for b in (0..a).take_while(|_| search.mix) {
+                let (one, two) = (rgb(codes[a]), rgb(codes[b]));
+                if let Some(noise) = noise(one, two) {
+                    let all = MIXES.map(|q| (parts(mixed(one, two, q, 4)), noise));
+                    shows[a * n + b] = all.to_vec();
                 }
             }
         }
-        Self { codes, costs }
+        let targets: Vec<Target> = search.colors.iter().map(|&c| Target::new(c)).collect();
+        let mut costs = vec![u32::MAX / 4; targets.len() * n * n];
+        for (target, costs) in targets.iter().zip(costs.chunks_exact_mut(n * n)) {
+            for a in 0..n {
+                for b in 0..=a {
+                    let all = shows[a * n + b].iter();
+                    if let Some(cost) = all.map(|&(shown, noise)| target.off(shown) + noise).min() {
+                        costs[a * n + b] = cost;
+                        costs[b * n + a] = cost;
+                    }
+                }
+            }
+        }
+        Self {
+            codes,
+            costs,
+            shows,
+            targets,
+        }
+    }
+
+    /// The codes near some colour of the picture. The others cannot win.
+    fn worth_trying(search: &Search) -> Vec<u8> {
+        let all: Vec<(u8, Parts)> = choices().map(|code| (code, parts(rgb(code)))).collect();
+        let mut wanted = std::collections::BTreeSet::from([color::BLACK]);
+        for &color in search.colors {
+            let target = Target::new(color);
+            let mut near: Vec<(u32, u8)> = all
+                .iter()
+                .map(|&(code, shown)| (target.off(shown), code))
+                .collect();
+            near.sort_unstable();
+            wanted.extend(near.iter().take(NEAR).map(|&(_, code)| code));
+        }
+        let named = search.fixed.iter().flatten().flatten().copied();
+        let backdrop = match search.backdrop {
+            Backdrop::Fixed(code) => Some(code),
+            _ => None,
+        };
+        for code in named.chain(backdrop) {
+            let code = plain(code);
+            let near = all
+                .iter()
+                .map(|&(own, _)| (distance(rgb(code), rgb(own)), own));
+            wanted.extend(near.min().map(|(_, own)| own));
+        }
+        // Enough to fill every palette with different colours.
+        let more = all
+            .iter()
+            .map(|&(code, _)| code)
+            .find(|code| !wanted.contains(code));
+        wanted.extend(more.filter(|_| wanted.len() < 4));
+        let missing = 5usize.saturating_sub(wanted.len());
+        let rest: Vec<u8> = all
+            .iter()
+            .map(|&(code, _)| code)
+            .filter(|code| !wanted.contains(code))
+            .collect();
+        wanted.extend(rest.into_iter().take(missing));
+        wanted.into_iter().collect()
     }
 
     fn of(&self, color: usize) -> &[u32] {
@@ -96,20 +179,15 @@ impl Table {
 
     fn index(&self, code: u8) -> usize {
         let code = plain(code);
-        self.codes
-            .iter()
-            .position(|&c| c == code)
-            .unwrap_or_else(|| {
-                // One of the two greys that are never chosen.
-                let (near, _) = self.nearest_choice(rgb(code));
-                near
-            })
+        // The two greys that are never chosen count as their neighbours.
+        let same = self.codes.iter().position(|&own| own == code);
+        same.unwrap_or_else(|| self.nearest_choice(rgb(code)))
     }
 
-    fn nearest_choice(&self, wanted: Rgb) -> (usize, u32) {
+    fn nearest_choice(&self, wanted: Rgb) -> usize {
         let all = self.codes.iter().enumerate();
         let all = all.map(|(i, &code)| (distance(wanted, rgb(code)), i));
-        all.min().map_or((0, 0), |(off, i)| (i, off))
+        all.min().map_or(0, |(_, i)| i)
     }
 
     /// Cost of one colour with a whole palette.
@@ -124,6 +202,23 @@ impl Table {
         }
         best
     }
+
+    /// What a colour turns into with a palette, less what it should be.
+    fn error(&self, color: usize, palette: &[usize]) -> Parts {
+        let n = self.codes.len();
+        let target = &self.targets[color];
+        let mut best = (u32::MAX, [0; 3]);
+        for (i, &a) in palette.iter().enumerate() {
+            for &b in &palette[..=i] {
+                let costs = self.shows[a.max(b) * n + a.min(b)].iter();
+                best = costs.fold(best, |best, &(shown, noise)| {
+                    best.min((target.off(shown) + noise, shown))
+                });
+            }
+        }
+        let wanted = target.parts();
+        std::array::from_fn(|i| best.1[i] - wanted[i])
+    }
 }
 
 /// One palette while it is being improved. The backdrop comes first, if any.
@@ -132,58 +227,98 @@ type Draft = Vec<usize>;
 struct Work<'a> {
     search: &'a Search<'a>,
     table: Table,
+    /// The colours nearest to each colour of the picture.
+    near: Vec<usize>,
+}
+
+/// Four palettes, which one each square has, and what that costs.
+#[derive(Clone)]
+struct Plan {
+    drafts: Vec<Draft>,
+    holders: Vec<usize>,
+    cost: u64,
 }
 
 /// Choose the backdrop, four palettes, and one of them for every square.
 pub fn palettes(search: &Search) -> Found {
+    let table = Table::new(search);
+    let near = search
+        .colors
+        .iter()
+        .map(|&c| table.nearest_choice(c))
+        .collect();
     let work = Work {
         search,
-        table: Table::new(search.colors, search.mix),
+        table,
+        near,
     };
     let backdrops: Vec<Option<u8>> = match search.backdrop {
         Backdrop::Clear => vec![None],
         Backdrop::Fixed(code) => vec![Some(code)],
         Backdrop::Free => work.likely_backdrops().into_iter().map(Some).collect(),
     };
-    let found = backdrops.into_iter().map(|backdrop| work.with(backdrop));
-    let best = found.min_by_key(|found| found.cost);
-    best.unwrap_or(Found {
-        backdrop: None,
-        palettes: [[color::BLACK; 3]; 4],
-        squares: vec![0; search.squares.len()],
-        cost: 0,
-    })
+    let mut plans: Vec<(Option<u8>, Plan)> = backdrops
+        .into_iter()
+        .map(|backdrop| (backdrop, work.start(&work.base(backdrop))))
+        .collect();
+    plans.sort_by_key(|(_, plan)| plan.cost);
+    plans.truncate(CLOSER);
+    let closer = plans
+        .into_iter()
+        .map(|(backdrop, plan)| (backdrop, work.closer(&work.base(backdrop), plan)));
+    let best = closer.min_by_key(|(_, plan)| plan.cost);
+    match best {
+        Some((backdrop, plan)) => work.found(backdrop, plan),
+        None => Found {
+            backdrop: None,
+            palettes: [[color::BLACK; 3]; 4],
+            squares: vec![0; search.squares.len()],
+        },
+    }
 }
 
 impl Work<'_> {
     /// Black, and the colours found in the most squares.
     fn likely_backdrops(&self) -> Vec<u8> {
-        let near: Vec<u8> = self
-            .search
-            .colors
-            .iter()
-            .map(|&c| self.table.codes[self.table.nearest_choice(c).0])
-            .collect();
-        let mut popular: BTreeMap<u8, u32> = BTreeMap::new();
+        let mut popular: BTreeMap<usize, u32> = BTreeMap::new();
         for square in self.search.squares {
-            let mut seen: Vec<u8> = square.iter().map(|&(color, _)| near[color]).collect();
-            seen.sort();
+            let mut seen: Vec<usize> = square.iter().map(|&(color, _)| self.near[color]).collect();
+            seen.sort_unstable();
             seen.dedup();
             for code in seen {
                 *popular.entry(code).or_insert(0) += 1;
             }
         }
-        let mut order: Vec<(u32, u8)> = popular.into_iter().map(|(code, n)| (n, code)).collect();
+        let mut order: Vec<(u32, u8)> = popular
+            .into_iter()
+            .map(|(code, n)| (n, self.table.codes[code]))
+            .collect();
         order.sort_by_key(|&(n, code)| (std::cmp::Reverse(n), code));
-        let mut out = vec![color::BLACK];
-        out.extend(
-            order
-                .into_iter()
-                .map(|(_, code)| code)
-                .filter(|&c| c != color::BLACK)
-                .take(4),
-        );
-        out
+        let others = order
+            .into_iter()
+            .map(|(_, code)| code)
+            .filter(|&c| c != color::BLACK);
+        std::iter::once(color::BLACK)
+            .chain(others.take(BACKDROPS - 1))
+            .collect()
+    }
+
+    fn base(&self, backdrop: Option<u8>) -> Draft {
+        backdrop
+            .iter()
+            .map(|&code| self.table.index(code))
+            .collect()
+    }
+
+    /// The palettes that may not change, with the backdrop.
+    fn fixed(&self, base: &Draft) -> Vec<Draft> {
+        let fixed = self.search.fixed.iter().flatten();
+        fixed
+            .map(|codes| {
+                let own = codes.iter().map(|&code| self.table.index(code));
+                base.iter().copied().chain(own).collect()
+            })
+            .collect()
     }
 
     fn square_cost(&self, square: &Counts, palette: &Draft) -> u64 {
@@ -193,81 +328,108 @@ impl Work<'_> {
         costs.sum()
     }
 
-    fn with(&self, backdrop: Option<u8>) -> Found {
-        let base: Draft = backdrop
-            .iter()
-            .map(|&code| self.table.index(code))
-            .collect();
+    /// Start with one palette for everything, then give the square that suffers
+    /// most a palette of its own, until there are four.
+    fn start(&self, base: &Draft) -> Plan {
         let squares = self.search.squares;
-        let fixed: Vec<Option<Draft>> = self
-            .search
-            .fixed
-            .iter()
-            .map(|palette| {
-                palette.map(|codes| {
-                    let own = codes.iter().map(|&code| self.table.index(code));
-                    base.iter().copied().chain(own).collect()
-                })
-            })
-            .collect();
-        // Start with one palette for everything, then give the square that
-        // suffers most a palette of its own, until there are four.
         let all: Vec<usize> = (0..squares.len()).collect();
-        let mut drafts: Vec<Draft> = fixed.iter().flatten().cloned().collect();
+        let mut drafts = self.fixed(base);
+        let fixed = drafts.len();
         if drafts.is_empty() {
-            drafts.push(self.improve(&all, self.seed(&base, &all), base.len()));
+            drafts.push(self.improve(&all, self.seed(base, &all), base.len()));
         }
         while drafts.len() < 4 {
-            let suffers = |&square: &usize| {
-                let costs = drafts
-                    .iter()
-                    .map(|draft| self.square_cost(&squares[square], draft));
-                (costs.min().unwrap_or(0), std::cmp::Reverse(square))
-            };
-            let worst = all.iter().copied().max_by_key(suffers).unwrap_or(0);
-            let own = if squares.is_empty() {
-                Vec::new()
-            } else {
-                vec![worst]
-            };
-            drafts.push(self.improve(&own, self.seed(&base, &own), base.len()));
+            self.add(&mut drafts, base, 0);
             // Let the newcomers settle before the next one is added.
-            self.settle(&mut drafts, fixed.iter().flatten().count(), base.len(), 3);
+            self.settle(&mut drafts, fixed, base.len(), 3, false);
         }
-        let (holders, cost) = self.settle(
-            &mut drafts,
-            fixed.iter().flatten().count(),
-            base.len(),
-            ROUNDS,
-        );
-        // Put fixed palettes back at their own numbers.
+        let (holders, cost) = self.settle(&mut drafts, fixed, base.len(), ROUNDS, false);
+        Plan {
+            drafts,
+            holders,
+            cost,
+        }
+    }
+
+    /// A palette for the square that is served worst, or for one that is served
+    /// a little less badly.
+    fn add(&self, drafts: &mut Vec<Draft>, base: &Draft, rank: usize) {
+        let squares = self.search.squares;
+        let suffers = |square: usize| {
+            let costs = drafts
+                .iter()
+                .map(|draft| self.square_cost(&squares[square], draft));
+            (std::cmp::Reverse(costs.min().unwrap_or(0)), square)
+        };
+        let mut order: Vec<_> = (0..squares.len()).map(suffers).collect();
+        order.sort_unstable();
+        let worst: Vec<usize> = order
+            .iter()
+            .skip(rank)
+            .take(1)
+            .map(|(_, square)| *square)
+            .collect();
+        drafts.push(self.improve(&worst, self.seed(base, &worst), base.len()));
+    }
+
+    /// Look at the borders between squares as well, and try to do without each
+    /// palette in turn, for a better use of its place.
+    fn closer(&self, base: &Draft, mut plan: Plan) -> Plan {
+        let fixed = self.search.fixed.iter().flatten().count();
+        let settle = |drafts: &mut Vec<Draft>| self.settle(drafts, fixed, base.len(), ROUNDS, true);
+        (plan.holders, plan.cost) = settle(&mut plan.drafts);
+        // Every palette with every newcomer, until a whole round brings nothing.
+        let choices: Vec<(usize, usize)> = NEWCOMERS
+            .iter()
+            .flat_map(|&rank| (fixed..4).map(move |out| (out, rank)))
+            .collect();
+        let (mut at, mut since) = (0, 0);
+        for _ in 0..TRIES {
+            if since >= choices.len() || plan.cost == 0 {
+                break;
+            }
+            let (out, rank) = choices[at % choices.len()];
+            (at, since) = (at + 1, since + 1);
+            let mut drafts = plan.drafts.clone();
+            drafts.remove(out);
+            self.settle(&mut drafts, fixed, base.len(), 2, false);
+            self.add(&mut drafts, base, rank);
+            let (holders, cost) = settle(&mut drafts);
+            if cost < plan.cost {
+                plan = Plan {
+                    drafts,
+                    holders,
+                    cost,
+                };
+                since = 0;
+            }
+        }
+        plan
+    }
+
+    /// Put fixed palettes back at their own numbers, and order the others.
+    fn found(&self, backdrop: Option<u8>, plan: Plan) -> Found {
+        let fixed = self.search.fixed;
+        let first = usize::from(backdrop.is_some());
         let mut numbers: Vec<usize> = (0..4).filter(|&i| fixed[i].is_some()).collect();
         numbers.extend((0..4).filter(|&i| fixed[i].is_none()));
         let mut palettes = [[color::BLACK; 3]; 4];
-        let mut order = [[0usize; 3]; 4];
-        for (draft, &number) in drafts.iter().zip(&numbers) {
-            order[number] = [
-                draft[base.len()],
-                draft[base.len() + 1],
-                draft[base.len() + 2],
-            ];
-            palettes[number] = match self.search.fixed[number] {
-                Some(codes) => codes,
-                None => {
-                    let mut codes = order[number].map(|i| self.table.codes[i]);
-                    codes.sort_by_key(|&code| (color::light(code), code));
-                    codes
-                }
-            };
+        for (draft, &number) in plan.drafts.iter().zip(&numbers) {
+            palettes[number] = fixed[number].unwrap_or_else(|| {
+                let mut codes: [u8; 3] =
+                    std::array::from_fn(|i| self.table.codes[draft[first + i]]);
+                codes.sort_by_key(|&code| (color::light(code), code));
+                codes
+            });
         }
         Found {
             backdrop,
             palettes,
-            squares: holders
-                .into_iter()
-                .map(|holder| numbers[holder] as u8)
+            squares: plan
+                .holders
+                .iter()
+                .map(|&holder| numbers[holder] as u8)
                 .collect(),
-            cost,
         }
     }
 
@@ -276,18 +438,14 @@ impl Work<'_> {
         let mut popular: BTreeMap<usize, u64> = BTreeMap::new();
         for &square in squares {
             for &(color, count) in &self.search.squares[square] {
-                let near = self.table.nearest_choice(self.search.colors[color]).0;
-                *popular.entry(near).or_insert(0) += u64::from(count);
+                *popular.entry(self.near[color]).or_insert(0) += u64::from(count);
             }
         }
         let mut order: Vec<(u64, usize)> = popular.into_iter().map(|(i, n)| (n, i)).collect();
         order.sort_by_key(|&(n, i)| (std::cmp::Reverse(n), i));
         let mut draft = base.clone();
-        for i in order
-            .into_iter()
-            .map(|(_, i)| i)
-            .chain(0..self.table.codes.len())
-        {
+        let rest = 0..self.table.codes.len();
+        for i in order.into_iter().map(|(_, i)| i).chain(rest) {
             if draft.len() == base.len() + 3 {
                 break;
             }
@@ -300,12 +458,17 @@ impl Work<'_> {
 
     /// Exchange one colour at a time for a better one.
     fn improve(&self, squares: &[usize], mut draft: Draft, first: usize) -> Draft {
-        let mut counts: BTreeMap<usize, u64> = BTreeMap::new();
+        let mut counts = vec![0u64; self.search.colors.len()];
         for &square in squares {
             for &(color, count) in &self.search.squares[square] {
-                *counts.entry(color).or_insert(0) += u64::from(count);
+                counts[color] += u64::from(count);
             }
         }
+        let counts: Vec<(usize, u64)> = counts
+            .into_iter()
+            .enumerate()
+            .filter(|(_, count)| *count > 0)
+            .collect();
         let n = self.table.codes.len();
         for _ in 0..ROUNDS {
             let mut better = false;
@@ -317,7 +480,7 @@ impl Work<'_> {
                     .map(|(_, &c)| c)
                     .collect();
                 let mut totals = vec![0u64; n];
-                for (&color, &count) in &counts {
+                for &(color, count) in &counts {
                     let costs = self.table.of(color);
                     let without = self.table.cost(color, &others);
                     for (candidate, total) in totals.iter_mut().enumerate() {
@@ -344,28 +507,16 @@ impl Work<'_> {
     }
 
     /// Give every square its best palette, improve the palettes, and repeat
-    /// until nothing changes.
+    /// until nothing gets better.
     fn settle(
         &self,
         drafts: &mut [Draft],
         fixed: usize,
         first: usize,
         rounds: usize,
+        seams: bool,
     ) -> (Vec<usize>, u64) {
-        let hold = |drafts: &[Draft]| -> (Vec<usize>, u64) {
-            let mut total = 0;
-            let holders = self.search.squares.iter().map(|square| {
-                let costs = drafts
-                    .iter()
-                    .enumerate()
-                    .map(|(i, d)| (self.square_cost(square, d), i));
-                let (cost, holder) = costs.min().unwrap_or((0, 0));
-                total += cost;
-                holder
-            });
-            (holders.collect(), total)
-        };
-        let mut best = hold(drafts);
+        let mut best = self.hold(drafts, seams);
         for _ in 0..rounds {
             let mut tried = drafts.to_vec();
             for (i, draft) in tried.iter_mut().enumerate().skip(fixed) {
@@ -376,7 +527,7 @@ impl Work<'_> {
                     *draft = self.improve(&own, draft.clone(), first);
                 }
             }
-            let result = hold(&tried);
+            let result = self.hold(&tried, seams);
             if result.1 >= best.1 {
                 break;
             }
@@ -385,101 +536,179 @@ impl Work<'_> {
         }
         best
     }
-}
 
-/// The colours along the left, right, top and bottom edge of each square.
-pub type Edges = [Counts; 4];
-
-/// Let squares change to another palette where that hides their borders. In a
-/// smooth sky, an error that stops at the border of a square is seen at once.
-pub fn smooth(search: &Search, found: &mut Found, edges: &[Edges], wide: usize) {
-    let looks: [Vec<u8>; 4] = std::array::from_fn(|i| {
-        found
-            .backdrop
-            .into_iter()
-            .chain(found.palettes[i])
-            .collect()
-    });
-    // How far every colour ends up from itself with each palette.
-    let shown: Vec<[([i32; 3], u32); 4]> = search
-        .colors
-        .iter()
-        .map(|&wanted| std::array::from_fn(|i| off(wanted, &looks[i], search.mix)))
-        .collect();
-    let own = |square: usize, palette: usize| -> u64 {
-        let costs = search.squares[square].iter();
-        costs
-            .map(|&(color, count)| u64::from(shown[color][palette].1) * u64::from(count))
-            .sum()
-    };
-    let average = |square: usize, side: usize, palette: usize| -> [i32; 3] {
-        let edge = &edges[square][side];
-        let all: i32 = edge.iter().map(|&(_, count)| count as i32).sum();
-        let sum = |i: usize| -> i32 {
-            edge.iter()
-                .map(|&(color, count)| shown[color][palette].0[i] * count as i32)
+    /// The best palette for every square, and what that costs. An error that
+    /// stops at the border of a square is seen at once in a smooth sky, so
+    /// with `seams` a square may take another palette to hide its borders.
+    fn hold(&self, drafts: &[Draft], seams: bool) -> (Vec<usize>, u64) {
+        let own: Vec<Vec<u64>> = self
+            .search
+            .squares
+            .iter()
+            .map(|square| {
+                drafts
+                    .iter()
+                    .map(|draft| self.square_cost(square, draft))
+                    .collect()
+            })
+            .collect();
+        let cheapest = |costs: &Vec<u64>| (0..costs.len()).min_by_key(|&i| (costs[i], i));
+        let mut holders: Vec<usize> = own.iter().map(|c| cheapest(c).unwrap_or(0)).collect();
+        let Some(grid) = self.search.grid.as_ref().filter(|_| seams) else {
+            let cost = own
+                .iter()
+                .zip(&holders)
+                .map(|(costs, &holder)| costs[holder])
+                .sum();
+            return (holders, cost);
+        };
+        // How far every colour ends up from itself with each palette.
+        let errors: Vec<Vec<Parts>> = (0..self.search.colors.len())
+            .map(|color| {
+                drafts
+                    .iter()
+                    .map(|draft| self.table.error(color, draft))
+                    .collect()
+            })
+            .collect();
+        let averages: Vec<[Vec<Parts>; 4]> = grid
+            .edges
+            .iter()
+            .map(|sides| {
+                std::array::from_fn(|side| {
+                    let edge = &sides[side];
+                    let all: i32 = edge.iter().map(|&(_, count)| count as i32).sum();
+                    let average = |palette: usize| -> Parts {
+                        std::array::from_fn(|i| {
+                            let sum: i32 = edge
+                                .iter()
+                                .map(|&(color, count)| errors[color][palette][i] * count as i32)
+                                .sum();
+                            sum / all.max(1)
+                        })
+                    };
+                    (0..drafts.len()).map(average).collect()
+                })
+            })
+            .collect();
+        let high = holders.len().div_ceil(grid.wide);
+        let border = |square: usize, palette: usize, side: Side, holders: &[usize]| -> u64 {
+            let (other, mine, theirs) = side;
+            let a = averages[square][mine][palette];
+            let b = averages[other][theirs][holders[other]];
+            let [light, blue, red] = std::array::from_fn(|i| i64::from(a[i] - b[i]));
+            let off = (6 * light * light + 10 * (blue * blue + red * red)) as u64 / 256;
+            // Every pixel counts as four, see `Counts`.
+            off * grid.seam * 4
+        };
+        let seam = |square: usize, palette: usize, holders: &[usize]| -> u64 {
+            sides(square % grid.wide, square / grid.wide, grid.wide, high)
+                .map(|side| border(square, palette, side, holders))
                 .sum()
         };
-        std::array::from_fn(|i| sum(i) / all.max(1))
-    };
-    let high = search.squares.len().div_ceil(wide);
-    for _ in 0..ROUNDS {
-        let mut better = false;
-        for square in 0..search.squares.len() {
-            let (x, y) = (square % wide, square / wide);
-            let neighbours = [
-                (x > 0).then(|| (square - 1, 0, 1)),
-                (x + 1 < wide).then(|| (square + 1, 1, 0)),
-                (y > 0).then(|| (square - wide, 2, 3)),
-                (y + 1 < high).then(|| (square + wide, 3, 2)),
-            ];
-            let cost = |palette: usize| -> u64 {
-                let seams = neighbours.iter().flatten().map(|&(other, mine, theirs)| {
-                    let a = average(square, mine, palette);
-                    let b = average(other, theirs, usize::from(found.squares[other]));
-                    let [r, g, b] = std::array::from_fn(|i| i64::from(a[i] - b[i]));
-                    (3 * r * r + 4 * g * g + 2 * b * b) as u64
-                });
-                own(square, palette) + seams.sum::<u64>() * SEAM
-            };
-            let now = usize::from(found.squares[square]);
-            let best = (0..4).min_by_key(|&palette| (cost(palette), palette != now, palette));
-            if let Some(best) = best.filter(|&best| best != now) {
-                found.squares[square] = best as u8;
-                better = true;
+        for _ in 0..ROUNDS {
+            let mut better = false;
+            for square in 0..holders.len() {
+                let now = holders[square];
+                let cost = |palette: usize| own[square][palette] + seam(square, palette, &holders);
+                let best = (0..drafts.len())
+                    .min_by_key(|&palette| (cost(palette), palette != now, palette));
+                if let Some(best) = best.filter(|&best| best != now) {
+                    holders[square] = best;
+                    better = true;
+                }
+            }
+            // A patch of several squares cannot change one by one, because each
+            // would stand out from the rest. So let whole patches change too.
+            for patch in patches(&holders, grid.wide) {
+                let now = holders[patch[0]];
+                let mut cost = |palette: usize| -> u64 {
+                    patch.iter().for_each(|&square| holders[square] = palette);
+                    let costs = patch.iter().map(|&square| {
+                        let (x, y) = (square % grid.wide, square / grid.wide);
+                        let inside = sides(x, y, grid.wide, high)
+                            .filter(|(other, _, _)| patch.binary_search(other).is_ok());
+                        // Borders inside the patch are counted from both sides.
+                        let twice: u64 = inside
+                            .map(|side| border(square, palette, side, &holders))
+                            .sum();
+                        2 * own[square][palette] + 2 * seam(square, palette, &holders) - twice
+                    });
+                    costs.sum()
+                };
+                let best = (0..drafts.len())
+                    .map(|palette| (cost(palette), palette != now, palette))
+                    .min()
+                    .map_or(now, |(_, _, palette)| palette);
+                patch.iter().for_each(|&square| holders[square] = best);
+                better |= best != now;
+            }
+            if !better {
+                break;
             }
         }
-        if !better {
-            break;
-        }
+        // Every seam is seen from both sides.
+        let cost = (0..holders.len()).map(|square| {
+            own[square][holders[square]] + seam(square, holders[square], &holders) / 2
+        });
+        let cost = cost.sum();
+        (holders, cost)
     }
 }
 
-/// What the nearest colour or mix of a palette is off by, and its cost.
-fn off(wanted: Rgb, look: &[u8], mix: bool) -> ([i32; 3], u32) {
-    let mut best = (u32::MAX, [0; 3]);
-    for (i, &a) in look.iter().enumerate() {
-        best = best.min((distance(wanted, rgb(a)), rgb(a)));
-        for &b in look[..i].iter().take_while(|_| mix) {
-            let (cost, quarters) = best_mix(wanted, a, b);
-            best = best.min((cost, mixed(rgb(a), rgb(b), quarters)));
+/// A neighbour of a square, which edge of the square touches it, and which of
+/// its own edges that is.
+type Side = (usize, usize, usize);
+
+fn sides(x: usize, y: usize, wide: usize, high: usize) -> impl Iterator<Item = Side> {
+    let square = y * wide + x;
+    let all = [
+        (x > 0).then(|| (square - 1, 0, 1)),
+        (x + 1 < wide).then(|| (square + 1, 1, 0)),
+        (y > 0).then(|| (square - wide, 2, 3)),
+        (y + 1 < high).then(|| (square + wide, 3, 2)),
+    ];
+    all.into_iter().flatten()
+}
+
+/// Neighbouring squares with the same palette, where that is more than one
+/// square and less than a large part of the picture. Each list is in order.
+fn patches(holders: &[usize], wide: usize) -> Vec<Vec<usize>> {
+    let high = holders.len().div_ceil(wide);
+    let mut seen = vec![false; holders.len()];
+    let mut out = Vec::new();
+    for first in 0..holders.len() {
+        if seen[first] {
+            continue;
+        }
+        seen[first] = true;
+        let mut patch = vec![first];
+        let mut at = 0;
+        while let Some(&square) = patch.get(at) {
+            at += 1;
+            for (other, _, _) in sides(square % wide, square / wide, wide, high) {
+                if !seen[other] && holders[other] == holders[square] {
+                    seen[other] = true;
+                    patch.push(other);
+                }
+            }
+        }
+        if (2..=PATCH).contains(&patch.len()) {
+            patch.sort_unstable();
+            out.push(patch);
         }
     }
-    (
-        std::array::from_fn(|i| i32::from(best.1[i]) - i32::from(wanted[i])),
-        best.0,
-    )
+    out
 }
 
 /// The colour number for one pixel. `look` holds the codes a pixel can have,
 /// in order, and `first` is the first one it may use.
 pub fn pixel(wanted: Rgb, at: (usize, usize), look: &[u8; 4], first: usize, mix: bool) -> u8 {
+    let target = Target::new(wanted);
     let all = first..4;
-    let single = all
-        .clone()
-        .map(|i| (distance(wanted, rgb(look[i])), i))
-        .min()
-        .unwrap_or((0, first));
+    let shown = look.map(|code| parts(rgb(code)));
+    let single = all.clone().map(|i| (target.off(shown[i]), i)).min();
+    let single = single.unwrap_or((0, first));
     if !mix {
         return single.1 as u8;
     }
@@ -489,16 +718,34 @@ pub fn pixel(wanted: Rgb, at: (usize, usize), look: &[u8; 4], first: usize, mix:
             // The darker one first, whatever the order in the palette is.
             let key = |i: usize| (color::light(look[i]), look[i]);
             let (a, b) = if key(a) <= key(b) { (a, b) } else { (b, a) };
-            let (cost, quarters) = best_mix(wanted, look[a], look[b]);
-            best = best.min((cost, a, b, quarters));
+            let (one, two) = (rgb(look[a]), rgb(look[b]));
+            let Some(noise) = noise(one, two) else {
+                continue;
+            };
+            let part = share(target.parts(), shown[a], shown[b]);
+            let cost = target.off(parts(mixed(one, two, part, 16))) + noise;
+            best = best.min((cost, a, b, part));
         }
     }
-    let (_, a, b, quarters) = best;
-    (if ORDER[at.1 % 2][at.0 % 2] < quarters {
+    let (_, a, b, part) = best;
+    (if ORDER[at.1 % 4][at.0 % 4] < part {
         b
     } else {
         a
     }) as u8
+}
+
+/// How much of `b` to mix into `a` to come closest to `wanted`, in sixteenths.
+fn share(wanted: Parts, a: Parts, b: Parts) -> u32 {
+    let (mut along, mut whole) = (0i64, 0i64);
+    for i in 0..3 {
+        let step = i64::from(b[i] - a[i]);
+        along += step * i64::from(wanted[i] - a[i]);
+        whole += step * step;
+    }
+    let part = (along * 16 + whole / 2) / whole.max(1);
+    // Even steps only. Every step is another pattern, and tiles are few.
+    (part.clamp(0, 16) as u32).div_ceil(2) * 2
 }
 
 /// An 8 by 8 square with its palette.
@@ -510,18 +757,30 @@ pub struct Square {
 
 /// How a tile looks: its pixels, and the average of each 2 by 2 part.
 struct Look {
-    pixels: [Rgb; 64],
-    parts: [Rgb; 16],
+    pixels: [Parts; 64],
+    parts: [Parts; 16],
+}
+
+/// How different two looks are. Nobody wanted one of the two more than the
+/// other here, so this is simpler than [`distance`], and it runs a million
+/// times.
+fn apart<const N: usize>(one: &[Parts; N], two: &[Parts; N]) -> u32 {
+    let mut sum = 0;
+    for (a, b) in one.iter().zip(two) {
+        let (light, blue, red) = (a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        sum += (6 * light * light + 10 * (blue * blue + red * red)) as u32 / 4096;
+    }
+    sum
 }
 
 impl Look {
-    fn new(tile: &Tile, look: &[u8; 4]) -> Self {
-        let pixels = tile.map(|i| rgb(look[usize::from(i)]));
+    fn new(tile: &Tile, look: &[Parts; 4]) -> Self {
+        let pixels = tile.map(|i| look[usize::from(i)]);
         let parts = std::array::from_fn(|part| {
             let (x, y) = (part % 4 * 2, part / 4 * 2);
             let four =
                 [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dy)| pixels[(y + dy) * 8 + x + dx]);
-            std::array::from_fn(|i| (four.iter().map(|p| u32::from(p[i])).sum::<u32>() / 4) as u8)
+            std::array::from_fn(|i| four.iter().map(|p| p[i]).sum::<i32>() / 4)
         });
         Self { pixels, parts }
     }
@@ -529,18 +788,8 @@ impl Look {
     /// The eye sees the average of small parts first. Two halves of one
     /// pattern are close. An edge in another place is not.
     fn distance(&self, other: &Self, mix: bool) -> u32 {
-        let parts = self
-            .parts
-            .iter()
-            .zip(&other.parts)
-            .map(|(a, b)| distance(*a, *b) / 16);
-        let pixels = self
-            .pixels
-            .iter()
-            .zip(&other.pixels)
-            .map(|(a, b)| distance(*a, *b) / 16);
         let weight = if mix { 24 } else { 4 };
-        parts.sum::<u32>() * weight + pixels.sum::<u32>()
+        apart(&self.parts, &other.parts) * weight + apart(&self.pixels, &other.pixels)
     }
 }
 
@@ -563,6 +812,7 @@ pub fn merge(squares: &[Square], looks: &[[u8; 4]; 4], limit: usize, mix: bool) 
     if n <= limit {
         return squares.iter().map(|square| square.tile).collect();
     }
+    let looks = looks.map(|look| look.map(|code| parts(rgb(code))));
     // Every tile as it looks with every palette.
     let seen: Vec<[Look; 4]> = tiles
         .iter()
@@ -646,7 +896,7 @@ pub fn merge(squares: &[Square], looks: &[[u8; 4]; 4], limit: usize, mix: bool) 
                 let cost = |v: u8| -> u64 {
                     let costs = own.iter().map(|&&((id, palette), count)| {
                         let p = usize::from(palette);
-                        let off = distance(seen[id][p].pixels[i], rgb(looks[p][usize::from(v)]));
+                        let off = apart(&[seen[id][p].pixels[i]], &[looks[p][usize::from(v)]]);
                         u64::from(off) * u64::from(count)
                     });
                     costs.sum()
@@ -678,6 +928,20 @@ mod tests {
         std::array::from_fn(|i| if i % 2 == 0 { a } else { b })
     }
 
+    /// Whether every square can show each of its colours as it is.
+    fn exact(found: &Found, colors: &[Rgb], squares: &[Counts]) -> bool {
+        squares
+            .iter()
+            .zip(&found.squares)
+            .all(|(square, &palette)| {
+                let own = found.palettes[usize::from(palette)];
+                let shown = own.into_iter().chain(found.backdrop).map(rgb);
+                square
+                    .iter()
+                    .all(|&(color, _)| shown.clone().any(|rgb| rgb == colors[color]))
+            })
+    }
+
     #[test]
     fn colours_that_fit_are_kept() {
         let codes = [0x0f, 0x01, 0x21, 0x30, 0x06, 0x16, 0x36];
@@ -692,8 +956,9 @@ mod tests {
             backdrop: Backdrop::Free,
             fixed: [None; 4],
             mix: false,
+            grid: None,
         });
-        assert_eq!(found.cost, 0);
+        assert!(exact(&found, &colors, &squares));
         assert_ne!(found.squares[0], found.squares[1]);
     }
 
@@ -701,15 +966,18 @@ mod tests {
     fn fixed_palettes_stay_where_they_are() {
         let colors = [rgb(0x21), rgb(0x16)];
         let fixed = [None, Some([0x16, 0x26, 0x36]), None, None];
+        let squares = [vec![(0, 64)], vec![(1, 64)]];
         let found = palettes(&Search {
             colors: &colors,
-            squares: &[vec![(0, 64)], vec![(1, 64)]],
+            squares: &squares,
             backdrop: Backdrop::Fixed(0x0f),
             fixed,
             mix: false,
+            grid: None,
         });
         assert_eq!(found.palettes[1], [0x16, 0x26, 0x36]);
-        assert_eq!((found.squares[1], found.cost), (1, 0));
+        assert_eq!(found.squares[1], 1);
+        assert!(exact(&found, &colors, &squares));
     }
 
     #[test]
@@ -729,7 +997,7 @@ mod tests {
     #[test]
     fn a_mix_of_two_colours_stands_for_one_between() {
         let look = [0x0f, 0x00, 0x10, 0x30];
-        let between = mixed(rgb(0x00), rgb(0x10), 2);
+        let between = mixed(rgb(0x00), rgb(0x10), 2, 4);
         let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|at| pixel(between, at, &look, 0, true));
         assert_eq!(four.iter().filter(|&&i| i == 1).count(), 2);
         assert_eq!(four.iter().filter(|&&i| i == 2).count(), 2);

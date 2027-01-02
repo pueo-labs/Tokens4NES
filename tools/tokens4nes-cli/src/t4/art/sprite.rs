@@ -6,6 +6,7 @@ use super::super::shelf::report::{Evidence, Finding, Fix};
 use super::color::codes_text;
 use super::fit::{
     CLEAR, Picture, Set, Tile, Trouble, flip, merge_words, merges, pack, palette_of, plain, set_of,
+    spread,
 };
 use super::plan::{Change, Plan, TABLE};
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,6 +31,8 @@ pub struct Sprites {
     pub frames: Vec<Vec<Piece>>,
     pub palettes: [[u8; 3]; 4],
     pub used: [bool; 4],
+    /// The colours its pieces take from each palette.
+    pub needs: [Set; 4],
     pub tiles: Vec<Tile>,
     pub base: usize,
     pub tall: bool,
@@ -141,8 +144,7 @@ impl Sheet<'_> {
             for (frame, corners) in frames {
                 for &at in corners {
                     let piece = self.cut(*frame, at);
-                    let ways = WAYS.map(|(a, d)| turn(&piece, a, d));
-                    known.extend(ways.into_iter().min());
+                    known.insert(smallest(&piece));
                     pieces += 1;
                 }
             }
@@ -195,6 +197,12 @@ fn turn(piece: &[u8], across: bool, down: bool) -> Vec<u8> {
             piece[y * 8 + x]
         })
         .collect()
+}
+
+/// The same for a piece and its mirror images.
+fn smallest(piece: &[u8]) -> Vec<u8> {
+    let ways = WAYS.map(|(across, down)| turn(piece, across, down));
+    ways.into_iter().min().unwrap_or_default()
 }
 
 /// Fit a sheet of sprites, or say everything that is in the way.
@@ -253,7 +261,13 @@ pub fn sprites(plan: &Plan, sheet: &Sheet) -> Result<Sprites, Vec<Trouble>> {
     };
     let palettes: [[u8; 3]; 4] =
         std::array::from_fn(|i| plan.palettes[i].unwrap_or_else(|| palette_of(found[i])));
-    let own = palettes.map(|palette| set_of(&palette.map(plain)));
+    // Palettes the maker named come first. An empty one is not a place for black.
+    let mut order: Vec<usize> = (0..4).collect();
+    order.sort_by_key(|&i| fixed[i].is_none());
+    let holder = |set: Set| {
+        let holds = |i: &&usize| found[**i] & set == set && found[**i] != 0;
+        order.iter().find(holds).copied().unwrap_or(0)
+    };
 
     let rows = if sheet.tall { 2 } else { 1 };
     let base = if sheet.tall {
@@ -262,10 +276,13 @@ pub fn sprites(plan: &Plan, sheet: &Sheet) -> Result<Sprites, Vec<Trouble>> {
         plan.reserve
     };
     let mut known: Vec<Vec<u8>> = Vec::new();
+    // Where each piece is in `known`, by the smallest of its four mirror images.
+    let mut slots: BTreeMap<Vec<u8>, usize> = BTreeMap::new();
     let mut out = Sprites {
         frames: Vec::new(),
         palettes,
         used: [false; 4],
+        needs: [0; 4],
         tiles: Vec::new(),
         base,
         tall: sheet.tall,
@@ -279,27 +296,35 @@ pub fn sprites(plan: &Plan, sheet: &Sheet) -> Result<Sprites, Vec<Trouble>> {
         let mut layout = Vec::new();
         for &at in pieces {
             let set = sets.next().unwrap_or(0);
-            let palette = own.iter().position(|own| own & set == set).unwrap_or(0);
+            let palette = holder(set);
             out.used[palette] = true;
+            out.needs[palette] |= set;
             let index = |code: u8| {
                 let at = palettes[palette].iter().position(|&c| plain(c) == code);
                 at.map_or(0, |at| at as u8 + 1)
             };
             let piece: Vec<u8> = sheet.cut(*frame, at).into_iter().map(index).collect();
-            let found = known.iter().enumerate().find_map(|(i, tile)| {
-                let way = WAYS.iter().find(|(a, d)| turn(tile, *a, *d) == piece);
-                way.map(|&way| (i, way))
-            });
-            let (slot, (across, down)) = found.unwrap_or_else(|| {
-                known.push(piece);
-                (known.len() - 1, (false, false))
-            });
-            if found.is_some() {
-                out.repeats += 1;
-                out.flips += usize::from(across || down);
-            }
+            let key = smallest(&piece);
+            let (slot, (across, down)) = match slots.get(&key) {
+                Some(&slot) => {
+                    let way = WAYS
+                        .iter()
+                        .find(|(a, d)| turn(&known[slot], *a, *d) == piece);
+                    let way = way.copied().unwrap_or_default();
+                    out.repeats += 1;
+                    out.flips += usize::from(way != (false, false));
+                    (slot, way)
+                }
+                None => {
+                    slots.insert(key, known.len());
+                    known.push(piece);
+                    (known.len() - 1, (false, false))
+                }
+            };
             // Too many tiles is reported below, so a wrong number here is never used.
-            let tile = ((base + slot * rows) & 0xff) as u8;
+            // Tall sprites name their table with the lowest bit.
+            let table = if sheet.tall { plan.table } else { 0 };
+            let tile = ((base + slot * rows + table) & 0xff) as u8;
             let palette = palette as u8;
             layout.push(Piece {
                 x: at.0,
@@ -488,15 +513,7 @@ fn too_many_palettes(
     fixed: &[Option<Set>; 4],
 ) -> Trouble {
     let mut more: Vec<Option<Set>> = fixed.to_vec();
-    let found = loop {
-        more.push(None);
-        if let Some(found) = pack(sets, &more) {
-            break found;
-        }
-        if more.len() > 64 {
-            break Vec::new();
-        }
-    };
+    let found = spread(sets, &mut more);
     let holder = |set: Set| found.iter().position(|palette| palette & set == set);
     let places = frames
         .iter()
@@ -540,8 +557,9 @@ fn too_many_palettes(
 
 /// A piece as it shows: its tile turned the way the piece says.
 pub fn shown(tiles: &[Tile], piece: &Piece, base: usize, tall: bool) -> Option<Vec<u8>> {
-    let first = usize::from(piece.tile).checked_sub(base)?;
     let count = if tall { 2 } else { 1 };
+    let tile = if tall { piece.tile & !1 } else { piece.tile };
+    let first = usize::from(tile).checked_sub(base)?;
     let parts = tiles.get(first..first + count)?;
     let mut out = Vec::new();
     for i in 0..count {

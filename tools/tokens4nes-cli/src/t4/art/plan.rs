@@ -10,6 +10,7 @@
 //! art wick art/wick.png as sprite 16x16
 //!   frame 0 ticks 8
 //!   hit 2 4 12 12
+//!   apart lamp
 //! ```
 
 use super::super::run::game::{ArtLine, check_art_name};
@@ -36,6 +37,10 @@ pub enum Kind {
 #[derive(Clone, Debug)]
 pub struct Plan {
     pub name: String,
+    /// Its line in the project file, if it has one.
+    pub line: Option<usize>,
+    /// What the picture and that line are, in a few letters.
+    pub stamp: Option<String>,
     /// The words that name it in a command: its name, or its file and kind.
     pub call: String,
     pub file: String,
@@ -47,6 +52,9 @@ pub struct Plan {
     pub colors: BTreeMap<Rgb, u8>,
     /// Tile numbers at the start of the table that belong to something else.
     pub reserve: usize,
+    /// The palettes of the last conversion, to tell old colours from new ones
+    /// when something has to be said about them.
+    pub before: [Option<u64>; 4],
     /// A place in the picture, in pixels, and the tile number it must have.
     pub pins: Vec<Pin>,
     /// The colour that stands for clear in a sprite picture without one.
@@ -60,6 +68,10 @@ pub struct Plan {
     pub dither: Option<bool>,
     /// Left, top, width and height of the part that can be hit.
     pub hits: Vec<[u8; 4]>,
+    /// Sprites that are never loaded at the same time.
+    pub apart: Vec<String>,
+    /// Tall sprites: 0 for the picture table at $0000, 1 for the one at $1000.
+    pub table: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +86,7 @@ impl Plan {
         let words: Vec<&str> = art.line.values()[3..].iter().map(String::as_str).collect();
         let kind = kind(&words).map_err(|text| art.line.error(text))?;
         let mut plan = Self::new(&art.name, &art.file, kind);
+        plan.line = Some(art.line.number);
         for line in &art.line.children {
             line.no_children()?;
             plan.option(line)?;
@@ -106,6 +119,8 @@ impl Plan {
     fn new(name: &str, file: &str, kind: Kind) -> Self {
         Self {
             name: name.into(),
+            line: None,
+            stamp: None,
             call: name.into(),
             file: file.into(),
             kind,
@@ -113,21 +128,28 @@ impl Plan {
             palettes: [None; 4],
             colors: BTreeMap::new(),
             reserve: 0,
+            before: [None; 4],
             pins: Vec::new(),
             clear: None,
             ticks: BTreeMap::new(),
             reduce: false,
             dither: None,
             hits: Vec::new(),
+            apart: Vec::new(),
+            table: 1,
         }
     }
 
     fn option(&mut self, line: &Line) -> Result<(), Problem> {
         let code = |index: usize| {
             let text = line.text(index, "a NES colour such as $17")?;
-            code_of(text).ok_or_else(|| {
-                line.error(format!("a NES colour goes from $00 to $3F, not {text:?}"))
-            })
+            match code_of(text) {
+                Some(0x0d) => Err(line.error(
+                    "$0D is darker than black and can make a television lose the picture. Write $0F, the usual black",
+                )),
+                Some(code) => Ok(code),
+                None => Err(line.error(format!("a NES colour goes from $00 to $3F, not {text:?}"))),
+            }
         };
         let rgb = |index: usize| {
             let text = line.text(index, "a colour such as #c06030")?;
@@ -212,9 +234,28 @@ impl Plan {
                 }
                 self.hits.push(part);
             }
+            "apart" if sprite => {
+                line.count(1..=1, "apart NAME")?;
+                self.apart
+                    .push(line.text(0, "the name of other art")?.into());
+            }
+            "table" if sprite => {
+                line.count(1..=1, "table $1000")?;
+                if !matches!(self.kind, Kind::Sprite { tall: true, .. }) {
+                    return Err(line.error(
+                        "sprites of 8 by 8 all come from the table that bit 3 of $2000 names. Only tall ones choose",
+                    ));
+                }
+                self.table = match line.text(0, "$0000 or $1000")? {
+                    "$0000" => 0,
+                    "$1000" => 1,
+                    _ => return Err(line.error("the tables are at $0000 and $1000")),
+                };
+            }
             _ if sprite => {
                 return Err(line.unknown(&[
-                    "palette", "color", "reserve", "reduce", "clear", "frame", "hit",
+                    "palette", "color", "reserve", "reduce", "clear", "frame", "hit", "apart",
+                    "table",
                 ]));
             }
             _ => {
@@ -476,6 +517,15 @@ mod tests {
                 "write this line as",
             ),
             ("art a a.png as background\n  backdrop $40", "$00 to $3F"),
+            ("art a a.png as background\n  backdrop $0d", "Write $0F"),
+            (
+                "art a a.png as background\n  palette 1 $0D $38 $30",
+                "Write $0F",
+            ),
+            (
+                "art a a.png as sprite 8x8\n  color #000000 $0D",
+                "Write $0F",
+            ),
             ("art a a.png as background\n  clear #ff00ff", "Known here"),
             (
                 "art a a.png as background\n  pin 0 0 on 3",
