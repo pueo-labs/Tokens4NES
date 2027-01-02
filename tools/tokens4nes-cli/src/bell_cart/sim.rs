@@ -644,7 +644,12 @@ impl Night {
         for f in r.set.into_iter().rev().filter(|f| *f != 0) {
             self.set(f);
             // Owned to in company, in words that do not say so themselves.
-            if self.is("CROWD") && !self.is("ALOUD") && ["CONFESS", "ORDERED", "NOTSTOP"].iter().any(|w| flag(w) == f) {
+            if self.is("CROWD")
+                && !self.is("ALOUD")
+                && ["CONFESS", "ORDERED", "NOTSTOP"]
+                    .iter()
+                    .any(|w| flag(w) == f)
+            {
                 self.set(flag("ALOUD"));
                 overheard = true;
             }
@@ -699,8 +704,15 @@ impl Night {
             5 => vec!["END5"],
             _ => {
                 let street = if self.is("MENDED") { "END6M" } else { "END6B" };
-                let did = story::DID.iter().filter(|d| self.found(c, d.1)).map(|d| d.0);
-                ["END6", "END6A", street].into_iter().chain(did).chain(["END6N", "END6C", "END6R", "END6D", "END6E"]).collect()
+                let did = story::DID
+                    .iter()
+                    .filter(|d| self.found(c, d.1))
+                    .map(|d| d.0);
+                ["END6", "END6A", street]
+                    .into_iter()
+                    .chain(did)
+                    .chain(["END6N", "END6C", "END6R", "END6D", "END6E"])
+                    .collect()
             }
         };
         for name in names {
@@ -711,7 +723,10 @@ impl Night {
     /// A sign of something done: a flag, or else the start of a page that was
     /// read.
     pub fn found(&self, c: &Case, sign: &str) -> bool {
-        c.rules.iter().position(|r| r.text.starts_with(sign)).map_or_else(|| self.is(sign), |r| self.told(r))
+        c.rules
+            .iter()
+            .position(|r| r.text.starts_with(sign))
+            .map_or_else(|| self.is(sign), |r| self.told(r))
     }
     fn chill(&mut self) {
         for w in 0..4 {

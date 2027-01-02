@@ -607,8 +607,12 @@ const CLAIMS: &[(&str, Test)] = &[
     }),
     ("By noon there is a STREET", |_, n| n.ending == 6),
     ("Before it is light SABLE puts", |_, n| n.ending == 6),
-    ("and nobody follows her", |_, n| n.ending == 6 && !n.is("MENDED")),
-    ("and then beside her", |_, n| n.ending == 6 && n.is("MENDED")),
+    ("and nobody follows her", |_, n| {
+        n.ending == 6 && !n.is("MENDED")
+    }),
+    ("and then beside her", |_, n| {
+        n.ending == 6 && n.is("MENDED")
+    }),
     ("ORIN stands on the baker", |_, n| {
         n.ending == 6 && n.is("GIRL") && n.is("TRUENAME")
     }),
@@ -1359,7 +1363,10 @@ fn walk(c: &Case, routes: &[Vec<Act>], seed: u64, tally: &mut Tally) -> Result<(
                 if s.text.contains(phrase) && n.ending == 0 && !want.is_empty() {
                     tally.followed += 1;
                     let mut m = n.clone();
-                    let did = super::search::follow(c, &mut m, steps).into_iter().map(name).collect::<Vec<_>>();
+                    let did = super::search::follow(c, &mut m, steps)
+                        .into_iter()
+                        .map(name)
+                        .collect::<Vec<_>>();
                     let done = match *want {
                         "=" => m.ending > 1,
                         want => m.is(want) && !n.is(want),
