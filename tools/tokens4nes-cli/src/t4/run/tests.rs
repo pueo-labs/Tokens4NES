@@ -384,7 +384,7 @@ fn the_example_of_the_guide_works() {
         "tests/evening.route",
         "tests/pictures/evening.png",
     ] {
-        let bytes = kit.read(&format!("examples/kite_hill/{name}")).unwrap();
+        let bytes = kit.read(&format!("starters/kite_hill/{name}")).unwrap();
         desk.project.write(name, &bytes).unwrap();
     }
     let report = super::super::art::VERB.run.unwrap()(&desk.words(&[]));

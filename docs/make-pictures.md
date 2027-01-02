@@ -4,14 +4,14 @@ In ten minutes you change a picture, see what the console makes of it, and play 
 
 The example is Kite Hill, a tiny game: fly a kite with the pad and catch three stars.
 
-![Kite Hill](../examples/kite_hill/art/hill.png)
+![Kite Hill](../starters/kite_hill/art/hill.png)
 
 ## 1. Take a copy
 
 Type this in the kit's folder. The copy is yours to break.
 
 ```sh
-cp -r examples/kite_hill ../my-game
+cp -r starters/kite_hill ../my-game
 ```
 
 Its `game.t4` names the pictures and what each one is for:
