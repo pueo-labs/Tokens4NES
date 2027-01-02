@@ -65,14 +65,21 @@ pub const SONGS: [Song; 6] = [
             "@5 o2 r4c4c4 |",
         ],
     },
-    // By the water, in the tower, among the stones. Slow, with an echo.
+    // By the water, in the tower, among the stones. Slow, with an echo. Three
+    // strains, so that a long stay does not hear the same half minute again.
     Song {
         name: "FORTY FEET",
         beat: 34,
         tracks: [
-            "@0 o5 d1 | r2<a2 | >e1 | r1 | f2e2 | d2<a2 | b-1 | r1 | o5 d1 | r2<a2 | >c1 | r1 | <b-2a2 | g2f2 | e1 | r1 |",
-            "@4 r2 o5 d1 | r2<a2 | >e1 | r1 | f2e2 | d2<a2 | b-1 | r1 | o5 d1 | r2<a2 | >c1 | r1 | <b-2a2 | g2f2 | e1 | r2 |",
-            "@2 o2 d1 | d1 | <a1 | a1 | >d1 | d1 | <g1 | g1 | >d1 | d1 | <f1 | f1 | g1 | g1 | a1 | a1 |",
+            "@0 o5 d1 | r2<a2 | >e1 | r1 | f2e2 | d2<a2 | b-1 | r1 | o5 d1 | r2<a2 | >c1 | r1 | <b-2a2 | g2f2 | e1 | r1 |
+             o4 f1 | r2b-2 | a1 | r1 | b-2>d2 | <g1 | a1 | r1 | o4 f1 | r2b-2 | >c1 | r1 | <b-2g2 | e2a2 | d1 | r1 |
+             o5 d2.e4 | f1 | e2.d4 | c1 | d2.c4 | <b-1 | a1 | r1 | >d2.e4 | f1 | a2.g4 | f1 | e2d2 | c+1 | d1 | r1 |",
+            "@4 r2 o5 d1 | r2<a2 | >e1 | r1 | f2e2 | d2<a2 | b-1 | r1 | o5 d1 | r2<a2 | >c1 | r1 | <b-2a2 | g2f2 | e1 | r2 |
+             r2 o4 f1 | r2b-2 | a1 | r1 | b-2>d2 | <g1 | a1 | r1 | o4 f1 | r2b-2 | >c1 | r1 | <b-2g2 | e2a2 | d1 | r2 |
+             o4 r2a2 | r2a2 | r2g2 | r2g2 | r2f2 | r2f2 | r2e2 | r2c+2 | r2a2 | r2a2 | r2>c2 | r2c2 | r2<b-2 | r2a2 | r2a2 | r1 |",
+            "@2 o2 d1 | d1 | <a1 | a1 | >d1 | d1 | <g1 | g1 | >d1 | d1 | <f1 | f1 | g1 | g1 | a1 | a1 |
+             b-1 | b-1 | f1 | f1 | g1 | g1 | a1 | a1 | b-1 | b-1 | f1 | f1 | g1 | a1 | >d1 | d1 |
+             d1 | d1 | c1 | c1 | <b-1 | b-1 | a1 | a1 | >d1 | d1 | <f1 | f1 | g1 | a1 | >d1 | d1 |",
             "r1",
         ],
     },

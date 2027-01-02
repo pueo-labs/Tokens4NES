@@ -799,6 +799,141 @@ str_of6:        .byte " OF 6", 0
 end_scene:      .byte SC_HALL, SC_SHORE, SC_SQUARE, SC_SQUARE, SC_SQUARE, SC_SLUICE
 end_song:       .byte 3, 3, 3, 1, 4, 4
 end_bit:        .byte 1, 2, 4, 8, 16, 32
+; WRITE, in the HALL. Night::write in sim.rs is the same code.
+write_cmd:
+    lda st_place
+    cmp #PL_HALL
+    beq @here
+    ldx #LN_WRITE_WHERE
+    jmp f_say_line
+@here:
+    lda cmd_a
+    beq @who
+    cmp #5
+    bcc @blame
+    beq @ilsa
+    cmp #N_NOBODY
+    beq @none
+    cmp #N_BOTH
+    beq @both
+@who:
+    ldx #LN_WRITE_WHO
+    jmp f_say_line
+@none:
+    lda #2
+    jmp @sure
+@blame:
+    lda #3
+    jmp @sure
+@both:
+    lda #0
+    sta k1                  ; bit 0 Orin's account, bit 1 Maren's
+    lda #FL_SAYSRANG
+    jsr has_flag
+    beq @nr
+    inc k1
+@nr:
+    lda #FL_SAYSSTOP
+    jsr has_flag
+    beq @ns
+    inc k1
+    inc k1
+@ns:
+    ldy k1
+    ldx want_account,y
+    beq @four
+    jmp f_say_line
+@four:
+    lda #4
+    bne @sure
+@ilsa:
+    lda #FL_TRUENAME
+    jsr has_flag
+    bne @known
+    ldx #LN_WRITE_GUESS
+    jmp f_say_line
+@known:
+    ; What the player has read counts, laid side by side or not.
+    ldx #2
+    stx k1                  ; 0 neither hour, 1 nine, 2 eight
+    lda #FL_NINE
+    jsr has_flag
+    bne @nine
+    lda #FL_LASTCART
+    jsr has_flag
+    bne @nine
+    lda #FL_TOLDNINE
+    jsr has_flag
+    bne @nine
+    dec k1
+    dec k1
+    lda #FL_EIGHT
+    jsr has_flag
+    beq @hour
+    inc k1
+    inc k1
+    bne @hour
+@nine:
+    dec k1
+    lda #FL_EIGHT
+    jsr has_flag
+    beq @hour
+    lda #FL_EARLY
+    jsr has_flag
+    bne @hour
+    jsr f_two_times
+@hour:
+    ; What the record still lacks, before the pen is offered.
+    ldy k1
+    ldx want_hour,y
+    lda #FL_EARLY
+    jsr has_want
+    beq @five
+    ldx #LN_WANT_WITNESS
+    lda #FL_WITNESS
+    jsr has_want
+    beq @five
+    ldx #LN_WANT_ALOUD
+    lda #FL_ALOUD
+    jsr has_want
+    beq @five
+    ldx #LN_WANT_LAMP
+    lda #FL_LAMP
+    jsr has_want
+    beq @five
+    lda #6
+    bne @sure
+@five:
+    lda #5
+@sure:
+    pha
+    ldx #LN_SURE
+    jsr f_say_line
+    pla
+    tax
+    lda pressed
+    and #BTN_B
+    bne @kept
+    stx ending
+    stx st_close            ; from here on the night ends this way
+    jmp f_save
+@kept:
+    ldx #LN_KEPT
+    jmp f_say_line
+want_account:   .byte LN_WRITE_BOTH, LN_WANT_MAREN, LN_WANT_ORIN, 0
+want_hour:      .byte LN_WANT_HOURS, LN_WANT_EIGHT, LN_WANT_NINE
+; Is flag A set? If not, say line X. Z set if it was missing.
+has_want:
+    stx k0
+    jsr has_flag
+    bne @r
+    ldx k0
+    jsr f_say_line
+    lda #0
+@r:
+    rts
+
+
 .include "examples/bell_below_cart/rope.inc"
 .include "examples/bell_below_cart/board.inc"
 .include "tables/far.inc"
