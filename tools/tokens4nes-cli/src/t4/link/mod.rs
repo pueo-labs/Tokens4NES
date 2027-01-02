@@ -11,6 +11,7 @@
 pub mod bytes;
 pub mod carry;
 pub mod chacha;
+pub mod command;
 pub mod distance;
 pub mod friend;
 pub mod hpke;
@@ -21,7 +22,13 @@ pub mod mlkem;
 pub mod packet;
 pub mod random;
 pub mod renew;
+pub mod runs;
 pub mod vectors;
 pub mod wire;
 pub mod x25519;
 pub mod xwing;
+
+#[cfg(test)]
+mod known_bad;
+#[cfg(test)]
+mod must_pass;
